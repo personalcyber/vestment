@@ -1,0 +1,62 @@
+# Ghost-Editor — Optimized Roadmap (v2)
+
+Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by dependency, not by Ectobuilder's ship dates.
+
+## 1. Review findings (what was wrong with v1)
+
+| # | Problem in v1 | Fix in v2 |
+|---|---|---|
+| 1 | **Secrets, auth, audit log sat in P5**, but P0 already stores Ghost Admin keys and deploys. Shipping P0–P4 would store keys unencrypted. | Moved to **M0**: local auth, AES-256-GCM key store, API token, audit log (FR-AC-01, FR-SEC-01..04). |
+| 2 | **Image transport / self-containment (NFR-02) in P5**; it shapes the theme output format. | Moved to **M0/M1**: images are theme assets from day one. |
+| 3 | **AI chat build in P0**, before a section model exists. The AI only edits the same section/design model the UI edits (FR-ED-18), so building it first means building it twice. | AI moved after the model + editor: **M4** (pluggable LLM, tool-calls over the model, then MCP/API on the same tool surface). |
+| 4 | **No explicit theme-engine milestone**, the true critical path (model → valid Ghost theme). | New **M0 core**: schema → Handlebars templates → `routes.yaml` → CSS tokens → `gscan` gate. |
+| 5 | **Section library treated as phase-bound lumps** ("25 → 75 → 250"). | Library is a **data-driven registry** (schema + template + CSS + screenshot test per section). Sections ship continuously across M1–M5; `FR-LIB-02` is a CI gate on every section. |
+| 6 | **Forms / waitlist have no runtime.** A deployed Ghost theme is static, so forms and waitlists need an endpoint to POST to. v1 and SPEC are silent; this conflicts with NFR-02. | New decision: the install exposes a small public **form-ingest endpoint** (CORS, rate-limited, honeypot). Newsletter forms use Ghost's own members API (no editor dependency). Waitlist/contact forms degrade to a `mailto`/Ghost-member fallback if the editor is offline. Placed in **M3**. |
+| 7 | **Search (FR-SR)** needs a Content API key inside the theme. Not noted. | Use Ghost's built-in search/Content API key injection at deploy; scheduled in **M3**. |
+| 8 | **i18n, RTL, dark mode, phone-only settings retrofitted in P4/P5.** All three are cheap in the token/CSS layer and expensive later. | Designed into the **M0 design system** (logical CSS properties, `[data-theme]` palettes, string table `{{t}}`, breakpoint-scoped settings). UI for them comes later. |
+| 9 | **Version history** and **dashboard / theme catalog / account actions (FR-AC-02/03/04)** are missing from v1 phases (SPEC points at "P1 note"). | Version snapshots in **M0** (cheap with SQLite); dashboard + Ghost free-theme import in **M2**. |
+| 10 | **Publishing split across P0 and P2** with deploy robustness separated from deploy. | One **Deploy** track: M0 = ZIP + Admin API upload; M2 = pipeline progress, multi-theme safety, metadata, redirects. |
+| 11 | **API phasing (FR-API-03)** says menu links wait for P4 and waitlist/missing-pages come later, but exit criteria of P3 imply a complete API. | API is one OpenAPI doc generated from the **same tool registry** as MCP/AI; endpoints are enabled as their features land. |
+| 12 | Exit criteria are not testable. | Every milestone has a **demo script + automated gate** (below). |
+| 13 | "Cross-cutting" NFR verification deferred to P5. | NFR gates run in CI from M0: validator-clean, no-editor-dependency render test, no key leak test. |
+
+## 2. Principles
+1. **One model, many surfaces.** Theme = JSON document (design system + pages + sections). Editor UI, AI, MCP, REST API and import all mutate it through the same command layer (so undo, version history, audit and human+AI co-editing come for free).
+2. **Every milestone ships a working, validator-clean, deployable theme.** CI gate: `gscan` passes on every generated fixture.
+3. **Sections are data.** Adding a section = adding a definition file, not touching the engine.
+4. **Security first, not last.**
+
+## 3. Milestones
+
+### M0 — Walking skeleton (core loop, end to end)  *← built first*
+- Monorepo, TypeScript, tests, CI.
+- Store: SQLite (`node:sqlite`) + local object store (content-addressed files).
+- Auth: single owner, username+password (scrypt), session cookie; per-install API token (rotatable); audit log. *(FR-AC-01, FR-SEC-01..04)*
+- Secrets: AES-256-GCM, KEK from env/keyfile; keys never serialized to clients. *(FR-SEC-01/02)*
+- Theme model + command layer + versions/snapshots + undo/redo log. *(FR-ED-10, versions)*
+- Design system → CSS tokens (colors, fonts, spacing, radius, shadow, dark palette, button system). *(FR-DS-01/02/03)*
+- Section registry with starter sections (header, footer, hero, feature grid, pricing, FAQ, CTA, post feed, post header).
+- Theme engine → full Ghost theme (templates for 7 page types, partials, `routes.yaml`, `package.json` with `config.custom`), images embedded. *(FR-GH-03, FR-IMG-06)*
+- **Validator gate** via `gscan`. *(FR-DP-06)*
+- Deploy: ZIP download + Ghost Admin API upload/activate (JWT auth). *(FR-DP-01/05, FR-GH-01)*
+- Minimal web editor: site list, section list, add/reorder/edit settings, preview, deploy.
+- **Gate:** create theme via API → `gscan` clean → ZIP → (mock) Ghost accepts upload; no secrets in any response.
+
+### M1 — Click-in-place editor
+WYSIWYG iframe preview with live Ghost data, selection overlay, on-page settings panel (Content→Style→Layout→Motion→Advanced), Layers, page menu, copy/paste/drag, right-click, undo/redo UI, My sections, shortcuts, light/dark + device preview, version history UI. *(FR-ED-*)*. Library grows to ~75.
+**Gate:** Playwright e2e edits a heading in place → persisted → deploys valid.
+
+### M2 — Ghost integration & publishing
+Ghost data binding/preview, author/tag/archive shared design, deploy pipeline with progress, multi-theme safety, accent/favicons/sample About on deploy, redirects, dashboard (multi-site), **Ghost free theme import (v6+)**, Ghost settings passthrough, sample content. *(FR-GH, FR-DP, FR-AC-02/03)* Library ~150.
+
+### M3 — Depth: site features
+Menus/headers/footer-from-menu, forms + ingest endpoint, waitlist, image library (Unsplash/Pexels/Logo.dev), search, code blocks, i18n strings UI + RTL, section sizing, phone-only settings, post chrome (TOC, sidebars, pagination, share, progress). *(FR-MN, FR-FORM, FR-WL, FR-IMG, FR-SR, FR-CB, FR-I18N, FR-POST)* Library ~220.
+
+### M4 — SEO + AI + API
+Site audit + auto-fix, schema, robots/llms.txt, consent mode, speed test; pluggable LLM (Ollama default, OpenRouter, OpenAI-compatible, Claude Code/Hermes harness), assistant chat build, agent tools, **MCP server**, REST + OpenAPI generated from the tool registry. *(FR-SEO, FR-AI, FR-API)*
+
+### M5 — Polish & hardening
+Motion, glows, tabs, expandable features, backgrounds, per-template brand color, phone verification screenshots, dark-mode sweep, perf (lazy/WebP/no-CLS), library to 250–300, NFR audit end-to-end, packaging (Docker image, docs).
+
+## 4. Traceability
+Every FR in SPEC §5 appears in exactly one milestone above; FR-AC-05 dropped as in SPEC. Gaps called out in v1 (FR-AC-02/03/04, versions, form runtime, search key) now have homes.
