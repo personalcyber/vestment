@@ -55,6 +55,10 @@ export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { 
   const hb = ghostEnv(opts.assetBase ?? "/assets/");
   const sample = sampleData();
   const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
+  if (theme.menu && !opts.data?.navigation) { // the theme's own menu is what deploy will push, so preview it
+    const m = (l: { label: string; url: string }[]) => l.map((n, i) => ({ label: n.label, url: n.url, slug: n.label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
+    d.navigation = m(theme.menu.navigation); d.secondary_navigation = m(theme.menu.secondary);
+  }
   if (!d.posts.length) d.posts = [];
   const tpl = (files.get(PAGE_TEMPLATE[page]) as string).replace(/^\{\{!< default\}\}\s*/, "");
   const ctx: any = { __page: page, posts: d.posts, navigation: d.navigation, secondary_navigation: d.secondary_navigation ?? d.navigation.slice(1),

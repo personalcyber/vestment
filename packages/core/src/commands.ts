@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { DesignSystem, PAGE_TYPES, Theme, type PageType, type Section } from "./model.ts";
+import { DesignSystem, MenuLink, PAGE_TYPES, Redirect, Theme, type PageType, type Section } from "./model.ts";
 import { defaultsFor, getDef } from "./registry.ts";
-import { uid } from "./util.ts";
+import { menuUrl, uid } from "./util.ts";
 
 const Page = z.enum(PAGE_TYPES);
 export const Command = z.discriminatedUnion("op", [
@@ -12,6 +12,9 @@ export const Command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("updateSection"), id: z.string(), settings: z.record(z.unknown()) }),
   z.object({ op: z.literal("updateDesign"), patch: z.record(z.unknown()) }),
   z.object({ op: z.literal("setString"), key: z.string().min(1).max(120), value: z.string().max(500) }),
+  z.object({ op: z.literal("setMenu"), navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30).default([]) }),
+  z.object({ op: z.literal("clearMenu") }),
+  z.object({ op: z.literal("setRedirects"), redirects: z.array(Redirect).max(500) }),
   z.object({ op: z.literal("rename"), name: z.string().min(1).max(80) }),
 ]);
 export type Command = z.infer<typeof Command>;
@@ -57,6 +60,16 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
     }
     case "updateDesign": t.design = DesignSystem.parse({ ...t.design, ...cmd.patch }); break;
     case "setString": t.strings[cmd.key] = cmd.value; break;
+    case "setMenu": {
+      const fix = (l: { label: string; url: string }[], which: string) => l.map((x, i) => { try { return { label: x.label, url: menuUrl(x.url) }; } catch (e) { throw new Error(`${which} link “${x.label || i + 1}”: ${(e as Error).message}`); } });
+      t.menu = { navigation: fix(cmd.navigation, "Menu"), secondary: fix(cmd.secondary, "Footer") }; break;
+    }
+    case "clearMenu": t.menu = null; break;
+    case "setRedirects": {
+      const seen = new Set<string>();
+      for (const r of cmd.redirects) { if (seen.has(r.from)) throw new Error(`Duplicate redirect for ${r.from}`); seen.add(r.from); if (r.from === r.to) throw new Error(`Redirect ${r.from} points to itself`); }
+      t.redirects = cmd.redirects; break;
+    }
     case "rename": t.name = cmd.name; break;
   }
   return Theme.parse(t);
@@ -76,6 +89,6 @@ export function createTheme(name: string, slug: string): Theme {
     author: [mk("archive-header"), feed()],
     error: [mk("not-found")],
   };
-  return Theme.parse({ name, slug, design: DesignSystem.parse({}), header: mk("header"), footer: mk("footer"), pages, strings: {}, ghostSettings: ["brand_color"] });
+  return Theme.parse({ name, slug, design: DesignSystem.parse({}), header: mk("header"), footer: mk("footer"), pages, strings: {}, ghostSettings: ["brand_color"], menu: null, redirects: [] });
 }
 export { defaultsFor };

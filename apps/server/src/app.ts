@@ -5,7 +5,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  Command, Theme, PAGE_TYPES, applyCommand, buildTheme, describeFields, createTheme, getDef, registry, renderPage, uid, zipFiles,
+  Command, Theme, PAGE_TYPES, applyCommand, buildTheme, describeFields, redirectRegex, createTheme, getDef, registry, renderPage, uid, zipFiles,
   type Files, type PageType,
 } from "@ghost-editor/core";
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
@@ -75,7 +75,10 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
       const cause = (err as any).cause?.code ?? (err as any).cause?.message ?? "network error";
       return c.json({ error: `Could not reach the Ghost site (${cause}). Check the URL and that the site is online.` }, 502);
     }
-    if (err instanceof HttpError) return c.json({ error: err.message }, err.status as any);
+    if (err instanceof HttpError) {
+      try { const j = JSON.parse(err.message); if (j && typeof j === "object" && j.code) return c.json({ error: j.message ?? j.code, ...j }, err.status as any); } catch { /* plain message */ }
+      return c.json({ error: err.message }, err.status as any);
+    }
     console.error(err);
     return c.json({ error: "Internal error" }, 500);
   });
@@ -174,6 +177,13 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   app.get("/api/sites/:id/preview-data", async (c) => {
     const d = await liveData(c.req.param("id"), true);
     return c.json({ posts: d.posts.length, title: d.site.title, navigation: d.navigation.length });
+  });
+
+  // Current navigation as stored in Ghost, to start a managed menu from (FR-MN-01).
+  app.get("/api/sites/:id/menu", async (c) => {
+    const st = await ghost.settings(conn(c.req.param("id")));
+    const get = (k: string) => { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; try { const a = typeof v === "string" ? JSON.parse(v) : v; return Array.isArray(a) ? a.map((n: any) => ({ label: String(n.label ?? "").slice(0, 60), url: String(n.url ?? "").slice(0, 500) })).filter((n: any) => n.label && n.url) : []; } catch { return []; } };
+    return c.json({ navigation: get("navigation"), secondary: get("secondary_navigation") });
   });
 
   // ---------- themes ----------
@@ -335,54 +345,79 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
 
   // ---------- deploy (Admin API) ----------
   type Step = { name: string; status: "pending" | "running" | "done" | "failed" | "skipped"; ms?: number; note?: string };
-  const deployTheme = async (themeId: string, siteId: string | undefined, activate: boolean, by: string) => {
+  const running = new Set<string>(); // theme ids with a deploy in flight
+  const staffToken = (siteId: string) => { const r = one("SELECT staff_token_enc FROM sites WHERE id=?", siteId); return r?.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${siteId}:staff`) : undefined; };
+
+  /** Validates preconditions synchronously (so the caller gets a clear error), then runs the pipeline in the background. */
+  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string) => {
     const { row, doc } = loadTheme(themeId);
     const sid = siteId ?? row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
     const c = conn(sid);
-    const did = uid();
-    const steps: Step[] = ["saving", "building", "validating", "uploading", "activating"].map((name) => ({ name, status: "pending" as const }));
-    const save = (status: string, error?: string) => run("INSERT OR REPLACE INTO deploys(id,theme_id,site_id,status,steps,error,created) VALUES(?,?,?,?,?,?,?)", did, themeId, sid, status, JSON.stringify(steps), error ?? null, now());
-    save("running");
-    let zip: Uint8Array | undefined; let built: ReturnType<typeof build> | undefined;
-    const stepRun = async (name: string, fn: () => Promise<void> | void) => {
-      const s = steps.find((x) => x.name === name)!; s.status = "running"; save("running"); const t0 = Date.now();
-      try { await fn(); s.status = "done"; } catch (e) { s.status = "failed"; s.note = (e as Error).message; throw e; } finally { s.ms = Date.now() - t0; save("running"); }
-    };
-    try {
-      await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
-      await stepRun("building", () => { built = build(doc); });
-      await stepRun("validating", async () => {
-        const r = await validateTheme(built!.files);
-        if (!r.ok) throw new Error(`Ghost validator: ${r.errors.map((e) => e.rule).join("; ")}`);
-        zip = zipFiles(built!.files);
-      });
-      await stepRun("uploading", async () => { await ghost.uploadTheme(c, doc.slug, zip!); });
-      if (activate) await stepRun("activating", async () => { await ghost.activateTheme(c, doc.slug); });
-      else steps.find((s) => s.name === "activating")!.status = "skipped";
-      save("done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did });
-      return { id: did, status: "done", steps };
-    } catch (e) {
-      save("failed", (e as Error).message); audit(by, "deploy.failed", { themeId, siteId: sid, deployId: did, error: (e as Error).message });
-      return { id: did, status: "failed", steps, error: (e as Error).message };
+    if (running.has(themeId)) return fail(409, "A deploy of this theme is already running");
+    // FR-DP-04: never silently replace the theme that is live on the site.
+    if (activate && !confirmReplace) {
+      const list: { name: string; active: boolean }[] = (await ghost.themes(c)).themes ?? [];
+      const live = list.find((t) => t.active);
+      if (live && live.name !== doc.slug) throw new HttpError(409, JSON.stringify({ code: "live_theme", liveTheme: live.name, message: `“${live.name}” is live on this site. Deploying will replace it.` }));
     }
+    const did = uid();
+    const names = ["saving", "building", "validating", "uploading", "activating", "menu", "redirects", "settings"];
+    const steps: Step[] = names.map((name) => ({ name, status: "pending" as const }));
+    const save = (status: string, error?: string) => run("INSERT OR REPLACE INTO deploys(id,theme_id,site_id,status,steps,error,created) VALUES(?,?,?,?,?,?,?)", did, themeId, sid, status, JSON.stringify(steps), error ?? null, now());
+    const stepOf = (n: string) => steps.find((x) => x.name === n)!;
+    const skip = (n: string, note: string) => { const s = stepOf(n); s.status = "skipped"; s.note = note; };
+    save("running"); running.add(themeId);
+    const pipeline = async () => {
+      let zip: Uint8Array | undefined; let built: ReturnType<typeof build> | undefined;
+      const stepRun = async (name: string, fn: () => Promise<void> | void, fatal = true) => {
+        const s = stepOf(name); s.status = "running"; save("running"); const t0 = Date.now();
+        try { await fn(); s.status = "done"; }
+        catch (e) { s.status = "failed"; s.note = (e as Error).message; if (fatal) throw e; }
+        finally { s.ms = Date.now() - t0; save("running"); }
+      };
+      try {
+        await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
+        await stepRun("building", () => { built = build(doc); });
+        await stepRun("validating", async () => {
+          const r = await validateTheme(built!.files);
+          if (!r.ok) throw new Error(`Ghost validator: ${r.errors.map((e) => e.rule).join("; ")}`);
+          zip = zipFiles(built!.files);
+        });
+        await stepRun("uploading", async () => { await ghost.uploadTheme(c, doc.slug, zip!); });
+        if (activate) await stepRun("activating", async () => { await ghost.activateTheme(c, doc.slug); }); else skip("activating", "Activation not requested");
+        if (doc.menu) await stepRun("menu", async () => { await ghost.putSettings(c, { navigation: JSON.stringify(doc.menu!.navigation), secondary_navigation: JSON.stringify(doc.menu!.secondary) }, staffToken(sid)); }, false);
+        else skip("menu", "No menu managed by this theme");
+        // Skip the redirects step entirely when there are none (no "redirects file" warning, FR-DP-03).
+        if (doc.redirects.length) await stepRun("redirects", async () => { await ghost.uploadRedirects(c, JSON.stringify(doc.redirects.map((r) => ({ from: redirectRegex(r.from), to: r.to, permanent: r.permanent })))); }, false);
+        else skip("redirects", "Theme has no redirects");
+        // Brand colour → Ghost accent colour. Best effort: failure never fails the deploy.
+        await stepRun("settings", async () => { await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid)); }, false);
+        const failedSoft = steps.some((s) => s.status === "failed");
+        save(failedSoft ? "done_with_warnings" : "done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did, warnings: failedSoft });
+      } catch (e) {
+        save("failed", (e as Error).message); audit(by, "deploy.failed", { themeId, siteId: sid, deployId: did, error: (e as Error).message });
+      } finally { running.delete(themeId); }
+    };
+    return { id: did, done: pipeline() };
   };
-  const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true) });
-  app.post("/api/themes/:id/deploy", async (c) => {
-    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
-    const r = await deployTheme(c.req.param("id"), b.siteId, b.activate, actor(c));
-    return c.json(r, r.status === "done" ? 200 : 502);
-  });
+  const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), wait: z.boolean().default(true) });
   const deployView = (r: Row) => ({ id: r.id, themeId: r.theme_id, siteId: r.site_id, status: r.status, steps: JSON.parse(r.steps), error: r.error, created: r.created });
+  const handleDeploy = async (c: Context) => {
+    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
+    const d = await startDeploy(c.req.param("id")!, b.siteId, b.activate, b.confirmReplace, actor(c));
+    if (!b.wait) { d.done.catch(() => {}); return c.json(deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!), 202); }
+    await d.done;
+    const v = deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!);
+    return c.json(v, v.status === "failed" ? 502 : 200);
+  };
+  app.post("/api/themes/:id/deploy", handleDeploy);
+  app.get("/api/deploys/:id", (c) => c.json(deployView(one("SELECT * FROM deploys WHERE id=?", c.req.param("id")) ?? fail(404, "Deploy not found"))));
   app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
   app.get("/api/audit", (c) => c.json(q("SELECT id,ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT 200")));
 
   // ---------- public API v1 (FR-API-01/03): deploy, create+publish post, fetch deploys ----------
   app.get("/api/v1/openapi.json", (c) => c.json(openapi));
-  app.post("/api/v1/themes/:id/deploy", async (c) => {
-    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
-    const r = await deployTheme(c.req.param("id"), b.siteId, b.activate, actor(c));
-    return c.json(r, r.status === "done" ? 200 : 502);
-  });
+  app.post("/api/v1/themes/:id/deploy", handleDeploy);
   app.get("/api/v1/deploys", (c) => {
     const since = Number(c.req.query("since") ?? 0) || 0;
     return c.json(q("SELECT * FROM deploys WHERE created>? ORDER BY created DESC LIMIT 100", since).map(deployView));

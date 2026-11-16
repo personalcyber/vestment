@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public body: Record<string, any> = {}) { super(message); }
 }
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -10,7 +10,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   if (!res.ok) {
     const j = await res.json().catch(() => ({} as any));
     const detail = j.issues ? ": " + j.issues.map((i: any) => `${i.path} ${i.message}`).join("; ") : "";
-    throw new ApiError(res.status, (j.error ?? `Request failed (${res.status})`) + detail);
+    throw new ApiError(res.status, (j.error ?? `Request failed (${res.status})`) + detail, j);
   }
   return res.json() as Promise<T>;
 }

@@ -46,6 +46,25 @@ export const ghost = {
   },
   posts: (c: GhostConn, limit = 9) => call(c, `/posts/?limit=${limit}&include=authors,tags&formats=html&filter=${encodeURIComponent("status:published")}&order=${encodeURIComponent("published_at desc")}`),
   settings: (c: GhostConn) => call(c, "/settings/"),
+  themes: (c: GhostConn) => call(c, "/themes/"),
+  /** Write settings (navigation, accent_color…). Values are stored by Ghost as strings. */
+  async putSettings(c: GhostConn, settings: Record<string, string>, altAuth?: string) {
+    const body = JSON.stringify({ settings: Object.entries(settings).map(([key, value]) => ({ key, value })) });
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    try { return await call(c, "/settings/", { method: "PUT", body, headers }); }
+    catch (e) {
+      // Some Ghost versions reserve settings writes for staff tokens; retry once with it if provided.
+      if (!(e instanceof GhostError) || e.status !== 403 || !altAuth) throw e;
+      const res = await fetch(`${c.url}/ghost/api/admin/settings/`, { method: "PUT", body, redirect: "manual", headers: { ...headers, Authorization: `Ghost ${altAuth}`, "Accept-Version": "v5.0" } });
+      if (!res.ok) throw new GhostError(`Ghost refused the settings change (${res.status})`, res.status);
+      return res.json().catch(() => ({}));
+    }
+  },
+  uploadRedirects(c: GhostConn, json: string) {
+    const fd = new FormData();
+    fd.append("redirects", new Blob([json], { type: "application/json" }), "redirects.json");
+    return call(c, "/redirects/upload/", { method: "POST", body: fd });
+  },
   activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT" }),
   /** Create (and optionally publish) a post from HTML (FR-API-01). */
   createPost: (c: GhostConn, p: { title: string; html: string; status?: "draft" | "published"; tags?: string[] }) =>

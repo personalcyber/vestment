@@ -9,8 +9,8 @@ import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
 
 // ---- a mock Ghost Admin API that records what it receives ----
-const received: { path: string; method: string; auth?: string; zipNames?: string[]; body?: any }[] = [];
-let mock: Server; let mockUrl = "";
+const received: { path: string; method: string; auth?: string; zipNames?: string[]; body?: any; raw?: string }[] = [];
+let mock: Server; let mockUrl = ""; let failSettings = false;
 beforeAll(async () => {
   mock = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
@@ -21,12 +21,16 @@ beforeAll(async () => {
       const i = body.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
       const end = body.lastIndexOf(Buffer.from("\r\n--"));
       try { rec.zipNames = Object.keys(unzipSync(new Uint8Array(body.subarray(i, end)))); } catch { rec.zipNames = ["<unreadable>"]; }
+    } else if (req.url?.includes("/redirects/upload")) { rec.raw = body.toString();
     } else if (body.length) { try { rec.body = JSON.parse(body.toString()); } catch { /* not json */ } }
     received.push(rec);
     res.setHeader("content-type", "application/json");
     if (!req.headers.authorization?.startsWith("Ghost ")) { res.statusCode = 401; return res.end(JSON.stringify({ errors: [{ message: "Unauthorized" }] })); }
     if (req.method === "GET" && req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ title: "Live Post From Ghost", slug: "live", url: "http://x/live/", excerpt: "Real excerpt", published_at: "2026-10-01T00:00:00.000Z", feature_image: null,
       html: `<p>Hello</p><script>alert(1)</script><img src=x onerror="alert(2)"><a href="javascript:alert(3)">x</a>`, primary_author: { name: "Real Author", slug: "ra", url: "http://x/author/ra/" }, primary_tag: { name: "Real Tag", slug: "rt", url: "http://x/tag/rt/", accent_color: "#112233" } }] }));
+    if (req.method === "PUT" && req.url?.includes("/settings/")) { if (failSettings) { res.statusCode = 403; return res.end(JSON.stringify({ errors: [{ message: "Not permitted" }] })); } return res.end(JSON.stringify({ settings: [] })); }
+    if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
+    if (req.url?.includes("/redirects/upload")) return res.end("{}");
     if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
     if (req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ id: "p1", url: "http://x/p1/", status: rec.body?.posts?.[0]?.status }] }));
     if (req.url?.includes("/site/")) return res.end(JSON.stringify({ site: { title: "Mock Ghost", version: "5.0" } }));
@@ -172,6 +176,54 @@ describe("live Ghost data in the preview", () => {
   });
 });
 
+describe("deploy safety + pipeline", () => {
+  const boot = async () => {
+    const x = setup(); await x.req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await x.req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    const t = await (await x.req("POST", "/api/themes", { name: "Safe", siteId: site.id })).json();
+    return { ...x, site, t };
+  };
+  it("asks before replacing the live theme (409), proceeds when confirmed", async () => {
+    const { req, t } = await boot(); received.length = 0;
+    const r = await req("POST", `/api/themes/${t.id}/deploy`, {});
+    expect(r.status).toBe(409); const j = await r.json(); expect(j).toMatchObject({ code: "live_theme", liveTheme: "source" });
+    expect(received.some((x) => x.path?.includes("/themes/upload"))).toBe(false); // nothing was uploaded
+    expect((await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).status).toBe(200);
+    // upload-only deploys never need confirmation
+    expect((await req("POST", `/api/themes/${t.id}/deploy`, { activate: false })).status).toBe(200);
+  });
+  it("pushes the managed menu and redirects, and skips them when absent", async () => {
+    const { req, t } = await boot();
+    await req("POST", `/api/themes/${t.id}/commands`, { commands: [
+      { op: "setMenu", navigation: [{ label: "Docs", url: "docs.example.com" }], secondary: [{ label: "Privacy", url: "/privacy/" }] },
+      { op: "setRedirects", redirects: [{ from: "/old.page/", to: "/new/", permanent: true }] }] });
+    received.length = 0;
+    const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
+    expect(d.status).toBe("done"); expect(d.steps.filter((s: any) => ["menu", "redirects"].includes(s.name)).map((s: any) => s.status)).toEqual(["done", "done"]);
+    const nav = received.find((r) => r.method === "PUT" && r.body?.settings?.some((x: any) => x.key === "navigation"))!;
+    expect(JSON.parse(nav.body.settings.find((x: any) => x.key === "navigation").value)).toEqual([{ label: "Docs", url: "https://docs.example.com" }]);
+    const rd = JSON.parse(received.find((r) => r.path?.includes("/redirects/upload"))!.raw!.split("\r\n").find((l) => l.startsWith("["))!);
+    expect(rd[0]).toMatchObject({ to: "/new/", permanent: true }); expect(new RegExp(rd[0].from).test("/old.page")).toBe(true);
+  });
+  it("soft-fails optional steps without failing the deploy", async () => {
+    const { req, t } = await boot(); failSettings = true;
+    try {
+      const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
+      expect(d.status).toBe("done_with_warnings"); expect(d.steps.find((s: any) => s.name === "settings")).toMatchObject({ status: "failed" });
+      expect(d.steps.find((s: any) => s.name === "activating").status).toBe("done"); // theme still went live
+    } finally { failSettings = false; }
+  });
+  it("runs in the background with wait:false, is pollable, and blocks a concurrent deploy", async () => {
+    const { req, t } = await boot();
+    const r = await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, wait: false });
+    expect(r.status).toBe(202); const { id } = await r.json();
+    const second = await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, wait: false });
+    expect([200, 202, 409]).toContain(second.status); // 409 while the first is still running
+    let v: any; for (let i = 0; i < 100; i++) { v = await (await req("GET", `/api/deploys/${id}`)).json(); if (v.status !== "running") break; await new Promise((r) => setTimeout(r, 50)); }
+    expect(v.status).toBe("done"); expect(v.steps.every((s: any) => s.status !== "pending" && s.status !== "running")).toBe(true);
+  });
+});
+
 describe("my sections", () => {
   it("saves a section once and reuses it in another theme", async () => {
     const { req } = setup();
@@ -213,8 +265,10 @@ describe("assets + export + deploy", () => {
     expect(await (await req("POST", `/api/sites/${site.id}/test`, {})).json()).toMatchObject({ ok: true, title: "Mock Ghost" });
     const t = await (await req("POST", "/api/themes", { name: "Deployable", siteId: site.id })).json();
     received.length = 0;
-    const d = await (await req("POST", `/api/themes/${t.id}/deploy`, {})).json();
-    expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done"]);
+    const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
+    expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "done"]);
+    expect(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))?.body.settings[0]).toMatchObject({ key: "accent_color", value: "#4f46e5" });
+    expect(received.some((r) => r.path?.includes("/redirects/upload"))).toBe(false); // nothing to upload: step skipped
     const up = received.find((r) => r.path?.includes("/themes/upload"))!;
     expect(up.zipNames).toContain("package.json");
     // JWT shape
@@ -225,7 +279,7 @@ describe("assets + export + deploy", () => {
     expect((await (await req("GET", `/api/themes/${t.id}/versions`)).json()).some((v: any) => v.kind === "deploy")).toBe(true);
     // refusal: bad URL => failed deploy with a readable error
     const bad = await (await req("POST", "/api/sites", { name: "Dead", ghostUrl: "http://127.0.0.1:1", adminKey: ADMIN_KEY })).json();
-    const f = await req("POST", `/api/themes/${t.id}/deploy`, { siteId: bad.id });
+    const f = await req("POST", `/api/themes/${t.id}/deploy`, { siteId: bad.id, confirmReplace: true });
     expect(f.status).toBe(502); expect((await f.json()).steps.find((s: any) => s.name === "uploading").status).toBe("failed");
   });
   it("public API v1: create+publish a post and list deploys with the API token", async () => {

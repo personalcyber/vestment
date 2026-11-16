@@ -49,7 +49,7 @@ WYSIWYG iframe preview with live Ghost data, selection overlay, on-page settings
 **Gate:** Playwright e2e edits a heading in place → persisted → deploys valid.
 
 ### M2 — Ghost integration & publishing  *(started)*
-**Done:** live Ghost posts/menu/site title in the preview (FR-GH-02), unreachable-site errors surfaced clearly. **Next:** deploy-time Ghost metadata (accent colour, favicons), menu panel, redirects, multi-theme safety, deploy progress that keeps the editor usable, dashboard, Ghost free-theme import.
+**Done:** live Ghost posts/menu/site title in the preview (FR-GH-02); menu + redirects managed in the theme and pushed on deploy (FR-MN-01, redirects); live-theme confirmation (FR-DP-04); deploy pipeline with per-step progress, background execution and soft-failing optional steps (FR-DP-02/03); accent colour on deploy (FR-GH-08, partial). **Next:** favicons from the publication icon, sample About page, Ghost settings editing (title/description/social/code injection), dashboard (multi-site, live-theme indicator), Ghost free-theme import, author/tag shared design, dropdown nesting.
 
 Ghost data binding/preview, author/tag/archive shared design, deploy pipeline with progress, multi-theme safety, accent/favicons/sample About on deploy, redirects, dashboard (multi-site), **Ghost free theme import (v6+)**, Ghost settings passthrough, sample content. *(FR-GH, FR-DP, FR-AC-02/03)* Library ~150.
 

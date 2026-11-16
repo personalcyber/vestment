@@ -46,6 +46,15 @@ export const Section = z.object({
 });
 export type Section = z.infer<typeof Section>;
 
+export const MenuLink = z.object({ label: z.string().trim().min(1).max(60), url: z.string().trim().min(1).max(500) });
+export const Redirect = z.object({
+  from: z.string().trim().regex(/^\/[^\s?#]*$/, "must be a path starting with /").max(300),
+  to: z.string().trim().regex(/^(\/|https?:\/\/)\S*$/, "must be a path or http(s) URL").max(500),
+  permanent: z.boolean().default(true),
+});
+export type MenuLink = z.infer<typeof MenuLink>;
+export type Redirect = z.infer<typeof Redirect>;
+
 export const Theme = z.object({
   name: z.string().min(1).max(80),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
@@ -58,6 +67,10 @@ export const Theme = z.object({
   strings: z.record(z.string()).default({}),
   /** Settings exposed in Ghost Admin (FR-GH-09). */
   ghostSettings: z.array(z.enum(["brand_color"])).default(["brand_color"]),
+  /** Ghost navigation to push on deploy (null = leave Ghost's menu alone). FR-MN-01. */
+  menu: z.object({ navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30) }).nullable().default(null),
+  /** Redirects uploaded to Ghost on deploy; the step is skipped when empty. */
+  redirects: z.array(Redirect).max(500).default([]),
 });
 export type Theme = z.infer<typeof Theme>;
 

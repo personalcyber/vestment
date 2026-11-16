@@ -13,9 +13,9 @@ Self-hosted visual theme editor for [Ghost](https://ghost.org). Build a site fro
 | Images embedded in the theme (content-addressed, magic-byte checked) | done |
 | Auth (username+password), API token, audit log, CSRF defence | done |
 | Ghost keys encrypted at rest (AES-256-GCM), never returned | done |
-| Deploy via Admin API (JWT) with per-step record; ZIP download | done |
+| Deploy via Admin API (JWT): 8 recorded steps (save, build, validate, upload, activate, menu, redirects, accent colour), runs in the background so editing continues, asks before replacing a live theme, optional steps soft-fail; ZIP download | done |
 | Public API v1: deploy, create+publish post, list deploys, OpenAPI | done |
-| Web editor: dashboard, sites, click-in-place selection, **double-click inline text editing**, settings panel, design panel, phone preview, **drag-reorder**, **copy/paste/duplicate/delete shortcuts + `?` sheet**, **My sections**, **version history (save/restore)**, **right-click menu**, **light/dark preview**, **item editor for cards/plans/questions with Layers (add/reorder/duplicate/remove)**, URL-based theme routing, **page menu with each page's address**, **copy/paste style**, **Motion (scroll reveal) and Advanced (hide on phone/desktop) setting groups**, **live Ghost posts/menu/title in the preview** (sanitized), deploy | done; element-level copy/paste across pages still open |
+| Web editor: dashboard, sites, click-in-place selection, **double-click inline text editing**, settings panel, design panel, phone preview, **drag-reorder**, **copy/paste/duplicate/delete shortcuts + `?` sheet**, **My sections**, **version history (save/restore)**, **right-click menu**, **light/dark preview**, **item editor for cards/plans/questions with Layers (add/reorder/duplicate/remove)**, URL-based theme routing, **page menu with each page's address**, **copy/paste style**, **Motion (scroll reveal) and Advanced (hide on phone/desktop) setting groups**, **live Ghost posts/menu/title in the preview** (sanitized), **menu + redirects panel (pushed on deploy)**, deploy dialog with live progress | done; element-level copy/paste across pages still open |
 | AI assistant, MCP, site audit, menus, forms, search, i18n UI, … | not started (M1–M5) |
 
 ## Run
@@ -41,6 +41,7 @@ node scripts/e2e.cjs     # browser smoke test against a running, fresh server (n
 node scripts/e2e-m1.cjs  # M1 editor features (inline edit, shortcuts, drag, My sections, history); fresh server
 node scripts/e2e-m1b.cjs # context menu, dark preview, item editor, Layers; fresh server
 node scripts/e2e-m2.cjs  # page menu, copy/paste style, Motion/Advanced, live Ghost data (own mock Ghost); fresh server
+node scripts/e2e-m2b.cjs # menu + redirects, live-theme confirmation, background deploy (own mock Ghost); fresh server
 ```
 
 ## Layout
@@ -54,3 +55,4 @@ node scripts/e2e-m2.cjs  # page menu, copy/paste style, Motion/Advanced, live Gh
 - SVG uploads are rejected (can carry script); a sanitizing path can be added later.
 - `gscan` still reports one warning (custom font settings); tracked for M3 (FR-DS-05).
 - `node:sqlite` is experimental in Node 22.
+- Menu, redirects and accent-colour writes follow Ghost's documented Admin API but are verified only against a mock. The accent-colour/menu step retries once with the staff token if Ghost returns 403; that fallback is unverified. Ghost menus are one level deep, so dropdown nesting (FR-MN-01) is not implemented.

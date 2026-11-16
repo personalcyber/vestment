@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { api, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
+import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast } from "./App.tsx";
 
 const PAGE_INFO: Record<string, { label: string; addr: string }> = {
@@ -18,10 +18,11 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [sel, setSel] = useState<Selection>({ kind: "design" });
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [report, setReport] = useState<Report | null>(null);
-  const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
+  const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
   const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
   const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
   const [help, setHelp] = useState(false);
+  const [siteOpen, setSiteOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
@@ -130,12 +131,21 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   };
 
   const validate = async () => { try { setReport(await api.post<Report>(`/api/themes/${themeId}/validate`)); } catch (e) { toast.err(e); } };
-  const runDeploy = async () => {
-    setDeploy((d) => ({ ...d, running: true, steps: [], error: undefined }));
+  const runDeploy = async (confirmReplace = false) => {
+    setDeploy((d) => ({ ...d, running: true, steps: [], error: undefined, liveTheme: undefined, warn: false, done: false }));
     try {
-      const r = await api.post<{ steps: Step[]; status: string; error?: string }>(`/api/themes/${themeId}/deploy`, { siteId: deploy.siteId || undefined, activate: deploy.activate });
-      setDeploy((d) => ({ ...d, running: false, steps: r.steps, error: r.error }));
-    } catch (e: any) { setDeploy((d) => ({ ...d, running: false, error: e.message })); }
+      let v = await api.post<{ id: string; steps: Step[]; status: string; error?: string }>(`/api/themes/${themeId}/deploy`, { siteId: deploy.siteId || undefined, activate: deploy.activate, confirmReplace, wait: false });
+      // The deploy runs in the background: keep editing while we poll its steps.
+      while (v.status === "running") {
+        setDeploy((d) => ({ ...d, steps: v.steps }));
+        await new Promise((r) => setTimeout(r, 500));
+        v = await api.get(`/api/deploys/${v.id}`);
+      }
+      setDeploy((d) => ({ ...d, running: false, steps: v.steps, error: v.status === "failed" ? v.error : undefined, warn: v.status === "done_with_warnings", done: v.status !== "failed" }));
+    } catch (e: any) {
+      if (e instanceof ApiError && e.status === 409 && e.body.code === "live_theme") setDeploy((d) => ({ ...d, running: false, liveTheme: String(e.body.liveTheme) }));
+      else setDeploy((d) => ({ ...d, running: false, error: e.message }));
+    }
   };
 
   return (
@@ -153,6 +163,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         }}><option value="sample">Sample data</option><option value="site">Live site data</option></select>}
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
+        <button onClick={() => setSiteOpen(true)}>Menu &amp; redirects</button>
         <button onClick={openVersions}>History</button>
         <button onClick={() => setHelp(true)} title="Keyboard shortcuts (?)">?</button>
         <button onClick={validate}>Validate</button>
@@ -227,6 +238,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
+      {siteOpen && <SiteModal theme={t} siteId={view.siteId} onClose={() => setSiteOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setSiteOpen(false); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
       {help && (
         <div className="modal" onClick={() => setHelp(false)}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
           <h2>Keyboard shortcuts</h2>
@@ -244,16 +256,18 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
           <button onClick={() => setVersions(null)}>Close</button></div></div>
       )}
       {deploy.open && (
-        <div className="modal" onClick={() => !deploy.running && setDeploy((d) => ({ ...d, open: false }))}>
+        <div className="modal" onClick={() => setDeploy((d) => ({ ...d, open: false }))}>
           <div className="card narrow" onClick={(e) => e.stopPropagation()}>
             <h2>Deploy to Ghost</h2>
             <label>Site<select value={deploy.siteId} onChange={(e) => setDeploy((d) => ({ ...d, siteId: e.target.value }))}><option value="">—</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.ghostUrl})</option>)}</select></label>
             <label className="check"><input type="checkbox" checked={deploy.activate} onChange={(e) => setDeploy((d) => ({ ...d, activate: e.target.checked }))} /> Activate after upload (replaces the live theme)</label>
-            <ol className="steps">{deploy.steps.map((s) => <li key={s.name} className={s.status}>{s.status === "done" ? "✓" : s.status === "failed" ? "✗" : "•"} {s.name}{s.ms !== undefined ? ` (${s.ms} ms)` : ""}{s.note ? ` — ${s.note}` : ""}</li>)}</ol>
+            {deploy.liveTheme !== undefined && <p className="error">“{deploy.liveTheme}” is the live theme on this site. Deploying will replace it.</p>}
+            <ol className="steps">{deploy.steps.map((s) => <li key={s.name} className={s.status}>{s.status === "done" ? "✓" : s.status === "failed" ? "✗" : s.status === "skipped" ? "–" : s.status === "running" ? "…" : "•"} {s.name}{s.ms !== undefined ? ` (${s.ms} ms)` : ""}{s.note ? ` — ${s.note}` : ""}</li>)}</ol>
             {deploy.error && <p className="error">{deploy.error}</p>}
-            {!deploy.error && deploy.steps.length > 0 && !deploy.running && <p className="okmsg">Deployed.</p>}
-            <div className="row"><button className="primary" disabled={deploy.running || !deploy.siteId} onClick={runDeploy}>{deploy.running ? "Deploying…" : "Deploy"}</button>
-              <button disabled={deploy.running} onClick={() => setDeploy((d) => ({ ...d, open: false }))}>Close</button></div>
+            {deploy.done && <p className="okmsg">{deploy.warn ? "Deployed, with warnings above (the theme is live; optional steps failed)." : "Deployed."}</p>}
+            {deploy.running && <p className="muted small">Running in the background — you can close this and keep editing.</p>}
+            <div className="row"><button className="primary" disabled={deploy.running || !deploy.siteId} onClick={() => runDeploy(deploy.liveTheme !== undefined)}>{deploy.running ? "Deploying…" : deploy.liveTheme !== undefined ? "Replace and deploy" : "Deploy"}</button>
+              <button onClick={() => setDeploy((d) => ({ ...d, open: false }))}>Close</button></div>
           </div>
         </div>
       )}
@@ -377,5 +391,37 @@ function DesignPanel({ design, onChange }: { design: Record<string, any>; onChan
         <label className="check"><input type="checkbox" checked={design.rtl} onChange={(e) => onChange({ rtl: e.target.checked })} /> Right-to-left</label></details>
       <details><summary>Custom CSS</summary><textarea rows={8} value={css} onChange={(e) => setCss(e.target.value)} onBlur={() => onChange({ customCss: css })} /></details>
     </div>
+  );
+}
+
+const LINK_FIELD = (key: string): FieldInfo => ({ key, kind: "json", value: [], item: { fields: [{ key: "label", kind: "string", value: "" }, { key: "url", kind: "string", value: "" }], blank: { label: "", url: "" }, max: 30 } });
+const REDIRECT_FIELD: FieldInfo = { key: "redirects", kind: "json", value: [], item: { fields: [{ key: "from", kind: "string", value: "" }, { key: "to", kind: "string", value: "" }, { key: "permanent", kind: "boolean", value: true }], blank: { from: "/", to: "/", permanent: true }, max: 500 } };
+
+function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme"]; siteId: string | null; onClose: () => void; onSave: (cmds: unknown[]) => Promise<void> }) {
+  const [managed, setManaged] = useState(!!(theme as any).menu);
+  const [nav, setNav] = useState<any[]>((theme as any).menu?.navigation ?? []);
+  const [sec, setSec] = useState<any[]>((theme as any).menu?.secondary ?? []);
+  const [reds, setReds] = useState<any[]>((theme as any).redirects ?? []);
+  const [gen, setGen] = useState(0); const [err, setErr] = useState("");
+  const load = async () => { try { const m = await api.get<{ navigation: any[]; secondary: any[] }>(`/api/sites/${siteId}/menu`); setNav(m.navigation); setSec(m.secondary); setManaged(true); setGen((g) => g + 1); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()}>
+      <h2>Menu &amp; redirects</h2>
+      <p className="muted small">Saved with the theme and pushed to Ghost when you deploy.</p>
+      <h3>Navigation</h3>
+      <label className="check"><input type="checkbox" checked={managed} onChange={(e) => setManaged(e.target.checked)} /> Manage the Ghost menu from this theme</label>
+      {managed && <>
+        {siteId && <button onClick={load}>Load current menu from Ghost</button>}
+        <ArrayEditor key={"n" + gen} f={LINK_FIELD("navigation")} value={nav} label="Menu links" onCommit={(v) => setNav(v as any[])} />
+        <ArrayEditor key={"s" + gen} f={LINK_FIELD("secondary")} value={sec} label="Footer links" onCommit={(v) => setSec(v as any[])} />
+        <p className="muted small">A link typed without https:// gets it added. Ghost menus are one level deep.</p></>}
+      <h3>Redirects</h3>
+      <ArrayEditor f={REDIRECT_FIELD} value={reds} label="Redirects" onCommit={(v) => setReds(v as any[])} />
+      <p className="muted small">Paths like /old-page/ → /new-page/. Skipped on deploy when empty.</p>
+      {err && <p className="error">{err}</p>}
+      <div className="row"><button className="primary" onClick={async () => {
+        setErr(""); try { await onSave([managed ? { op: "setMenu", navigation: nav, secondary: sec } : { op: "clearMenu" }, { op: "setRedirects", redirects: reds }]); } catch (e) { setErr((e as Error).message); }
+      }}>Save</button><button onClick={onClose}>Cancel</button></div>
+    </div></div>
   );
 }

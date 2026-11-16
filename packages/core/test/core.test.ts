@@ -81,3 +81,26 @@ describe("motion + visibility settings", () => {
     expect(buildTheme(t).files.get("assets/css/screen.css") as string).toMatch(/prefers-reduced-motion:reduce[\s\S]*gb-reveal-fade/);
   });
 });
+
+import { menuUrl, redirectRegex } from "../src/index.ts";
+describe("menu + redirects", () => {
+  it("normalises menu URLs and names the offending link", () => {
+    expect(menuUrl("example.com/x")).toBe("https://example.com/x"); expect(menuUrl("/about/")).toBe("/about/"); expect(menuUrl("#top")).toBe("#top");
+    expect(() => menuUrl("javascript:alert(1)")).toThrow(/Unsupported link scheme/);
+    const t = createTheme("T", "t");
+    const t2 = applyCommand(t, { op: "setMenu", navigation: [{ label: "Docs", url: "docs.example.com" }], secondary: [] });
+    expect(t2.menu?.navigation[0].url).toBe("https://docs.example.com");
+    expect(() => applyCommand(t, { op: "setMenu", navigation: [{ label: "Bad link", url: "javascript:x" }], secondary: [] })).toThrow(/Menu link “Bad link”/);
+    expect(renderPage(t2, "home")).toContain('href="https://docs.example.com"');
+    expect(applyCommand(t2, { op: "clearMenu" }).menu).toBeNull();
+  });
+  it("validates redirects and builds safe anchored regexes", () => {
+    const t = createTheme("T", "t");
+    expect(() => applyCommand(t, { op: "setRedirects", redirects: [{ from: "old", to: "/new/", permanent: true }] })).toThrow();
+    expect(() => applyCommand(t, { op: "setRedirects", redirects: [{ from: "/a/", to: "javascript:x", permanent: true }] })).toThrow();
+    expect(() => applyCommand(t, { op: "setRedirects", redirects: [{ from: "/a/", to: "/b/", permanent: true }, { from: "/a/", to: "/c/", permanent: true }] })).toThrow(/Duplicate/);
+    expect(() => applyCommand(t, { op: "setRedirects", redirects: [{ from: "/a/", to: "/a/", permanent: true }] })).toThrow(/itself/);
+    const re = new RegExp(redirectRegex("/old.page/"));
+    expect(re.test("/old.page/")).toBe(true); expect(re.test("/old.page")).toBe(true); expect(re.test("/oldXpage/")).toBe(false); expect(re.test("/old.page/more")).toBe(false);
+  });
+});
