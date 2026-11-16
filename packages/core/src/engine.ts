@@ -67,7 +67,7 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
 
   const design = theme.design;
   const lang = `{{#if @site.locale}}{{@site.locale}}{{else}}en{{/if}}`;
-  const boot = design.darkMode === "off" ? "" : `<script>(function(){try{var t=localStorage.getItem("gb-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}})()</script>`;
+  const boot = design.darkMode === "off" || opts.preview ? "" : `<script>(function(){try{var t=localStorage.getItem("gb-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}})()</script>`;
   files.set("default.hbs", `<!DOCTYPE html>
 <html lang="${lang}" dir="${design.rtl ? "rtl" : "ltr"}">
 <head>

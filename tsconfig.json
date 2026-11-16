@@ -4,5 +4,5 @@
     "strict": true, "esModuleInterop": true, "skipLibCheck": true,
     "noEmit": true, "types": ["node"], "jsx": "react-jsx", "allowImportingTsExtensions": true
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/server/src", "apps/server/test"]
+  "include": ["packages/*/src", "packages/*/test", "apps/server/src", "apps/server/test", "apps/web/src"]
 }

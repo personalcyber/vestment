@@ -5,7 +5,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  Command, Theme, PAGE_TYPES, applyCommand, buildTheme, createTheme, getDef, registry, renderPage, uid, zipFiles,
+  Command, Theme, PAGE_TYPES, applyCommand, buildTheme, describeFields, createTheme, getDef, registry, renderPage, uid, zipFiles,
   type Files, type PageType,
 } from "@ghost-editor/core";
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
@@ -172,7 +172,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     run("UPDATE themes SET head=?, name=?, updated=? WHERE id=?", seq, doc.name, now(), id);
   };
 
-  app.get("/api/sections", (c) => c.json([...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, defaults: d.schema.parse({}) }))));
+  app.get("/api/sections", (c) => c.json([...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, defaults: d.schema.parse({}), fields: describeFields(d.schema) }))));
   app.get("/api/themes", (c) => c.json(q("SELECT id,site_id,name,updated FROM themes ORDER BY updated DESC").map((r) => ({ id: r.id, siteId: r.site_id, name: r.name, updated: r.updated }))));
   app.post("/api/themes", async (c) => {
     const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional() }).parse(await c.req.json());

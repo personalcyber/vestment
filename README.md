@@ -1,0 +1,53 @@
+# Ghost-Editor
+
+Self-hosted visual theme editor for [Ghost](https://ghost.org). Build a site from pre-made sections, edit it in place, and deploy to Ghost by Admin API or ZIP download. Spec: [`docs/SPEC.md`](docs/SPEC.md). Plan: [`docs/ROADMAP.md`](docs/ROADMAP.md) (optimized from `docs/roadmap-original.md`; see its review table for what changed and why).
+
+## Status: M0 (walking skeleton) complete
+
+| Area | State |
+|---|---|
+| Theme model, command layer, undo/redo, version snapshots | done |
+| Design system → CSS tokens (colors, radius, spacing, shadow, buttons, dark mode, RTL, custom CSS) | done |
+| 12 starter sections, 7 page types, Ghost theme output + `routes.yaml` | done (library target 250+ is M1–M5) |
+| **Ghost validator gate** (`gscan`) on every export/deploy | done |
+| Images embedded in the theme (content-addressed, magic-byte checked) | done |
+| Auth (username+password), API token, audit log, CSRF defence | done |
+| Ghost keys encrypted at rest (AES-256-GCM), never returned | done |
+| Deploy via Admin API (JWT) with per-step record; ZIP download | done |
+| Public API v1: deploy, create+publish post, list deploys, OpenAPI | done |
+| Web editor: dashboard, sites, click-in-place selection, settings, design panel, phone preview, deploy | basic (M1 deepens) |
+| AI assistant, MCP, site audit, menus, forms, search, i18n UI, … | not started (M1–M5) |
+
+## Run
+
+Requires Node ≥ 22.17.
+
+```bash
+npm install
+npm run build:web
+npm run dev:server        # http://127.0.0.1:4747 ; data in ./data
+```
+
+First visit creates the owner account and shows the API token once. For development with hot reload run `npm run dev:server` and `npm run dev:web` (proxies `/api`).
+
+Configuration (env): `PORT`, `HOST` (default `127.0.0.1`; put a TLS proxy in front to expose), `GHOSTBUILDER_DATA`, `GHOSTBUILDER_KEK` (32-byte hex/base64 key-encryption key; otherwise a `0600` key file is generated in the data dir), `GHOSTBUILDER_SECURE_COOKIES=1` behind HTTPS.
+
+## Test
+
+```bash
+npm test            # unit + API + gscan validator gate (mock Ghost Admin API)
+npm run typecheck
+node scripts/e2e.cjs  # browser smoke test against a running, fresh server (needs playwright)
+```
+
+## Layout
+`packages/core` model · commands · section registry · theme engine · preview · ZIP  
+`apps/server` Hono API · SQLite (`node:sqlite`) · crypto · Ghost client · validator  
+`apps/web` Vite + React editor
+
+## Known limitations / decisions
+- Spec lists "seven Ghost pages" including `pages`; M0 implements home, posts, post, page, tag, author + error (404). Needs clarification of the 7th.
+- Forms/waitlist need a runtime endpoint (a static Ghost theme cannot receive POSTs); planned in M3 as a public ingest endpoint (see roadmap finding #6).
+- SVG uploads are rejected (can carry script); a sanitizing path can be added later.
+- `gscan` still reports one warning (custom font settings); tracked for M3 (FR-DS-05).
+- `node:sqlite` is experimental in Node 22.

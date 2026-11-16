@@ -1,0 +1,52 @@
+import { describe, it, expect } from "vitest";
+import { applyCommand, buildTheme, createTheme, PAGE_TYPES, renderPage, esc } from "../src/index.ts";
+import { url } from "../src/util.ts";
+
+describe("injection safety", () => {
+  it("user text cannot inject Handlebars or HTML", () => {
+    let t = createTheme("T", "t");
+    t = applyCommand(t, { op: "updateSection", id: t.pages.home[0].id, settings: { title: "{{@site.title}}<script>alert(1)</script>{{#each x}}" } });
+    const { files } = buildTheme(t);
+    const home = files.get("home.hbs") as string;
+    expect(home).not.toContain("<script>alert");
+    expect(home).not.toMatch(/\{\{@site\.title\}\}<script/);
+    const html = renderPage(t, "home");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    // braces are emitted as entities: displayed literally by browsers, never evaluated by Handlebars
+    expect(html).toContain("&#123;&#123;@site.title&#125;&#125;");
+    expect(html).not.toContain("My Publication&lt;script");
+  });
+  it("neutralises javascript: URLs and adds https://", () => {
+    expect(url("javascript:alert(1)")).toBe("#");
+    expect(url("data:text/html,x")).toBe("#");
+    expect(url("example.com/x")).toBe("https://example.com/x");
+    expect(url("/relative")).toBe("/relative"); expect(url("mailto:a@b.co")).toBe("mailto:a@b.co");
+    expect(esc('"><')).toBe("&quot;&gt;&lt;");
+  });
+  it("custom CSS cannot close its style tag", () => {
+    let t = createTheme("T", "t");
+    t = applyCommand(t, { op: "updateDesign", patch: { customCss: "a{}</style><script>x</script>" } });
+    expect(buildTheme(t).files.get("assets/css/screen.css") as string).not.toContain("</style");
+  });
+});
+
+describe("commands", () => {
+  it("is pure, validates and enforces placement", () => {
+    const t = createTheme("T", "t"); const before = JSON.stringify(t);
+    const t2 = applyCommand(t, { op: "addSection", page: "home", type: "faq", index: 0 });
+    expect(JSON.stringify(t)).toBe(before); expect(t2.pages.home[0].type).toBe("faq");
+    expect(() => applyCommand(t, { op: "addSection", page: "home", type: "post-content" })).toThrow(/cannot be placed/);
+    expect(() => applyCommand(t, { op: "addSection", page: "home", type: "header" })).toThrow(/global/);
+    expect(() => applyCommand(t, { op: "addSection", page: "home", type: "nope" })).toThrow(/Unknown section/);
+    expect(() => applyCommand(t, { op: "updateSection", id: t.pages.home[0].id, settings: { titleLevel: 9 } })).toThrow();
+  });
+  it("every page type builds and previews with no unresolved mustaches", () => {
+    const t = createTheme("T", "t");
+    for (const p of PAGE_TYPES) expect(renderPage(t, p)).not.toMatch(/\{\{/);
+  });
+  it("output is deterministic", () => {
+    const a = buildTheme(createTheme("T", "t")).files; const b = buildTheme(createTheme("T", "t")).files;
+    const strip = (f: typeof a) => [...f].map(([k, v]) => [k, String(v).replace(/s_[a-f0-9]{10}/g, "ID")].join("=")).join("\n");
+    expect(strip(a)).toBe(strip(b));
+  });
+});
