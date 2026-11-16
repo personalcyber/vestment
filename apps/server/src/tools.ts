@@ -14,6 +14,7 @@ export interface Services {
   undo(id: string): unknown;
   validate(id: string): Promise<unknown>;
   deploy(id: string, o: { siteId?: string; activate: boolean; confirmReplace: boolean }, by: string): Promise<unknown>;
+  runAudit(siteId: string, by: string): Promise<unknown>;
   createPost(siteId: string, p: { title: string; html: string; publish: boolean; tags?: string[] }, by: string): Promise<unknown>;
 }
 
@@ -57,6 +58,11 @@ export function buildTools(svc: Services): Tool[] {
       description: "Deploy a theme to its Ghost site. If a different theme is live this fails with the live theme's name unless confirmReplace is true — only set that when the user has explicitly agreed to replace the live theme.",
       schema: z.object({ themeId, siteId: siteId.optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false) }), readOnly: false, destructive: true,
       run: (a, by) => svc.deploy(a.themeId, { siteId: a.siteId, activate: a.activate, confirmReplace: a.confirmReplace }, by),
+    }),
+    t({
+      name: "run_site_audit",
+      description: "Crawl a connected Ghost site's public pages and report SEO problems (titles, descriptions, headings, alt text, broken links, sitemap, robots.txt). Issues are marked 'fix' or 'improve'. Read-only: it changes nothing on the site.",
+      schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a, by) => svc.runAudit(a.siteId, by),
     }),
     t({
       name: "create_post", description: "Create a post on a Ghost site from HTML, as a draft unless publish is true.",

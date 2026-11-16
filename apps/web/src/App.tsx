@@ -65,7 +65,7 @@ function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void })
 
 function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -85,6 +85,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
     <div className="page">
       <header className="top"><h1>Ghost-Editor</h1><span className="row"><button onClick={() => setAiOpen(true)}>AI &amp; agents</button><button onClick={onLogout}>Sign out</button></span></header>
       {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
+      {auditSite && <AuditModal site={auditSite} onClose={() => setAuditSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       <div className="cols">
         <section className="card">
@@ -105,6 +106,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
           <ul className="list">{sites.map((s) => (
             <li key={s.id}><b>{s.name}</b><span className="muted">{s.ghostUrl}</span>
               <button onClick={() => test(s.id)}>Test</button>
+              <button onClick={() => setAuditSite(s)}>SEO audit</button>
               <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button></li>))}
             {!sites.length && <li className="muted">Connect a Ghost site to deploy to it.</li>}
           </ul>
@@ -177,6 +179,87 @@ function AiModal({ onClose }: { onClose: () => void }) {
       <button onClick={async () => { if (confirm("Rotate the API token? Anything using the old one stops working.")) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</button>
       {token && <><p className="small">New token (shown once):</p><code className="token">{token}</code></>}
       <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
+    </div></div>
+  );
+}
+
+type AIssue = { id: string; severity: "fix" | "improve"; code: string; url: string; type: string; slug?: string; message: string; detail?: string; fixable?: "title" | "meta_description" | "site_description"; resolved?: boolean };
+type AReport = { summary: { pages: number; fix: number; improve: number }; issues: AIssue[]; notes: string[] };
+type AView = { id: string; status: string; progress: { done: number; total: number }; error?: string; created: number; report?: AReport };
+const FIX_LIMIT = { title: 60, meta_description: 160, site_description: 160 } as const;
+const CODE_LABEL: Record<string, string> = {
+  title_missing: "No title", title_long: "Title too long", title_short: "Title too short", meta_description_missing: "No meta description", meta_description_long: "Description too long", meta_description_short: "Description too short",
+  h1_missing: "No main heading", h1_multiple: "Several main headings", og_image_missing: "No sharing image", page_noindex: "Set to noindex", img_alt_missing: "Images without alt text", placeholder_link: "Links that go nowhere",
+  broken_link: "Broken link", page_error: "Page won't load", duplicate_title: "Duplicate title", duplicate_description: "Duplicate description", sitemap_missing: "Sitemap problem", sitemap_invalid: "Sitemap invalid",
+  robots_missing: "No robots.txt", robots_no_sitemap: "robots.txt lacks sitemap", site_description_short: "Site description", www_variant: "www / non-www", http_no_redirect: "http not redirected",
+};
+function AuditModal({ site, onClose }: { site: Site; onClose: () => void }) {
+  const [audit, setAudit] = useState<AView | null>(null); const [tab, setTab] = useState<"all" | "fix" | "improve">("all");
+  const [sel, setSel] = useState<Set<string>>(new Set()); const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const poll = async (id: string) => { for (;;) { const v = await api.get<AView>(`/api/audits/${id}`); setAudit(v); if (v.status !== "running") return v; await new Promise((r) => setTimeout(r, 600)); } };
+  useEffect(() => { void (async () => { try { const list = await api.get<AView[]>(`/api/sites/${site.id}/audits`); if (list[0]) await poll(list[0].id); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } })(); }, [site.id]);
+  const run = async () => { setMsg(null); setBusy("run"); setSel(new Set()); setDrafts({}); try { const a = await api.post<AView>(`/api/sites/${site.id}/audit`); setAudit(a); await poll(a.id); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } setBusy(""); };
+  const rep = audit?.report; const open = (rep?.issues ?? []).filter((i) => !i.resolved);
+  const shown = (rep?.issues ?? []).filter((i) => tab === "all" || i.severity === tab);
+  const fixableOpen = open.filter((i) => i.fixable);
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const suggest = async () => {
+    const ids = [...sel].filter((id) => !drafts[id]); if (!ids.length) return; setBusy("suggest"); setMsg(null);
+    try {
+      for (let k = 0; k < ids.length; k += 5) {
+        const r = await api.post<{ suggestions: { issueId: string; value?: string; error?: string }[] }>(`/api/audits/${audit!.id}/suggest`, { issueIds: ids.slice(k, k + 5) });
+        setDrafts((d) => ({ ...d, ...Object.fromEntries(r.suggestions.filter((x) => x.value).map((x) => [x.issueId, x.value!])) }));
+        const bad = r.suggestions.find((x) => x.error); if (bad) setMsg({ ok: false, text: bad.error! });
+      }
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    setBusy("");
+  };
+  const ready = [...sel].filter((id) => drafts[id]?.trim() && drafts[id].length <= FIX_LIMIT[open.find((i) => i.id === id)?.fixable ?? "title"]);
+  const apply = async () => {
+    setBusy("apply"); setMsg(null);
+    try {
+      const r = await api.post<{ results: { issueId: string; ok: boolean; error?: string }[] }>(`/api/audits/${audit!.id}/apply`, { fixes: ready.map((id) => ({ issueId: id, value: drafts[id] })) });
+      const okIds = new Set(r.results.filter((x) => x.ok).map((x) => x.issueId)); const bad = r.results.filter((x) => !x.ok);
+      setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((i) => (okIds.has(i.id) ? { ...i, resolved: true } : i)) } } : a);
+      setSel((s) => new Set([...s].filter((id) => !okIds.has(id)))); setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !okIds.has(k))));
+      setMsg(bad.length ? { ok: false, text: `${okIds.size} applied. ${bad.length} failed: ${bad[0].error}` } : { ok: true, text: `Applied ${okIds.size} change(s) to Ghost.` });
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    setBusy("");
+  };
+  const link = (u: string) => (/^https?:\/\//.test(u) ? u : "#");
+  return (
+    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`SEO audit for ${site.name}`}>
+      <h2>SEO audit — {site.name}</h2>
+      <p className="muted small">Reads every public page of the site and lists what keeps it out of search. Nothing is changed until you apply fixes.</p>
+      <div className="row wrap"><button className="primary" onClick={run} disabled={busy === "run" || audit?.status === "running"}>{audit?.status === "running" ? `Checking… ${audit.progress.done}/${audit.progress.total || "?"}` : audit ? "Run again" : "Run audit"}</button>
+        {rep && <span className="muted small">{rep.summary.pages} pages checked · {new Date(audit!.created).toLocaleString()}</span>}</div>
+      {audit?.status === "failed" && <p className="error">{audit.error}</p>}
+      {rep && <>
+        {rep.notes.map((n) => <p key={n} className="muted small">{n}</p>)}
+        <div className="row wrap tabs" role="tablist">{(["all", "fix", "improve"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "all" ? `All (${open.length})` : t === "fix" ? `To fix (${open.filter((i) => i.severity === "fix").length})` : `To improve (${open.filter((i) => i.severity === "improve").length})`}</button>)}</div>
+        {!rep.issues.length && <p className="okmsg">No problems found. 🎉</p>}
+        <div className="row wrap">
+          <button disabled={!fixableOpen.length} onClick={() => setSel(new Set(fixableOpen.map((i) => i.id)))}>Select all text fixes ({fixableOpen.length})</button>
+          <button disabled={!sel.size || busy !== ""} onClick={suggest}>{busy === "suggest" ? "Drafting…" : `Draft ${sel.size || ""} with AI`}</button>
+          <button className="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to Ghost`}</button></div>
+        {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
+        <ul className="issues">{shown.map((i) => {
+          const lim = i.fixable ? FIX_LIMIT[i.fixable] : 0; const d = drafts[i.id];
+          return (
+            <li key={i.id} className={"issue " + i.severity + (i.resolved ? " done" : "")}>
+              <div className="ihead">
+                {i.fixable && !i.resolved && <input type="checkbox" aria-label={`Select ${CODE_LABEL[i.code] ?? i.code}`} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />}
+                <span className={"sev " + i.severity}>{i.resolved ? "Fixed" : i.severity === "fix" ? "To fix" : "To improve"}</span>
+                <b>{CODE_LABEL[i.code] ?? i.code}</b>
+                <a className="muted small" href={link(i.url)} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(i.url).pathname; } catch { return i.url; } })()}</a>
+              </div>
+              <p className="small">{i.message}</p>
+              {i.detail && i.fixable && <p className="muted small">Now: “{i.detail}”</p>}
+              {d !== undefined && !i.resolved && <label className="small">Suggested text<input value={d} onChange={(e) => setDrafts({ ...drafts, [i.id]: e.target.value })} /><span className={d.length > lim ? "error" : "muted"}>{d.length}/{lim}</span></label>}
+            </li>); })}
+        </ul></>}
+      <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
     </div></div>
   );
 }

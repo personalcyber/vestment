@@ -3,3 +3,6 @@ data
 dist
 *.log
 .env
+audit.png
+gallery.png
+editor.png

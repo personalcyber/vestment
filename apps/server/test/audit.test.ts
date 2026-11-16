@@ -1,0 +1,109 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { createServer, type Server } from "node:http";
+import { runAudit, cleanSuggestion, LIMITS, type Report } from "../src/audit.ts";
+
+const page = (o: { title?: string; desc?: string; h1?: string[]; og?: boolean; imgs?: string; body?: string; robots?: string }) =>
+  `<!doctype html><html><head>${o.title === undefined ? "<title>A valid page title here</title>" : `<title>${o.title}</title>`}${o.desc ? `<meta name="description" content="${o.desc}">` : ""}${o.og === false ? "" : '<meta property="og:image" content="https://x/y.png">'}${o.robots ? `<meta name="robots" content="${o.robots}">` : ""}</head><body><header><nav><a href="/about/">About</a></header><main>${(o.h1 ?? ["Main heading"]).map((h) => `<h1>${h}</h1>`).join("")}${o.imgs ?? ""}<p>Some real body text about the page so excerpts have content.</p>${o.body ?? ""}</main></body></html>`;
+const GOOD_DESC = "A clear, helpful description of this page that is comfortably within the recommended range for search results.";
+const DUP_DESC = "This is a duplicated meta description that is long enough to be valid but is reused across two pages.";
+let srv: Server; let base = ""; let robots: "none" | "ok" | "nosm" = "ok"; const hits: string[] = [];
+const sitemap = (urls: string[]) => `<?xml version="1.0"?><urlset>${urls.map((u) => `<url><loc>https://elsewhere.example${u}</loc></url>`).join("")}</urlset>`; // different origin on purpose
+
+beforeAll(async () => {
+  const pages: Record<string, string> = {
+    "/": page({ title: "My Site Home Page", desc: "Short", h1: ["Welcome"], imgs: '<img src="a.png" alt="ok">' }),
+    "/good-post/": page({ title: "A Good Post About Gardens", desc: `${GOOD_DESC} Variant 1.`, body: '<a href="/dup-a/">link</a><a href="https://other.example/x">ext</a><a href="mailto:a@b.co">m</a>' }),
+    "/bad-post/": page({ title: "", h1: [], og: false, robots: "noindex", imgs: '<img src="a.png"><img src="b.png" alt=""><img src="c.png" alt="has">', body: '<a href="#">x</a><a href="">y</a><a href="/missing-page/">gone</a><a name="anchor-no-href">z</a>' }),
+    "/dup-a/": page({ title: "Same Title On Two Pages", desc: DUP_DESC, body: '<a href="/missing-page/">gone</a>' }),
+    "/dup-b/": page({ title: "Same Title On Two Pages", desc: DUP_DESC }),
+    "/long-title/": page({ title: "An extremely long title that goes well beyond what search engines will display in results", desc: `${GOOD_DESC} Variant 2.`, h1: ["One", "Two"] }),
+    "/about/": page({ title: "About Us And Our Team", desc: `${GOOD_DESC} Variant 3.` }),
+    "/tag/news/": page({ title: "News Archive Page", desc: `${GOOD_DESC} Variant 4.` }),
+    "/huge/": page({ title: "Huge page title ok", desc: `${GOOD_DESC} Variant 5.`, body: "<p>" + "x".repeat(3 * 1024 * 1024) + "</p>" }),
+  };
+  srv = createServer((req, res) => {
+    const url = req.url ?? "/"; hits.push(`${req.method} ${url}`);
+    const send = (code: number, body: string, type = "text/html") => { res.statusCode = code; res.setHeader("content-type", type); res.end(body); };
+    if (url === "/sitemap.xml") return send(200, `<?xml version="1.0"?><sitemapindex><sitemap><loc>https://elsewhere.example/sitemap-posts.xml</loc></sitemap><sitemap><loc>https://elsewhere.example/sitemap-pages.xml</loc></sitemap><sitemap><loc>https://elsewhere.example/sitemap-tags.xml</loc></sitemap></sitemapindex>`, "application/xml");
+    if (url === "/sitemap-posts.xml") return send(200, sitemap(["/good-post/", "/bad-post/", "/dup-a/", "/dup-b/", "/long-title/", "/gone-in-sitemap/", "/ext/", "/huge/"]), "application/xml");
+    if (url === "/sitemap-pages.xml") return send(200, sitemap(["/about/"]), "application/xml");
+    if (url === "/sitemap-tags.xml") return send(200, sitemap(["/tag/news/"]), "application/xml");
+    if (url === "/robots.txt") return robots === "none" ? send(404, "nope") : send(200, robots === "ok" ? "User-agent: *\nSitemap: https://x/sitemap.xml" : "User-agent: *", "text/plain");
+    if (url === "/ext/") { res.statusCode = 301; res.setHeader("location", "https://evil.example/landing"); return res.end(); }
+    if (url === "/missing-page/" || url === "/gone-in-sitemap/") return send(404, "not found");
+    if (pages[url]) return send(200, pages[url]);
+    send(404, "not found");
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${(srv.address() as any).port}`;
+});
+afterAll(() => { srv.close(); });
+
+const find = (r: Report, code: string, path?: string) => r.issues.filter((i) => i.code === code && (!path || new URL(i.url).pathname === path));
+const has = (r: Report, code: string, path?: string) => find(r, code, path).length > 0;
+
+describe("site audit", () => {
+  let report: Report;
+  beforeAll(async () => { hits.length = 0; report = await runAudit(base); });
+
+  it("discovers pages from the sitemap index, trusting only the site's own origin", () => {
+    expect(report.summary.pages).toBeGreaterThanOrEqual(8); expect(report.pages.map((p) => p.path)).toEqual(expect.arrayContaining(["/", "/good-post/", "/about/", "/tag/news/"]));
+    expect(report.pages.find((p) => p.path === "/tag/news/")?.type).toBe("tag"); expect(report.pages.find((p) => p.path === "/good-post/")).toMatchObject({ type: "post", slug: "good-post" });
+    expect(report.pages.find((p) => p.path === "/about/")?.type).toBe("page"); expect(report.pages.find((p) => p.path === "/")?.type).toBe("home");
+    expect(hits.every((h) => !h.includes("elsewhere"))).toBe(true); // sitemap URLs pointing elsewhere were fetched from our origin only
+  });
+  it("flags missing, short and long titles and descriptions as fix/improve", () => {
+    expect(find(report, "title_missing", "/bad-post/")[0]).toMatchObject({ severity: "fix", fixable: "title" });
+    expect(find(report, "title_long", "/long-title/")[0]).toMatchObject({ severity: "improve", fixable: "title" });
+    expect(find(report, "meta_description_missing", "/bad-post/")[0]).toMatchObject({ severity: "fix", fixable: "meta_description" });
+    expect(has(report, "meta_description_short", "/")).toBe(false); // the home page is reported once, as the site description
+    expect(has(report, "site_description_short")).toBe(true);
+    expect(has(report, "title_missing", "/good-post/")).toBe(false); expect(has(report, "meta_description_missing", "/good-post/")).toBe(false);
+    expect(report.issues.filter((i) => new URL(i.url).pathname === "/good-post/" && i.severity === "fix")).toEqual([]);
+  });
+  it("checks headings, images, sharing image, noindex and placeholder links", () => {
+    expect(find(report, "h1_missing", "/bad-post/")[0].severity).toBe("fix"); expect(find(report, "h1_multiple", "/long-title/")[0].detail).toContain("One");
+    expect(find(report, "img_alt_missing", "/bad-post/")[0].detail).toBe("1"); // alt="" is valid (decorative) and is not flagged
+    expect(has(report, "og_image_missing", "/bad-post/")).toBe(true); expect(has(report, "page_noindex", "/bad-post/")).toBe(true);
+    expect(find(report, "placeholder_link", "/bad-post/")[0].detail).toBe("2"); // "#" and empty; <a name> without href is not a link
+  });
+  it("finds broken internal links with the pages that use them, and ignores external links", () => {
+    const b = find(report, "broken_link", "/missing-page/"); expect(b).toHaveLength(1); expect(b[0].severity).toBe("fix"); expect(b[0].message).toMatch(/2 pages/); expect(b[0].message).toContain("/bad-post/");
+    expect(hits.some((h) => h.includes("other.example"))).toBe(false); expect(has(report, "broken_link", "/dup-a/")).toBe(false); // a page that loaded fine is never a broken link
+  });
+  it("reports sitemap entries that fail or redirect off-site, and never follows the off-site redirect", () => {
+    expect(find(report, "page_error", "/gone-in-sitemap/")[0].detail).toBe("HTTP 404");
+    expect(find(report, "page_error", "/ext/")[0].detail).toMatch(/redirects to https:\/\/evil\.example/); expect(hits.some((h) => h.includes("evil"))).toBe(false);
+  });
+  it("detects duplicate titles and descriptions across pages", () => {
+    expect(find(report, "duplicate_title").map((i) => new URL(i.url).pathname).sort()).toEqual(["/dup-a/", "/dup-b/"]);
+    expect(find(report, "duplicate_description")).toHaveLength(2);
+  });
+  it("handles oversized pages without crashing, and checks robots.txt and the site description", async () => {
+    expect(report.pages.find((p) => p.path === "/huge/")?.excerpt.length).toBeLessThanOrEqual(1500);
+    expect(has(report, "robots_missing")).toBe(false); expect(has(report, "site_description_short")).toBe(true); expect(find(report, "site_description_short")[0].fixable).toBe("site_description");
+    robots = "none"; expect(has(await runAudit(base), "robots_missing")).toBe(true);
+    robots = "nosm"; expect(has(await runAudit(base), "robots_no_sitemap")).toBe(true); robots = "ok";
+  });
+  it("is deterministic, with stable issue ids and fixes sorted before improvements", async () => {
+    const again = await runAudit(base); expect(again.issues.map((i) => i.id)).toEqual(report.issues.map((i) => i.id));
+    expect(new Set(report.issues.map((i) => i.id)).size).toBe(report.issues.length);
+    const firstImprove = report.issues.findIndex((i) => i.severity === "improve"); expect(report.issues.slice(firstImprove).every((i) => i.severity === "improve")).toBe(true);
+    expect(report.summary).toMatchObject({ fix: report.issues.filter((i) => i.severity === "fix").length, improve: report.issues.filter((i) => i.severity === "improve").length });
+  });
+  it("reports progress and respects page limits", async () => {
+    const seen: number[] = []; const r = await runAudit(base, { maxPages: 3, onProgress: (d) => seen.push(d) });
+    expect(r.pages.length).toBeLessThanOrEqual(3); expect(seen.at(-1)).toBe(3); expect(r.notes.join()).toMatch(/Only the first 3 pages/);
+  });
+  it("copes with an unreachable site", async () => {
+    const r = await runAudit("http://127.0.0.1:1"); expect(r.issues.some((i) => i.code === "sitemap_missing" || i.code === "page_error")).toBe(true);
+  });
+});
+
+describe("suggestion cleanup", () => {
+  it("strips quotes and labels and cuts at a word boundary within the limit", () => {
+    expect(cleanSuggestion('"Fresh bread, baked daily"', "title")).toBe("Fresh bread, baked daily");
+    expect(cleanSuggestion("Meta description: Learn how to grow tomatoes.", "meta_description")).toBe("Learn how to grow tomatoes.");
+    const long = cleanSuggestion("word ".repeat(80), "meta_description"); expect(long.length).toBeLessThanOrEqual(LIMITS.descMax); expect(long.endsWith("word")).toBe(true);
+    expect(cleanSuggestion("x ".repeat(60), "title").length).toBeLessThanOrEqual(LIMITS.titleMax);
+  });
+});

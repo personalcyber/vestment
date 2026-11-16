@@ -63,3 +63,9 @@ export async function runChat(o: { config: LlmConfig; system: string; messages: 
   }
   return { reply: "I stopped after several steps without finishing. Your theme keeps any changes made so far (undo with Ctrl+Z).", steps, stoppedEarly: true };
 }
+
+/** One plain completion (no tools), for drafting short text. */
+export async function simpleCompletion(config: LlmConfig, system: string, user: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const m = await complete(config, { model: config.model, messages: [{ role: "system", content: system }, { role: "user", content: user }], temperature: 0.4, stream: false }, fetchImpl);
+  return String(m.content ?? "").trim();
+}

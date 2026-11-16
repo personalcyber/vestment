@@ -20,7 +20,8 @@ Self-hosted visual theme editor for [Ghost](https://ghost.org). Build a site fro
 | **Starter portfolio**: Blank + 7 designed, fully editable starters (Simple site, Newsletter, Magazine, Personal blog, Product landing, Portfolio, Membership) with live thumbnails in a "New theme" gallery | done |
 | **MCP server** (`POST /mcp`, stateless Streamable HTTP; bearer API token; refuses foreign browser origins) exposing 11 tools: list/create/get/edit/undo/validate themes, section catalog, deploy (needs explicit `confirmReplace` to replace a live theme), create/publish posts | done |
 | **AI assistant** in the editor: any OpenAI-compatible model (Ollama local by default, OpenRouter, custom), tool-calling loop over the same command layer as the UI; each edit is one undo step; can only edit the open theme (no deploy/publish); settings + test-connection UI; key encrypted at rest | done |
-| Site audit, SEO, menus nesting, menus, forms, search, i18n UI, … | not started (M1–M5) |
+| **SEO site audit**: crawls a site's public pages (sitemap → pages, same-origin only, size/time limits, never follows off-site redirects) and reports titles, meta descriptions, headings, alt text, sharing image, noindex, placeholder and broken links, duplicates, sitemap, robots.txt, site description, www/http redirects as *To fix* / *To improve*; **AI drafts** titles/descriptions from each page's own content, you edit and approve, and only then are they written to Ghost (post/page/tag/site fields chosen by the server); also an MCP tool (`run_site_audit`, read-only) | done (see limits) |
+| Menus nesting, menus, forms, search, i18n UI, … | not started (M1–M5) |
 
 ## Run
 
@@ -48,6 +49,7 @@ node scripts/e2e-m2.cjs  # page menu, copy/paste style, Motion/Advanced, live Gh
 node scripts/e2e-m2b.cjs # menu + redirects, live-theme confirmation, background deploy (own mock Ghost); fresh server
 node scripts/e2e-m3.cjs  # starter gallery (Blank + starters), dashboard, Ghost settings; fresh server
 node scripts/e2e-m4.cjs  # AI settings + assistant with a mock tool-calling model; fresh server
+node scripts/e2e-m5.cjs  # SEO audit dialog end to end (spawns its own server, mock site + Ghost + model)
 ```
 
 ## Layout
@@ -61,6 +63,7 @@ node scripts/e2e-m4.cjs  # AI settings + assistant with a mock tool-calling mode
 - SVG uploads are rejected (can carry script); a sanitizing path can be added later.
 - `gscan` still reports one warning (custom font settings); tracked for M3 (FR-DS-05).
 - **AI/MCP:** tested with scripted mock models and a protocol-level MCP test, **not with a real LLM or a real MCP client** (no model or client was available while building). Small local models can be unreliable at structured tool calls; a 7B+ instruction/tool-tuned model (or OpenRouter) is recommended. External agents (Claude Code, Hermes Agent) work by *connecting to* the MCP server; they are not used as the assistant's own backend model.
+- **Audit:** verified against mock sites only. Not yet implemented from FR-SEO: auto-fixing broken links into redirects, generating a missing sharing image, fixing heading levels, AI alt text, tag/author description fixes beyond meta fields, robots.txt editor, llms.txt, Core Web Vitals speed test, and the "show in editor" jump. Author pages can't be auto-fixed (Ghost needs staff access). The www/http checks are skipped for localhost/IPs. Audits crawl at most 150 pages and check 200 internal links.
 - MCP is stateless and returns plain JSON (no SSE streaming, no server-initiated messages).
 - The assistant has no screenshot/vision input, no image-to-prices reading, and no site audit tools yet.
 - `node:sqlite` is experimental in Node 22.

@@ -5,6 +5,7 @@
   "dependencies": {
     "@ghost-editor/core": "*",
     "@hono/node-server": "^1.13.0",
+    "cheerio": "^1.2.0",
     "gscan": "^6.7.0",
     "hono": "^4.6.0",
     "zod": "^3.24.0",

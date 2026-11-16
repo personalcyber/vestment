@@ -14,7 +14,8 @@ import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
 import { ASSISTANT_TOOLS, bindTheme, buildTools, type Services } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
-import { LlmError, PROVIDERS, runChat, type LlmConfig } from "./llm.ts";
+import { LlmError, PROVIDERS, runChat, simpleCompletion, type LlmConfig } from "./llm.ts";
+import { cleanSuggestion, LIMITS, runAudit, type Issue, type Report } from "./audit.ts";
 
 export interface AppDeps { db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean }
 type Row = Record<string, any>;
@@ -526,9 +527,87 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     undo: undoTheme,
     validate: validateById,
     deploy: async (id, o, by) => { try { const d = await startDeploy(id, o.siteId, o.activate, o.confirmReplace, by); await d.done; return deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!); } catch (e) { throw readable(e); } },
+    runAudit: async (sid, by) => { const a = startAudit(sid, by); await a.done; const r = loadAudit(a.id).report; if (!r) throw new Error(loadAudit(a.id).error ?? "Audit failed"); return { auditId: a.id, summary: r.summary, notes: r.notes, issues: r.issues.slice(0, 60).map((i) => ({ severity: i.severity, code: i.code, url: i.url, message: i.message })), truncated: r.issues.length > 60 }; },
     createPost: async (sid, p, by) => { const r = await ghost.createPost(conn(sid), { title: p.title, html: p.html, status: p.publish ? "published" : "draft", tags: p.tags }); audit(by, "post.created", { siteId: sid, published: p.publish }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
   };
   const tools = buildTools(svc);
+
+
+  // ---------- SEO / site audit (FR-SEO-01..04) ----------
+  const auditRunning = new Set<string>();
+  const loadAudit = (id: string): { row: Row; report?: Report; error?: string } => {
+    const row = one("SELECT * FROM audits WHERE id=?", id) ?? fail(404, "Audit not found");
+    return { row, report: row.report ? (JSON.parse(row.report) as Report) : undefined, error: row.error ?? undefined };
+  };
+  const auditView = (id: string, full = true) => {
+    const { row, report, error } = loadAudit(id);
+    return { id: row.id, siteId: row.site_id, status: row.status, progress: { done: row.done, total: row.total }, error, created: row.created, summary: report?.summary, ...(full ? { report } : {}) };
+  };
+  const startAudit = (siteId: string, by: string) => {
+    const site = one("SELECT * FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
+    if (auditRunning.has(siteId)) return fail(409, "An audit is already running for this site");
+    const id = uid(); auditRunning.add(siteId);
+    run("INSERT INTO audits(id,site_id,status,created) VALUES(?,?,'running',?)", id, siteId, now());
+    const done = (async () => {
+      try {
+        const r = await runAudit(site.ghost_url, { onProgress: (d, t) => run("UPDATE audits SET done=?, total=? WHERE id=?", d, t, id) });
+        run("UPDATE audits SET status='done', report=? WHERE id=?", JSON.stringify(r), id);
+        audit(by, "audit.done", { siteId, id, fix: r.summary.fix, improve: r.summary.improve });
+      } catch (e) { run("UPDATE audits SET status='failed', error=? WHERE id=?", (e as Error).message.slice(0, 300), id); }
+      finally { auditRunning.delete(siteId); // keep the 10 most recent audits per site
+        run("DELETE FROM audits WHERE site_id=? AND id NOT IN (SELECT id FROM audits WHERE site_id=? ORDER BY created DESC LIMIT 10)", siteId, siteId); }
+    })();
+    return { id, done };
+  };
+  app.post("/api/sites/:id/audit", (c) => { const a = startAudit(c.req.param("id"), actor(c)); a.done.catch(() => {}); return c.json(auditView(a.id, false), 202); });
+  app.get("/api/sites/:id/audits", (c) => c.json(q("SELECT id FROM audits WHERE site_id=? ORDER BY created DESC LIMIT 10", c.req.param("id")).map((r) => auditView(r.id, false))));
+  app.get("/api/audits/:id", (c) => c.json(auditView(c.req.param("id"))));
+
+  const FIX_MAX = { title: LIMITS.titleMax, meta_description: LIMITS.descMax, site_description: LIMITS.descMax } as const;
+  const issueOf = (report: Report, id: string) => report.issues.find((i) => i.id === id);
+  /** AI drafts text for fixable issues. Nothing is written anywhere until the owner approves and applies it. */
+  app.post("/api/audits/:id/suggest", async (c) => {
+    const b = z.object({ issueIds: z.array(z.string()).min(1).max(20) }).parse(await c.req.json());
+    const { report, row } = loadAudit(c.req.param("id")); if (!report) return fail(409, "The audit has not finished");
+    const cfg = llmConfig(); const out: { issueId: string; value?: string; current?: string; error?: string }[] = [];
+    const home = report.pages.find((p) => p.type === "home");
+    for (const id of b.issueIds) {
+      const issue = issueOf(report, id); if (!issue || !issue.fixable) { out.push({ issueId: id, error: "This issue can't be fixed with AI text" }); continue; }
+      const pg = report.pages.find((p) => p.url === issue.url);
+      const kind = issue.fixable; const max = FIX_MAX[kind];
+      const system = "You write concise SEO metadata for web pages. Reply with ONLY the requested text: no quotes, no label, no explanation. Use only facts that appear in the page content provided. Never invent features, prices, statistics, names or claims. Write in the same language as the page.";
+      const user = `Write a ${kind === "title" ? "page title" : kind === "site_description" ? "site description (what the site is and who it is for)" : "meta description"} of at most ${max} characters${kind === "title" ? "" : " (aim for " + LIMITS.descMin + "–" + max + ")"}.\n\nSite description: ${home?.description || "(none)"}\nPage URL path: ${pg?.path ?? new URL(issue.url).pathname}\nPage heading: ${pg?.h1 || "(none)"}\nCurrent ${kind === "title" ? "title" : "description"}: ${issue.detail || "(none)"}\nPage content:\n${pg?.excerpt || home?.excerpt || "(not available)"}`;
+      try { const raw = await simpleCompletion(cfg, system, user); const value = cleanSuggestion(raw, kind); out.push(value ? { issueId: id, value, current: issue.detail } : { issueId: id, error: "The model returned nothing usable" }); }
+      catch (e) { out.push({ issueId: id, error: e instanceof LlmError ? e.message : "Could not draft this" }); if (e instanceof LlmError) break; }
+    }
+    audit(actor(c), "audit.suggest", { auditId: row.id, count: b.issueIds.length });
+    return c.json({ suggestions: out });
+  });
+  /** Write approved text to Ghost. The server maps each issue to the exact Ghost field; the client only supplies the text. */
+  app.post("/api/audits/:id/apply", async (c) => {
+    const b = z.object({ fixes: z.array(z.object({ issueId: z.string(), value: z.string().trim().min(1).max(500) })).min(1).max(50) }).parse(await c.req.json());
+    const { report, row } = loadAudit(c.req.param("id")); if (!report) return fail(409, "The audit has not finished");
+    const gc = conn(row.site_id); const sid = row.site_id as string; const results: { issueId: string; ok: boolean; error?: string }[] = [];
+    for (const f of b.fixes) {
+      const issue = issueOf(report, f.issueId);
+      try {
+        if (!issue || !issue.fixable) throw new Error("This issue can't be fixed automatically");
+        const max = FIX_MAX[issue.fixable]; if (f.value.length > max) throw new Error(`Too long: ${f.value.length}/${max} characters`);
+        const field = issue.fixable === "title" ? "meta_title" : "meta_description";
+        if (issue.fixable === "site_description") await ghost.putSettings(gc, { description: f.value }, staffToken(sid));
+        else if (issue.type === "home") await ghost.putSettings(gc, { [field]: f.value }, staffToken(sid));
+        else if ((issue.type === "post" || issue.type === "page" || issue.type === "tag") && issue.slug) {
+          const kind = issue.type === "post" ? "posts" : issue.type === "page" ? "pages" : "tags";
+          const ent = await ghost.findBySlug(gc, kind, issue.slug); if (!ent) throw new Error(`“${issue.slug}” was not found in Ghost`);
+          await ghost.updateEntity(gc, kind, ent, { [field]: f.value });
+        } else throw new Error(`Fixing ${issue.type} pages isn't supported`);
+        issue.resolved = true; results.push({ issueId: f.issueId, ok: true });
+      } catch (e) { results.push({ issueId: f.issueId, ok: false, error: (e as Error).message }); }
+    }
+    run("UPDATE audits SET report=? WHERE id=?", JSON.stringify(report), row.id);
+    audit(actor(c), "audit.apply", { auditId: row.id, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length }); // not the text itself
+    return c.json({ results });
+  });
 
   // ---------- MCP server (FR-AI-04): external assistants (Claude Code, Hermes Agent, …) connect here with the API token ----------
   app.post("/mcp", async (c) => {
