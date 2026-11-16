@@ -114,3 +114,36 @@ describe("text stays readable on brand/gradient backgrounds", () => {
     expect(at(".gb-bg-gradient .gb-lead")).toBeGreaterThan(at(".gb-cta p{"));
   });
 });
+
+describe("icon and browser-colour tags", () => {
+  it("adds the Apple touch icon (only when the site has an icon) and a brand theme-color to every page", () => {
+    const t = applyCommand(createTheme("T", "t"), { op: "updateDesign", patch: { brand: "#ff0066" } });
+    const def = buildTheme(t).files.get("default.hbs") as string;
+    expect(def).toMatch(/<meta name="theme-color" content="\{\{#if @custom\.brand_color\}\}\{\{@custom\.brand_color\}\}\{\{else\}\}#ff0066\{\{\/if\}\}">/);
+    expect(def).toContain('{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}');
+    expect(def.indexOf("apple-touch-icon")).toBeLessThan(def.indexOf("{{ghost_head}}")); // Ghost adds the standard favicon itself
+  });
+});
+
+describe("shared archive layout", () => {
+  it("makes tag and author pages follow the Blog layout under their own header", () => {
+    let t = createTheme("T", "t");
+    t = applyCommand(t, { op: "addSection", page: "posts", type: "stats" }); t = applyCommand(t, { op: "addSection", page: "posts", type: "hero" }); // hero is not allowed on tag/author pages
+    const own = buildTheme(t).files; expect(own.get("tag.hbs") as string).not.toContain("gb-s-stats");
+    t = applyCommand(t, { op: "setArchive", mode: "shared" });
+    const f = buildTheme(t).files; const tag = f.get("tag.hbs") as string; const author = f.get("author.hbs") as string;
+    for (const h of [tag, author]) { expect(h).toContain("gb-s-archive-header"); expect(h).toContain("gb-s-stats"); expect(h).toContain("gb-s-post-feed"); expect(h).not.toContain("gb-s-hero"); }
+    expect(tag).toContain("{{#tag}}"); expect(author).toContain("{{#author}}"); expect(tag).not.toContain("{{#author}}"); // each keeps its own, valid, header markup
+    expect(tag.indexOf("gb-s-archive-header")).toBeLessThan(tag.indexOf("gb-s-stats")); // header first
+    expect((f.get("index.hbs") as string)).toContain("gb-s-stats"); // the Blog page itself is unchanged
+    expect(applyCommand(t, { op: "setArchive", mode: "own" }).archive).toBe("own"); expect(() => applyCommand(t, { op: "setArchive", mode: "x" as any })).toThrow();
+  });
+  it("still renders a header when the tag page has none of its own, and edits to the Blog layout flow through", () => {
+    let t = createTheme("T", "t"); const hdr = t.pages.tag.find((s) => s.type === "archive-header")!;
+    t = applyCommand(t, { op: "removeSection", page: "tag", id: hdr.id }); t = applyCommand(t, { op: "setArchive", mode: "shared" });
+    expect(buildTheme(t).files.get("tag.hbs") as string).toContain("gb-s-archive-header");
+    t = applyCommand(t, { op: "updateSection", id: t.pages.posts[0].id, settings: { columns: 2 } });
+    expect(buildTheme(t).files.get("tag.hbs") as string).toContain("gb-cols-2");
+    expect(renderPage(t, "tag")).not.toMatch(/\{\{/);
+  });
+});

@@ -84,3 +84,15 @@ describe("styles ship with the markup that needs them", () => {
     }
   });
 });
+
+describe("shared archive mode is validator-clean for every starter", () => {
+  for (const t of TEMPLATES) {
+    it(`"${t.id}" with shared tag/author layout`, async () => {
+      const doc = applyCommand(createFromTemplate(t.id, "T", "t"), { op: "setArchive", mode: "shared" });
+      const { files } = buildTheme(doc); const r = await validateTheme(files); expect(r.errors, JSON.stringify(r.errors)).toEqual([]);
+      for (const p of PAGE_TYPES) expect(renderPage(doc, p), `${t.id}/${p}`).not.toMatch(/\{\{/);
+      const css = files.get("assets/css/screen.css") as string;
+      for (const f of ["tag.hbs", "author.hbs"]) for (const m of String(files.get(f)).matchAll(/class="([^"]*)"/g)) for (const c of m[1].split(/\s+/)) if (/^gb-[a-z0-9-]+$/.test(c) && !/^(gb-s-.+|gb-bg-none|gb-code-.+|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-.+|gb-pcols-.+|gb-plans|gb-has-toc)$/.test(c)) expect(new RegExp(`\\.${c}(?![\\w-])`).test(css), `${t.id}:${f}:${c}`).toBe(true);
+    });
+  }
+});

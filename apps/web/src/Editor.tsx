@@ -18,7 +18,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [sel, setSel] = useState<Selection>({ kind: "design" });
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [report, setReport] = useState<Report | null>(null);
-  const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
+  const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
   const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
   const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
   const [help, setHelp] = useState(false);
@@ -101,6 +101,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const list: Section[] = t.pages[page];
   const allSections = [t.header, t.footer, ...Object.values(t.pages).flat()];
   const selected = sel?.kind === "section" ? allSections.find((s) => s.id === sel.id) : undefined;
+  const sharedHere = t.archive === "shared" && (page === "tag" || page === "author");
   const addable = meta.filter((m) => !m.global && (m.pages.includes("*") || m.pages.includes(page)));
 
   const pageOf = (id: string) => (Object.keys(t.pages) as (keyof typeof t.pages)[]).find((p) => t.pages[p].some((x) => x.id === id));
@@ -136,7 +137,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const runDeploy = async (confirmReplace = false) => {
     setDeploy((d) => ({ ...d, running: true, steps: [], error: undefined, liveTheme: undefined, warn: false, done: false }));
     try {
-      let v = await api.post<{ id: string; steps: Step[]; status: string; error?: string }>(`/api/themes/${themeId}/deploy`, { siteId: deploy.siteId || undefined, activate: deploy.activate, confirmReplace, wait: false });
+      let v = await api.post<{ id: string; steps: Step[]; status: string; error?: string }>(`/api/themes/${themeId}/deploy`, { siteId: deploy.siteId || undefined, activate: deploy.activate, applyRoutes: !!deploy.applyRoutes, confirmReplace, wait: false });
       // The deploy runs in the background: keep editing while we poll its steps.
       while (v.status === "running") {
         setDeploy((d) => ({ ...d, steps: v.steps }));
@@ -187,6 +188,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
           <h3>Pages</h3>
           <ul className="pages">{PAGES.map((p) => (
             <li key={p}><button aria-current={p === page} className={p === page ? "on" : ""} onClick={() => { setPage(p); setSel(null); }}><span>{PAGE_INFO[p].label}</span><span className="muted small">{PAGE_INFO[p].addr}</span></button></li>))}</ul>
+          <label className="check small" title="Blog, tag and author pages use one layout so it never jumps between them"><input type="checkbox" checked={t.archive === "shared"} onChange={(e) => void send([{ op: "setArchive", mode: e.target.checked ? "shared" : "own" }])} /> Tag &amp; author pages share the Blog layout</label>
           <h3>Global</h3>
           <ul className="sections">
             <SectionRow s={t.header} meta={meta} active={selected?.id === t.header.id} onClick={() => setSel({ kind: "section", id: t.header.id })} />
@@ -194,7 +196,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
           </ul>
           <h3>Sections</h3>
           <ul className="sections">
-            {list.map((s, i) => (<Fragment key={s.id}>
+            {sharedHere && <li className="muted small">Everything below the header follows the Blog layout. Edit it on the Blog page.</li>}
+            {(sharedHere ? list.filter((x) => x.type === "archive-header") : list).map((s, i) => (<Fragment key={s.id}>
               <SectionRow s={s} meta={meta} active={selected?.id === s.id} onClick={() => setSel({ kind: "section", id: s.id })} onContext={(e) => { e.preventDefault(); setSel({ kind: "section", id: s.id }); setMenu({ x: e.clientX, y: e.clientY, id: s.id }); }}
                 drag={{ dragging: dragId === s.id, onStart: () => setDragId(s.id), onEnd: () => setDragId(null), onDrop: () => { if (dragId && dragId !== s.id) void send([{ op: "moveSection", page, id: dragId, index: i }]); setDragId(null); } }}>
                 <button disabled={i === 0} title="Move up" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i - 1 }]); }}>↑</button>
@@ -204,14 +207,14 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
               </SectionRow>
               {selected?.id === s.id && <Layers section={s} meta={meta.find((m) => m.type === s.type)} label={itemLabel} onItems={(k, items) => setItems(s, k, items)} />}
             </Fragment>))}
-            {!list.length && <li className="muted">Empty page.</li>}
+            {!list.length && !sharedHere && <li className="muted">Empty page.</li>}
           </ul>
-          <details className="add"><summary>+ Add section</summary>
+          {!sharedHere && <details className="add"><summary>+ Add section</summary>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} onClick={() => insertAt(x.type, x.settings)}>★ {x.name}</button>)}
             <h4 className="muted small">Library</h4>
             {addable.map((m) => <button key={m.type} onClick={() => insertAt(m.type, undefined)}><span title={m.category}>{m.label}</span></button>)}
-          </details>
+          </details>}
           <button className="link" onClick={() => setSel({ kind: "design" })}>Design system…</button>
         </aside>
         <main className="center-pane">
@@ -267,6 +270,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
             <h2>Deploy to Ghost</h2>
             <label>Site<select value={deploy.siteId} onChange={(e) => setDeploy((d) => ({ ...d, siteId: e.target.value }))}><option value="">—</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.ghostUrl})</option>)}</select></label>
             <label className="check"><input type="checkbox" checked={deploy.activate} onChange={(e) => setDeploy((d) => ({ ...d, activate: e.target.checked }))} /> Activate after upload (replaces the live theme)</label>
+            <label className="check"><input type="checkbox" checked={!!deploy.applyRoutes} onChange={(e) => setDeploy((d) => ({ ...d, applyRoutes: e.target.checked }))} /> Also apply this theme's routes (adds /blog/). Replaces the site's routing settings; the old file is backed up.</label>
             {deploy.liveTheme !== undefined && <p className="error">“{deploy.liveTheme}” is the live theme on this site. Deploying will replace it.</p>}
             <ol className="steps">{deploy.steps.map((s) => <li key={s.name} className={s.status}>{s.status === "done" ? "✓" : s.status === "failed" ? "✗" : s.status === "skipped" ? "–" : s.status === "running" ? "…" : "•"} {s.name}{s.ms !== undefined ? ` (${s.ms} ms)` : ""}{s.note ? ` — ${s.note}` : ""}</li>)}</ol>
             {deploy.error && <p className="error">{deploy.error}</p>}
@@ -449,6 +453,8 @@ function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClo
         {f.kind === "code" ? <textarea rows={4} spellCheck={false} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
           : f.kind === "color" ? <input type="color" value={/^#[0-9a-f]{6}$/i.test(v[f.key]) ? v[f.key] : "#000000"} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
           : <input value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}</label>)}
+      {v && <SampleContent siteId={siteId} onDone={onDone} />}
+      {v && <GhostImages siteId={siteId} values={v} onChange={(k, url) => { setV({ ...v, [k]: url }); setOrig({ ...orig, [k]: url }); }} />}
       {err && <p className="error">{err}</p>}
       <div className="row"><button className="primary" disabled={!v || !changed.length || busy} onClick={async () => {
         setBusy(true); setErr("");
@@ -492,5 +498,49 @@ function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onThem
         <button className="primary" disabled={busy || !text.trim()}>Send</button>
       </form>
     </aside>
+  );
+}
+
+const IMG_ROWS: { kind: "icon" | "logo" | "cover"; key: string; label: string; hint: string }[] = [
+  { kind: "icon", key: "icon", label: "Publication icon", hint: "Square PNG/JPEG, 512×512 or larger. Used for favicons." },
+  { kind: "logo", key: "logo", label: "Logo", hint: "Shown in the header." },
+  { kind: "cover", key: "cover_image", label: "Cover image", hint: "Social sharing / banner." },
+];
+function GhostImages({ siteId, values, onChange }: { siteId: string; values: Record<string, string>; onChange: (key: string, url: string) => void }) {
+  const [busy, setBusy] = useState(""); const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const up = async (r: (typeof IMG_ROWS)[number], file: File) => {
+    setBusy(r.kind); setNote(null);
+    try { const x = await api.postFile<{ url: string; width: number; height: number; warnings: string[] }>(`/api/sites/${siteId}/ghost-images/${r.kind}`, file); onChange(r.key, x.url); setNote({ ok: !x.warnings.length, text: x.warnings[0] ?? `${r.label} updated (${x.width}×${x.height}).` }); }
+    catch (e) { setNote({ ok: false, text: (e as Error).message }); }
+    setBusy("");
+  };
+  const del = async (r: (typeof IMG_ROWS)[number]) => { setBusy(r.kind); setNote(null); try { await api.del(`/api/sites/${siteId}/ghost-images/${r.kind}`); onChange(r.key, ""); setNote({ ok: true, text: `${r.label} removed.` }); } catch (e) { setNote({ ok: false, text: (e as Error).message }); } setBusy(""); };
+  return (
+    <fieldset className="gimgs"><legend>Images</legend>
+      {IMG_ROWS.map((r) => (
+        <div key={r.kind} className="gimg">
+          <span className="gthumb">{values[r.key] ? <img src={values[r.key]} alt={`${r.label} preview`} /> : <span className="muted small">none</span>}</span>
+          <span className="ginfo"><b>{r.label}</b><span className="muted small">{r.hint}</span></span>
+          <label className="btn filebtn">{busy === r.kind ? "Working…" : values[r.key] ? "Replace" : "Upload"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={!!busy} aria-label={`Upload ${r.label}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void up(r, f); }} /></label>
+          {values[r.key] && <button disabled={!!busy} onClick={() => del(r)} className="danger">Remove</button>}
+        </div>))}
+      {note && <p className={note.ok ? "okmsg small" : "error small"} role="status">{note.text}</p>}
+    </fieldset>
+  );
+}
+
+function SampleContent({ siteId, onDone }: { siteId: string; onDone: (m: string) => void }) {
+  const [count, setCount] = useState<number | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const load = () => api.get<{ count: number }>(`/api/sites/${siteId}/sample-content`).then((r) => setCount(r.count)).catch((e) => setErr(e.message));
+  useEffect(() => { void load(); }, [siteId]);
+  const add = async () => { setBusy(true); setErr(""); try { const r = await api.post<{ created: number }>(`/api/sites/${siteId}/sample-content`, { count: 6 }); onDone(`Added ${r.created} sample posts`); await load(); } catch (e) { setErr((e as Error).message); await load(); } setBusy(false); };
+  const remove = async () => { if (!confirm("Remove all sample posts and their demo tags from the site? Your own posts are not touched.")) return; setBusy(true); setErr(""); try { const r = await api.del<{ removed: number }>(`/api/sites/${siteId}/sample-content`); onDone(`Removed ${r.removed} sample posts`); await load(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  return (
+    <fieldset className="gimgs"><legend>Sample content</legend>
+      <p className="muted small">Fill the site with demo posts to judge every page of your theme, then remove them in one click. Nobody is emailed.</p>
+      <div className="row wrap"><span className="small">{count === null ? "Checking…" : count ? `${count} sample posts on the site` : "No sample posts"}</span>
+        <button disabled={busy || count === null || count > 0} onClick={add}>Add sample posts</button><button className="danger" disabled={busy || !count} onClick={remove}>Remove sample posts</button></div>
+      {err && <p className="error small" role="status">{err}</p>}
+    </fieldset>
   );
 }

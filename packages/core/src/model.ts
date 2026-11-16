@@ -69,6 +69,8 @@ export const Theme = z.object({
   ghostSettings: z.array(z.enum(["brand_color"])).default(["brand_color"]),
   /** Ghost navigation to push on deploy (null = leave Ghost's menu alone). FR-MN-01. */
   menu: z.object({ navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30) }).nullable().default(null),
+  /** "shared": tag and author pages reuse the Blog page layout (only their header differs), so the layout never jumps between them. */
+  archive: z.enum(["own", "shared"]).default("own"),
   /** Redirects uploaded to Ghost on deploy; the step is skipped when empty. */
   redirects: z.array(Redirect).max(500).default([]),
 });

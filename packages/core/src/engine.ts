@@ -1,5 +1,5 @@
 import { PAGE_TEMPLATE, PAGE_TYPES, DEFAULT_STRINGS, type PageType, type Theme, type Section } from "./model.ts";
-import { getDef } from "./registry.ts";
+import { getDef, defaultsFor } from "./registry.ts";
 import type { RenderCtx } from "./sections/types.ts";
 import { baseCss, tokensCss } from "./css.ts";
 import { esc } from "./util.ts";
@@ -51,10 +51,17 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   const headerHtml = chrome(theme.header);
   const footerHtml = chrome(theme.footer);
 
+  /** The sections a page renders. With a shared archive design, tag/author pages use the Blog layout under their own header. */
+  const sectionsFor = (p: PageType): Section[] => {
+    if (theme.archive !== "shared" || (p !== "tag" && p !== "author")) return theme.pages[p];
+    const header = theme.pages[p].find((s) => s.type === "archive-header") ?? { id: `shared-${p}`, type: "archive-header", settings: defaultsFor("archive-header") };
+    const body = theme.pages.posts.filter((s) => { const d = getDef(s.type); return !d.global && s.type !== "archive-header" && (d.pages.includes("*") || d.pages.includes(p)); });
+    return [header, ...body];
+  };
   const bodyClass = (p: PageType) => p;
   for (const p of PAGE_TYPES) {
     const pctx: RenderCtx = { ...ctx, page: p };
-    let { html, css, usesPost } = renderSections(theme, theme.pages[p], pctx);
+    let { html, css, usesPost } = renderSections(theme, sectionsFor(p), pctx);
     if ((p === "post" || p === "page") && !usesPost) {
       // Ghost requires a {{#post}} block in post/page templates: guarantee it (NFR-03).
       const fb = getDef("post-content"); html += fb.render(fb.schema.parse({}), pctx, undefined); css.add(fb.css ?? "");
@@ -98,7 +105,9 @@ ${design.footCode}
   // It is applied via a tiny inline override so the static CSS file stays cacheable.
   const brandVar = `{{#if @custom.brand_color}}{{@custom.brand_color}}{{else}}${design.brand}{{/if}}`;
   const def = files.get("default.hbs") as string;
-  files.set("default.hbs", def.replace("{{ghost_head}}", `<style>${tokensCss(design, brandVar)}</style>\n{{ghost_head}}`));
+  // Ghost's {{ghost_head}} already adds the favicon <link>; add the Apple touch icon and the browser UI colour from the brand.
+  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}`;
+  files.set("default.hbs", def.replace("{{ghost_head}}", `<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n{{ghost_head}}`));
 
   // Images travel with the theme (FR-IMG-06 / NFR-02).
   for (const file of usedAssets) {

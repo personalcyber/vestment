@@ -10,7 +10,7 @@ import { openDb } from "../src/db.ts";
 
 // ---- a mock Ghost Admin API that records what it receives ----
 const received: { path: string; method: string; auth?: string; zipNames?: string[]; body?: any; raw?: string }[] = [];
-let mock: Server; let mockUrl = ""; let failSettings = false;
+let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false;
 beforeAll(async () => {
   mock = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
@@ -28,8 +28,13 @@ beforeAll(async () => {
     if (!req.headers.authorization?.startsWith("Ghost ")) { res.statusCode = 401; return res.end(JSON.stringify({ errors: [{ message: "Unauthorized" }] })); }
     if (req.method === "GET" && req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ title: "Live Post From Ghost", slug: "live", url: "http://x/live/", excerpt: "Real excerpt", published_at: "2026-10-01T00:00:00.000Z", feature_image: null,
       html: `<p>Hello</p><script>alert(1)</script><img src=x onerror="alert(2)"><a href="javascript:alert(3)">x</a>`, primary_author: { name: "Real Author", slug: "ra", url: "http://x/author/ra/" }, primary_tag: { name: "Real Tag", slug: "rt", url: "http://x/tag/rt/", accent_color: "#112233" } }] }));
+    if (req.url?.includes("/settings/routes/yaml")) {
+      if (req.method === "GET") { if (routesOnSite === undefined) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "not found" }] })); } res.setHeader("content-type", "text/yaml"); return res.end(routesOnSite); }
+      rec.raw = body.toString(); if (failRoutes) { res.statusCode = 422; return res.end(JSON.stringify({ errors: [{ message: "Invalid routes file", context: "line 3" }] })); } return res.end("{}");
+    }
     if (req.method === "PUT" && req.url?.includes("/settings/")) { if (failSettings) { res.statusCode = 403; return res.end(JSON.stringify({ errors: [{ message: "Not permitted" }] })); } return res.end(JSON.stringify({ settings: [] })); }
     if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
+    if (req.url?.includes("/images/upload")) { rec.raw = body.toString("latin1"); return res.end(JSON.stringify({ images: [{ url: `${mockUrl}/content/images/uploaded.png` }] })); }
     if (req.url?.includes("/redirects/upload")) return res.end("{}");
     if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "description", value: "A real description" }, { key: "accent_color", value: "#123456" }, { key: "twitter", value: "@real" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
     if (req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ id: "p1", url: "http://x/p1/", status: rec.body?.posts?.[0]?.status }] }));
@@ -285,6 +290,58 @@ describe("templates", () => {
   });
 });
 
+describe("ghost images", () => {
+  const pngBytes = (w: number, h: number) => { const b = new Uint8Array(40); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); new DataView(b.buffer).setUint32(16, w); new DataView(b.buffer).setUint32(20, h); return b; };
+  it("uploads icon/logo/cover to Ghost and saves the setting; validates the file first", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "S", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json(); const u = (k: string) => `/api/sites/${site.id}/ghost-images/${k}`;
+    received.length = 0;
+    const ok = await req("POST", u("icon"), pngBytes(512, 512) as any); expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ url: `${mockUrl}/content/images/uploaded.png`, width: 512, warnings: [] });
+    expect(received.find((r) => r.path?.includes("/images/upload"))!.raw).toContain('name="purpose"'); // icon purpose sent to Ghost
+    expect(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))!.body.settings[0]).toMatchObject({ key: "icon", value: `${mockUrl}/content/images/uploaded.png` });
+    expect((await (await req("POST", u("icon"), pngBytes(256, 256) as any)).json()).warnings[0]).toMatch(/at least 512/);
+    expect((await req("POST", u("icon"), pngBytes(512, 300) as any)).status).toBe(400); // not square
+    expect((await req("POST", u("icon"), pngBytes(40, 40) as any)).status).toBe(400); // too small
+    expect((await req("POST", u("icon"), new TextEncoder().encode("<svg onload=alert(1)>") as any)).status).toBe(415);
+    expect((await req("POST", u("icon"), new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 3, 0, 0]) as any)).status).toBe(415); // JPEG with no readable size
+    received.length = 0;
+    expect((await req("POST", u("logo"), pngBytes(900, 200) as any)).status).toBe(200); expect((await req("POST", u("cover"), pngBytes(2000, 800) as any)).status).toBe(200);
+    expect(received.filter((r) => r.method === "PUT").map((r) => r.body.settings[0].key)).toEqual(["logo", "cover_image"]);
+    expect((await req("POST", u("favicon"), pngBytes(512, 512) as any)).status).toBe(404);
+    expect((await req("POST", u("logo"), new Uint8Array(0) as any)).status).toBe(400); expect((await req("POST", u("logo"), new Uint8Array(5 * 1024 * 1024 + 1) as any)).status).toBe(413);
+    received.length = 0; expect((await req("DELETE", u("cover"))).status).toBe(200);
+    expect(received.find((r) => r.method === "PUT")!.body.settings[0]).toEqual({ key: "cover_image", value: "" });
+    expect((await (await req("GET", `/api/sites/${site.id}/ghost-settings`)).json())).toHaveProperty("cover_image");
+  });
+});
+
+describe("routes.yaml deploy step", () => {
+  const boot2 = async () => { const x = setup(); await x.req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await x.req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json(); const t = await (await x.req("POST", "/api/themes", { name: "Routes", siteId: site.id })).json(); return { ...x, site, t }; };
+  it("applies the theme's routes only when asked, keeping a backup of the site's previous routes", async () => {
+    const { req, site, t } = await boot2(); routesOnSite = "routes:\n  /legacy/: home\n"; received.length = 0;
+    expect((await (await req("GET", `/api/sites/${site.id}/routes-backup`)).json()).error).toMatch(/No routes backup/);
+    const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, applyRoutes: true })).json();
+    expect(d.status).toBe("done"); const step = d.steps.find((s: any) => s.name === "routes"); expect(step).toMatchObject({ status: "done", note: "Previous routes saved as a backup" });
+    const up = received.find((r) => r.method === "POST" && r.path?.includes("/settings/routes/yaml"))!; expect(up.raw).toContain("/blog/"); expect(up.raw).toContain("template: home");
+    const backup = await (await req("GET", `/api/sites/${site.id}/routes-backup`)).json(); expect(backup.yaml).toBe("routes:\n  /legacy/: home\n"); expect(typeof backup.at).toBe("number");
+    received.length = 0; const again = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
+    expect(again.steps.find((s: any) => s.name === "routes").status).toBe("skipped"); expect(received.some((r) => r.path?.includes("/settings/routes"))).toBe(false);
+    routesOnSite = undefined;
+  });
+  it("works when the site has no routes file, and a refusal only warns", async () => {
+    const { req, site, t } = await boot2(); routesOnSite = undefined;
+    const ok = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, applyRoutes: true })).json(); expect(ok.steps.find((s: any) => s.name === "routes").status).toBe("done");
+    expect((await req("GET", `/api/sites/${site.id}/routes-backup`)).status).toBe(404); // nothing to back up
+    failRoutes = true; try {
+      const w = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, applyRoutes: true })).json();
+      expect(w.status).toBe("done_with_warnings"); expect(w.steps.find((s: any) => s.name === "routes")).toMatchObject({ status: "failed" }); expect(w.steps.find((s: any) => s.name === "routes").note).toMatch(/Invalid routes file: line 3/);
+      expect(w.steps.find((s: any) => s.name === "activating").status).toBe("done");
+    } finally { failRoutes = false; }
+  });
+});
+
 describe("my sections", () => {
   it("saves a section once and reuses it in another theme", async () => {
     const { req } = setup();
@@ -327,7 +384,8 @@ describe("assets + export + deploy", () => {
     const t = await (await req("POST", "/api/themes", { name: "Deployable", siteId: site.id })).json();
     received.length = 0;
     const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
-    expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "done"]);
+    expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "skipped", "done"]);
+    expect(received.some((r) => r.path?.includes("/settings/routes"))).toBe(false); // routes are never touched unless asked
     expect(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))?.body.settings[0]).toMatchObject({ key: "accent_color", value: "#4f46e5" });
     expect(received.some((r) => r.path?.includes("/redirects/upload"))).toBe(false); // nothing to upload: step skipped
     const up = received.find((r) => r.path?.includes("/themes/upload"))!;
@@ -355,5 +413,15 @@ describe("assets + export + deploy", () => {
     expect(received.find((r) => r.path?.includes("/posts/"))?.body.posts[0]).toMatchObject({ title: "Hi", status: "published" });
     expect((await req("GET", "/api/v1/deploys", undefined, h)).status).toBe(200);
     expect(((await (await req("GET", "/api/v1/openapi.json", undefined, h)).json()) as any).paths).toHaveProperty("/api/v1/themes/{id}/deploy");
+  });
+});
+
+describe("dashboard thumbnails", () => {
+  it("serves a script-free preview for ?thumb=1 while the editor preview keeps its scripts", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "Thumb" })).json();
+    const thumb = await req("GET", `/api/themes/${t.id}/preview/home?thumb=1`); const th = await thumb.text();
+    expect(thumb.status).toBe(200); expect(th).not.toMatch(/<script\b(?![^>]*ld\+json)/); expect(thumb.headers.get("content-security-policy")).not.toContain("script-src"); expect(th).toContain("gb-hero-title");
+    const full = await req("GET", `/api/themes/${t.id}/preview/home`); expect(await full.text()).toMatch(/<script/); expect(full.headers.get("content-security-policy")).toContain("script-src 'self'");
   });
 });

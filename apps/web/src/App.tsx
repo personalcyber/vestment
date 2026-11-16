@@ -65,7 +65,7 @@ function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void })
 
 function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -83,8 +83,9 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   return (
     <div className="page">
-      <header className="top"><h1>Ghost-Editor</h1><span className="row"><button onClick={() => setAiOpen(true)}>AI &amp; agents</button><button onClick={onLogout}>Sign out</button></span></header>
+      <header className="top"><h1>Ghost-Editor</h1><span className="row"><button onClick={() => setAiOpen(true)}>AI &amp; agents</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
       {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
+      {acctOpen && <AccountModal onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} onClose={() => setAuditSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       <div className="cols">
@@ -94,6 +95,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
           <ul className="list">{shown.map((t) => (
             <li key={t.id}>
               <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "♥" : "♡"}</button>
+              <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}><span className="dthumb" aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span></button>
               <button className="link" onClick={() => onOpen(t.id)}>{t.name}</button>
               <span className="muted">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span>
               <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button></li>))}
@@ -260,6 +262,32 @@ function AuditModal({ site, onClose }: { site: Site; onClose: () => void }) {
             </li>); })}
         </ul></>}
       <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
+    </div></div>
+  );
+}
+
+function AccountModal({ onClose, onDeleted }: { onClose: () => void; onDeleted: () => void }) {
+  const [pw, setPw] = useState({ current: "", next: "" }); const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [del, setDel] = useState({ password: "", confirm: "" }); const [delErr, setDelErr] = useState("");
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Account">
+      <h2>Account</h2>
+      <h3>Change password</h3>
+      <form onSubmit={async (e) => { e.preventDefault(); setPwMsg(null); try { await api.post("/api/auth/password", pw); setPw({ current: "", next: "" }); setPwMsg({ ok: true, text: "Password changed. Other sessions were signed out." }); } catch (x) { setPwMsg({ ok: false, text: (x as Error).message }); } }}>
+        <label>Current password<input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required /></label>
+        <label>New password (10+ characters)<input type="password" autoComplete="new-password" minLength={10} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required /></label>
+        <button className="primary">Change password</button>
+      </form>
+      {pwMsg && <p className={pwMsg.ok ? "okmsg" : "error"} role="status">{pwMsg.text}</p>}
+      <h3>Delete everything</h3>
+      <p className="muted small">Permanently deletes your account, every theme, saved section, uploaded image, Ghost connection, API token and the AI settings from this server. Your Ghost sites are not touched. This cannot be undone.</p>
+      <form onSubmit={async (e) => { e.preventDefault(); setDelErr(""); try { await api.post("/api/account/delete", del); onDeleted(); } catch (x) { setDelErr((x as Error).message); } }}>
+        <label>Password<input type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} required /></label>
+        <label>Type DELETE to confirm<input value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} autoComplete="off" required /></label>
+        <button className="danger" disabled={del.confirm !== "DELETE" || !del.password}>Delete my account and all data</button>
+      </form>
+      {delErr && <p className="error" role="status">{delErr}</p>}
+      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
     </div></div>
   );
 }

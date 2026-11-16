@@ -46,6 +46,32 @@ export const ghost = {
   },
   posts: (c: GhostConn, limit = 9) => call(c, `/posts/?limit=${limit}&include=authors,tags&formats=html&filter=${encodeURIComponent("status:published")}&order=${encodeURIComponent("published_at desc")}`),
   settings: (c: GhostConn) => call(c, "/settings/"),
+  /** Upload an image to Ghost's media storage; returns the public URL. */
+  async uploadImage(c: GhostConn, bytes: Uint8Array, filename: string, mime: string, purpose: "image" | "icon" = "image"): Promise<string> {
+    const fd = new FormData();
+    fd.append("file", new Blob([bytes as BlobPart], { type: mime }), filename); fd.append("purpose", purpose);
+    const r = await call(c, "/images/upload/", { method: "POST", body: fd });
+    const url = r?.images?.[0]?.url; if (typeof url !== "string") throw new GhostError("Ghost did not return an image URL", 502);
+    return url;
+  },
+  /** The site's current routes.yaml as text, or undefined if Ghost has none. */
+  async getRoutes(c: GhostConn): Promise<string | undefined> {
+    const res = await fetch(`${c.url}/ghost/api/admin/settings/routes/yaml/`, { redirect: "manual", headers: { Authorization: `Ghost ${adminJwt(c.adminKey)}`, "Accept-Version": "v5.0" } });
+    if (res.status === 404) return undefined; if (!res.ok) throw new GhostError(`Ghost responded ${res.status} reading routes`, res.status);
+    return res.text();
+  },
+  uploadRoutes(c: GhostConn, yaml: string) {
+    const fd = new FormData(); fd.append("routes", new Blob([yaml], { type: "application/x-yaml" }), "routes.yaml");
+    return call(c, "/settings/routes/yaml/", { method: "POST", body: fd });
+  },
+  /** Publish a post directly. No `newsletter` parameter is sent, so nobody is emailed. */
+  createPublished: (c: GhostConn, p: { title: string; html: string; custom_excerpt?: string; published_at?: string; tags: { name: string; slug?: string }[] }) =>
+    call(c, "/posts/?source=html", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ posts: [{ ...p, status: "published" }] }) }),
+  async idsByTag(c: GhostConn, tagSlug: string): Promise<string[]> {
+    const r = await call(c, `/posts/?filter=${encodeURIComponent("tag:" + tagSlug)}&limit=all&fields=id`);
+    return (r?.posts ?? []).map((p: any) => String(p.id));
+  },
+  deleteEntity: (c: GhostConn, kind: "posts" | "tags", id: string) => call(c, `/${kind}/${encodeURIComponent(id)}/`, { method: "DELETE" }),
   themes: (c: GhostConn) => call(c, "/themes/"),
   /** Write settings (navigation, accent_color…). Values are stored by Ghost as strings. */
   async putSettings(c: GhostConn, settings: Record<string, string>, altAuth?: string) {

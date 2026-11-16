@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { DatabaseSync } from "node:sqlite";
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -12,6 +12,8 @@ import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
+import { imageInfo } from "./imgsize.ts";
+import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_TOOLS, bindTheme, buildTools, type Services } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, runChat, simpleCompletion, type LlmConfig } from "./llm.ts";
@@ -137,6 +139,19 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     issueSession(c);
     return c.json({ ok: true });
   });
+  /** Delete the owner account and every piece of local data (FR-AC-04). Requires the password and a typed confirmation. */
+  app.post("/api/account/delete", async (c) => {
+    const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
+    if (tooMany("delete")) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const o = one("SELECT pw_hash FROM owner WHERE id=1");
+    if (!o || !(await verifyPassword(b.password, o.pw_hash))) { noteFail("delete"); return c.json({ error: "Wrong password" }, 403); }
+    db.exec("BEGIN");
+    try { for (const t of ["sessions", "api_token", "deploys", "audits", "versions", "history", "themes", "my_sections", "sites", "assets", "kv", "audit", "owner"]) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
+    catch (e) { db.exec("ROLLBACK"); throw e; }
+    for (const f of readdirSync(assetDir)) { try { unlinkSync(join(assetDir, f)); } catch { /* already gone */ } }
+    deleteCookie(c, "gb_session", { path: "/" });
+    return c.json({ ok: true });
+  });
   app.post("/api/token/rotate", (c) => {
     const tok = newToken("gbt_");
     run("INSERT OR REPLACE INTO api_token(id,token_hash,created) VALUES(1,?,?)", sha256(tok), now());
@@ -203,8 +218,33 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   app.get("/api/sites/:id/ghost-settings", async (c) => {
     const st = await ghost.settings(conn(c.req.param("id")));
     const out: Record<string, string> = {};
-    for (const k of GS_KEYS) { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; out[k] = typeof v === "string" ? v : ""; }
+    for (const k of [...GS_KEYS, "icon", "logo", "cover_image"]) { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; out[k] = typeof v === "string" ? v : ""; }
     return c.json(out);
+  });
+  // Publication icon, logo and cover (FR-GH-10). The file is checked here (magic bytes, size, icon shape) before Ghost sees it.
+  const IMG_KEYS = { icon: "icon", logo: "logo", cover: "cover_image" } as const;
+  app.post("/api/sites/:id/ghost-images/:kind", async (c) => {
+    const kind = c.req.param("kind") as keyof typeof IMG_KEYS; if (!(kind in IMG_KEYS)) return fail(404, "Unknown image kind");
+    const id = c.req.param("id"); const gc = conn(id);
+    const buf = new Uint8Array(await c.req.arrayBuffer());
+    if (!buf.length) return fail(400, "Empty upload"); if (buf.length > 5 * 1024 * 1024) return fail(413, "Image too large (5 MB max)");
+    const info = imageInfo(buf); if (!info) return fail(415, "Unsupported image type (png, jpeg, gif, webp)");
+    const warnings: string[] = [];
+    if (kind === "icon") {
+      if (info.kind !== "png" && info.kind !== "jpg") return fail(415, "The icon must be a PNG or JPEG");
+      if (info.width !== info.height) return fail(400, `The icon must be square (this one is ${info.width}×${info.height})`);
+      if (info.width < 60) return fail(400, `The icon is too small (${info.width}px); use at least 60px`);
+      if (info.width < 512) warnings.push(`For sharp favicons on every device, upload at least 512×512 (this is ${info.width}×${info.height}).`);
+    }
+    const url = await ghost.uploadImage(gc, buf, `${kind}.${info.kind === "jpg" ? "jpg" : info.kind}`, info.mime, kind === "icon" ? "icon" : "image");
+    await ghost.putSettings(gc, { [IMG_KEYS[kind]]: url }, staffToken(id));
+    audit(actor(c), "ghost.image.set", { siteId: id, kind });
+    return c.json({ url, width: info.width, height: info.height, warnings });
+  });
+  app.delete("/api/sites/:id/ghost-images/:kind", async (c) => {
+    const kind = c.req.param("kind") as keyof typeof IMG_KEYS; if (!(kind in IMG_KEYS)) return fail(404, "Unknown image kind");
+    const id = c.req.param("id"); await ghost.putSettings(conn(id), { [IMG_KEYS[kind]]: "" }, staffToken(id));
+    audit(actor(c), "ghost.image.removed", { siteId: id, kind }); return c.json({ ok: true });
   });
   app.put("/api/sites/:id/ghost-settings", async (c) => {
     const id = c.req.param("id"); const b = GhostSettingsIn.parse(await c.req.json());
@@ -213,6 +253,26 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     await ghost.putSettings(conn(id), Object.fromEntries(entries), staffToken(id));
     audit(actor(c), "ghost.settings.changed", { siteId: id, keys: entries.map(([k]) => k) }); // never log the values (may hold scripts/keys)
     return c.json({ ok: true, changed: entries.map(([k]) => k) });
+  });
+
+  // ---------- sample content (FR-GH-11): add demo posts to judge every page, remove them in one click ----------
+  app.get("/api/sites/:id/sample-content", async (c) => c.json({ count: (await ghost.idsByTag(conn(c.req.param("id")), INTERNAL_TAG.slug)).length }));
+  app.post("/api/sites/:id/sample-content", async (c) => {
+    const id = c.req.param("id"); const gc = conn(id);
+    const b = z.object({ count: z.number().int().min(1).max(12).default(6) }).parse(await c.req.json().catch(() => ({})));
+    if ((await ghost.idsByTag(gc, INTERNAL_TAG.slug)).length) return fail(409, "Sample content is already on this site. Remove it first to add it again.");
+    let created = 0;
+    try { for (const p of samplePosts(b.count)) { await ghost.createPublished(gc, { ...p, tags: [INTERNAL_TAG, TOPIC_TAG] }); created++; } }
+    catch (e) { return fail(502, `${(e as Error).message} (${created} of ${b.count} sample posts were created; use Remove to clean up)`); }
+    audit(actor(c), "sample.added", { siteId: id, created }); return c.json({ created }, 201);
+  });
+  app.delete("/api/sites/:id/sample-content", async (c) => {
+    const id = c.req.param("id"); const gc = conn(id);
+    const ids = await ghost.idsByTag(gc, INTERNAL_TAG.slug); let removed = 0;
+    for (const pid of ids) { await ghost.deleteEntity(gc, "posts", pid); removed++; }
+    // Delete only tags that are unmistakably ours: matching slug AND exact name (never a user's own tag).
+    for (const mine of [TOPIC_TAG, INTERNAL_TAG]) { const t = await ghost.findBySlug(gc, "tags", mine.slug); if (t && t.name === mine.name) await ghost.deleteEntity(gc, "tags", t.id); }
+    audit(actor(c), "sample.removed", { siteId: id, removed }); return c.json({ removed });
   });
 
   // Current navigation as stored in Ghost, to start a managed menu from (FR-MN-01).
@@ -401,6 +461,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = await liveData(sid); } catch { data = undefined; } } }
     const html = renderPage(doc, page, { files, assetBase: base, data });
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
+    if (c.req.query("thumb") === "1") { // dashboard thumbnail: a picture, so no executable scripts at all
+      return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:" });
+    }
     return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; script-src 'self'` });
   });
   app.get("/api/themes/:id/preview-assets/*", (c) => {
@@ -433,7 +496,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   const staffToken = (siteId: string) => { const r = one("SELECT staff_token_enc FROM sites WHERE id=?", siteId); return r?.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${siteId}:staff`) : undefined; };
 
   /** Validates preconditions synchronously (so the caller gets a clear error), then runs the pipeline in the background. */
-  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string) => {
+  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string, applyRoutes = false) => {
     const { row, doc } = loadTheme(themeId); const slug = doc.slug;
     const sid = siteId ?? row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
     const c = conn(sid);
@@ -445,7 +508,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
       if (live && live.name !== slug) throw new HttpError(409, JSON.stringify({ code: "live_theme", liveTheme: live.name, message: `“${live.name}” is live on this site. Deploying will replace it.` }));
     }
     const did = uid();
-    const names = ["saving", "building", "validating", "uploading", "activating", "menu", "redirects", "settings"];
+    const names = ["saving", "building", "validating", "uploading", "activating", "menu", "redirects", "routes", "settings"];
     const steps: Step[] = names.map((name) => ({ name, status: "pending" as const }));
     const save = (status: string, error?: string) => run("INSERT OR REPLACE INTO deploys(id,theme_id,site_id,status,steps,error,created) VALUES(?,?,?,?,?,?,?)", did, themeId, sid, status, JSON.stringify(steps), error ?? null, now());
     const stepOf = (n: string) => steps.find((x) => x.name === n)!;
@@ -475,6 +538,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
         // Skip the redirects step entirely when there are none (no "redirects file" warning, FR-DP-03).
         if (doc.redirects.length) await stepRun("redirects", async () => { await ghost.uploadRedirects(c, JSON.stringify(doc.redirects.map((r) => ({ from: redirectRegex(r.from), to: r.to, permanent: r.permanent })))); }, false);
         else skip("redirects", "Theme has no redirects");
+        // routes.yaml replaces the site's whole routing config, so it only runs when asked, and the previous file is kept first.
+        if (applyRoutes) await stepRun("routes", async () => {
+          const prev = await ghost.getRoutes(c); if (prev !== undefined) kvSet(`routes_backup:${sid}`, JSON.stringify({ yaml: prev, at: now() }));
+          await ghost.uploadRoutes(c, String(built!.files.get("routes.yaml")));
+          stepOf("routes").note = prev !== undefined ? "Previous routes saved as a backup" : undefined;
+        }, false); else skip("routes", "Not requested (it replaces the site's routing settings)");
         // Brand colour → Ghost accent colour. Best effort: failure never fails the deploy.
         await stepRun("settings", async () => { await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid)); }, false);
         const failedSoft = steps.some((s) => s.status === "failed");
@@ -485,11 +554,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     };
     return { id: did, done: pipeline() };
   };
-  const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), wait: z.boolean().default(true) });
+  const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), applyRoutes: z.boolean().default(false), wait: z.boolean().default(true) });
   const deployView = (r: Row) => ({ id: r.id, themeId: r.theme_id, siteId: r.site_id, status: r.status, steps: JSON.parse(r.steps), error: r.error, created: r.created });
   const handleDeploy = async (c: Context) => {
     const b = DeployIn.parse(await c.req.json().catch(() => ({})));
-    const d = await startDeploy(c.req.param("id")!, b.siteId, b.activate, b.confirmReplace, actor(c));
+    const d = await startDeploy(c.req.param("id")!, b.siteId, b.activate, b.confirmReplace, actor(c), b.applyRoutes);
     if (!b.wait) { d.done.catch(() => {}); return c.json(deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!), 202); }
     await d.done;
     const v = deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!);
@@ -498,6 +567,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   app.post("/api/themes/:id/deploy", handleDeploy);
   app.get("/api/deploys/:id", (c) => c.json(deployView(one("SELECT * FROM deploys WHERE id=?", c.req.param("id")) ?? fail(404, "Deploy not found"))));
   app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
+  app.get("/api/sites/:id/routes-backup", (c) => { conn(c.req.param("id")); const v = kvGet(`routes_backup:${c.req.param("id")}`); return v ? c.json(JSON.parse(v)) : fail(404, "No routes backup for this site"); });
   app.get("/api/audit", (c) => c.json(q("SELECT id,ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT 200")));
 
 

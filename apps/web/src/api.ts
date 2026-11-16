@@ -20,6 +20,11 @@ export const api = {
   patch: <T,>(p: string, b: unknown) => req<T>("PATCH", p, b),
   put: <T,>(p: string, b: unknown) => req<T>("PUT", p, b),
   del: <T,>(p: string) => req<T>("DELETE", p),
+  /** POST a raw file body (images) and return the JSON reply. */
+  async postFile<T>(path: string, file: File): Promise<T> {
+    const res = await fetch(path, { method: "POST", headers: { "x-gb-csrf": "1" }, body: file });
+    const j = await res.json().catch(() => ({} as any)); if (!res.ok) throw new ApiError(res.status, j.error ?? "Upload failed", j); return j as T;
+  },
   async upload(file: File): Promise<{ ref: string }> {
     const res = await fetch("/api/assets", { method: "POST", headers: { "x-gb-csrf": "1" }, body: file });
     if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? "Upload failed");
@@ -33,7 +38,7 @@ export type Section = { id: string; type: string; settings: Record<string, any> 
 export type Design = Record<string, any>;
 export type ThemeDoc = {
   name: string; slug: string; design: Design; header: Section; footer: Section;
-  pages: Record<string, Section[]>; strings: Record<string, string>;
+  pages: Record<string, Section[]>; strings: Record<string, string>; archive?: "own" | "shared";
 };
 export type ThemeView = { id: string; siteId: string | null; head: number; canUndo: boolean; canRedo: boolean; theme: ThemeDoc };
 export type Site = { id: string; name: string; ghostUrl: string; hasAdminKey: boolean; hasStaffToken: boolean };

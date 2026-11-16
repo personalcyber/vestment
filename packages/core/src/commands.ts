@@ -14,6 +14,7 @@ export const Command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("setString"), key: z.string().min(1).max(120), value: z.string().max(500) }),
   z.object({ op: z.literal("setMenu"), navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30).default([]) }),
   z.object({ op: z.literal("clearMenu") }),
+  z.object({ op: z.literal("setArchive"), mode: z.enum(["own", "shared"]) }),
   z.object({ op: z.literal("setRedirects"), redirects: z.array(Redirect).max(500) }),
   z.object({ op: z.literal("rename"), name: z.string().min(1).max(80) }),
 ]);
@@ -65,6 +66,7 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
       t.menu = { navigation: fix(cmd.navigation, "Menu"), secondary: fix(cmd.secondary, "Footer") }; break;
     }
     case "clearMenu": t.menu = null; break;
+    case "setArchive": t.archive = cmd.mode; break;
     case "setRedirects": {
       const seen = new Set<string>();
       for (const r of cmd.redirects) { if (seen.has(r.from)) throw new Error(`Duplicate redirect for ${r.from}`); seen.add(r.from); if (r.from === r.to) throw new Error(`Redirect ${r.from} points to itself`); }
