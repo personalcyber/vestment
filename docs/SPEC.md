@@ -248,7 +248,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 - **FR-AC-02 Multi-site dashboard.** A local dashboard listing the user's sites/themes with live thumbnails, which site each theme is live on, plus sorting, search and favorites (heart icon).
 - **FR-AC-03 Theme starters.** *(Revised by the owner, replacing the Ghost-free-themes catalog.)* A **portfolio of designed starter themes** ships with the product, each a complete, fully editable theme built from the editor's own sections, plus a **Blank** theme for starting from scratch. A "New theme" gallery shows live previews. No importing of third-party Ghost themes; no per-theme guides.
 - **FR-AC-04 Account actions.** Change password and delete account (local).
-- **FR-AC-05 (dropped, SaaS).** ~~Ectobuilder's 17 finished themes and per-theme guides~~ — out of scope; replaced by the free Ghost themes catalog in FR-AC-03.
+- **FR-AC-05 (dropped, SaaS).** ~~Ectobuilder's 17 finished themes and per-theme guides~~ — out of scope; replaced by the bundled starter portfolio in FR-AC-03.
 
 ### 5.20 Onboarding & first version (April–June 2026 baseline)
 
