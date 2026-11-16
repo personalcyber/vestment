@@ -43,7 +43,7 @@ Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by depend
 - **Gate:** create theme via API → `gscan` clean → ZIP → (mock) Ghost accepts upload; no secrets in any response.
 
 ### M1 — Click-in-place editor  *(in progress)*
-**Done:** inline text edit, drag-reorder, copy/paste/duplicate/delete shortcuts, shortcut sheet, My sections, version history UI, 18 sections. **Remaining:** Layers panel, page menu, right-click menu, element-level (not just section) copy/paste and drag, light/dark preview toggle, Motion/Advanced setting groups, copy/paste style, library to ~75.
+**Done:** inline text edit, drag-reorder, copy/paste/duplicate/delete shortcuts, shortcut sheet, My sections, version history UI, right-click menu, light/dark preview, item editor + Layers (cards, plans, questions…), 26 sections. **Remaining:** grouped page menu with addresses, element-level copy/paste across pages/themes, Motion/Advanced setting groups, copy/paste style, library to ~75.
 
 WYSIWYG iframe preview with live Ghost data, selection overlay, on-page settings panel (Content→Style→Layout→Motion→Advanced), Layers, page menu, copy/paste/drag, right-click, undo/redo UI, My sections, shortcuts, light/dark + device preview, version history UI. *(FR-ED-*)*. Library grows to ~75.
 **Gate:** Playwright e2e edits a heading in place → persisted → deploys valid.

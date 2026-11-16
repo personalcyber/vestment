@@ -50,3 +50,22 @@ describe("commands", () => {
     expect(strip(a)).toBe(strip(b));
   });
 });
+
+import { describeFields, getDef } from "../src/index.ts";
+describe("video embeds + array metadata", () => {
+  const render = (u: string) => { const d = getDef("video"); return d.render(d.schema.parse({ url: u }), { design: createTheme("T", "t").design, t: (k: string) => k, img: () => "", preview: false, page: "home" }, "x"); };
+  it("only embeds allow-listed providers via nocookie/dnt URLs", () => {
+    expect(render("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toContain("youtube-nocookie.com/embed/dQw4w9WgXcQ");
+    expect(render("https://youtu.be/dQw4w9WgXcQ")).toContain("youtube-nocookie.com/embed/dQw4w9WgXcQ");
+    expect(render("https://vimeo.com/123456789")).toContain("player.vimeo.com/video/123456789?dnt=1");
+    for (const bad of ["javascript:alert(1)", "https://evil.example/x", "https://www.youtube.com/watch?v=a\"onload=\"x", "data:text/html,<script>", "https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ"])
+      expect(render(bad), bad).not.toContain("<iframe");
+  });
+  it("describes array item fields with a blank template", () => {
+    const f = describeFields(getDef("pricing").schema).find((x) => x.key === "plans")!;
+    expect(f.item?.fields.map((x) => x.key)).toContain("tierSlug");
+    expect(f.item?.blank).toMatchObject({ name: "", buttonLabel: "Choose" });
+    expect(f.item?.max).toBe(5); expect(f.item?.min).toBe(1);
+    expect(describeFields(getDef("features").schema).find((x) => x.key === "items")?.item?.blank).toMatchObject({ title: "", text: "" });
+  });
+});

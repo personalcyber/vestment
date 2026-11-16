@@ -6,7 +6,7 @@ export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: s
   if (c.paddingTop !== undefined) style.push(`--gb-pt:${c.paddingTop}px`);
   if (c.paddingBottom !== undefined) style.push(`--gb-pb:${c.paddingBottom}px`);
   const attrs = [
-    `class="gb-section gb-${type} gb-w-${c.width ?? "normal"} gb-bg-${c.background ?? "none"}"`,
+    `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"} gb-bg-${c.background ?? "none"}"`,
     c.anchor ? `id="${esc(c.anchor)}"` : "",
     style.length ? `style="${style.join(";")}"` : "",
     ctx.preview && id ? `data-gb-id="${esc(id)}" data-gb-type="${type}"` : "",

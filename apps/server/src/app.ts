@@ -285,7 +285,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     const files = buildTheme(doc, { assets: readAsset, preview: true }).files;
     const html = renderPage(doc, page, { files, assetBase: base });
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
-    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; script-src 'self'` });
+    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; script-src 'self'` });
   });
   app.get("/api/themes/:id/preview-assets/*", (c) => {
     const { doc } = loadTheme(c.req.param("id"));

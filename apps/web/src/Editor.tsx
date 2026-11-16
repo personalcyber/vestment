@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast } from "./App.tsx";
 
@@ -17,6 +17,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
   const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
   const [help, setHelp] = useState(false);
+  const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const clip = useRef<{ type: string; settings: Record<string, unknown> } | null>(null);
   const toast = useToast();
@@ -43,6 +45,10 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
     addEventListener("keydown", h); return () => removeEventListener("keydown", h);
   }, []);
 
+  const applyScheme = (doc?: Document | null) => { if (!doc) return; if (scheme === "auto") doc.documentElement.removeAttribute("data-theme"); else doc.documentElement.setAttribute("data-theme", scheme); };
+  useEffect(() => { applyScheme(frame.current?.contentDocument); }, [scheme]);
+  useEffect(() => { const c = () => setMenu(null); addEventListener("click", c); addEventListener("blur", c); return () => { removeEventListener("click", c); removeEventListener("blur", c); }; }, []);
+
   // Click-in-place: click selects a section; double-click on text edits it right on the page (FR-ED-01).
   const onFrameLoad = () => {
     const doc = frame.current?.contentDocument; if (!doc) return;
@@ -68,6 +74,13 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
       el.addEventListener("keydown", (ke) => { if (ke.key === "Enter") { ke.preventDefault(); el.blur(); } if (ke.key === "Escape") { ke.preventDefault(); finish(false); el.blur(); } });
     });
     doc.addEventListener("keydown", (e) => keyRef.current(e));
+    doc.addEventListener("click", () => setMenu(null));
+    doc.addEventListener("contextmenu", (e) => {
+      const el = (e.target as HTMLElement).closest?.("[data-gb-id]") as HTMLElement | null; if (!el?.dataset.gbId) return;
+      e.preventDefault(); const r = frame.current!.getBoundingClientRect();
+      setSel({ kind: "section", id: el.dataset.gbId }); setMenu({ x: r.left + e.clientX, y: r.top + e.clientY, id: el.dataset.gbId });
+    });
+    applyScheme(doc);
     const style = doc.createElement("style");
     style.textContent = "[data-gb-id]{outline:2px solid transparent;outline-offset:-2px;cursor:pointer}[data-gb-id]:hover{outline-color:rgba(79,70,229,.5)}[data-gb-f]:hover{outline:1px dashed rgba(79,70,229,.7);outline-offset:3px}[contenteditable]{outline:2px solid #4f46e5!important;outline-offset:3px}";
     doc.head.appendChild(style);
@@ -98,6 +111,9 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
     else if (mod && k === "d" && cur) { e.preventDefault(); void send([{ op: "duplicateSection", page, id: cur.id }]); }
     else if ((k === "delete" || k === "backspace") && cur) { e.preventDefault(); void send([{ op: "removeSection", page, id: cur.id }]); setSel(null); }
   };
+  const setItems = (sec: Section, key: string, items: unknown[]) => send([{ op: "updateSection", id: sec.id, settings: { [key]: items } }]);
+  const itemLabel = (it: Record<string, any>, i: number) => String(Object.values(it).find((v) => typeof v === "string" && v.trim()) ?? `Item ${i + 1}`).slice(0, 28);
+  const moveSec = (id: string, d: number) => { const pg = pageOf(id); if (!pg) return; const i = t.pages[pg].findIndex((x) => x.id === id); const j = i + d; if (j >= 0 && j < t.pages[pg].length) void send([{ op: "moveSection", page: pg, id, index: j }]); };
   const openVersions = async () => setVersions(await api.get(`/api/themes/${themeId}/versions`));
   const saveMine = async (sec: Section) => {
     const name = prompt("Name for this saved section", meta.find((m) => m.type === sec.type)?.label ?? sec.type); if (!name) return;
@@ -121,6 +137,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         <span className="sp" />
         <button disabled={!view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
+        <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
         <button onClick={openVersions}>History</button>
         <button onClick={() => setHelp(true)} title="Keyboard shortcuts (?)">?</button>
@@ -146,15 +163,16 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
           </ul>
           <h3>Sections</h3>
           <ul className="sections">
-            {list.map((s, i) => (
-              <SectionRow key={s.id} s={s} meta={meta} active={selected?.id === s.id} onClick={() => setSel({ kind: "section", id: s.id })}
+            {list.map((s, i) => (<Fragment key={s.id}>
+              <SectionRow s={s} meta={meta} active={selected?.id === s.id} onClick={() => setSel({ kind: "section", id: s.id })} onContext={(e) => { e.preventDefault(); setSel({ kind: "section", id: s.id }); setMenu({ x: e.clientX, y: e.clientY, id: s.id }); }}
                 drag={{ dragging: dragId === s.id, onStart: () => setDragId(s.id), onEnd: () => setDragId(null), onDrop: () => { if (dragId && dragId !== s.id) void send([{ op: "moveSection", page, id: dragId, index: i }]); setDragId(null); } }}>
                 <button disabled={i === 0} title="Move up" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i - 1 }]); }}>↑</button>
                 <button disabled={i === list.length - 1} title="Move down" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i + 1 }]); }}>↓</button>
                 <button title="Duplicate" onClick={(e) => { e.stopPropagation(); void send([{ op: "duplicateSection", page, id: s.id }]); }}>⧉</button>
                 <button title="Delete (undo with Ctrl+Z)" onClick={(e) => { e.stopPropagation(); void send([{ op: "removeSection", page, id: s.id }]); }}>✕</button>
               </SectionRow>
-            ))}
+              {selected?.id === s.id && <Layers section={s} meta={meta.find((m) => m.type === s.type)} label={itemLabel} onItems={(k, items) => setItems(s, k, items)} />}
+            </Fragment>))}
             {!list.length && <li className="muted">Empty page.</li>}
           </ul>
           <details className="add"><summary>+ Add section</summary>
@@ -171,15 +189,31 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         </main>
         <aside className="right">
           {sel?.kind === "design" && <DesignPanel design={t.design} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
-          {selected && <SettingsPanel key={selected.id + view.head} section={selected} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
+          {selected && <SettingsPanel key={selected.id + view.head} crumb={pageOf(selected.id) ?? "Global"} section={selected} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to edit it.</p>}
         </aside>
       </div>
+      {menu && (() => {
+        const sec = allSections.find((x) => x.id === menu.id); const pg = pageOf(menu.id); const isPage = !!pg && sec;
+        const act = (fn: () => void) => () => { setMenu(null); fn(); };
+        return (
+          <ul className="ctx" style={{ left: Math.min(menu.x, innerWidth - 200), top: Math.min(menu.y, innerHeight - 260) }} role="menu" onClick={(e) => e.stopPropagation()}>
+            <li role="menuitem" onClick={act(() => setSel({ kind: "section", id: menu.id }))}>Edit settings</li>
+            {isPage && <>
+              <li role="menuitem" onClick={act(() => moveSec(menu.id, -1))}>Move up</li><li role="menuitem" onClick={act(() => moveSec(menu.id, 1))}>Move down</li>
+              <li role="menuitem" onClick={act(() => void send([{ op: "duplicateSection", page: pg, id: menu.id }]))}>Duplicate</li>
+              <li role="menuitem" onClick={act(() => { clip.current = { type: sec!.type, settings: sec!.settings }; toast.ok("Section copied"); })}>Copy</li>
+            </>}
+            {clip.current && meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page) && <li role="menuitem" onClick={act(() => void insertAt(clip.current!.type, clip.current!.settings, pg === page ? list.findIndex((x) => x.id === menu.id) + 1 : undefined))}>Paste below</li>}
+            {isPage && <li role="menuitem" onClick={act(() => void saveMine(sec!))}>Save to My sections</li>}
+            {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
+          </ul>);
+      })()}
       {help && (
         <div className="modal" onClick={() => setHelp(false)}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
           <h2>Keyboard shortcuts</h2>
           <table className="keys"><tbody>
-            {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete", "Remove section"], ["Esc", "Deselect / close"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
+            {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete", "Remove section"], ["Right-click", "Section menu"], ["Esc", "Deselect / close"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
           </tbody></table><button onClick={() => setHelp(false)}>Close</button></div></div>
       )}
       {versions && (
@@ -209,12 +243,57 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   );
 }
 
-function SectionRow({ s, meta, active, onClick, children, drag }: { s: Section; meta: SectionMeta[]; active: boolean; onClick: () => void; children?: React.ReactNode; drag?: { dragging: boolean; onStart: () => void; onEnd: () => void; onDrop: () => void } }) {
-  return <li className={(active ? "active " : "") + (drag?.dragging ? "dragging" : "")} onClick={onClick} draggable={!!drag} onDragStart={drag?.onStart} onDragEnd={drag?.onEnd}
+function SectionRow({ s, meta, active, onClick, onContext, children, drag }: { s: Section; meta: SectionMeta[]; active: boolean; onClick: () => void; onContext?: (e: React.MouseEvent) => void; children?: React.ReactNode; drag?: { dragging: boolean; onStart: () => void; onEnd: () => void; onDrop: () => void } }) {
+  return <li className={(active ? "active " : "") + (drag?.dragging ? "dragging" : "")} onClick={onClick} onContextMenu={onContext} draggable={!!drag} onDragStart={drag?.onStart} onDragEnd={drag?.onEnd}
     onDragOver={drag ? (e) => e.preventDefault() : undefined} onDrop={drag ? (e) => { e.preventDefault(); drag.onDrop(); } : undefined}>{drag && <span className="grip" aria-hidden="true">⋮⋮</span>}<span>{meta.find((m) => m.type === s.type)?.label ?? s.type}</span><span className="acts">{children}</span></li>;
 }
 
-function SettingsPanel({ section, meta, onChange, onSave }: { section: Section; meta?: SectionMeta; onSave?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
+function Layers({ section, meta, label, onItems }: { section: Section; meta?: SectionMeta; label: (it: Record<string, any>, i: number) => string; onItems: (key: string, items: unknown[]) => void }) {
+  const f = meta?.fields.find((x) => x.item); if (!f) return null;
+  const items: Record<string, any>[] = Array.isArray(section.settings[f.key]) ? section.settings[f.key] : [];
+  const swap = (i: number, j: number) => { const n = [...items]; [n[i], n[j]] = [n[j], n[i]]; onItems(f.key, n); };
+  return (
+    <li className="layers-wrap"><ul className="layers" aria-label={`${meta?.label} layers`}>
+      {items.map((it, i) => (
+        <li key={i}><span>{label(it, i)}</span><span className="acts">
+          <button disabled={i === 0} title="Move up" onClick={() => swap(i, i - 1)}>↑</button>
+          <button disabled={i === items.length - 1} title="Move down" onClick={() => swap(i, i + 1)}>↓</button>
+          <button disabled={items.length <= (f.item!.min ?? 0)} title="Remove" onClick={() => onItems(f.key, items.filter((_, k) => k !== i))}>✕</button></span></li>))}
+    </ul></li>);
+}
+
+function ArrayEditor({ f, value, label, onCommit }: { f: FieldInfo; value: unknown; label: string; onCommit: (v: unknown[]) => void }) {
+  const [items, setItems] = useState<Record<string, any>[]>(Array.isArray(value) ? (value as any) : []);
+  const it = f.item!; const canAdd = it.max === undefined || items.length < it.max; const canRemove = items.length > (it.min ?? 0);
+  const structural = (n: Record<string, any>[]) => { setItems(n); onCommit(n); };
+  const edit = (i: number, key: string, v: unknown) => setItems((cur) => cur.map((x, k) => (k === i ? { ...x, [key]: v } : x)));
+  const heading = (x: Record<string, any>, i: number) => String(Object.values(x).find((v) => typeof v === "string" && v.trim()) ?? `Item ${i + 1}`).slice(0, 32);
+  return (
+    <div className="arr"><span className="muted small">{label} ({items.length})</span>
+      {items.map((x, i) => (
+        <details key={i} className="arr-item"><summary>{heading(x, i)}
+          <span className="acts2" onClick={(e) => e.preventDefault()}>
+            <button disabled={i === 0} title="Move up" onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; structural(n); }}>↑</button>
+            <button disabled={i === items.length - 1} title="Move down" onClick={() => { const n = [...items]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; structural(n); }}>↓</button>
+            <button disabled={!canAdd} title="Duplicate" onClick={() => { const n = [...items]; n.splice(i + 1, 0, structuredClone(x)); structural(n); }}>⧉</button>
+            <button disabled={!canRemove} title="Remove" onClick={() => structural(items.filter((_, k) => k !== i))}>✕</button></span></summary>
+          {it.fields.map((sf) => <ItemField key={sf.key} f={sf} value={x[sf.key]} onChange={(v) => edit(i, sf.key, v)} onBlur={() => onCommit(items)} onNow={(v) => structural(items.map((y, k) => (k === i ? { ...y, [sf.key]: v } : y)))} />)}
+        </details>))}
+      <button disabled={!canAdd} onClick={() => structural([...items, structuredClone(it.blank)])}>+ Add item</button>
+    </div>);
+}
+
+function ItemField({ f, value, onChange, onBlur, onNow }: { f: FieldInfo; value: any; onChange: (v: unknown) => void; onBlur: () => void; onNow: (v: unknown) => void }) {
+  const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onNow(e.target.checked)} /> {label}</label>;
+  if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onNow(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)}>{String(o)}</option>)}</select></label>;
+  if (f.kind === "number") return <label>{label}<input type="number" value={value ?? 0} min={f.min} max={f.max} onChange={(e) => onChange(Number(e.target.value))} onBlur={onBlur} /></label>;
+  if (f.kind === "lines") return <label>{label} <span className="muted small">(one per line)</span><textarea rows={3} value={(value ?? []).join("\n")} onChange={(e) => onChange(e.target.value.split("\n"))} onBlur={() => { onChange((value ?? []).filter((x: string) => x.trim())); onBlur(); }} /></label>;
+  const long = String(value ?? "").length > 50;
+  return <label>{label}{long ? <textarea rows={3} value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} /> : <input value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />}</label>;
+}
+
+function SettingsPanel({ section, meta, onChange, onSave, crumb }: { section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
   const [err, setErr] = useState("");
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
@@ -223,6 +302,7 @@ function SettingsPanel({ section, meta, onChange, onSave }: { section: Section; 
   for (const f of meta.fields) (f.key === "anchor" ? groups.Advanced : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
+      <p className="crumb muted small">{crumb} › {meta.label}</p>
       <h2>{meta.label}</h2>
       {onSave && <button onClick={onSave}>★ Save to My sections</button>}
       {err && <p className="error">{err}</p>}
@@ -236,11 +316,13 @@ function SettingsPanel({ section, meta, onChange, onSave }: { section: Section; 
 
 function Field({ f, value, onCommit }: { f: FieldInfo; value: any; onCommit: (v: unknown) => void }) {
   const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
-  const [draft, setDraft] = useState<string>(f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : String(value ?? ""));
+  const [draft, setDraft] = useState<string>(f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? ""));
   const [bad, setBad] = useState("");
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onCommit(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}</select></label>;
   if (f.kind === "number") return <label>{label}<input type="number" min={f.min} max={f.max} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft === "" ? undefined : Number(draft))} /></label>;
+  if (f.item) return <ArrayEditor f={f} value={value} label={label} onCommit={(v) => onCommit(v)} />;
+  if (f.kind === "lines") return <label>{label} <span className="muted small">(one per line)</span><textarea rows={4} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft.split("\n").filter((x) => x.trim()))} /></label>;
   if (f.kind === "json") return <label>{label} <span className="muted small">(JSON)</span><textarea rows={8} value={draft} onChange={(e) => { setDraft(e.target.value); setBad(""); }}
     onBlur={() => { try { onCommit(JSON.parse(draft)); setBad(""); } catch { setBad("Invalid JSON"); } }} />{bad && <span className="error">{bad}</span>}</label>;
   if (f.key === "image") return <label>{label}<input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} placeholder="https://… or upload" />

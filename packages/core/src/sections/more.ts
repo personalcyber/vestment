@@ -1,0 +1,112 @@
+import { z } from "zod";
+import { Common, type SectionDef } from "./types.ts";
+import { wrap, F } from "./helpers.ts";
+import { esc, url } from "../util.ts";
+
+const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const head = (s: any, ctx: any, align = "center") => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-${align}"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
+
+const SplitSchema = Common.extend({
+  eyebrow: z.string().default(""), title: z.string().default("A story told well"), titleLevel: lvl.default(2),
+  text: z.string().default("Explain what you do and who it is for in a couple of sentences."),
+  buttonLabel: z.string().default(""), buttonUrl: z.string().default(""),
+  image: z.string().default(""), imageAlt: z.string().default(""), imageSide: z.enum(["left", "right"]).default("right"),
+});
+export const split: SectionDef<typeof SplitSchema> = {
+  type: "split", label: "Text + image", category: "Features", pages: ["*"], schema: SplitSchema,
+  render(s, ctx, id) {
+    const img = s.image ? `<img src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="800" height="600" loading="lazy">` : `<div class="gb-split-ph" aria-hidden="true"></div>`;
+    return wrap("split", s, ctx, `<div class="gb-split gb-img-${s.imageSide}"><div class="gb-split-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>${s.buttonLabel ? `<a class="gb-btn" href="${url(s.buttonUrl)}">${esc(s.buttonLabel)}</a>` : ""}</div><div class="gb-split-media">${img}</div></div>`, id);
+  },
+  css: `.gb-split{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:center}.gb-img-left .gb-split-media{order:-1}.gb-split .gb-title{margin-top:0}.gb-split .gb-lead{margin-inline:0}
+.gb-split-media img{width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-split-ph{aspect-ratio:4/3;background:var(--gb-surface);border-radius:var(--gb-radius)}@media(max-width:720px){.gb-split{grid-template-columns:1fr;gap:1.5rem}.gb-img-left .gb-split-media{order:0}}`,
+};
+
+const TeamSchema = Common.extend({
+  title: z.string().default("Meet the team"), titleLevel: lvl.default(2),
+  items: z.array(z.object({ name: z.string(), role: z.string().default(""), photo: z.string().default(""), bio: z.string().default("") })).max(12)
+    .default([{ name: "Alex Rivera", role: "Editor", photo: "", bio: "" }, { name: "Sam Lee", role: "Designer", photo: "", bio: "" }, { name: "Priya N.", role: "Writer", photo: "", bio: "" }]),
+});
+export const team: SectionDef<typeof TeamSchema> = {
+  type: "team", label: "Team", category: "Content", pages: ["*"], schema: TeamSchema,
+  render(s, ctx, id) {
+    const items = s.items.map((i) => `<li class="gb-card gb-member">${i.photo ? `<img src="${ctx.img(i.photo)}" alt="${esc(i.name)}" width="96" height="96" loading="lazy">` : `<span class="gb-initial" aria-hidden="true">${esc(i.name.slice(0, 1))}</span>`}<h3>${esc(i.name)}</h3>${i.role ? `<p class="gb-muted">${esc(i.role)}</p>` : ""}${i.bio ? `<p>${esc(i.bio)}</p>` : ""}</li>`).join("");
+    return wrap("team", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${Math.min(4, Math.max(2, s.items.length))}">${items}</ul>`, id);
+  },
+  css: `.gb-member{text-align:center}.gb-member img,.gb-initial{width:96px;height:96px;border-radius:50%;object-fit:cover;display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-size:2rem;font-weight:700}.gb-member h3{margin:.75rem 0 .1rem}.gb-member p{margin:.2rem 0}`,
+};
+
+const TimelineSchema = Common.extend({
+  title: z.string().default("Our story"), titleLevel: lvl.default(2),
+  items: z.array(z.object({ when: z.string(), title: z.string(), text: z.string().default("") })).max(12)
+    .default([{ when: "2022", title: "Started writing", text: "" }, { when: "2024", title: "Launched the newsletter", text: "" }, { when: "2026", title: "10,000 readers", text: "" }]),
+});
+export const timeline: SectionDef<typeof TimelineSchema> = {
+  type: "timeline", label: "Timeline", category: "Content", pages: ["*"], schema: TimelineSchema,
+  render(s, ctx, id) {
+    const items = s.items.map((i) => `<li><span class="gb-when">${esc(i.when)}</span><h3>${esc(i.title)}</h3>${i.text ? `<p class="gb-muted">${esc(i.text)}</p>` : ""}</li>`).join("");
+    return wrap("timeline", s, ctx, `${head(s, ctx)}<ol class="gb-timeline">${items}</ol>`, id);
+  },
+  css: `.gb-timeline{list-style:none;margin:0 auto;padding:0 0 0 1.5rem;max-width:40rem;border-inline-start:2px solid var(--gb-line)}.gb-timeline li{position:relative;padding:0 0 1.75rem 1rem}
+.gb-timeline li::before{content:"";position:absolute;inset-inline-start:-1.95rem;top:.35rem;width:.75rem;height:.75rem;border-radius:50%;background:var(--gb-brand)}.gb-when{color:var(--gb-brand);font-weight:700}.gb-timeline h3{margin:.2rem 0}`,
+};
+
+/** Only privacy-friendly embeds from an allow-list; the URL is parsed, never interpolated. */
+function embedSrc(raw: string): string | null {
+  let u: URL; try { u = new URL(raw); } catch { return null; }
+  const h = u.hostname.replace(/^www\./, "");
+  if (h === "youtube.com" || h === "m.youtube.com") { const v = u.searchParams.get("v"); return v && /^[\w-]{6,15}$/.test(v) ? `https://www.youtube-nocookie.com/embed/${v}` : null; }
+  if (h === "youtu.be") { const v = u.pathname.slice(1); return /^[\w-]{6,15}$/.test(v) ? `https://www.youtube-nocookie.com/embed/${v}` : null; }
+  if (h === "vimeo.com") { const v = u.pathname.slice(1); return /^\d{5,12}$/.test(v) ? `https://player.vimeo.com/video/${v}?dnt=1` : null; }
+  return null;
+}
+const VideoSchema = Common.extend({ title: z.string().default(""), titleLevel: lvl.default(2), url: z.string().default(""), caption: z.string().default("") });
+export const video: SectionDef<typeof VideoSchema> = {
+  type: "video", label: "Video", category: "Content", pages: ["*"], schema: VideoSchema,
+  render(s, ctx, id) {
+    const src = embedSrc(s.url);
+    const body = src ? `<div class="gb-video"><iframe src="${esc(src)}" title="${esc(s.caption || s.title || "Video")}" loading="lazy" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
+      : `<div class="gb-video gb-video-ph">${s.url ? "Unsupported video URL. Use a YouTube or Vimeo link." : "Paste a YouTube or Vimeo link in the settings panel."}</div>`;
+    return wrap("video", s, ctx, `${head(s, ctx)}${body}${s.caption ? `<p class="gb-muted gb-align-center">${esc(s.caption)}</p>` : ""}`, id);
+  },
+  css: `.gb-video{position:relative;aspect-ratio:16/9;border-radius:var(--gb-radius);overflow:hidden;background:var(--gb-surface)}.gb-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.gb-video-ph{display:grid;place-items:center;color:var(--gb-muted);padding:1rem;text-align:center}`,
+};
+
+const ComparisonSchema = Common.extend({
+  title: z.string().default("Compare plans"), titleLevel: lvl.default(2),
+  columns: z.array(z.object({ name: z.string(), badge: z.string().default("") })).min(2).max(4).default([{ name: "Free", badge: "" }, { name: "Pro", badge: "Best choice" }]),
+  rows: z.array(z.object({ label: z.string(), values: z.string().default("✓|✓") })).max(20).default([{ label: "Public posts", values: "✓|✓" }, { label: "Members-only posts", values: "—|✓" }]),
+});
+export const comparison: SectionDef<typeof ComparisonSchema> = {
+  type: "comparison", label: "Comparison table", category: "Pricing", pages: ["*"], schema: ComparisonSchema,
+  render(s, ctx, id) {
+    const th = s.columns.map((c) => `<th scope="col">${esc(c.name)}${c.badge ? ` <span class="gb-badge gb-badge-inline">${esc(c.badge)}</span>` : ""}</th>`).join("");
+    const rows = s.rows.map((r) => { const v = r.values.split("|"); return `<tr><th scope="row">${esc(r.label)}</th>${s.columns.map((_, i) => `<td>${esc((v[i] ?? "").trim())}</td>`).join("")}</tr>`; }).join("");
+    return wrap("comparison", s, ctx, `${head(s, ctx)}<div class="gb-table-wrap"><table class="gb-table"><thead><tr><td></td>${th}</tr></thead><tbody>${rows}</tbody></table></div>`, id);
+  },
+  css: `.gb-table-wrap{overflow-x:auto}.gb-table{width:100%;border-collapse:collapse;text-align:center}.gb-table th,.gb-table td{padding:.75rem 1rem;border-bottom:1px solid var(--gb-line)}.gb-table tbody th{text-align:start;font-weight:500}.gb-badge-inline{position:static;display:inline-block;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.7rem;padding:.1rem .5rem;border-radius:99px}`,
+};
+
+const TextSchema = Common.extend({ title: z.string().default("About this site"), titleLevel: lvl.default(2), text: z.string().default("Write a few paragraphs here.\n\nBlank lines start a new paragraph."), align: z.enum(["left", "center"]).default("left") });
+export const text: SectionDef<typeof TextSchema> = {
+  type: "text", label: "Text block", category: "Content", pages: ["*"], schema: TextSchema,
+  render(s, ctx, id) {
+    const paras = s.text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+    return wrap("text", s, ctx, `<div class="gb-text gb-align-${s.align}">${s.title ? `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : ""}<div class="gb-prose">${paras}</div></div>`, id);
+  },
+  css: `.gb-text{max-width:var(--gb-narrow);margin-inline:auto}.gb-text.gb-align-center{text-align:center}`,
+};
+
+const SpacerSchema = Common.extend({ height: z.number().min(8).max(400).default(48), divider: z.boolean().default(false) });
+export const spacer: SectionDef<typeof SpacerSchema> = {
+  type: "spacer", label: "Spacer / divider", category: "Content", pages: ["*"], schema: SpacerSchema,
+  render(s, ctx, id) { return wrap("spacer", { ...s, paddingTop: 0, paddingBottom: 0 }, ctx, `<div style="height:${s.height}px" class="gb-spacer">${s.divider ? `<hr>` : ""}</div>`, id); },
+  css: `.gb-spacer{display:flex;align-items:center}.gb-spacer hr{width:100%;border:0;border-top:1px solid var(--gb-line)}`,
+};
+
+const BannerSchema = Common.extend({ text: z.string().default("New: the autumn issue is out."), linkLabel: z.string().default("Read it"), linkUrl: z.string().default("") });
+export const banner: SectionDef<typeof BannerSchema> = {
+  type: "banner", label: "Announcement strip", category: "Conversion", pages: ["*"], schema: BannerSchema,
+  render(s, ctx, id) { return wrap("banner", { ...s, background: "brand", paddingTop: 12, paddingBottom: 12 }, ctx, `<p class="gb-banner"><span${F(ctx, "text")}>${esc(s.text)}</span>${s.linkLabel ? ` <a href="${url(s.linkUrl)}">${esc(s.linkLabel)}</a>` : ""}</p>`, id); },
+  css: `.gb-banner{margin:0;text-align:center}.gb-banner a{color:inherit;font-weight:700}`,
+};

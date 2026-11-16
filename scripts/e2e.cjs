@@ -13,7 +13,7 @@ const { chromium } = require("playwright");
   await fr.locator(".gb-hero-title").waitFor();
   console.log("hero title in preview:", await fr.locator(".gb-hero-title").first().innerText());
   // click-in-place: click the hero in the preview -> settings panel shows Hero
-  await fr.locator(".gb-hero").first().click();
+  await fr.locator(".gb-s-hero").first().click();
   await p.waitForSelector(".panel h2:has-text('Hero')");
   const title = p.locator('label:has-text("Title") input').first();
   await title.fill("Edited via UI"); await title.blur();
@@ -27,15 +27,15 @@ const { chromium } = require("playwright");
   console.log("brand var in preview:", brand);
   // add + delete + undo
   await p.click("summary:has-text('Add section')"); await p.click("button:has-text('FAQ')");
-  await fr.locator(".gb-faq").waitFor(); console.log("faq added");
+  await fr.locator(".gb-s-faq").waitFor(); console.log("faq added");
   await p.click(".sections li.active button[title^='Delete']");
-  await p.waitForTimeout(500); console.log("faq count after delete:", await fr.locator(".gb-faq").count());
-  await p.click("button[title^='Undo']"); await fr.locator(".gb-faq").waitFor(); console.log("undo restored faq");
+  await p.waitForTimeout(500); console.log("faq count after delete:", await fr.locator(".gb-s-faq").count());
+  await p.click("button[title^='Undo']"); await fr.locator(".gb-s-faq").waitFor(); console.log("undo restored faq");
   // validate
   await p.click("button:has-text('Validate')"); await p.waitForSelector(".banner");
   console.log("banner:", (await p.locator(".banner").innerText()).replace(/\n/g, " | "));
   // phone mode screenshot
-  await p.selectOption(".bar select", "phone"); await p.waitForTimeout(500);
+  await p.selectOption(".bar select:has(option[value=phone])", "phone"); await p.waitForTimeout(500);
   await p.screenshot({ path: "editor.png" });
   console.log("errors:", JSON.stringify(errs));
   await b.close();

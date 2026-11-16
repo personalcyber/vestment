@@ -11,7 +11,11 @@ export const useToast = () => {
 
 export function App() {
   const [state, setState] = useState<"loading" | "setup" | "login" | "in">("loading");
-  const [openTheme, setOpenTheme] = useState<string | null>(null);
+  // The open theme lives in the URL hash so reload and back/forward work.
+  const fromHash = () => /^#\/theme\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
+  const [openTheme, setOpenThemeState] = useState<string | null>(fromHash);
+  const setOpenTheme = (id: string | null) => { location.hash = id ? `/theme/${id}` : ""; setOpenThemeState(id); };
+  useEffect(() => { const h = () => setOpenThemeState(fromHash()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
 
   const check = useCallback(async () => {
     try {

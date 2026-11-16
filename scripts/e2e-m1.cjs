@@ -24,9 +24,9 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await fr.locator(".gb-hero-title", { hasText: "Typed on the page" }).waitFor(); assert(true, "Escape cancels inline edit");
 
   // 2. select via preview, then keyboard: copy, paste, duplicate, delete
-  const count = () => p.locator(".sections").nth(1).locator("li").count();
+  const count = () => p.locator(".sections").nth(1).locator("> li:not(.layers-wrap)").count();
   const n0 = await count();
-  await fr.locator(".gb-features").first().click({ position: { x: 5, y: 5 } });
+  await fr.locator(".gb-s-features").first().click({ position: { x: 5, y: 5 } });
   await p.keyboard.press("Control+c"); await p.keyboard.press("Control+v"); await p.waitForTimeout(600);
   assert((await count()) === n0 + 1, "Ctrl+C / Ctrl+V pastes a section");
   await p.keyboard.press("Control+d"); await p.waitForTimeout(600); assert((await count()) === n0 + 2, "Ctrl+D duplicates");
@@ -38,7 +38,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   assert((await p.locator("text=Keyboard shortcuts").count()) === 0, "? opens and Esc closes shortcut sheet");
 
   // 4. drag-reorder: move last section to the top of the list
-  const items = p.locator(".sections").nth(1).locator("li");
+  const items = p.locator(".sections").nth(1).locator("> li:not(.layers-wrap)");
   const label = (loc) => loc.locator("span").nth(1).innerText();
   const first = await label(items.first()); const last = await label(items.last());
   await items.last().dragTo(items.first()); await p.waitForTimeout(700);
