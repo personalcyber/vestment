@@ -1,0 +1,14 @@
+import type { SectionDef } from "./sections/types.ts";
+import { header, footer } from "./sections/chrome.ts";
+import { hero, features, pricing, faq, cta } from "./sections/marketing.ts";
+import { postFeed, postHeader, postContent, archiveHeader, notFound } from "./sections/blog.ts";
+
+/** The section registry: adding a section = adding a definition here. */
+const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, postFeed, postHeader, postContent, archiveHeader, notFound];
+export const registry = new Map<string, SectionDef<any>>(ALL.map((d) => [d.type, d]));
+export function getDef(type: string): SectionDef<any> {
+  const d = registry.get(type);
+  if (!d) throw new Error(`Unknown section type "${type}"`);
+  return d;
+}
+export const defaultsFor = (type: string): Record<string, unknown> => getDef(type).schema.parse({});

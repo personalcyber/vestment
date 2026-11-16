@@ -1,0 +1,370 @@
+import { Hono, type Context } from "hono";
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import type { DatabaseSync } from "node:sqlite";
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import {
+  Command, Theme, PAGE_TYPES, applyCommand, buildTheme, createTheme, getDef, registry, renderPage, uid, zipFiles,
+  type Files, type PageType,
+} from "@ghost-editor/core";
+import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
+import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
+import { validateTheme } from "./validate.ts";
+
+export interface AppDeps { db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean }
+type Row = Record<string, any>;
+
+const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
+const MAX_ASSET = 10 * 1024 * 1024;
+const MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
+  ["png", "image/png", (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47],
+  ["jpg", "image/jpeg", (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
+  ["gif", "image/gif", (b) => b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38],
+  ["webp", "image/webp", (b) => b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50],
+];
+const MIME_BY_EXT = Object.fromEntries(MAGIC.map(([e, m]) => [e, m]));
+
+export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) {
+  const app = new Hono();
+  const assetDir = join(dataDir, "assets");
+  mkdirSync(assetDir, { recursive: true });
+  const now = () => Date.now();
+  const q = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
+  const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
+  const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
+  const audit = (actor: string, action: string, detail: unknown = null) =>
+    run("INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)", now(), actor, action, detail == null ? null : JSON.stringify(detail));
+
+  // ---------- auth ----------
+  const failures = new Map<string, { n: number; until: number }>();
+  const tooMany = (k: string) => { const f = failures.get(k); return !!f && f.n >= 5 && f.until > now(); };
+  const noteFail = (k: string) => { const f = failures.get(k); failures.set(k, { n: (f && f.until > now() ? f.n : 0) + 1, until: now() + 15 * 60_000 }); };
+
+  const issueSession = (c: Context) => {
+    const token = newToken("gbs_");
+    run("INSERT INTO sessions(token_hash,expires) VALUES(?,?)", sha256(token), now() + SESSION_TTL_MS);
+    setCookie(c, "gb_session", token, { httpOnly: true, sameSite: "Strict", secure: secureCookies, path: "/", maxAge: SESSION_TTL_MS / 1000 });
+  };
+
+  // Auth middleware for everything under /api except the public auth endpoints.
+  app.use("/api/*", async (c, next) => {
+    const p = c.req.path;
+    if (p === "/api/health" || p === "/api/auth/setup" || p === "/api/auth/login" || p === "/api/auth/status") return next();
+    const bearer = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "")?.[1];
+    if (bearer) {
+      const row = one("SELECT token_hash FROM api_token WHERE id=1");
+      if (row && row.token_hash === sha256(bearer)) { c.set("actor" as never, "api" as never); return next(); }
+      return c.json({ error: "Invalid API token" }, 401);
+    }
+    const sess = getCookie(c, "gb_session");
+    const row = sess ? one("SELECT expires FROM sessions WHERE token_hash=?", sha256(sess)) : undefined;
+    if (!row || row.expires < now()) return c.json({ error: "Not authenticated" }, 401);
+    // CSRF defence in depth on top of SameSite=Strict: mutating cookie requests must carry a custom header.
+    if (!["GET", "HEAD"].includes(c.req.method) && c.req.header("x-gb-csrf") !== "1") return c.json({ error: "Missing CSRF header" }, 403);
+    c.set("actor" as never, "owner" as never);
+    return next();
+  });
+  const actor = (c: Context) => (c.get("actor" as never) as string) ?? "anon";
+
+  app.onError((err, c) => {
+    if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
+    if (err instanceof GhostError) return c.json({ error: err.message }, 502);
+    if (err instanceof HttpError) return c.json({ error: err.message }, err.status as any);
+    console.error(err);
+    return c.json({ error: "Internal error" }, 500);
+  });
+  class HttpError extends Error { constructor(public status: number, m: string) { super(m); } }
+  const fail = (status: number, m: string): never => { throw new HttpError(status, m); };
+
+  app.get("/api/health", (c) => c.json({ ok: true }));
+  app.get("/api/auth/status", (c) => c.json({ setupRequired: !one("SELECT 1 FROM owner") }));
+
+  const Creds = z.object({ username: z.string().min(3).max(64), password: z.string().min(10).max(256) });
+  app.post("/api/auth/setup", async (c) => {
+    if (one("SELECT 1 FROM owner")) return c.json({ error: "Already set up" }, 409);
+    const b = Creds.parse(await c.req.json());
+    run("INSERT INTO owner(id,username,pw_hash,created) VALUES(1,?,?,?)", b.username, await hashPassword(b.password), now());
+    const tok = newToken("gbt_");
+    run("INSERT OR REPLACE INTO api_token(id,token_hash,created) VALUES(1,?,?)", sha256(tok), now());
+    audit("owner", "setup");
+    issueSession(c);
+    return c.json({ ok: true, apiToken: tok }); // shown once
+  });
+  app.post("/api/auth/login", async (c) => {
+    const b = z.object({ username: z.string(), password: z.string() }).parse(await c.req.json());
+    const key = `${c.req.header("x-forwarded-for") ?? "local"}|${b.username.toLowerCase()}`;
+    if (tooMany(key)) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const o = one("SELECT * FROM owner WHERE id=1");
+    const ok = !!o && o.username.toLowerCase() === b.username.toLowerCase() && (await verifyPassword(b.password, o.pw_hash));
+    if (!ok) { noteFail(key); audit("anon", "login.failed", { username: b.username.slice(0, 64) }); return c.json({ error: "Invalid credentials" }, 401); }
+    failures.delete(key);
+    issueSession(c); audit("owner", "login");
+    return c.json({ ok: true });
+  });
+  app.post("/api/auth/logout", (c) => {
+    const s = getCookie(c, "gb_session"); if (s) run("DELETE FROM sessions WHERE token_hash=?", sha256(s));
+    deleteCookie(c, "gb_session", { path: "/" }); return c.json({ ok: true });
+  });
+  app.get("/api/auth/me", (c) => c.json({ username: one("SELECT username FROM owner WHERE id=1")?.username, actor: actor(c) }));
+  app.post("/api/auth/password", async (c) => {
+    const b = z.object({ current: z.string(), next: z.string().min(10).max(256) }).parse(await c.req.json());
+    const o = one("SELECT pw_hash FROM owner WHERE id=1")!;
+    if (!(await verifyPassword(b.current, o.pw_hash))) return c.json({ error: "Current password is wrong" }, 403);
+    run("UPDATE owner SET pw_hash=? WHERE id=1", await hashPassword(b.next));
+    run("DELETE FROM sessions"); // invalidate every session
+    audit(actor(c), "password.changed");
+    issueSession(c);
+    return c.json({ ok: true });
+  });
+  app.post("/api/token/rotate", (c) => {
+    const tok = newToken("gbt_");
+    run("INSERT OR REPLACE INTO api_token(id,token_hash,created) VALUES(1,?,?)", sha256(tok), now());
+    audit(actor(c), "token.rotated");
+    return c.json({ apiToken: tok });
+  });
+
+  // ---------- sites (Ghost connections) ----------
+  const siteView = (r: Row) => ({ id: r.id, name: r.name, ghostUrl: r.ghost_url, hasAdminKey: !!r.admin_key_enc, hasStaffToken: !!r.staff_token_enc, created: r.created });
+  const conn = (siteId: string): GhostConn => {
+    const r = one("SELECT * FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
+    return { url: r.ghost_url, adminKey: decrypt(kek, r.admin_key_enc, `site:${r.id}:admin`) };
+  };
+  const SiteIn = z.object({ name: z.string().min(1).max(80), ghostUrl: z.string().min(1), adminKey: z.string().regex(/^[0-9a-f]+:[0-9a-f]+$/i, "Admin API key looks like <id>:<secret>"), staffToken: z.string().max(512).optional() });
+  app.get("/api/sites", (c) => c.json(q("SELECT * FROM sites ORDER BY created").map(siteView)));
+  app.post("/api/sites", async (c) => {
+    const b = SiteIn.parse(await c.req.json());
+    const id = uid();
+    let url: string; try { url = normalizeGhostUrl(b.ghostUrl); } catch (e: any) { return fail(400, e.message); }
+    run("INSERT INTO sites(id,name,ghost_url,admin_key_enc,staff_token_enc,created) VALUES(?,?,?,?,?,?)", id, b.name, url,
+      encrypt(kek, b.adminKey, `site:${id}:admin`), b.staffToken ? encrypt(kek, b.staffToken, `site:${id}:staff`) : null, now());
+    audit(actor(c), "site.created", { id, url });
+    return c.json(siteView(one("SELECT * FROM sites WHERE id=?", id)!), 201);
+  });
+  app.patch("/api/sites/:id", async (c) => {
+    const id = c.req.param("id"); one("SELECT 1 FROM sites WHERE id=?", id) ?? fail(404, "Site not found");
+    const b = SiteIn.partial().parse(await c.req.json());
+    if (b.name) run("UPDATE sites SET name=? WHERE id=?", b.name, id);
+    if (b.ghostUrl) { try { run("UPDATE sites SET ghost_url=? WHERE id=?", normalizeGhostUrl(b.ghostUrl), id); } catch (e: any) { fail(400, e.message); } }
+    if (b.adminKey) run("UPDATE sites SET admin_key_enc=? WHERE id=?", encrypt(kek, b.adminKey, `site:${id}:admin`), id);
+    if (b.staffToken !== undefined) run("UPDATE sites SET staff_token_enc=? WHERE id=?", b.staffToken ? encrypt(kek, b.staffToken, `site:${id}:staff`) : null, id);
+    audit(actor(c), "site.updated", { id, keyChanged: !!b.adminKey || b.staffToken !== undefined });
+    return c.json(siteView(one("SELECT * FROM sites WHERE id=?", id)!));
+  });
+  app.delete("/api/sites/:id", (c) => { run("DELETE FROM sites WHERE id=?", c.req.param("id")); audit(actor(c), "site.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
+  app.post("/api/sites/:id/test", async (c) => {
+    const s = await ghost.site(conn(c.req.param("id")));
+    return c.json({ ok: true, title: s?.site?.title, version: s?.site?.version });
+  });
+
+  // ---------- themes ----------
+  const loadTheme = (id: string): { row: Row; doc: Theme } => {
+    const row = one("SELECT * FROM themes WHERE id=?", id) ?? fail(404, "Theme not found");
+    const h = one("SELECT doc FROM history WHERE theme_id=? AND seq=?", id, row.head) ?? fail(500, "History missing");
+    return { row, doc: Theme.parse(JSON.parse(h.doc)) };
+  };
+  const themeView = (row: Row, doc: Theme) => ({ id: row.id, siteId: row.site_id, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
+  const pushDoc = (id: string, doc: Theme) => {
+    const row = one("SELECT head FROM themes WHERE id=?", id)!;
+    const seq = row.head + 1;
+    run("DELETE FROM history WHERE theme_id=? AND seq>?", id, row.head); // drop redo branch
+    run("INSERT INTO history(theme_id,seq,doc) VALUES(?,?,?)", id, seq, JSON.stringify(doc));
+    run("UPDATE themes SET head=?, name=?, updated=? WHERE id=?", seq, doc.name, now(), id);
+  };
+
+  app.get("/api/sections", (c) => c.json([...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, defaults: d.schema.parse({}) }))));
+  app.get("/api/themes", (c) => c.json(q("SELECT id,site_id,name,updated FROM themes ORDER BY updated DESC").map((r) => ({ id: r.id, siteId: r.site_id, name: r.name, updated: r.updated }))));
+  app.post("/api/themes", async (c) => {
+    const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional() }).parse(await c.req.json());
+    if (b.siteId) one("SELECT 1 FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found");
+    const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "theme";
+    const id = uid(); const doc = createTheme(b.name, slug);
+    run("INSERT INTO themes(id,site_id,name,head,created,updated) VALUES(?,?,?,0,?,?)", id, b.siteId ?? null, b.name, now(), now());
+    run("INSERT INTO history(theme_id,seq,doc) VALUES(?,0,?)", id, JSON.stringify(doc));
+    audit(actor(c), "theme.created", { id });
+    const l = loadTheme(id); return c.json(themeView(l.row, l.doc), 201);
+  });
+  app.get("/api/themes/:id", (c) => { const l = loadTheme(c.req.param("id")); return c.json(themeView(l.row, l.doc)); });
+  app.delete("/api/themes/:id", (c) => { run("DELETE FROM themes WHERE id=?", c.req.param("id")); audit(actor(c), "theme.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
+  app.patch("/api/themes/:id", async (c) => {
+    const id = c.req.param("id"); loadTheme(id);
+    const b = z.object({ siteId: z.string().nullable() }).parse(await c.req.json());
+    if (b.siteId) one("SELECT 1 FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found");
+    run("UPDATE themes SET site_id=? WHERE id=?", b.siteId, id);
+    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
+  });
+
+  // Every surface (UI, AI, MCP, API) mutates a theme through this one command endpoint.
+  app.post("/api/themes/:id/commands", async (c) => {
+    const id = c.req.param("id"); let { doc } = loadTheme(id);
+    const body = z.object({ commands: z.array(z.unknown()).min(1).max(100) }).parse(await c.req.json());
+    // Atomic: apply all or none, one undo step.
+    try { for (const cmd of body.commands) doc = applyCommand(doc, Command.parse(cmd)); }
+    catch (e) { if (e instanceof z.ZodError) throw e; return fail(400, (e as Error).message); }
+    pushDoc(id, doc);
+    audit(actor(c), "theme.edited", { id, ops: body.commands.map((x: any) => x?.op) });
+    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
+  });
+  app.post("/api/themes/:id/undo", (c) => {
+    const id = c.req.param("id"); const { row } = loadTheme(id);
+    if (row.head > 0) run("UPDATE themes SET head=head-1, updated=? WHERE id=?", now(), id);
+    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
+  });
+  app.post("/api/themes/:id/redo", (c) => {
+    const id = c.req.param("id"); const { row } = loadTheme(id);
+    if (one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", id, row.head + 1)) run("UPDATE themes SET head=head+1, updated=? WHERE id=?", now(), id);
+    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
+  });
+
+  // ---------- versions ----------
+  const snapshot = (id: string, kind: "manual" | "deploy" | "daily", label?: string) => {
+    const { doc } = loadTheme(id); const vid = uid();
+    run("INSERT INTO versions(id,theme_id,kind,label,doc,created) VALUES(?,?,?,?,?,?)", vid, id, kind, label ?? null, JSON.stringify(doc), now());
+    return vid;
+  };
+  app.get("/api/themes/:id/versions", (c) => c.json(q("SELECT id,kind,label,created FROM versions WHERE theme_id=? ORDER BY created DESC", c.req.param("id"))));
+  app.post("/api/themes/:id/versions", async (c) => {
+    const b = z.object({ label: z.string().max(120).optional() }).parse(await c.req.json().catch(() => ({})));
+    loadTheme(c.req.param("id")); return c.json({ id: snapshot(c.req.param("id"), "manual", b.label) }, 201);
+  });
+  app.post("/api/themes/:id/versions/:vid/restore", (c) => {
+    const id = c.req.param("id"); loadTheme(id);
+    const v = one("SELECT doc FROM versions WHERE id=? AND theme_id=?", c.req.param("vid"), id) ?? fail(404, "Version not found");
+    pushDoc(id, Theme.parse(JSON.parse(v.doc))); audit(actor(c), "theme.restored", { id, version: c.req.param("vid") });
+    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
+  });
+
+  // ---------- assets (content-addressed; images travel with the theme) ----------
+  const readAsset = (file: string) => {
+    if (!/^[a-f0-9]{8,64}\.[a-z0-9]{2,5}$/.test(file)) return undefined;
+    const p = join(assetDir, file); if (!existsSync(p)) return undefined;
+    return { bytes: new Uint8Array(readFileSync(p)), ext: file.split(".")[1] };
+  };
+  app.post("/api/assets", async (c) => {
+    const buf = new Uint8Array(await c.req.arrayBuffer());
+    if (!buf.length) return fail(400, "Empty upload");
+    if (buf.length > MAX_ASSET) return fail(413, "Image too large (10 MB max)");
+    const kind = MAGIC.find(([, , t]) => t(buf));
+    if (!kind) return fail(415, "Unsupported image type (png, jpeg, gif, webp)"); // SVG intentionally rejected: can carry script
+    const file = `${sha256(buf).slice(0, 32)}.${kind[0]}`;
+    if (!existsSync(join(assetDir, file))) writeFileSync(join(assetDir, file), buf);
+    run("INSERT OR IGNORE INTO assets(file,mime,size,created) VALUES(?,?,?,?)", file, kind[1], buf.length, now());
+    return c.json({ file, ref: `asset:${file}`, mime: kind[1], size: buf.length }, 201);
+  });
+  const serveAsset = (file: string) => {
+    const a = readAsset(file); if (!a) return new Response("Not found", { status: 404 });
+    return new Response(a.bytes as BodyInit, { headers: { "Content-Type": MIME_BY_EXT[a.ext] ?? "application/octet-stream", "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+  };
+  app.get("/api/assets/:file", (c) => serveAsset(c.req.param("file")));
+
+  // ---------- build / preview / export ----------
+  const build = (doc: Theme) => buildTheme(doc, { assets: readAsset });
+  app.get("/api/themes/:id/preview/:page", (c) => {
+    const { doc } = loadTheme(c.req.param("id"));
+    const page = c.req.param("page") as PageType;
+    if (!PAGE_TYPES.includes(page)) return fail(404, "Unknown page type");
+    const base = `/api/themes/${c.req.param("id")}/preview-assets/`;
+    const files = buildTheme(doc, { assets: readAsset, preview: true }).files;
+    const html = renderPage(doc, page, { files, assetBase: base });
+    // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
+    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; script-src 'self'` });
+  });
+  app.get("/api/themes/:id/preview-assets/*", (c) => {
+    const { doc } = loadTheme(c.req.param("id"));
+    const path = c.req.path.split("/preview-assets/")[1] ?? "";
+    const files = build(doc).files; const f = files.get(`assets/${path}`);
+    if (f === undefined) return c.text("Not found", 404);
+    const type = path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[path.split(".").pop() ?? ""] ?? "application/octet-stream");
+    return new Response(f as BodyInit, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff" } });
+  });
+  app.post("/api/themes/:id/validate", async (c) => {
+    const { doc } = loadTheme(c.req.param("id")); const b = build(doc);
+    return c.json({ ...(await validateTheme(b.files)), buildWarnings: b.warnings });
+  });
+  const exportZip = async (id: string): Promise<{ zip: Uint8Array; slug: string }> => {
+    const { doc } = loadTheme(id); const b = build(doc);
+    const report = await validateTheme(b.files);
+    if (!report.ok) throw new HttpError(422, `Theme failed Ghost validation: ${report.errors.map((e) => e.rule).join("; ")}`);
+    return { zip: zipFiles(b.files), slug: doc.slug };
+  };
+  app.get("/api/themes/:id/export.zip", async (c) => {
+    const { zip, slug } = await exportZip(c.req.param("id"));
+    audit(actor(c), "theme.exported", { id: c.req.param("id") });
+    return new Response(zip as BodyInit, { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${slug}.zip"` } });
+  });
+
+  // ---------- deploy (Admin API) ----------
+  type Step = { name: string; status: "pending" | "running" | "done" | "failed" | "skipped"; ms?: number; note?: string };
+  const deployTheme = async (themeId: string, siteId: string | undefined, activate: boolean, by: string) => {
+    const { row, doc } = loadTheme(themeId);
+    const sid = siteId ?? row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
+    const c = conn(sid);
+    const did = uid();
+    const steps: Step[] = ["saving", "building", "validating", "uploading", "activating"].map((name) => ({ name, status: "pending" as const }));
+    const save = (status: string, error?: string) => run("INSERT OR REPLACE INTO deploys(id,theme_id,site_id,status,steps,error,created) VALUES(?,?,?,?,?,?,?)", did, themeId, sid, status, JSON.stringify(steps), error ?? null, now());
+    save("running");
+    let zip: Uint8Array | undefined; let built: ReturnType<typeof build> | undefined;
+    const stepRun = async (name: string, fn: () => Promise<void> | void) => {
+      const s = steps.find((x) => x.name === name)!; s.status = "running"; save("running"); const t0 = Date.now();
+      try { await fn(); s.status = "done"; } catch (e) { s.status = "failed"; s.note = (e as Error).message; throw e; } finally { s.ms = Date.now() - t0; save("running"); }
+    };
+    try {
+      await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
+      await stepRun("building", () => { built = build(doc); });
+      await stepRun("validating", async () => {
+        const r = await validateTheme(built!.files);
+        if (!r.ok) throw new Error(`Ghost validator: ${r.errors.map((e) => e.rule).join("; ")}`);
+        zip = zipFiles(built!.files);
+      });
+      await stepRun("uploading", async () => { await ghost.uploadTheme(c, doc.slug, zip!); });
+      if (activate) await stepRun("activating", async () => { await ghost.activateTheme(c, doc.slug); });
+      else steps.find((s) => s.name === "activating")!.status = "skipped";
+      save("done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did });
+      return { id: did, status: "done", steps };
+    } catch (e) {
+      save("failed", (e as Error).message); audit(by, "deploy.failed", { themeId, siteId: sid, deployId: did, error: (e as Error).message });
+      return { id: did, status: "failed", steps, error: (e as Error).message };
+    }
+  };
+  const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true) });
+  app.post("/api/themes/:id/deploy", async (c) => {
+    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
+    const r = await deployTheme(c.req.param("id"), b.siteId, b.activate, actor(c));
+    return c.json(r, r.status === "done" ? 200 : 502);
+  });
+  const deployView = (r: Row) => ({ id: r.id, themeId: r.theme_id, siteId: r.site_id, status: r.status, steps: JSON.parse(r.steps), error: r.error, created: r.created });
+  app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
+  app.get("/api/audit", (c) => c.json(q("SELECT id,ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT 200")));
+
+  // ---------- public API v1 (FR-API-01/03): deploy, create+publish post, fetch deploys ----------
+  app.get("/api/v1/openapi.json", (c) => c.json(openapi));
+  app.post("/api/v1/themes/:id/deploy", async (c) => {
+    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
+    const r = await deployTheme(c.req.param("id"), b.siteId, b.activate, actor(c));
+    return c.json(r, r.status === "done" ? 200 : 502);
+  });
+  app.get("/api/v1/deploys", (c) => {
+    const since = Number(c.req.query("since") ?? 0) || 0;
+    return c.json(q("SELECT * FROM deploys WHERE created>? ORDER BY created DESC LIMIT 100", since).map(deployView));
+  });
+  app.post("/api/v1/sites/:id/posts", async (c) => {
+    const b = z.object({ title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.boolean().default(false), tags: z.array(z.string().max(80)).max(20).optional() }).parse(await c.req.json());
+    const r = await ghost.createPost(conn(c.req.param("id")), { title: b.title, html: b.html, status: b.publish ? "published" : "draft", tags: b.tags });
+    const post = r.posts?.[0]; audit(actor(c), "post.created", { siteId: c.req.param("id"), published: b.publish });
+    return c.json({ id: post?.id, url: post?.url, status: post?.status }, 201);
+  });
+
+  return app;
+}
+
+const openapi = {
+  openapi: "3.0.3", info: { title: "Ghost-Editor API", version: "1.0.0" },
+  components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } }, security: [{ bearer: [] }],
+  paths: {
+    "/api/v1/themes/{id}/deploy": { post: { summary: "Deploy a theme to its Ghost site", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { content: { "application/json": { schema: { type: "object", properties: { siteId: { type: "string" }, activate: { type: "boolean", default: true } } } } } }, responses: { "200": { description: "Deployed" }, "502": { description: "Deploy failed (see steps)" } } } },
+    "/api/v1/sites/{id}/posts": { post: { summary: "Create (and optionally publish) a Ghost post", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["title", "html"], properties: { title: { type: "string" }, html: { type: "string" }, publish: { type: "boolean" }, tags: { type: "array", items: { type: "string" } } } } } } }, responses: { "201": { description: "Created" } } } },
+    "/api/v1/deploys": { get: { summary: "Fetch deploys newer than `since` (epoch ms)", parameters: [{ name: "since", in: "query", schema: { type: "integer" } }], responses: { "200": { description: "List of deploys" } } } },
+  },
+};
+export type { Files };
+void getDef;

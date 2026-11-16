@@ -1,0 +1,66 @@
+import Handlebars from "handlebars";
+import type { PageType, Theme } from "./model.ts";
+import { PAGE_TEMPLATE } from "./model.ts";
+import { buildTheme, type BuildOptions, type Files } from "./engine.ts";
+
+const svg = (c: string, t: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="338"><rect width="100%" height="100%" fill="${c}"/><text x="50%" y="50%" fill="#fff" font-size="28" font-family="sans-serif" text-anchor="middle">${t}</text></svg>`)}`;
+const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#0ea5e9", "#8b5cf6"];
+export interface PreviewData { posts: any[]; site: any; navigation: any[] }
+
+export function sampleData(): PreviewData {
+  const author = { name: "Alex Rivera", slug: "alex", url: "/author/alex/", bio: "Writer and editor.", profile_image: svg("#64748b", "AR") };
+  const tag = { name: "Updates", slug: "updates", url: "/tag/updates/", description: "News and product updates.", accent_color: "#6366f1" };
+  const posts = Array.from({ length: 6 }, (_, i) => ({
+    title: ["Welcome to the new site", "How we ship every week", "A guide to calm email", "Designing for dark mode", "Notes on reading time", "What's next"][i],
+    slug: `post-${i + 1}`, url: `/post-${i + 1}/`, excerpt: "A short summary of the post that explains what readers will find inside.",
+    feature_image: i === 4 ? null : svg(COLORS[i], `Post ${i + 1}`), feature_image_alt: "", published_at: new Date(Date.UTC(2026, 9, 20 - i * 3)).toISOString(),
+    reading_time: `${i + 2} min read`, primary_author: author, primary_tag: tag,
+    html: `<p>This is sample content for the preview.</p><h2>A heading</h2><p>More text with a <a href="#">link</a>.</p><pre><code>const x = 1;</code></pre><blockquote>A quote.</blockquote>`,
+  }));
+  return { posts, site: { title: "My Publication", description: "Notes and essays", url: "/", logo: null, locale: "en" },
+    navigation: [{ label: "Home", url: "/", slug: "home", current: true }, { label: "Blog", url: "/blog/", slug: "blog" }, { label: "About", url: "/about/", slug: "about" }] };
+}
+
+function fmtDate(iso: string, f: string) {
+  const d = new Date(iso); const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return f.replace("YYYY", String(d.getUTCFullYear())).replace("MMM", M[d.getUTCMonth()]).replace("MM", String(d.getUTCMonth() + 1).padStart(2, "0"))
+    .replace("DD", String(d.getUTCDate()).padStart(2, "0")).replace("D", String(d.getUTCDate()));
+}
+
+/** A tiny Ghost-compatible Handlebars environment: only the helpers our generated templates use. */
+function ghostEnv(assetBase: string) {
+  const hb = Handlebars.create();
+  hb.registerHelper("asset", (p: string) => `${assetBase}${p}`);
+  hb.registerHelper("ghost_head", () => new hb.SafeString('<meta name="generator" content="Ghost">'));
+  hb.registerHelper("ghost_foot", () => "");
+  hb.registerHelper("body_class", function (this: any) { return this.__page + "-template"; });
+  hb.registerHelper("post_class", () => "post");
+  hb.registerHelper("foreach", function (this: any, ctx: any[], opts: any) {
+    if (!Array.isArray(ctx)) return opts.inverse(this);
+    return ctx.map((item, i) => opts.fn(item, { data: { ...opts.data, first: i === 0, last: i === ctx.length - 1, index: i } })).join("");
+  });
+  hb.registerHelper("date", function (this: any, o: any) { return fmtDate(this.published_at ?? new Date().toISOString(), o.hash.format ?? "MMM D, YYYY"); });
+  hb.registerHelper("excerpt", function (this: any, o: any) { const w = Number(o.hash.words ?? 50); return String(this.excerpt ?? "").split(/\s+/).slice(0, w).join(" "); });
+  hb.registerHelper("reading_time", function (this: any) { return this.reading_time ?? ""; });
+  hb.registerHelper("content", function (this: any) { return new hb.SafeString(this.html ?? ""); });
+  hb.registerHelper("url", function (this: any) { return this.url ?? ""; });
+  hb.registerHelper("encode", (s: string) => encodeURIComponent(String(s ?? "")));
+  hb.registerHelper("plural", (n: number, o: any) => (n === 1 ? o.hash.singular : o.hash.plural).replace("%", String(n)));
+  hb.registerHelper("pagination", () => new hb.SafeString('<a href="#">Older posts</a>'));
+  return hb;
+}
+
+export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { assetBase?: string; files?: Files } = {}): string {
+  const files = opts.files ?? buildTheme(theme, { ...opts, preview: true }).files;
+  const hb = ghostEnv(opts.assetBase ?? "/assets/");
+  const d = sampleData();
+  const tpl = (files.get(PAGE_TEMPLATE[page]) as string).replace(/^\{\{!< default\}\}\s*/, "");
+  const ctx: any = { __page: page, posts: d.posts, navigation: d.navigation, secondary_navigation: d.navigation.slice(1),
+    pagination: { page: 1, pages: 2, total: 12 }, meta_title: `${theme.name} — preview`, statusCode: 404 };
+  if (page === "post" || page === "page") ctx.post = d.posts[0];
+  if (page === "tag") ctx.tag = d.posts[0].primary_tag;
+  if (page === "author") ctx.author = d.posts[0].primary_author;
+  const data = { site: d.site, custom: { brand_color: theme.design.brand }, member: null };
+  ctx.body = hb.compile(tpl)(ctx, { data });
+  return hb.compile(files.get("default.hbs") as string)(ctx, { data });
+}

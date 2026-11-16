@@ -1,0 +1,69 @@
+import { z } from "zod";
+
+export const PAGE_TYPES = ["home", "posts", "post", "page", "tag", "author", "error"] as const;
+export type PageType = (typeof PAGE_TYPES)[number];
+/** Ghost template file for each page type. */
+export const PAGE_TEMPLATE: Record<PageType, string> = {
+  home: "home.hbs", posts: "index.hbs", post: "post.hbs", page: "page.hbs",
+  tag: "tag.hbs", author: "author.hbs", error: "error.hbs",
+};
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
+
+export const DesignSystem = z.object({
+  brand: hex.default("#4f46e5"),
+  bg: hex.default("#ffffff"),
+  text: hex.default("#111827"),
+  muted: hex.default("#6b7280"),
+  surface: hex.default("#f3f4f6"),
+  dark: z.object({
+    bg: hex.default("#0f1115"), text: hex.default("#e5e7eb"),
+    muted: hex.default("#9ca3af"), surface: hex.default("#181b21"),
+  }).default({}),
+  darkMode: z.enum(["off", "auto", "toggle"]).default("toggle"),
+  fontHeading: z.string().max(80).default("Inter, system-ui, sans-serif"),
+  fontBody: z.string().max(80).default("Inter, system-ui, sans-serif"),
+  radius: z.number().min(0).max(48).default(10),
+  spacing: z.enum(["compact", "normal", "relaxed"]).default("normal"),
+  shadow: z.enum(["none", "soft", "strong"]).default("soft"),
+  button: z.object({
+    size: z.enum(["sm", "md", "lg"]).default("md"),
+    weight: z.number().min(400).max(800).default(600),
+    uppercase: z.boolean().default(false),
+    hover: z.enum(["none", "lift", "zoom"]).default("lift"),
+  }).default({}),
+  rtl: z.boolean().default(false),
+  customCss: z.string().max(50000).default(""),
+  headCode: z.string().max(20000).default(""),
+  footCode: z.string().max(20000).default(""),
+});
+export type DesignSystem = z.infer<typeof DesignSystem>;
+
+export const Section = z.object({
+  id: z.string().min(1),
+  type: z.string().min(1),
+  settings: z.record(z.unknown()),
+});
+export type Section = z.infer<typeof Section>;
+
+export const Theme = z.object({
+  name: z.string().min(1).max(80),
+  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  version: z.string().default("0.1.0"),
+  design: DesignSystem,
+  header: Section,
+  footer: Section,
+  pages: z.object(Object.fromEntries(PAGE_TYPES.map((p) => [p, z.array(Section)])) as Record<PageType, z.ZodArray<typeof Section>>),
+  /** Translatable visitor-facing strings (FR-I18N). */
+  strings: z.record(z.string()).default({}),
+  /** Settings exposed in Ghost Admin (FR-GH-09). */
+  ghostSettings: z.array(z.enum(["brand_color"])).default(["brand_color"]),
+});
+export type Theme = z.infer<typeof Theme>;
+
+export const DEFAULT_STRINGS: Record<string, string> = {
+  "Read more": "Read more", "Subscribe": "Subscribe", "Sign in": "Sign in",
+  "Older posts": "Older posts", "Newer posts": "Newer posts", "min read": "min read",
+  "Page not found": "Page not found", "Back to home": "Back to home",
+  "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By",
+};

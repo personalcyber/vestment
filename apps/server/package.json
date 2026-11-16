@@ -1,0 +1,8 @@
+{
+  "name": "@ghost-editor/server",
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@ghost-editor/core": "*", "@hono/node-server": "^1.13.0", "gscan": "^6.7.0", "hono": "^4.6.0"
+  }
+}

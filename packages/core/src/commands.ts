@@ -1,0 +1,81 @@
+import { z } from "zod";
+import { DesignSystem, PAGE_TYPES, Theme, type PageType, type Section } from "./model.ts";
+import { defaultsFor, getDef } from "./registry.ts";
+import { uid } from "./util.ts";
+
+const Page = z.enum(PAGE_TYPES);
+export const Command = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("addSection"), page: Page, type: z.string(), index: z.number().int().min(0).optional(), settings: z.record(z.unknown()).optional(), id: z.string().optional() }),
+  z.object({ op: z.literal("removeSection"), page: Page, id: z.string() }),
+  z.object({ op: z.literal("moveSection"), page: Page, id: z.string(), index: z.number().int().min(0) }),
+  z.object({ op: z.literal("duplicateSection"), page: Page, id: z.string() }),
+  z.object({ op: z.literal("updateSection"), id: z.string(), settings: z.record(z.unknown()) }),
+  z.object({ op: z.literal("updateDesign"), patch: z.record(z.unknown()) }),
+  z.object({ op: z.literal("setString"), key: z.string().min(1).max(120), value: z.string().max(500) }),
+  z.object({ op: z.literal("rename"), name: z.string().min(1).max(80) }),
+]);
+export type Command = z.infer<typeof Command>;
+
+function findSection(t: Theme, id: string): Section | undefined {
+  if (t.header.id === id) return t.header;
+  if (t.footer.id === id) return t.footer;
+  for (const p of PAGE_TYPES) { const s = t.pages[p].find((x) => x.id === id); if (s) return s; }
+}
+
+/** Pure: returns a new, fully validated theme or throws. */
+export function applyCommand(theme: Theme, raw: unknown): Theme {
+  const cmd = Command.parse(raw);
+  const t: Theme = structuredClone(theme);
+  switch (cmd.op) {
+    case "addSection": {
+      const def = getDef(cmd.type);
+      if (def.global) throw new Error(`"${cmd.type}" is a global section`);
+      if (!def.pages.includes("*") && !def.pages.includes(cmd.page)) throw new Error(`"${cmd.type}" cannot be placed on "${cmd.page}" pages`);
+      const settings = def.schema.parse({ ...(cmd.settings ?? {}) });
+      const list = t.pages[cmd.page];
+      list.splice(Math.min(cmd.index ?? list.length, list.length), 0, { id: cmd.id ?? uid(), type: cmd.type, settings });
+      break;
+    }
+    case "removeSection": {
+      const list = t.pages[cmd.page]; const i = list.findIndex((s) => s.id === cmd.id);
+      if (i < 0) throw new Error("Section not found");
+      list.splice(i, 1); break;
+    }
+    case "moveSection": {
+      const list = t.pages[cmd.page]; const i = list.findIndex((s) => s.id === cmd.id);
+      if (i < 0) throw new Error("Section not found");
+      const [s] = list.splice(i, 1); list.splice(Math.min(cmd.index, list.length), 0, s); break;
+    }
+    case "duplicateSection": {
+      const list = t.pages[cmd.page]; const i = list.findIndex((s) => s.id === cmd.id);
+      if (i < 0) throw new Error("Section not found");
+      list.splice(i + 1, 0, { ...structuredClone(list[i]), id: uid() }); break;
+    }
+    case "updateSection": {
+      const s = findSection(t, cmd.id); if (!s) throw new Error("Section not found");
+      s.settings = getDef(s.type).schema.parse({ ...s.settings, ...cmd.settings }); break;
+    }
+    case "updateDesign": t.design = DesignSystem.parse({ ...t.design, ...cmd.patch }); break;
+    case "setString": t.strings[cmd.key] = cmd.value; break;
+    case "rename": t.name = cmd.name; break;
+  }
+  return Theme.parse(t);
+}
+
+const mk = (type: string, settings: Record<string, unknown> = {}): Section => ({ id: uid(), type, settings: getDef(type).schema.parse(settings) });
+
+/** A starter theme that exercises every page type. */
+export function createTheme(name: string, slug: string): Theme {
+  const feed = (extra: Record<string, unknown> = {}) => mk("post-feed", extra);
+  const pages: Record<PageType, Section[]> = {
+    home: [mk("hero"), mk("features"), feed({ title: "Latest posts" }), mk("cta")],
+    posts: [feed({ title: "All posts" })],
+    post: [mk("post-header"), mk("post-content")],
+    page: [mk("post-header", { showTags: false, showAuthor: false }), mk("post-content", { showShare: false })],
+    tag: [mk("archive-header"), feed()],
+    author: [mk("archive-header"), feed()],
+    error: [mk("not-found")],
+  };
+  return Theme.parse({ name, slug, design: DesignSystem.parse({}), header: mk("header"), footer: mk("footer"), pages, strings: {}, ghostSettings: ["brand_color"] });
+}
+export { defaultsFor };

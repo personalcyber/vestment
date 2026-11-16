@@ -1,0 +1,23 @@
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { createApp } from "./app.ts";
+import { loadKek } from "./crypto.ts";
+import { openDb } from "./db.ts";
+
+const dataDir = resolve(process.env.GHOSTBUILDER_DATA ?? "./data");
+const port = Number(process.env.PORT ?? 4747);
+const host = process.env.HOST ?? "127.0.0.1"; // loopback by default; put a TLS proxy in front to expose it
+const db = openDb(join(dataDir, "ghostbuilder.db"));
+const kek = loadKek(join(dataDir, "kek.key"));
+
+const root = new Hono();
+root.route("/", createApp({ db, kek, dataDir, secureCookies: process.env.GHOSTBUILDER_SECURE_COOKIES === "1" }));
+const webDist = resolve(process.env.GHOSTBUILDER_WEB ?? "./apps/web/dist");
+if (existsSync(webDist)) {
+  root.use("/*", serveStatic({ root: webDist.replace(process.cwd() + "/", "./") }));
+  root.get("*", serveStatic({ path: join(webDist, "index.html").replace(process.cwd() + "/", "./") }));
+}
+serve({ fetch: root.fetch, port, hostname: host }, (i) => console.log(`Ghost-Editor listening on http://${host}:${i.port} (data: ${dataDir})`));

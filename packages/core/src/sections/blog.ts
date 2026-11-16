@@ -1,0 +1,89 @@
+import { z } from "zod";
+import { Common, type SectionDef } from "./types.ts";
+import { wrap } from "./helpers.ts";
+import { esc } from "../util.ts";
+
+const FeedSchema = Common.extend({
+  title: z.string().default(""),
+  layout: z.enum(["grid", "list"]).default("grid"),
+  columns: z.union([z.literal(2), z.literal(3)]).default(3),
+  showImage: z.boolean().default(true), showExcerpt: z.boolean().default(true),
+  showAuthor: z.boolean().default(true), showDate: z.boolean().default(true),
+  pagination: z.enum(["pages", "none"]).default("pages"),
+});
+export const postFeed: SectionDef<typeof FeedSchema> = {
+  type: "post-feed", label: "Post feed", category: "Blog", pages: ["home", "posts", "tag", "author"], schema: FeedSchema,
+  render(s, ctx, id) {
+    const card = `<li class="gb-post gb-card {{post_class}}">{{#if feature_image}}${s.showImage ? `<a href="{{url}}"><img class="gb-post-img" src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" loading="lazy" width="600" height="338"></a>` : ""}{{else}}<div class="gb-post-img gb-placeholder" ${"style=\"background:{{#if primary_tag.accent_color}}{{primary_tag.accent_color}}{{else}}var(--gb-surface){{/if}}\""}></div>{{/if}}
+<h3 class="gb-post-title"><a href="{{url}}">{{title}}</a></h3>
+${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
+<p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} {{name}}{{/primary_author}} ` : ""}${s.showDate ? `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>` : ""} · {{reading_time}}</p></li>`;
+    const pag = s.pagination === "pages" ? `<nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav>` : "";
+    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"}">{{#foreach posts}}${card}{{/foreach}}</ul>${pag}`, id);
+  },
+  css: `.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
+.gb-post-title,.gb-post-excerpt,.gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-meta{color:var(--gb-muted);font-size:.85rem;padding-bottom:1rem}
+.gb-list{grid-template-columns:1fr}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-brand)}`,
+};
+
+const PostHeaderSchema = Common.extend({
+  showTags: z.boolean().default(true), showAuthor: z.boolean().default(true), showImage: z.boolean().default(true),
+  align: z.enum(["left", "center"]).default("left"),
+  breadcrumbs: z.boolean().default(true),
+});
+export const postHeader: SectionDef<typeof PostHeaderSchema> = {
+  type: "post-header", label: "Post header", category: "Post", pages: ["post", "page"], schema: PostHeaderSchema,
+  render(s, ctx, id) {
+    const inner = `<header class="gb-post-header gb-align-${s.align}">
+${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></nav>` : ""}
+${s.showTags ? `{{#primary_tag}}<a class="gb-eyebrow" href="{{url}}">{{name}}</a>{{/primary_tag}}` : ""}
+<h1 class="gb-hero-title">{{title}}</h1>
+<p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} <a href="{{url}}">{{name}}</a>{{/primary_author}} · ` : ""}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>{{#if reading_time}} · {{reading_time}}{{/if}}</p>
+${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" width="1200" height="675" fetchpriority="high">{{/if}}` : ""}
+</header>`;
+    // On Ghost pages, honour the editor's "show title and feature image" setting (gscan GS110).
+    const body = ctx.page === "page" ? `{{#if @page.show_title_and_feature_image}}${inner}{{/if}}` : inner;
+    return wrap("post-header", s, ctx, `{{#post}}${body}{{/post}}`, id);
+  },
+  css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-left .gb-eyebrow{display:block}`,
+};
+
+const PostContentSchema = Common.extend({
+  showShare: z.boolean().default(true), progressBar: z.boolean().default(true), toc: z.boolean().default(false),
+  codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false),
+});
+export const postContent: SectionDef<typeof PostContentSchema> = {
+  type: "post-content", label: "Post content", category: "Post", pages: ["post", "page"], schema: PostContentSchema,
+  render(s, ctx, id) {
+    const share = s.showShare ? `<p class="gb-share">Share: <a href="https://twitter.com/intent/tweet?url={{url absolute="true"}}&text={{encode title}}" rel="noopener" target="_blank">X</a> · <a href="https://www.linkedin.com/shareArticle?mini=true&url={{url absolute="true"}}" rel="noopener" target="_blank">LinkedIn</a> · <a href="https://www.facebook.com/sharer/sharer.php?u={{url absolute="true"}}" rel="noopener" target="_blank">Facebook</a></p>` : "";
+    return wrap("post-content", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<article class="gb-prose gb-code-${s.codeTheme}${s.codeLineNumbers ? " gb-code-ln" : ""}${s.toc ? " gb-has-toc" : ""}" ${s.toc ? "data-gb-toc" : ""}>{{content}}</article>${share}{{/post}}`, id);
+  },
+  css: `.gb-prose{font-size:1.1rem;line-height:1.75}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-brand)}
+.gb-prose pre{background:#0d1117;color:#e6edf3;padding:1rem;border-radius:var(--gb-radius);overflow:auto;position:relative}.gb-code-light pre{background:#f6f8fa;color:#24292f}
+.gb-prose :not(pre)>code{background:var(--gb-surface);padding:.1em .35em;border-radius:4px}.gb-prose blockquote{border-inline-start:4px solid var(--gb-brand);margin-inline:0;padding-inline-start:1rem;color:var(--gb-muted)}
+.gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-brand)}
+.gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}`,
+};
+
+const ArchiveHeaderSchema = Common.extend({ align: z.enum(["left", "center"]).default("left"), showCount: z.boolean().default(true) });
+export const archiveHeader: SectionDef<typeof ArchiveHeaderSchema> = {
+  type: "archive-header", label: "Tag / author header", category: "Blog", pages: ["tag", "author"], schema: ArchiveHeaderSchema,
+  render(s, ctx, id) {
+    const count = s.showCount ? ` <span class="gb-meta">{{plural pagination.total empty="No posts" singular="% post" plural="% posts"}}</span>` : "";
+    const tag = `{{#tag}}<h1 class="gb-hero-title">{{name}}</h1>{{#if description}}<p class="gb-lead">{{description}}</p>{{/if}}{{/tag}}`;
+    const author = `{{#author}}{{#if profile_image}}<img class="gb-avatar" src="{{profile_image}}" alt="{{name}}" width="96" height="96">{{/if}}<h1 class="gb-hero-title">{{name}}</h1>{{#if bio}}<p class="gb-lead">{{bio}}</p>{{/if}}{{/author}}`;
+    // {{#author}} is only valid in author.hbs and {{#tag}} in tag.hbs, so emit per-page markup.
+    const body = ctx.page === "author" ? author : ctx.page === "tag" ? tag : "";
+    return wrap("archive-header", s, ctx, `<header class="gb-archive-header gb-align-${s.align}">${body}${count}</header>`, id);
+  },
+  css: `.gb-archive-header{padding:2rem 0}.gb-avatar{border-radius:50%;width:96px;height:96px;object-fit:cover}`,
+};
+
+const NotFoundSchema = Common.extend({ title: z.string().default("Page not found"), text: z.string().default("The page you're looking for doesn't exist.") });
+export const notFound: SectionDef<typeof NotFoundSchema> = {
+  type: "not-found", label: "Not found", category: "Error", pages: ["error"], schema: NotFoundSchema,
+  render(s, ctx, id) {
+    return wrap("not-found", s, ctx, `<div class="gb-cta"><p class="gb-eyebrow">{{statusCode}}</p><h1 class="gb-hero-title">${esc(s.title)}</h1><p>${esc(s.text)}</p><a class="gb-btn" href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></div>`, id);
+  },
+  css: "",
+};

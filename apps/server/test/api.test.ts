@@ -1,0 +1,199 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { createServer, type Server } from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { unzipSync } from "fflate";
+import { createApp } from "../src/app.ts";
+import { openDb } from "../src/db.ts";
+
+// ---- a mock Ghost Admin API that records what it receives ----
+const received: { path: string; method: string; auth?: string; zipNames?: string[]; body?: any }[] = [];
+let mock: Server; let mockUrl = "";
+beforeAll(async () => {
+  mock = createServer(async (req, res) => {
+    const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
+    const body = Buffer.concat(chunks);
+    const rec: any = { path: req.url, method: req.method, auth: req.headers.authorization };
+    if (req.url?.includes("/themes/upload")) {
+      // multipart: find the zip bytes (PK header) and list its entries
+      const i = body.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+      const end = body.lastIndexOf(Buffer.from("\r\n--"));
+      try { rec.zipNames = Object.keys(unzipSync(new Uint8Array(body.subarray(i, end)))); } catch { rec.zipNames = ["<unreadable>"]; }
+    } else if (body.length) { try { rec.body = JSON.parse(body.toString()); } catch { /* not json */ } }
+    received.push(rec);
+    res.setHeader("content-type", "application/json");
+    if (!req.headers.authorization?.startsWith("Ghost ")) { res.statusCode = 401; return res.end(JSON.stringify({ errors: [{ message: "Unauthorized" }] })); }
+    if (req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ id: "p1", url: "http://x/p1/", status: rec.body?.posts?.[0]?.status }] }));
+    if (req.url?.includes("/site/")) return res.end(JSON.stringify({ site: { title: "Mock Ghost", version: "5.0" } }));
+    res.end(JSON.stringify({ themes: [{ name: "ok" }] }));
+  });
+  await new Promise<void>((r) => mock.listen(0, "127.0.0.1", r));
+  mockUrl = `http://127.0.0.1:${(mock.address() as any).port}`;
+});
+afterAll(() => { mock.close(); });
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), "gb-data-"));
+  const kek = randomBytes(32);
+  const db = openDb(":memory:");
+  const app = createApp({ db, kek, dataDir: dir });
+  let cookie = "";
+  const req = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => {
+    const headers: Record<string, string> = { ...extra };
+    if (cookie) { headers.cookie = cookie; headers["x-gb-csrf"] = "1"; }
+    if (body !== undefined && !(body instanceof Uint8Array)) headers["content-type"] = "application/json";
+    const res = await app.request(path, { method, headers, body: (body === undefined ? undefined : body instanceof Uint8Array ? body : JSON.stringify(body)) as BodyInit | undefined });
+    const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0];
+    return res;
+  };
+  return { req, app, db, kek, dir, getCookie: () => cookie, setCookie: (c: string) => { cookie = c; } };
+}
+const ADMIN_KEY = "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32);
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+describe("auth", () => {
+  it("requires auth, sets up once, logs in, rate-limits", async () => {
+    const { req } = setup();
+    expect((await req("GET", "/api/themes")).status).toBe(401);
+    expect(await (await req("GET", "/api/auth/status")).json()).toEqual({ setupRequired: true });
+    expect((await req("POST", "/api/auth/setup", { username: "owner", password: "short" })).status).toBe(400);
+    const s = await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    expect(s.status).toBe(200);
+    const { apiToken } = await s.json(); expect(apiToken).toMatch(/^gbt_/);
+    expect((await req("POST", "/api/auth/setup", { username: "x2x", password: "another long password" })).status).toBe(409);
+    expect((await req("GET", "/api/themes")).status).toBe(200);
+    const fresh = setup();
+    await fresh.req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    fresh.setCookie("");
+    for (let i = 0; i < 5; i++) expect((await fresh.req("POST", "/api/auth/login", { username: "owner", password: "wrong-password-1" })).status).toBe(401);
+    expect((await fresh.req("POST", "/api/auth/login", { username: "owner", password: "correct horse battery" })).status).toBe(429);
+  });
+  it("cookie mutations need the CSRF header; bearer token works and rotates", async () => {
+    const { req, app, getCookie, setCookie } = setup();
+    const { apiToken } = await (await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" })).json();
+    // a cookie-authenticated mutation WITHOUT the CSRF header is refused; a GET is fine
+    const cookie = getCookie();
+    const noHeader = await app.request("/api/themes", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "x" }) });
+    expect(noHeader.status).toBe(403);
+    expect((await app.request("/api/themes", { headers: { cookie } })).status).toBe(200);
+    setCookie("");
+    const h = { authorization: `Bearer ${apiToken}` };
+    expect((await req("GET", "/api/themes", undefined, h)).status).toBe(200);
+    expect((await req("GET", "/api/themes", undefined, { authorization: "Bearer nope" })).status).toBe(401);
+    const rot = await (await req("POST", "/api/token/rotate", {}, h)).json();
+    expect((await req("GET", "/api/themes", undefined, h)).status).toBe(401); // old token dead
+    expect((await req("GET", "/api/themes", undefined, { authorization: `Bearer ${rot.apiToken}` })).status).toBe(200);
+  });
+});
+
+describe("secrets", () => {
+  it("encrypts keys at rest and never returns them", async () => {
+    const { req, db } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const r = await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY, staffToken: "staff-secret-token" });
+    expect(r.status).toBe(201);
+    const text = await r.text();
+    expect(text).not.toContain(ADMIN_KEY.split(":")[1]); expect(text).not.toContain("staff-secret-token");
+    const list = await (await req("GET", "/api/sites")).text();
+    expect(list).not.toContain(ADMIN_KEY.split(":")[1]);
+    const row = db.prepare("SELECT * FROM sites").get() as any;
+    expect(row.admin_key_enc).toMatch(/^v1\./); expect(row.admin_key_enc).not.toContain(ADMIN_KEY.split(":")[1]);
+    expect(JSON.stringify(row)).not.toContain("staff-secret-token");
+    expect((await req("POST", "/api/sites", { name: "x", ghostUrl: mockUrl, adminKey: "not-a-key" })).status).toBe(400);
+    // audit log has no secrets
+    const audit = await (await req("GET", "/api/audit")).text();
+    expect(audit).not.toContain(ADMIN_KEY.split(":")[1]);
+  });
+});
+
+describe("theme editing", () => {
+  it("applies commands atomically with undo/redo, versions and validation errors", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "My Theme" })).json();
+    const id = t.id; const hero = t.theme.pages.home[0];
+    let r = await (await req("POST", `/api/themes/${id}/commands`, { commands: [{ op: "updateSection", id: hero.id, settings: { title: "Hello" } }] })).json();
+    expect(r.theme.pages.home[0].settings.title).toBe("Hello"); expect(r.canUndo).toBe(true);
+    // invalid command -> 400 and nothing applied (atomic)
+    const bad = await req("POST", `/api/themes/${id}/commands`, { commands: [{ op: "updateSection", id: hero.id, settings: { title: "Never" } }, { op: "addSection", page: "post", type: "hero" }] });
+    expect(bad.status).toBe(400);
+    r = await (await req("GET", `/api/themes/${id}`)).json(); expect(r.theme.pages.home[0].settings.title).toBe("Hello");
+    // zod validation: bad colour
+    expect((await req("POST", `/api/themes/${id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "red" } }] })).status).toBe(400);
+    // undo / redo
+    r = await (await req("POST", `/api/themes/${id}/undo`, {})).json(); expect(r.theme.pages.home[0].settings.title).not.toBe("Hello"); expect(r.canRedo).toBe(true);
+    r = await (await req("POST", `/api/themes/${id}/redo`, {})).json(); expect(r.theme.pages.home[0].settings.title).toBe("Hello");
+    // version snapshot + restore
+    const v = await (await req("POST", `/api/themes/${id}/versions`, { label: "good" })).json();
+    await req("POST", `/api/themes/${id}/commands`, { commands: [{ op: "removeSection", page: "home", id: hero.id }] });
+    r = await (await req("POST", `/api/themes/${id}/versions/${v.id}/restore`, {})).json();
+    expect(r.theme.pages.home[0].id).toBe(hero.id);
+  });
+  it("renders a preview with editable markers and serves its assets", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "P" })).json();
+    for (const p of ["home", "posts", "post", "page", "tag", "author", "error"]) {
+      const res = await req("GET", `/api/themes/${t.id}/preview/${p}`);
+      expect(res.status, p).toBe(200);
+      const html = await res.text();
+      expect(html).toContain("data-gb-id"); expect(html).not.toContain("{{");
+    }
+    const css = await req("GET", `/api/themes/${t.id}/preview-assets/css/screen.css`);
+    expect(css.headers.get("content-type")).toBe("text/css");
+  });
+});
+
+describe("assets + export + deploy", () => {
+  it("embeds uploaded images in the exported ZIP, rejects non-images, and validates", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    expect((await req("POST", "/api/assets", new TextEncoder().encode("<svg onload=alert(1)>"))).status).toBe(415);
+    const a = await (await req("POST", "/api/assets", PNG)).json();
+    const t = await (await req("POST", "/api/themes", { name: "Img" })).json();
+    await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateSection", id: t.theme.pages.home[0].id, settings: { image: a.ref, imageAlt: "pic" } }] });
+    const z = await req("GET", `/api/themes/${t.id}/export.zip`);
+    expect(z.status).toBe(200);
+    const files = unzipSync(new Uint8Array(await z.arrayBuffer()));
+    expect(Object.keys(files)).toContain(`assets/images/${a.file}`);
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(["package.json", "default.hbs", "index.hbs", "post.hbs", "home.hbs", "routes.yaml"]));
+    expect(new TextDecoder().decode(files["home.hbs"])).toContain(`{{asset "images/${a.file}"}}`);
+  });
+  it("deploys via Admin API with a valid JWT and records pipeline steps; surfaces Ghost refusals", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    expect(await (await req("POST", `/api/sites/${site.id}/test`, {})).json()).toMatchObject({ ok: true, title: "Mock Ghost" });
+    const t = await (await req("POST", "/api/themes", { name: "Deployable", siteId: site.id })).json();
+    received.length = 0;
+    const d = await (await req("POST", `/api/themes/${t.id}/deploy`, {})).json();
+    expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done"]);
+    const up = received.find((r) => r.path?.includes("/themes/upload"))!;
+    expect(up.zipNames).toContain("package.json");
+    // JWT shape
+    const jwt = up.auth!.replace("Ghost ", "").split(".");
+    expect(JSON.parse(Buffer.from(jwt[0], "base64url").toString())).toMatchObject({ alg: "HS256", kid: ADMIN_KEY.split(":")[0] });
+    expect(JSON.parse(Buffer.from(jwt[1], "base64url").toString()).aud).toBe("/admin/");
+    expect(received.some((r) => r.method === "PUT" && r.path?.includes("/themes/deployable/activate"))).toBe(true);
+    expect((await (await req("GET", `/api/themes/${t.id}/versions`)).json()).some((v: any) => v.kind === "deploy")).toBe(true);
+    // refusal: bad URL => failed deploy with a readable error
+    const bad = await (await req("POST", "/api/sites", { name: "Dead", ghostUrl: "http://127.0.0.1:1", adminKey: ADMIN_KEY })).json();
+    const f = await req("POST", `/api/themes/${t.id}/deploy`, { siteId: bad.id });
+    expect(f.status).toBe(502); expect((await f.json()).steps.find((s: any) => s.name === "uploading").status).toBe("failed");
+  });
+  it("public API v1: create+publish a post and list deploys with the API token", async () => {
+    const { req, setCookie } = setup();
+    const { apiToken } = await (await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" })).json();
+    const site = await (await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    setCookie("");
+    const h = { authorization: `Bearer ${apiToken}` };
+    received.length = 0;
+    const p = await req("POST", `/api/v1/sites/${site.id}/posts`, { title: "Hi", html: "<p>x</p>", publish: true }, h);
+    expect(p.status).toBe(201);
+    expect(received.find((r) => r.path?.includes("/posts/"))?.body.posts[0]).toMatchObject({ title: "Hi", status: "published" });
+    expect((await req("GET", "/api/v1/deploys", undefined, h)).status).toBe(200);
+    expect(((await (await req("GET", "/api/v1/openapi.json", undefined, h)).json()) as any).paths).toHaveProperty("/api/v1/themes/{id}/deploy");
+  });
+});

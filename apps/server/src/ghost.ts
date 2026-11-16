@@ -1,0 +1,54 @@
+import { createHmac } from "node:crypto";
+
+export interface GhostConn { url: string; adminKey: string }
+const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64url");
+
+/** Ghost Admin API JWT (HS256, 5 min, aud /admin/). Key format "<id>:<hexsecret>". */
+export function adminJwt(adminKey: string, now = Math.floor(Date.now() / 1000)): string {
+  const [id, secret] = adminKey.split(":");
+  if (!id || !/^[0-9a-f]+$/i.test(secret ?? "")) throw new Error("Admin API key must look like <id>:<secret>");
+  const head = b64u(JSON.stringify({ alg: "HS256", typ: "JWT", kid: id }));
+  const body = b64u(JSON.stringify({ iat: now, exp: now + 300, aud: "/admin/" }));
+  const sig = createHmac("sha256", Buffer.from(secret, "hex")).update(`${head}.${body}`).digest("base64url");
+  return `${head}.${body}.${sig}`;
+}
+
+export function normalizeGhostUrl(raw: string): string {
+  const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  if (!/^https?:$/.test(u.protocol)) throw new Error("Ghost URL must be http(s)");
+  return u.origin + u.pathname.replace(/\/+$/, "");
+}
+
+export class GhostError extends Error {
+  constructor(msg: string, public status: number) { super(msg); }
+}
+
+async function call(c: GhostConn, path: string, init: RequestInit = {}): Promise<any> {
+  const res = await fetch(`${c.url}/ghost/api/admin${path}`, {
+    ...init, redirect: "manual",
+    headers: { Authorization: `Ghost ${adminJwt(c.adminKey)}`, "Accept-Version": "v5.0", ...(init.headers ?? {}) },
+  });
+  const text = await res.text();
+  let json: any; try { json = text ? JSON.parse(text) : {}; } catch { json = {}; }
+  if (!res.ok) {
+    const m = json?.errors?.[0]; // surface Ghost's own refusal reason (FR-DP-03)
+    throw new GhostError(m ? `${m.message}${m.context ? `: ${m.context}` : ""}` : `Ghost responded ${res.status}`, res.status);
+  }
+  return json;
+}
+
+export const ghost = {
+  site: (c: GhostConn) => call(c, "/site/"),
+  async uploadTheme(c: GhostConn, name: string, zip: Uint8Array) {
+    const fd = new FormData();
+    fd.append("file", new Blob([zip as BlobPart], { type: "application/zip" }), `${name}.zip`);
+    return call(c, "/themes/upload/", { method: "POST", body: fd });
+  },
+  activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT" }),
+  /** Create (and optionally publish) a post from HTML (FR-API-01). */
+  createPost: (c: GhostConn, p: { title: string; html: string; status?: "draft" | "published"; tags?: string[] }) =>
+    call(c, "/posts/?source=html", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ posts: [{ title: p.title, html: p.html, status: p.status ?? "draft", tags: (p.tags ?? []).map((name) => ({ name })) }] }),
+    }),
+};
