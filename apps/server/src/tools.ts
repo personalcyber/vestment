@@ -1,0 +1,89 @@
+import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
+import { Command } from "@ghost-editor/core";
+
+/** What the tools can do. Implemented by the app on top of the same code the editor UI uses. */
+export interface Services {
+  listSites(): unknown[];
+  listThemes(): unknown[];
+  listTemplates(): unknown[];
+  listSectionTypes(): unknown[];
+  createTheme(name: string, siteId: string | undefined, template: string, by: string): { id: string; theme: unknown };
+  getTheme(id: string): unknown;
+  applyCommands(id: string, commands: unknown[], by: string): unknown;
+  undo(id: string): unknown;
+  validate(id: string): Promise<unknown>;
+  deploy(id: string, o: { siteId?: string; activate: boolean; confirmReplace: boolean }, by: string): Promise<unknown>;
+  createPost(siteId: string, p: { title: string; html: string; publish: boolean; tags?: string[] }, by: string): Promise<unknown>;
+}
+
+export interface Tool {
+  name: string;
+  description: string;
+  schema: z.ZodObject<any>;
+  /** MCP annotations: does it change anything / is it hard to reverse. */
+  readOnly: boolean;
+  destructive: boolean;
+  run(args: any, by: string): Promise<unknown> | unknown;
+}
+
+const themeId = z.string().min(1).describe("Theme id from list_themes");
+const siteId = z.string().min(1).describe("Site id from list_sites");
+
+/** The one tool registry shared by the MCP server and the in-app assistant. */
+export function buildTools(svc: Services): Tool[] {
+  const t = (x: Tool) => x;
+  return [
+    t({ name: "list_sites", description: "List the connected Ghost sites (no credentials are ever returned).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listSites() }),
+    t({ name: "list_themes", description: "List the themes being edited, with the site each is linked to and where it is live.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listThemes() }),
+    t({ name: "list_templates", description: "List starter templates usable with create_theme (id, name, description).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listTemplates() }),
+    t({ name: "list_section_types", description: "List every section type with the pages it can be placed on and its editable settings (name, kind, allowed options). Call this before adding or editing sections.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listSectionTypes() }),
+    t({
+      name: "create_theme", description: "Create a new theme from a starter template (use template \"blank\" to start from scratch).",
+      schema: z.object({ name: z.string().min(1).max(80), template: z.string().default("starter"), siteId: siteId.optional() }), readOnly: false, destructive: false,
+      run: (a, by) => { const r = svc.createTheme(a.name, a.siteId, a.template, by); return { id: r.id, theme: r.theme }; },
+    }),
+    t({ name: "get_theme", description: "Get a theme: design system, header, footer and the ordered sections of each page (id, type, settings).", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.getTheme(a.themeId) }),
+    t({
+      name: "edit_theme",
+      description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens), setString, rename, setMenu, clearMenu, setRedirects. Section settings are validated; an invalid command rejects the whole batch with the reason.",
+      schema: z.object({ themeId, commands: z.array(Command).min(1).max(50) }), readOnly: false, destructive: false,
+      run: (a, by) => svc.applyCommands(a.themeId, a.commands, by),
+    }),
+    t({ name: "undo_theme", description: "Undo the last edit to a theme.", schema: z.object({ themeId }), readOnly: false, destructive: false, run: (a) => svc.undo(a.themeId) }),
+    t({ name: "validate_theme", description: "Run Ghost's own theme validator on the theme and report errors and warnings.", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.validate(a.themeId) }),
+    t({
+      name: "deploy_theme",
+      description: "Deploy a theme to its Ghost site. If a different theme is live this fails with the live theme's name unless confirmReplace is true — only set that when the user has explicitly agreed to replace the live theme.",
+      schema: z.object({ themeId, siteId: siteId.optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false) }), readOnly: false, destructive: true,
+      run: (a, by) => svc.deploy(a.themeId, { siteId: a.siteId, activate: a.activate, confirmReplace: a.confirmReplace }, by),
+    }),
+    t({
+      name: "create_post", description: "Create a post on a Ghost site from HTML, as a draft unless publish is true.",
+      schema: z.object({ siteId, title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.boolean().default(false), tags: z.array(z.string().max(80)).max(20).optional() }), readOnly: false, destructive: true,
+      run: (a, by) => svc.createPost(a.siteId, { title: a.title, html: a.html, publish: a.publish, tags: a.tags }, by),
+    }),
+  ];
+}
+
+/** Tools the in-app assistant may use. It edits ONE theme (id bound by the server) and can never deploy or publish. */
+export const ASSISTANT_TOOLS = ["get_theme", "list_section_types", "edit_theme", "undo_theme", "validate_theme"];
+
+/** Same tool, but with the themeId argument removed and forced to `id`, so a model cannot touch another theme. */
+export function bindTheme(tool: Tool, id: string): Tool {
+  if (!("themeId" in tool.schema.shape)) return tool;
+  return { ...tool, schema: tool.schema.omit({ themeId: true } as any), run: (a, by) => tool.run({ ...a, themeId: id }, by) };
+}
+
+/** JSON Schema for an LLM / MCP client. */
+export function inputSchema(tool: Tool): Record<string, unknown> {
+  const j = zodToJsonSchema(tool.schema, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, any>;
+  delete j.$schema; j.type = "object";
+  return j;
+}
+
+/** Keep tool results small enough for a model's context. */
+export function toText(result: unknown, max = 60_000): string {
+  const s = JSON.stringify(result, null, 1);
+  return s.length > max ? s.slice(0, max) + `\n…[truncated ${s.length - max} characters]` : s;
+}

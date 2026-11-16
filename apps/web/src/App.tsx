@@ -65,7 +65,7 @@ function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void })
 
 function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -83,7 +83,8 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   return (
     <div className="page">
-      <header className="top"><h1>Ghost-Editor</h1><button onClick={onLogout}>Sign out</button></header>
+      <header className="top"><h1>Ghost-Editor</h1><span className="row"><button onClick={() => setAiOpen(true)}>AI &amp; agents</button><button onClick={onLogout}>Sign out</button></span></header>
+      {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       <div className="cols">
         <section className="card">
@@ -140,6 +141,42 @@ function TemplateGallery({ templates, sites, onClose, onCreate }: { templates: T
         <button className="primary" disabled={busy || !name.trim()}>{busy ? "Creating…" : `Create theme from ${chosen?.name ?? "template"}`}</button>
         <button type="button" onClick={onClose}>Cancel</button>
       </form>
+    </div></div>
+  );
+}
+
+type AiCfg = { provider: string; baseUrl: string; model: string; hasKey: boolean; providers: Record<string, { label: string; baseUrl: string; model: string; needsKey: boolean }> };
+function AiModal({ onClose }: { onClose: () => void }) {
+  const [cfg, setCfg] = useState<AiCfg | null>(null); const [form, setForm] = useState({ provider: "ollama", baseUrl: "", model: "", apiKey: "" }); const [clearKey, setClearKey] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [token, setToken] = useState("");
+  useEffect(() => { api.get<AiCfg>("/api/ai/config").then((c) => { setCfg(c); setForm({ provider: c.provider, baseUrl: c.baseUrl, model: c.model, apiKey: "" }); }).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
+  const mcpUrl = `${location.origin}/mcp`;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setMsg(null);
+    try { await api.put("/api/ai/config", { provider: form.provider, baseUrl: form.baseUrl, model: form.model, ...(clearKey ? { apiKey: null } : form.apiKey ? { apiKey: form.apiKey } : {}) }); setForm((f) => ({ ...f, apiKey: "" })); setClearKey(false); setCfg(await api.get<AiCfg>("/api/ai/config")); setMsg({ ok: true, text: "Saved." }); }
+    catch (x) { setMsg({ ok: false, text: (x as Error).message }); }
+  };
+  const test = async () => { setMsg(null); try { const r = await api.post<{ models: string[]; modelFound: boolean | null }>("/api/ai/test"); setMsg({ ok: r.modelFound !== false, text: r.modelFound === false ? `Connected, but model “${form.model}” was not listed (${r.models.slice(0, 5).join(", ")}…).` : `Connected${r.models.length ? ` — ${r.models.length} model(s) available` : ""}.` }); } catch (x) { setMsg({ ok: false, text: (x as Error).message }); } };
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()}>
+      <h2>AI &amp; agents</h2>
+      <h3>Assistant model</h3>
+      <p className="muted small">The in-editor assistant uses any OpenAI-compatible model. Ollama (local) is the default, so nothing leaves your machine.</p>
+      {cfg && <form onSubmit={save}>
+        <label>Provider<select value={form.provider} onChange={(e) => { const p = e.target.value; const d = cfg.providers[p]; setForm({ ...form, provider: p, baseUrl: d.baseUrl || form.baseUrl, model: d.model || form.model }); }}>{Object.entries(cfg.providers).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+        <label>Base URL<input value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} required placeholder="http://127.0.0.1:11434/v1" /></label>
+        <label>Model<input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} required /></label>
+        <label>API key {cfg.hasKey && !clearKey && <span className="muted small">(saved — leave blank to keep)</span>}<input type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={cfg.providers[form.provider]?.needsKey ? "required for this provider" : "optional"} /></label>
+        {cfg.hasKey && <label className="check"><input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} /> Remove the saved key</label>}
+        <div className="row"><button className="primary">Save</button><button type="button" onClick={test}>Test connection</button></div>
+      </form>}
+      {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
+      <h3>Connect an external agent (MCP)</h3>
+      <p className="muted small">Claude Code, Hermes Agent and other MCP clients can build, edit and deploy themes through this server using your API token.</p>
+      <code className="token">claude mcp add --transport http ghost-editor {mcpUrl} --header "Authorization: Bearer &lt;your API token&gt;"</code>
+      <button onClick={async () => { if (confirm("Rotate the API token? Anything using the old one stops working.")) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</button>
+      {token && <><p className="small">New token (shown once):</p><code className="token">{token}</code></>}
+      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
     </div></div>
   );
 }

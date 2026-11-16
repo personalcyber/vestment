@@ -18,7 +18,9 @@ Self-hosted visual theme editor for [Ghost](https://ghost.org). Build a site fro
 | Web editor: dashboard, sites, click-in-place selection, **double-click inline text editing**, settings panel, design panel, phone preview, **drag-reorder**, **copy/paste/duplicate/delete shortcuts + `?` sheet**, **My sections**, **version history (save/restore)**, **right-click menu**, **light/dark preview**, **item editor for cards/plans/questions with Layers (add/reorder/duplicate/remove)**, URL-based theme routing, **page menu with each page's address**, **copy/paste style**, **Motion (scroll reveal) and Advanced (hide on phone/desktop) setting groups**, **live Ghost posts/menu/title in the preview** (sanitized), **menu + redirects panel (pushed on deploy)**, deploy dialog with live progress | done; element-level copy/paste across pages still open |
 | Dashboard: search, sort, favorites, "live on <site>" badges, last-deploy status; **Ghost settings editor** (title, description, accent, social, code injection → saved straight to Ghost) | done |
 | **Starter portfolio**: Blank + 7 designed, fully editable starters (Simple site, Newsletter, Magazine, Personal blog, Product landing, Portfolio, Membership) with live thumbnails in a "New theme" gallery | done |
-| AI assistant, MCP, site audit, menus, forms, search, i18n UI, … | not started (M1–M5) |
+| **MCP server** (`POST /mcp`, stateless Streamable HTTP; bearer API token; refuses foreign browser origins) exposing 11 tools: list/create/get/edit/undo/validate themes, section catalog, deploy (needs explicit `confirmReplace` to replace a live theme), create/publish posts | done |
+| **AI assistant** in the editor: any OpenAI-compatible model (Ollama local by default, OpenRouter, custom), tool-calling loop over the same command layer as the UI; each edit is one undo step; can only edit the open theme (no deploy/publish); settings + test-connection UI; key encrypted at rest | done |
+| Site audit, SEO, menus nesting, menus, forms, search, i18n UI, … | not started (M1–M5) |
 
 ## Run
 
@@ -45,6 +47,7 @@ node scripts/e2e-m1b.cjs # context menu, dark preview, item editor, Layers; fres
 node scripts/e2e-m2.cjs  # page menu, copy/paste style, Motion/Advanced, live Ghost data (own mock Ghost); fresh server
 node scripts/e2e-m2b.cjs # menu + redirects, live-theme confirmation, background deploy (own mock Ghost); fresh server
 node scripts/e2e-m3.cjs  # starter gallery (Blank + starters), dashboard, Ghost settings; fresh server
+node scripts/e2e-m4.cjs  # AI settings + assistant with a mock tool-calling model; fresh server
 ```
 
 ## Layout
@@ -57,5 +60,8 @@ node scripts/e2e-m3.cjs  # starter gallery (Blank + starters), dashboard, Ghost 
 - Forms/waitlist need a runtime endpoint (a static Ghost theme cannot receive POSTs); planned in M3 as a public ingest endpoint (see roadmap finding #6).
 - SVG uploads are rejected (can carry script); a sanitizing path can be added later.
 - `gscan` still reports one warning (custom font settings); tracked for M3 (FR-DS-05).
+- **AI/MCP:** tested with scripted mock models and a protocol-level MCP test, **not with a real LLM or a real MCP client** (no model or client was available while building). Small local models can be unreliable at structured tool calls; a 7B+ instruction/tool-tuned model (or OpenRouter) is recommended. External agents (Claude Code, Hermes Agent) work by *connecting to* the MCP server; they are not used as the assistant's own backend model.
+- MCP is stateless and returns plain JSON (no SSE streaming, no server-initiated messages).
+- The assistant has no screenshot/vision input, no image-to-prices reading, and no site audit tools yet.
 - `node:sqlite` is experimental in Node 22.
 - Menu, redirects and accent-colour writes follow Ghost's documented Admin API but are verified only against a mock. The accent-colour/menu step retries once with the staff token if Ghost returns 403; that fallback is unverified. Ghost menus are one level deep, so dropdown nesting (FR-MN-01) is not implemented.

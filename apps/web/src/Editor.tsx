@@ -24,6 +24,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [help, setHelp] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
   const [gsOpen, setGsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
@@ -164,6 +165,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         }}><option value="sample">Sample data</option><option value="site">Live site data</option></select>}
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
+        <button onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>✨ Assistant</button>
         <button onClick={() => setSiteOpen(true)}>Menu &amp; redirects</button>
         {view.siteId && <button onClick={() => setGsOpen(true)}>Ghost settings</button>}
         <button onClick={openVersions}>History</button>
@@ -240,6 +242,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
+      {aiOpen && <AssistantPanel themeId={themeId} onTheme={(v) => { setView(v); setReport(null); }} onClose={() => setAiOpen(false)} />}
       {gsOpen && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => setGsOpen(false)} onDone={(m) => toast.ok(m)} />}
       {siteOpen && <SiteModal theme={t} siteId={view.siteId} onClose={() => setSiteOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setSiteOpen(false); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
       {help && (
@@ -453,5 +456,41 @@ function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClo
         setBusy(false);
       }}>{busy ? "Saving…" : `Save${changed.length ? ` (${changed.length})` : ""}`}</button><button onClick={onClose}>Cancel</button></div>
     </div></div>
+  );
+}
+
+type ChatTurn = { role: "user" | "assistant"; content: string; steps?: { tool: string; ok: boolean; summary: string }[]; error?: boolean };
+const IDEAS = ["Make the design warmer and friendlier", "Add an FAQ with five questions about a newsletter", "Rewrite the home page hero for a bakery", "Add a pricing section with three plans"];
+function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onTheme: (v: ThemeView) => void; onClose: () => void }) {
+  const [turns, setTurns] = useState<ChatTurn[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns, busy]);
+  const send = async (msg: string) => {
+    const m = msg.trim(); if (!m || busy) return;
+    const next: ChatTurn[] = [...turns, { role: "user", content: m }]; setTurns(next); setText(""); setBusy(true);
+    try {
+      const r = await api.post<ThemeView & { reply: string; steps: ChatTurn["steps"] }>(`/api/themes/${themeId}/ai/chat`, { messages: next.filter((t) => !t.error).slice(-20).map((t) => ({ role: t.role, content: t.content })) });
+      setTurns([...next, { role: "assistant", content: r.reply, steps: r.steps }]); onTheme(r);
+    } catch (e) { setTurns([...next, { role: "assistant", content: (e as Error).message, error: true }]); }
+    setBusy(false);
+  };
+  return (
+    <aside className="assistant" aria-label="AI assistant">
+      <header><b>✨ Assistant</b><button onClick={onClose} aria-label="Close assistant">✕</button></header>
+      <div className="msgs" role="log" aria-live="polite">
+        {!turns.length && <div className="muted small"><p>Describe a change and I'll edit this theme. Every change is one undo step (Ctrl+Z).</p>{IDEAS.map((i) => <button key={i} className="idea" onClick={() => send(i)}>{i}</button>)}</div>}
+        {turns.map((t, i) => (
+          <div key={i} className={"turn " + t.role + (t.error ? " err" : "")}>
+            <p>{t.content}</p>
+            {t.steps && t.steps.length > 0 && <details className="small muted"><summary>{t.steps.filter((x) => x.ok).length}/{t.steps.length} steps</summary><ul>{t.steps.map((x, k) => <li key={k}>{x.ok ? "✓" : "✗"} {x.tool}{x.ok ? "" : ` — ${x.summary}`}</li>)}</ul></details>}
+          </div>))}
+        {busy && <div className="turn assistant muted">Working…</div>}
+        <div ref={end} />
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+        <textarea rows={2} placeholder="What should I change?" aria-label="Message" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
+        <button className="primary" disabled={busy || !text.trim()}>Send</button>
+      </form>
+    </aside>
   );
 }
