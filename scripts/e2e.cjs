@@ -7,9 +7,9 @@ const { chromium } = require("playwright");
   await p.click("text=Create account");
   await p.waitForSelector("text=Save your API token"); await p.click("text=I've saved it");
   await p.waitForSelector("text=Themes");
-  await p.fill('input[placeholder="New theme name"]', "E2E Theme"); await p.click("button:has-text('Create')");
-  await p.waitForSelector("iframe");
-  const fr = p.frameLocator("iframe");
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "E2E Theme"); await p.click(".modal button.primary");
+  await p.waitForSelector('iframe[title="Preview"]');
+  const fr = p.frameLocator('iframe[title="Preview"]');
   await fr.locator(".gb-hero-title").waitFor();
   console.log("hero title in preview:", await fr.locator(".gb-hero-title").first().innerText());
   // click-in-place: click the hero in the preview -> settings panel shows Hero

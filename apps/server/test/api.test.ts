@@ -41,11 +41,11 @@ beforeAll(async () => {
 });
 afterAll(() => { mock.close(); });
 
-function setup(opts: { fetchCatalog?: (repo: string) => Promise<Uint8Array> } = {}) {
+function setup() {
   const dir = mkdtempSync(join(tmpdir(), "gb-data-"));
   const kek = randomBytes(32);
   const db = openDb(":memory:");
-  const app = createApp({ db, kek, dataDir: dir, fetchCatalog: opts.fetchCatalog });
+  const app = createApp({ db, kek, dataDir: dir });
   let cookie = "";
   const req = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => {
     const headers: Record<string, string> = { ...extra };
@@ -255,6 +255,33 @@ describe("ghost settings + dashboard", () => {
     await req("PATCH", `/api/themes/${a.id}`, { favorite: true });
     expect((await list()).find((t) => t.name === "Alpha")!.favorite).toBe(true);
     expect((await req("PATCH", `/api/themes/${a.id}`, { favorite: "yes" })).status).toBe(400);
+  });
+});
+
+describe("templates", () => {
+  it("lists starters, previews them, and creates themes from them", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const list = await (await req("GET", "/api/templates")).json();
+    expect(list[0].id).toBe("blank"); expect(list.map((t: any) => t.id)).toEqual(expect.arrayContaining(["starter", "newsletter", "magazine", "blog", "saas", "portfolio", "membership"]));
+    const prev = await req("GET", "/api/templates/saas/preview/home"); expect(prev.status).toBe(200);
+    const html = await prev.text(); expect(html).toContain("The faster way to run your business"); expect(html).not.toContain("{{");
+    expect(prev.headers.get("content-security-policy")).not.toContain("script-src"); // no scripts at all in thumbnails
+    expect(html).not.toMatch(/<script\b(?![^>]*ld\+json)/); // ...and none in the markup either
+    expect((await req("GET", "/api/templates/saas/preview-assets/css/screen.css")).headers.get("content-type")).toBe("text/css");
+    expect((await req("GET", "/api/templates/nope/preview/home")).status).toBe(404);
+    expect((await req("GET", "/api/templates/saas/preview/nope")).status).toBe(404);
+    const blank = await (await req("POST", "/api/themes", { name: "Mine", template: "blank" })).json();
+    expect(blank.theme.pages.home).toEqual([]);
+    const saas = await (await req("POST", "/api/themes", { name: "Product", template: "saas" })).json();
+    expect(saas.theme.design.brand).toBe("#4f46e5"); expect(saas.theme.pages.home.length).toBeGreaterThan(5);
+    const def = await (await req("POST", "/api/themes", { name: "Default" })).json(); expect(def.theme.pages.home[0].type).toBe("hero");
+    expect((await req("POST", "/api/themes", { name: "Bad", template: "nope" })).status).toBe(400);
+    // a templated theme is a normal editable theme: edit, validate, export
+    const home = saas.theme.pages.home[0];
+    const e = await (await req("POST", `/api/themes/${saas.id}/commands`, { commands: [{ op: "updateSection", id: home.id, settings: { title: "Edited headline" } }] })).json();
+    expect(e.theme.pages.home[0].settings.title).toBe("Edited headline");
+    expect((await req("GET", `/api/themes/${saas.id}/export.zip`)).status).toBe(200);
+    expect((await req("GET", `/api/themes/${blank.id}/export.zip`)).status).toBe(200);
   });
 });
 

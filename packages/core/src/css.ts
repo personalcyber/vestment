@@ -15,6 +15,16 @@ export function tokensCss(d: DesignSystem, brandExpr: string): string {
 ${d.darkMode === "off" ? "" : `:root[data-theme=dark]{${dark}}${d.darkMode === "auto" || d.darkMode === "toggle" ? `@media(prefers-color-scheme:dark){:root:not([data-theme=light]){${dark}}}` : ""}`}`;
 }
 
+/** Primitives used by several sections. They MUST live here, not in one section's CSS: section CSS is only emitted when that section is on a page. */
+const SHARED_CSS = `.gb-title{font-size:2rem;margin:0 0 2rem;font-family:var(--gb-font-h)}.gb-align-center{text-align:center;align-items:center}.gb-align-center .gb-btn-row{justify-content:center}
+.gb-hero-title{font-size:clamp(2rem,5vw,3.75rem);line-height:1.1;margin:.25rem 0}.gb-lead{font-size:1.2rem;color:var(--gb-muted);max-width:42rem;margin:1rem auto}.gb-align-left .gb-lead{margin-inline:0}
+.gb-hero-img{max-width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-eyebrow{color:var(--gb-brand);font-weight:600;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;margin:0}
+.gb-grid{display:grid;gap:1.25rem;list-style:none;margin:0;padding:0}.gb-cols-2{grid-template-columns:repeat(2,1fr)}.gb-cols-3{grid-template-columns:repeat(3,1fr)}.gb-cols-4{grid-template-columns:repeat(4,1fr)}
+.gb-card{background:var(--gb-surface);padding:1.5rem;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-card h3{margin:.5rem 0}.gb-card p{margin:0;color:var(--gb-muted)}.gb-icon{font-size:1.6rem}
+.gb-meta{color:var(--gb-muted);font-size:.85rem}.gb-cta{text-align:center;padding:3rem 1rem}.gb-cta p{color:var(--gb-muted)}
+.gb-badge{background:var(--gb-brand);color:var(--gb-on-brand);font-size:.75rem;padding:.2rem .6rem;border-radius:99px}
+@media(max-width:720px){.gb-grid{grid-template-columns:1fr!important}}`;
+
 export function baseCss(d: DesignSystem): string {
   const b = d.button;
   const hover = b.hover === "lift" ? ".gb-btn:hover{transform:translateY(-2px);box-shadow:var(--gb-shadow)}" : b.hover === "zoom" ? ".gb-btn:hover{transform:scale(1.04)}" : "";
@@ -23,6 +33,7 @@ body{margin:0;background:var(--gb-bg);color:var(--gb-text);font-family:var(--gb-
 h1,h2,h3,h4{font-family:var(--gb-font-h);line-height:1.2}img{max-width:100%;height:auto}a{color:var(--gb-brand)}
 .gb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.gb-muted{color:var(--gb-muted)}
 .gb-main{min-height:60vh}
+${SHARED_CSS}
 .gb-section{padding-block:var(--gb-pt,var(--gb-space)) var(--gb-pb,var(--gb-space));padding-inline:1.25rem}
 .gb-section .gb-inner{margin-inline:auto}.gb-w-narrow .gb-inner{max-width:var(--gb-narrow)}.gb-w-normal .gb-inner{max-width:var(--gb-page)}.gb-w-wide .gb-inner{max-width:90rem}.gb-w-full{padding-inline:0}.gb-w-full .gb-inner{max-width:none}
 .gb-bg-surface{background:var(--gb-surface)}.gb-bg-brand{background:var(--gb-brand);color:var(--gb-on-brand)}.gb-bg-brand .gb-lead,.gb-bg-brand .gb-meta,.gb-bg-brand p{color:inherit}

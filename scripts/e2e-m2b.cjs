@@ -20,8 +20,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.click("text=Create account"); await p.click("text=I've saved it");
   await p.fill('input[placeholder="Name"]', "Mock"); await p.fill('input[placeholder^="https://your"]', mockUrl);
   await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
-  await p.fill('input[placeholder="New theme name"]', "M2b"); await p.selectOption("form.row select", { label: "Mock" }); await p.click("button:has-text('Create')");
-  const fr = p.frameLocator("iframe"); await fr.locator(".gb-hero-title").waitFor();
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "M2b"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button.primary");
+  const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
 
   // menu + redirects
   await p.click("button:has-text('Menu & redirects')");

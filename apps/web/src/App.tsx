@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type Site } from "./api.ts";
+import { api, type Site } from "./api.ts";
 import { Editor } from "./Editor.tsx";
 
 type Theme = { id: string; siteId: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
-type CatalogItem = { repo: string; title: string; blurb: string; imported: boolean };
-type Raw = { id: string; name: string; slug: string; version: string };
+type Template = { id: string; name: string; description: string; tags: string[] };
 export const useToast = () => {
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(null), 6000); return () => clearTimeout(t); } }, [msg]);
@@ -66,15 +65,14 @@ function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void })
 
 function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [name, setName] = useState(""); const [siteId, setSiteId] = useState("");
-  const [catalog, setCatalog] = useState<CatalogItem[]>([]); const [raws, setRaws] = useState<Raw[]>([]);
-  const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated"); const [busy, setBusy] = useState("");
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false);
+  const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
-  const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setCatalog(await api.get("/api/catalog")); setRaws(await api.get("/api/raw-themes")); }, []);
+  const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setTemplates(await api.get("/api/templates")); }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const addTheme = async (e: React.FormEvent) => { e.preventDefault(); try { const t = await api.post<{ id: string }>("/api/themes", { name, siteId: siteId || undefined }); onOpen(t.id); } catch (x) { toast.err(x); } };
+  const createTheme = async (name: string, siteId: string, template: string) => { try { const t = await api.post<{ id: string }>("/api/themes", { name, siteId: siteId || undefined, template }); onOpen(t.id); } catch (x) { toast.err(x); } };
   const addSite = async (e: React.FormEvent) => {
     e.preventDefault();
     try { await api.post("/api/sites", { ...site, staffToken: site.staffToken || undefined }); setSite({ name: "", ghostUrl: "", adminKey: "", staffToken: "" }); toast.ok("Site connected"); await load(); } catch (x) { toast.err(x); }
@@ -83,19 +81,6 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
 
   const shown = themes.filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
-  const importTheme = async (repo: string) => { setBusy(repo); try { await api.post(`/api/catalog/${repo}/import`); toast.ok(`Imported ${repo}`); await load(); } catch (x) { toast.err(x); } setBusy(""); };
-  const deployRaw = async (r: Raw) => {
-    if (!sites.length) return toast.err(new Error("Connect a Ghost site first"));
-    const sid = sites.length === 1 ? sites[0].id : (prompt(`Deploy “${r.name}” to which site?\n${sites.map((x, i) => `${i + 1}. ${x.name}`).join("\n")}`, "1") ?? ""); const site = sites.length === 1 ? sites[0] : sites[Number(sid) - 1]; if (!site) return;
-    setBusy(r.id);
-    try {
-      try { await api.post(`/api/raw-themes/${r.id}/deploy`, { siteId: site.id }); }
-      catch (e) { if (e instanceof ApiError && e.body.code === "live_theme" && confirm(`“${e.body.liveTheme}” is live on ${site.name}. Replace it with ${r.name}?`)) await api.post(`/api/raw-themes/${r.id}/deploy`, { siteId: site.id, confirmReplace: true }); else throw e; }
-      toast.ok(`Deployed ${r.name} to ${site.name}`);
-    } catch (x) { if (!(x instanceof ApiError && x.body.code === "live_theme")) toast.err(x); }
-    setBusy("");
-  };
-
   return (
     <div className="page">
       <header className="top"><h1>Ghost-Editor</h1><button onClick={onLogout}>Sign out</button></header>
@@ -112,11 +97,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
               <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button></li>))}
             {!shown.length && <li className="muted">{themes.length ? "No themes match." : "No themes yet."}</li>}
           </ul>
-          <form onSubmit={addTheme} className="row">
-            <input placeholder="New theme name" value={name} onChange={(e) => setName(e.target.value)} required />
-            <select value={siteId} onChange={(e) => setSiteId(e.target.value)}><option value="">No site</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-            <button className="primary">Create</button>
-          </form>
+          <button className="primary" onClick={() => setGallery(true)}>+ New theme</button>
         </section>
         <section className="card">
           <h2>Ghost sites</h2>
@@ -136,19 +117,29 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
           </form>
         </section>
       </div>
-      <section className="card" style={{ marginTop: "1rem" }}>
-        <h2>Ghost theme catalog</h2>
-        <p className="muted small">Ghost's free themes from GitHub. Imported themes are deployed exactly as published (they are not editable in the visual editor).</p>
-        <ul className="list">{catalog.map((c) => (
-          <li key={c.repo}><b>{c.title}</b><span className="muted">{c.blurb}</span>
-            <button disabled={busy === c.repo} onClick={() => importTheme(c.repo)}>{busy === c.repo ? "Importing…" : c.imported ? "Re-import" : "Import"}</button></li>))}</ul>
-        {raws.length > 0 && <><h3>Imported themes</h3>
-          <ul className="list">{raws.map((r) => (
-            <li key={r.id}><b>{r.name}</b><span className="muted">v{r.version}</span>
-              <button disabled={busy === r.id} onClick={() => deployRaw(r)}>{busy === r.id ? "Deploying…" : "Deploy"}</button>
-              <a className="btn" href={`/api/raw-themes/${r.id}/export.zip`} download>ZIP</a>
-              <button className="danger" onClick={async () => { if (confirm(`Remove imported “${r.name}”?`)) { await api.del(`/api/raw-themes/${r.id}`); await load(); } }}>Remove</button></li>))}</ul></>}
-      </section>
+      {gallery && <TemplateGallery templates={templates} sites={sites} onClose={() => setGallery(false)} onCreate={createTheme} />}
     </div>
+  );
+}
+
+function TemplateGallery({ templates, sites, onClose, onCreate }: { templates: Template[]; sites: Site[]; onClose: () => void; onCreate: (name: string, siteId: string, template: string) => Promise<void> }) {
+  const [pick, setPick] = useState("starter"); const [name, setName] = useState(""); const [siteId, setSiteId] = useState(""); const [busy, setBusy] = useState(false);
+  const chosen = templates.find((t) => t.id === pick);
+  return (
+    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Choose a starting point">
+      <h2>Choose a starting point</h2>
+      <p className="muted small">Every starter is a complete, fully editable theme. Pick Blank to build from scratch.</p>
+      <div className="tpls">{templates.map((t) => (
+        <button key={t.id} className={"tpl" + (t.id === pick ? " on" : "")} aria-pressed={t.id === pick} onClick={() => setPick(t.id)}>
+          <span className="thumb" aria-hidden="true">{t.id === "blank" ? <span className="blank">Blank</span> : <iframe title={`${t.name} preview`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/templates/${t.id}/preview/home`} />}</span>
+          <b>{t.name}</b><span className="muted small">{t.description}</span><span className="tags">{t.tags.map((x) => <i key={x}>{x}</i>)}</span>
+        </button>))}</div>
+      <form className="row create" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onCreate(name, siteId, pick); setBusy(false); }}>
+        <input placeholder="Theme name" aria-label="Theme name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        <select aria-label="Site" value={siteId} onChange={(e) => setSiteId(e.target.value)}><option value="">No site yet</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <button className="primary" disabled={busy || !name.trim()}>{busy ? "Creating…" : `Create theme from ${chosen?.name ?? "template"}`}</button>
+        <button type="button" onClick={onClose}>Cancel</button>
+      </form>
+    </div></div>
   );
 }

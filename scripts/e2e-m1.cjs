@@ -9,8 +9,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.goto(base);
   await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery");
   await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.fill('input[placeholder="New theme name"]', "M1"); await p.click("button:has-text('Create')");
-  const fr = p.frameLocator("iframe"); await fr.locator(".gb-hero-title").waitFor();
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "M1"); await p.click(".modal button.primary");
+  const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
 
   // 1. inline edit: double-click the hero title, type, Enter -> persisted
   await fr.locator(".gb-hero-title").dblclick();

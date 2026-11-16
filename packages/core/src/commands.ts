@@ -75,7 +75,8 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
   return Theme.parse(t);
 }
 
-const mk = (type: string, settings: Record<string, unknown> = {}): Section => ({ id: uid(), type, settings: getDef(type).schema.parse(settings) });
+/** Build a validated section (used by templates and tests). */
+export const mk = (type: string, settings: Record<string, unknown> = {}): Section => ({ id: uid(), type, settings: getDef(type).schema.parse(settings) });
 
 /** A starter theme that exercises every page type. */
 export function createTheme(name: string, slug: string): Theme {

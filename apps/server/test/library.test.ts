@@ -25,3 +25,62 @@ describe("section library gate", () => {
     expect(types.length).toBeGreaterThanOrEqual(18);
   });
 });
+
+import { TEMPLATES, createFromTemplate, Theme as ThemeSchema } from "@ghost-editor/core";
+describe("starter portfolio", () => {
+  it("offers Blank first plus a distinct set of designed starters", () => {
+    expect(TEMPLATES[0].id).toBe("blank"); expect(TEMPLATES.length).toBeGreaterThanOrEqual(7);
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
+    const looks = TEMPLATES.map((t) => { const d = createFromTemplate(t.id, "X", "x").design; return `${d.brand}|${d.bg}|${d.fontHeading}|${d.radius}`; });
+    // every designed starter has its own look (Blank/Simple share the default look by design)
+    expect(new Set(looks.slice(2)).size).toBe(looks.length - 2);
+    for (const t of TEMPLATES) { expect(t.description.length, t.id).toBeGreaterThan(20); expect(t.tags.length, t.id).toBeGreaterThan(0); }
+  });
+  for (const t of TEMPLATES) {
+    it(`"${t.id}" is a valid, editable, validator-clean theme`, async () => {
+      const doc = createFromTemplate(t.id, `${t.name} Test`, `${t.id}-test`);
+      expect(ThemeSchema.safeParse(doc).success).toBe(true);
+      const { files } = buildTheme(doc);
+      const r = await validateTheme(files); expect(r.errors, JSON.stringify(r.errors)).toEqual([]);
+      for (const p of PAGE_TYPES) expect(renderPage(doc, p), `${t.id}/${p}`).not.toMatch(/\{\{/);
+      // editable: every section it uses is a registered type that accepts its own settings
+      for (const s of [doc.header, doc.footer, ...Object.values(doc.pages).flat()]) expect(() => registry.get(s.type)!.schema.parse(s.settings), `${t.id}:${s.type}`).not.toThrow();
+    });
+  }
+  it("Blank has an empty home and only the pages Ghost needs", () => {
+    const b = createFromTemplate("blank", "B", "b");
+    expect(b.pages.home).toEqual([]); expect(b.pages.post.map((s) => s.type)).toEqual(["post-header", "post-content"]);
+    expect(Object.values(b.pages).flat().length).toBeLessThan(12);
+  });
+});
+
+describe("styles ship with the markup that needs them", () => {
+  /** Section CSS is only emitted for sections in use, so shared primitives must not live inside one section's CSS. */
+  const classesIn = (files: Map<string, string | Uint8Array>) => {
+    const out = new Set<string>();
+    for (const [k, v] of files) if (k.endsWith(".hbs")) for (const m of String(v).matchAll(/class="([^"]*)"/g)) for (const c of m[1].split(/\s+/)) if (/^gb-[a-z0-9-]+$/.test(c)) out.add(c);
+    return out;
+  };
+  /** Classes that are intentionally style-less hooks (selectors for scripts, tests or per-section CSS elsewhere). */
+  const HOOKS = /^(gb-s-.+|gb-bg-none|gb-code-(auto|dark|light|ln)|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-(left|right)|gb-pcols-[12]|gb-plans|gb-has-toc)$/;
+  const missing = (files: Map<string, string | Uint8Array>) => {
+    const css = files.get("assets/css/screen.css") as string;
+    return [...classesIn(files)].filter((c) => !HOOKS.test(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(css));
+  };
+  for (const t of TEMPLATES) {
+    it(`"${t.id}": every gb- class used has a style rule`, () => {
+      expect(missing(buildTheme(createFromTemplate(t.id, "T", "t")).files)).toEqual([]);
+    });
+  }
+  it("a theme with a single section still styles it (no hidden cross-section dependency)", () => {
+    for (const def of registry.values()) {
+      if (def.global) continue;
+      for (const page of PAGE_TYPES) {
+        if (!def.pages.includes("*") && !def.pages.includes(page)) continue;
+        let t = createFromTemplate("blank", "T", "t");
+        t = applyCommand(t, { op: "addSection", page, type: def.type });
+        expect(missing(buildTheme(t).files), `${def.type}@${page}`).toEqual([]);
+      }
+    }
+  });
+});

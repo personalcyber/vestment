@@ -104,3 +104,13 @@ describe("menu + redirects", () => {
     expect(re.test("/old.page/")).toBe(true); expect(re.test("/old.page")).toBe(true); expect(re.test("/oldXpage/")).toBe(false); expect(re.test("/old.page/more")).toBe(false);
   });
 });
+
+describe("text stays readable on brand/gradient backgrounds", () => {
+  it("the on-brand text rules come after the shared muted-text rules in the cascade", () => {
+    const css = buildTheme(createTheme("T", "t")).files.get("assets/css/screen.css") as string;
+    const at = (needle: string) => { const i = css.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i; };
+    // equal specificity: the later rule wins, so brand/gradient overrides must be later than .gb-cta p / .gb-lead / .gb-meta
+    expect(at(".gb-bg-brand .gb-lead")).toBeGreaterThan(at(".gb-cta p{")); expect(at(".gb-bg-brand .gb-lead")).toBeGreaterThan(at(".gb-lead{"));
+    expect(at(".gb-bg-gradient .gb-lead")).toBeGreaterThan(at(".gb-cta p{"));
+  });
+});

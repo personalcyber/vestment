@@ -20,7 +20,7 @@
 
 **In scope (must-have):** the visual editor and section library; the theme design system; Ghost data binding and the seven Ghost pages + custom templates; menus & headers; forms; the image library; search; code blocks; motion; publishing/deploy; SEO & site audit; security; a public API; an AI assistant (incl. MCP).
 
-**Decisions locked (v0.2):** single user managing themes on **multiple** sites (each site is one Ghost connection); **username + password** authentication; initial theme catalog = **Ghost's own free themes (v6+)** from GitHub (not a proprietary catalog); **no Zapier/Make**; image/logo sources **Unsplash, Pexels and Logo.dev** are bundled; LLM **default = Ollama** (local) with OpenRouter and agent harnesses (Claude Code, Hermes Agent) as options; deploy by **Admin API or ZIP download** only.
+**Decisions locked (v0.2):** single user managing themes on **multiple** sites (each site is one Ghost connection); **username + password** authentication; starting points = **a bundled portfolio of designed, editable starter themes plus a Blank theme** (revised: replaces the earlier plan to import Ghost's free themes from GitHub); **no Zapier/Make**; image/logo sources **Unsplash, Pexels and Logo.dev** are bundled; LLM **default = Ollama** (local) with OpenRouter and agent harnesses (Claude Code, Hermes Agent) as options; deploy by **Admin API or ZIP download** only.
 
 **Dropped (SaaS-only, out of scope):** billing plans / free-preview-then-pay; Ectobuilder SSO, branded account emails and account window; Ectobuilder's third-party theme dashboard and per-theme guides; Ectobuilder-update opt-in; Zapier/Make automations; any translation service / one-click language catalogue (user fills the editable strings).
 
@@ -246,7 +246,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 
 - **FR-AC-01 Auth.** **Username + password** for the single owner user (local auth, no SSO); password reset via a self-owned token/email.
 - **FR-AC-02 Multi-site dashboard.** A local dashboard listing the user's sites/themes with live thumbnails, which site each theme is live on, plus sorting, search and favorites (heart icon).
-- **FR-AC-03 Theme catalog.** The initial catalog is **Ghost's free themes (v6+)**, pulled and importable from GitHub; the user can also build a theme from scratch. No proprietary theme catalog or per-theme guides.
+- **FR-AC-03 Theme starters.** *(Revised by the owner, replacing the Ghost-free-themes catalog.)* A **portfolio of designed starter themes** ships with the product, each a complete, fully editable theme built from the editor's own sections, plus a **Blank** theme for starting from scratch. A "New theme" gallery shows live previews. No importing of third-party Ghost themes; no per-theme guides.
 - **FR-AC-04 Account actions.** Change password and delete account (local).
 - **FR-AC-05 (dropped, SaaS).** ~~Ectobuilder's 17 finished themes and per-theme guides~~ — out of scope; replaced by the free Ghost themes catalog in FR-AC-03.
 
@@ -279,7 +279,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 |---|---|
 | **Users / sites** | **Single user** managing **multiple sites** (each a Ghost connection); no multi-tenant SSO. |
 | **Authentication** | **Username + password** (no SSO, no plans, no Ectobuilder account window or emails). |
-| **Theme catalog** | **Ghost's free themes (v6+)** from GitHub, importable; build-from-scratch option; no proprietary themes or per-theme guides. |
+| **Theme starters** | **Bundled portfolio of editable starter themes + a Blank theme** (revised; supersedes importing Ghost's free themes); no per-theme guides. |
 | **LLM** | **Default Ollama (local)**; **OpenRouter** and **agent harnesses (Claude Code, Hermes Agent)** optional. |
 | **Deployment** | **Admin API push or ZIP download** only. |
 | **Image / logo sources** | **Unsplash, Pexels, Logo.dev** bundled (operator supplies API keys). |
@@ -353,7 +353,7 @@ See `spec/roadmap.md` for the phasing (P0 → P6). At a glance:
 1. **Authentication & users** — username + password, **single user** managing themes on **multiple sites** (each a Ghost connection).
 2. **LLM** — **default Ollama (local)**; **OpenRouter** and **agent harnesses (Claude Code, Hermes Agent)** optional.
 3. **Image/logo providers** — **bundle Unsplash, Pexels and Logo.dev** (operator supplies the API keys).
-4. **Theme catalog** — **Ghost's free themes (v6+)** from GitHub as the initial catalog; no proprietary themes.
+4. **Theme starters** — *revised:* a bundled portfolio of editable starter themes plus a Blank theme (replaces the Ghost-free-themes catalog).
 5. **Automations** — **REST + OpenAPI only; no Zapier/Make**.
 6. **Deployment** — **Admin API push or ZIP download** only.
 7. **Dropped (SaaS-only)** — billing plans, SSO, branded account emails/account window, Ectobuilder's third-party theme dashboard and per-theme guides, Ectobuilder-update opt-in.

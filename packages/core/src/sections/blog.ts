@@ -22,7 +22,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
     return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"}">{{#foreach posts}}${card}{{/foreach}}</ul>${pag}`, id);
   },
   css: `.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
-.gb-post-title,.gb-post-excerpt,.gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-meta{color:var(--gb-muted);font-size:.85rem;padding-bottom:1rem}
+.gb-post-title,.gb-post-excerpt,.gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
 .gb-list{grid-template-columns:1fr}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-brand)}`,
 };
 

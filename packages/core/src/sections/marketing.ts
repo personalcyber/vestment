@@ -27,11 +27,9 @@ export const hero: SectionDef<typeof HeroSchema> = {
     const img = s.image ? `<img class="gb-hero-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="1200" height="675" fetchpriority="high">` : "";
     return wrap("hero", s, ctx, `<div class="gb-hero gb-align-${s.align} gb-ht-${s.height}"><div class="gb-hero-copy">${eb}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div></div>${img}</div>`, id);
   },
-  css: `.gb-hero{display:flex;flex-direction:column;gap:2rem;justify-content:center}.gb-align-center{text-align:center;align-items:center}.gb-align-center .gb-btn-row{justify-content:center}
+  css: `.gb-hero{display:flex;flex-direction:column;gap:2rem;justify-content:center}
 .gb-ht-small{min-height:240px}.gb-ht-medium{min-height:380px}.gb-ht-large{min-height:560px}.gb-ht-full{min-height:calc(100vh - 68px)}
-.gb-hero-title{font-size:clamp(2rem,5vw,3.75rem);line-height:1.1;margin:.25rem 0}.gb-lead{font-size:1.2rem;color:var(--gb-muted);max-width:42rem;margin:1rem auto}
-.gb-align-left .gb-lead{margin-inline:0}.gb-hero-img{max-width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}
-.gb-eyebrow{color:var(--gb-brand);font-weight:600;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;margin:0}`,
+`,
 };
 
 const FeaturesSchema = Common.extend({
@@ -47,10 +45,7 @@ export const features: SectionDef<typeof FeaturesSchema> = {
     const items = s.items.map((i) => `<li class="gb-card"><span class="gb-icon" aria-hidden="true">${esc(i.icon)}</span><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></li>`).join("");
     return wrap("features", s, ctx, `<h${s.titleLevel} class="gb-title gb-align-${s.align}"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><ul class="gb-grid gb-cols-${s.columns} gb-pcols-${s.phoneColumns}">${items}</ul>`, id);
   },
-  css: `.gb-title{font-size:2rem;margin:0 0 2rem;font-family:var(--gb-font-h)}.gb-title.gb-align-center{text-align:center}
-.gb-grid{display:grid;gap:1.25rem;list-style:none;margin:0;padding:0}.gb-cols-2{grid-template-columns:repeat(2,1fr)}.gb-cols-3{grid-template-columns:repeat(3,1fr)}.gb-cols-4{grid-template-columns:repeat(4,1fr)}
-.gb-card{background:var(--gb-surface);padding:1.5rem;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-card h3{margin:.5rem 0}.gb-card p{margin:0;color:var(--gb-muted)}.gb-icon{font-size:1.6rem}
-@media(max-width:720px){.gb-grid{grid-template-columns:1fr!important}.gb-pcols-2{grid-template-columns:repeat(2,1fr)!important}}`,
+  css: `@media(max-width:720px){.gb-pcols-2{grid-template-columns:repeat(2,1fr)!important}}`,
 };
 
 const PricingSchema = Common.extend({
@@ -76,7 +71,7 @@ export const pricing: SectionDef<typeof PricingSchema> = {
     return wrap("pricing", s, ctx, `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><ul class="gb-grid gb-plans" style="grid-template-columns:repeat(${Math.min(s.plans.length, 3)},1fr)">${plans}</ul>`, id);
   },
   css: `.gb-plan{position:relative;display:flex;flex-direction:column;gap:.75rem}.gb-price{font-size:2.2rem;font-weight:700;margin:0;color:var(--gb-text)!important}.gb-price small{font-size:.9rem;color:var(--gb-muted)}
-.gb-plan-list{list-style:none;padding:0;margin:0 0 1rem;flex:1}.gb-plan-list li{padding:.25rem 0}.gb-badge{position:absolute;top:-.7rem;inset-inline-end:1rem;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.75rem;padding:.2rem .6rem;border-radius:99px}`,
+.gb-plan-list{list-style:none;padding:0;margin:0 0 1rem;flex:1}.gb-plan-list li{padding:.25rem 0}.gb-plan .gb-badge{position:absolute;top:-.7rem;inset-inline-end:1rem}`,
 };
 
 const FaqSchema = Common.extend({
@@ -102,5 +97,5 @@ export const cta: SectionDef<typeof CtaSchema> = {
   render(s, ctx, id) {
     return wrap("cta", s, ctx, `<div class="gb-cta"><h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p${F(ctx, "text")}>${esc(s.text)}</p><a class="gb-btn" href="${url(s.buttonUrl)}" data-portal="signup">${esc(s.buttonLabel)}</a></div>`, id);
   },
-  css: `.gb-cta{text-align:center;padding:3rem 1rem}.gb-cta p{color:var(--gb-muted)}`,
+  css: "",
 };

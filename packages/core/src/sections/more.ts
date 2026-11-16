@@ -84,7 +84,7 @@ export const comparison: SectionDef<typeof ComparisonSchema> = {
     const rows = s.rows.map((r) => { const v = r.values.split("|"); return `<tr><th scope="row">${esc(r.label)}</th>${s.columns.map((_, i) => `<td>${esc((v[i] ?? "").trim())}</td>`).join("")}</tr>`; }).join("");
     return wrap("comparison", s, ctx, `${head(s, ctx)}<div class="gb-table-wrap"><table class="gb-table"><thead><tr><td></td>${th}</tr></thead><tbody>${rows}</tbody></table></div>`, id);
   },
-  css: `.gb-table-wrap{overflow-x:auto}.gb-table{width:100%;border-collapse:collapse;text-align:center}.gb-table th,.gb-table td{padding:.75rem 1rem;border-bottom:1px solid var(--gb-line)}.gb-table tbody th{text-align:start;font-weight:500}.gb-badge-inline{position:static;display:inline-block;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.7rem;padding:.1rem .5rem;border-radius:99px}`,
+  css: `.gb-table-wrap{overflow-x:auto}.gb-table{width:100%;border-collapse:collapse;text-align:center}.gb-table th,.gb-table td{padding:.75rem 1rem;border-bottom:1px solid var(--gb-line)}.gb-table tbody th{text-align:start;font-weight:500}.gb-badge-inline{display:inline-block;font-size:.7rem;padding:.1rem .5rem}`,
 };
 
 const TextSchema = Common.extend({ title: z.string().default("About this site"), titleLevel: lvl.default(2), text: z.string().default("Write a few paragraphs here.\n\nBlank lines start a new paragraph."), align: z.enum(["left", "center"]).default("left") });
