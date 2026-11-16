@@ -31,7 +31,7 @@ beforeAll(async () => {
     if (req.method === "PUT" && req.url?.includes("/settings/")) { if (failSettings) { res.statusCode = 403; return res.end(JSON.stringify({ errors: [{ message: "Not permitted" }] })); } return res.end(JSON.stringify({ settings: [] })); }
     if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
     if (req.url?.includes("/redirects/upload")) return res.end("{}");
-    if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
+    if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "description", value: "A real description" }, { key: "accent_color", value: "#123456" }, { key: "twitter", value: "@real" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
     if (req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ id: "p1", url: "http://x/p1/", status: rec.body?.posts?.[0]?.status }] }));
     if (req.url?.includes("/site/")) return res.end(JSON.stringify({ site: { title: "Mock Ghost", version: "5.0" } }));
     res.end(JSON.stringify({ themes: [{ name: "ok" }] }));
@@ -41,11 +41,11 @@ beforeAll(async () => {
 });
 afterAll(() => { mock.close(); });
 
-function setup() {
+function setup(opts: { fetchCatalog?: (repo: string) => Promise<Uint8Array> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gb-data-"));
   const kek = randomBytes(32);
   const db = openDb(":memory:");
-  const app = createApp({ db, kek, dataDir: dir });
+  const app = createApp({ db, kek, dataDir: dir, fetchCatalog: opts.fetchCatalog });
   let cookie = "";
   const req = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => {
     const headers: Record<string, string> = { ...extra };
@@ -221,6 +221,40 @@ describe("deploy safety + pipeline", () => {
     expect([200, 202, 409]).toContain(second.status); // 409 while the first is still running
     let v: any; for (let i = 0; i < 100; i++) { v = await (await req("GET", `/api/deploys/${id}`)).json(); if (v.status !== "running") break; await new Promise((r) => setTimeout(r, 50)); }
     expect(v.status).toBe("done"); expect(v.steps.every((s: any) => s.status !== "pending" && s.status !== "running")).toBe(true);
+  });
+});
+
+describe("ghost settings + dashboard", () => {
+  it("reads and writes site settings, validates input, never logs values", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "S", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    expect(await (await req("GET", `/api/sites/${site.id}/ghost-settings`)).json()).toMatchObject({ title: "Real Site Title", description: "A real description", accent_color: "#123456", twitter: "@real", codeinjection_head: "" });
+    for (const bad of [{ accent_color: "red" }, { twitter: "https://x.com/me" }, { facebook: "https://facebook.com/x" }, { title: "x".repeat(151) }, {}])
+      expect((await req("PUT", `/api/sites/${site.id}/ghost-settings`, bad)).status, JSON.stringify(bad)).toBe(400);
+    received.length = 0;
+    const ok = await req("PUT", `/api/sites/${site.id}/ghost-settings`, { title: "New title", codeinjection_head: "<script>SECRET_TRACKER_ID</script>" });
+    expect(ok.status).toBe(200);
+    const put = received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))!;
+    expect(put.body.settings.map((x: any) => x.key).sort()).toEqual(["codeinjection_head", "title"]); // only what was sent
+    expect(await (await req("GET", "/api/audit")).text()).not.toContain("SECRET_TRACKER_ID");
+  });
+  it("lists which theme is live on which site, favorites and last deploy", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    const a = await (await req("POST", "/api/themes", { name: "Alpha", siteId: site.id })).json();
+    const b = await (await req("POST", "/api/themes", { name: "Beta", siteId: site.id })).json();
+    const list = async () => (await (await req("GET", "/api/themes")).json()) as any[];
+    expect((await list()).every((t) => t.liveOn.length === 0 && t.lastDeploy === null && t.favorite === false)).toBe(true);
+    await req("POST", `/api/themes/${a.id}/deploy`, { confirmReplace: true });
+    let l = await list(); expect(l.find((t) => t.name === "Alpha")!.liveOn).toEqual([{ id: site.id, name: "Blog" }]); expect(l.find((t) => t.name === "Alpha")!.lastDeploy.status).toBe("done");
+    await new Promise((r) => setTimeout(r, 5));
+    await req("POST", `/api/themes/${b.id}/deploy`, { confirmReplace: true });
+    l = await list(); expect(l.find((t) => t.name === "Beta")!.liveOn.length).toBe(1); expect(l.find((t) => t.name === "Alpha")!.liveOn.length).toBe(0); // Beta replaced Alpha
+    await req("POST", `/api/themes/${a.id}/deploy`, { activate: false }); // upload-only must not claim "live"
+    expect((await list()).find((t) => t.name === "Beta")!.liveOn.length).toBe(1);
+    await req("PATCH", `/api/themes/${a.id}`, { favorite: true });
+    expect((await list()).find((t) => t.name === "Alpha")!.favorite).toBe(true);
+    expect((await req("PATCH", `/api/themes/${a.id}`, { favorite: "yes" })).status).toBe(400);
   });
 });
 

@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { DatabaseSync } from "node:sqlite";
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -12,8 +12,9 @@ import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
+import { CATALOG, CatalogError, downloadRepoZip, themeMeta, unpackTheme } from "./catalog.ts";
 
-export interface AppDeps { db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean }
+export interface AppDeps { db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Override the catalog downloader (tests, mirrors). */ fetchCatalog?: (repo: string) => Promise<Uint8Array> }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -26,10 +27,11 @@ const MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries(MAGIC.map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, fetchCatalog = (r) => downloadRepoZip(r) }: AppDeps) {
   const app = new Hono();
   const assetDir = join(dataDir, "assets");
-  mkdirSync(assetDir, { recursive: true });
+  const rawDir = join(dataDir, "raw");
+  mkdirSync(assetDir, { recursive: true }); mkdirSync(rawDir, { recursive: true });
   const now = () => Date.now();
   const q = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
   const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
@@ -179,6 +181,30 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     return c.json({ posts: d.posts.length, title: d.site.title, navigation: d.navigation.length });
   });
 
+  // ---------- Ghost site settings without opening Ghost Admin (FR-GH-09) ----------
+  const GS_KEYS = ["title", "description", "accent_color", "twitter", "facebook", "codeinjection_head", "codeinjection_foot"] as const;
+  const GhostSettingsIn = z.object({
+    title: z.string().max(150), description: z.string().max(200),
+    accent_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb"),
+    twitter: z.string().regex(/^(@?[A-Za-z0-9_]{1,15})?$/, "a handle like @name"),
+    facebook: z.string().regex(/^[A-Za-z0-9._-]{0,50}$/, "a page name, not a URL"),
+    codeinjection_head: z.string().max(65000), codeinjection_foot: z.string().max(65000),
+  }).partial();
+  app.get("/api/sites/:id/ghost-settings", async (c) => {
+    const st = await ghost.settings(conn(c.req.param("id")));
+    const out: Record<string, string> = {};
+    for (const k of GS_KEYS) { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; out[k] = typeof v === "string" ? v : ""; }
+    return c.json(out);
+  });
+  app.put("/api/sites/:id/ghost-settings", async (c) => {
+    const id = c.req.param("id"); const b = GhostSettingsIn.parse(await c.req.json());
+    const entries = Object.entries(b).filter(([, v]) => v !== undefined) as [string, string][];
+    if (!entries.length) return fail(400, "Nothing to change");
+    await ghost.putSettings(conn(id), Object.fromEntries(entries), staffToken(id));
+    audit(actor(c), "ghost.settings.changed", { siteId: id, keys: entries.map(([k]) => k) }); // never log the values (may hold scripts/keys)
+    return c.json({ ok: true, changed: entries.map(([k]) => k) });
+  });
+
   // Current navigation as stored in Ghost, to start a managed menu from (FR-MN-01).
   app.get("/api/sites/:id/menu", async (c) => {
     const st = await ghost.settings(conn(c.req.param("id")));
@@ -202,7 +228,25 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   };
 
   app.get("/api/sections", (c) => c.json([...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, defaults: d.schema.parse({}), fields: describeFields(d.schema) }))));
-  app.get("/api/themes", (c) => c.json(q("SELECT id,site_id,name,updated FROM themes ORDER BY updated DESC").map((r) => ({ id: r.id, siteId: r.site_id, name: r.name, updated: r.updated }))));
+  /** Which theme is live where: for each site, the most recent deploy that activated a theme. */
+  const liveMap = () => {
+    const latest = new Map<string, { themeId: string; at: number }>();
+    for (const d of q("SELECT theme_id,site_id,steps,status,created FROM deploys WHERE status IN ('done','done_with_warnings') ORDER BY created ASC")) {
+      if (!d.site_id) continue;
+      const activated = (JSON.parse(d.steps) as { name: string; status: string }[]).some((x) => x.name === "activating" && x.status === "done");
+      if (activated) latest.set(d.site_id, { themeId: d.theme_id, at: d.created });
+    }
+    return latest;
+  };
+  app.get("/api/themes", (c) => {
+    const live = liveMap(); const siteNames = new Map(q("SELECT id,name FROM sites").map((r) => [r.id, r.name]));
+    return c.json(q("SELECT id,site_id,name,updated,favorite FROM themes ORDER BY updated DESC").map((r) => {
+      const last = one("SELECT status,created FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 1", r.id);
+      return { id: r.id, siteId: r.site_id, name: r.name, updated: r.updated, favorite: !!r.favorite,
+        lastDeploy: last ? { status: last.status, at: last.created } : null,
+        liveOn: [...live.entries()].filter(([, v]) => v.themeId === r.id).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
+    }));
+  });
   app.post("/api/themes", async (c) => {
     const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional() }).parse(await c.req.json());
     if (b.siteId) one("SELECT 1 FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found");
@@ -214,12 +258,13 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     const l = loadTheme(id); return c.json(themeView(l.row, l.doc), 201);
   });
   app.get("/api/themes/:id", (c) => { const l = loadTheme(c.req.param("id")); return c.json(themeView(l.row, l.doc)); });
-  app.delete("/api/themes/:id", (c) => { run("DELETE FROM themes WHERE id=?", c.req.param("id")); audit(actor(c), "theme.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
+  app.delete("/api/themes/:id", (c) => { run("DELETE FROM deploys WHERE theme_id=?", c.req.param("id")); run("DELETE FROM themes WHERE id=?", c.req.param("id")); audit(actor(c), "theme.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
   app.patch("/api/themes/:id", async (c) => {
     const id = c.req.param("id"); loadTheme(id);
-    const b = z.object({ siteId: z.string().nullable() }).parse(await c.req.json());
+    const b = z.object({ siteId: z.string().nullable().optional(), favorite: z.boolean().optional() }).parse(await c.req.json());
     if (b.siteId) one("SELECT 1 FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found");
-    run("UPDATE themes SET site_id=? WHERE id=?", b.siteId, id);
+    if (b.siteId !== undefined) run("UPDATE themes SET site_id=? WHERE id=?", b.siteId, id);
+    if (b.favorite !== undefined) run("UPDATE themes SET favorite=? WHERE id=?", b.favorite ? 1 : 0, id);
     const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
   });
 
@@ -349,16 +394,16 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   const staffToken = (siteId: string) => { const r = one("SELECT staff_token_enc FROM sites WHERE id=?", siteId); return r?.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${siteId}:staff`) : undefined; };
 
   /** Validates preconditions synchronously (so the caller gets a clear error), then runs the pipeline in the background. */
-  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string) => {
-    const { row, doc } = loadTheme(themeId);
-    const sid = siteId ?? row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
+  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string, raw?: { slug: string; zip: Uint8Array }) => {
+    const loaded = raw ? undefined : loadTheme(themeId); const doc = loaded?.doc; const slug = raw?.slug ?? doc!.slug;
+    const sid = siteId ?? loaded?.row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
     const c = conn(sid);
     if (running.has(themeId)) return fail(409, "A deploy of this theme is already running");
     // FR-DP-04: never silently replace the theme that is live on the site.
     if (activate && !confirmReplace) {
       const list: { name: string; active: boolean }[] = (await ghost.themes(c)).themes ?? [];
       const live = list.find((t) => t.active);
-      if (live && live.name !== doc.slug) throw new HttpError(409, JSON.stringify({ code: "live_theme", liveTheme: live.name, message: `“${live.name}” is live on this site. Deploying will replace it.` }));
+      if (live && live.name !== slug) throw new HttpError(409, JSON.stringify({ code: "live_theme", liveTheme: live.name, message: `“${live.name}” is live on this site. Deploying will replace it.` }));
     }
     const did = uid();
     const names = ["saving", "building", "validating", "uploading", "activating", "menu", "redirects", "settings"];
@@ -376,22 +421,23 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
         finally { s.ms = Date.now() - t0; save("running"); }
       };
       try {
-        await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
-        await stepRun("building", () => { built = build(doc); });
+        if (doc) await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); }); else skip("saving", "Imported themes are not versioned");
+        if (doc) await stepRun("building", () => { built = build(doc); }); else skip("building", "Imported themes are deployed as they are");
         await stepRun("validating", async () => {
-          const r = await validateTheme(built!.files);
+          const files = built ? built.files : unpackTheme(raw!.zip);
+          const r = await validateTheme(files);
           if (!r.ok) throw new Error(`Ghost validator: ${r.errors.map((e) => e.rule).join("; ")}`);
-          zip = zipFiles(built!.files);
+          zip = raw ? raw.zip : zipFiles(files);
         });
-        await stepRun("uploading", async () => { await ghost.uploadTheme(c, doc.slug, zip!); });
-        if (activate) await stepRun("activating", async () => { await ghost.activateTheme(c, doc.slug); }); else skip("activating", "Activation not requested");
-        if (doc.menu) await stepRun("menu", async () => { await ghost.putSettings(c, { navigation: JSON.stringify(doc.menu!.navigation), secondary_navigation: JSON.stringify(doc.menu!.secondary) }, staffToken(sid)); }, false);
-        else skip("menu", "No menu managed by this theme");
+        await stepRun("uploading", async () => { await ghost.uploadTheme(c, slug, zip!); });
+        if (activate) await stepRun("activating", async () => { await ghost.activateTheme(c, slug); }); else skip("activating", "Activation not requested");
+        if (doc?.menu) await stepRun("menu", async () => { await ghost.putSettings(c, { navigation: JSON.stringify(doc.menu!.navigation), secondary_navigation: JSON.stringify(doc.menu!.secondary) }, staffToken(sid)); }, false);
+        else skip("menu", doc ? "No menu managed by this theme" : "Not managed for imported themes");
         // Skip the redirects step entirely when there are none (no "redirects file" warning, FR-DP-03).
-        if (doc.redirects.length) await stepRun("redirects", async () => { await ghost.uploadRedirects(c, JSON.stringify(doc.redirects.map((r) => ({ from: redirectRegex(r.from), to: r.to, permanent: r.permanent })))); }, false);
-        else skip("redirects", "Theme has no redirects");
+        if (doc && doc.redirects.length) await stepRun("redirects", async () => { await ghost.uploadRedirects(c, JSON.stringify(doc.redirects.map((r) => ({ from: redirectRegex(r.from), to: r.to, permanent: r.permanent })))); }, false);
+        else skip("redirects", doc ? "Theme has no redirects" : "Not managed for imported themes");
         // Brand colour → Ghost accent colour. Best effort: failure never fails the deploy.
-        await stepRun("settings", async () => { await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid)); }, false);
+        if (doc) await stepRun("settings", async () => { await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid)); }, false); else skip("settings", "Not managed for imported themes");
         const failedSoft = steps.some((s) => s.status === "failed");
         save(failedSoft ? "done_with_warnings" : "done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did, warnings: failedSoft });
       } catch (e) {
@@ -413,6 +459,39 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   app.post("/api/themes/:id/deploy", handleDeploy);
   app.get("/api/deploys/:id", (c) => c.json(deployView(one("SELECT * FROM deploys WHERE id=?", c.req.param("id")) ?? fail(404, "Deploy not found"))));
   app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
+  // ---------- catalog of Ghost's free themes; imported themes are deploy-only ----------
+  const rawFile = (id: string) => join(rawDir, `${id}.zip`);
+  const rawView = (r: Row) => ({ id: r.id, name: r.name, slug: r.slug, source: r.source, version: r.version, created: r.created });
+  const loadRaw = (id: string) => { const r = one("SELECT * FROM raw_themes WHERE id=?", id) ?? fail(404, "Imported theme not found"); return { row: r, zip: new Uint8Array(readFileSync(rawFile(id))) }; };
+  app.get("/api/catalog", (c) => c.json(CATALOG.map((t) => ({ ...t, imported: !!one("SELECT 1 FROM raw_themes WHERE source=?", t.repo) }))));
+  app.get("/api/raw-themes", (c) => c.json(q("SELECT * FROM raw_themes ORDER BY created DESC").map(rawView)));
+  app.post("/api/catalog/:repo/import", async (c) => {
+    const repo = c.req.param("repo");
+    if (!CATALOG.some((t) => t.repo === repo)) return fail(404, "Not in the catalog");
+    let zip: Uint8Array; let files; let meta;
+    try {
+      zip = await fetchCatalog(repo); files = unpackTheme(zip); meta = themeMeta(files);
+      const report = await validateTheme(files);
+      if (!report.ok) throw new CatalogError(`“${repo}” failed Ghost validation: ${report.errors.map((e) => e.rule).join("; ")}`);
+    } catch (e) { if (e instanceof CatalogError) return fail(422, e.message); throw e; }
+    const id = uid(); const packed = zipFiles(files);
+    writeFileSync(rawFile(id), packed);
+    const slug = meta.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || repo.toLowerCase();
+    run("INSERT INTO raw_themes(id,name,slug,source,version,created) VALUES(?,?,?,?,?,?)", id, repo, slug, repo, meta.version, now());
+    audit(actor(c), "catalog.imported", { repo, id });
+    return c.json(rawView(one("SELECT * FROM raw_themes WHERE id=?", id)!), 201);
+  });
+  app.delete("/api/raw-themes/:id", (c) => { const id = c.req.param("id"); loadRaw(id); run("DELETE FROM raw_themes WHERE id=?", id); run("DELETE FROM deploys WHERE theme_id=?", id); try { unlinkSync(rawFile(id)); } catch { /* already gone */ } return c.json({ ok: true }); });
+  app.get("/api/raw-themes/:id/export.zip", (c) => { const { row, zip } = loadRaw(c.req.param("id")); return new Response(zip as BodyInit, { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${row.slug}.zip"` } }); });
+  app.post("/api/raw-themes/:id/deploy", async (c) => {
+    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
+    const { row, zip } = loadRaw(c.req.param("id"));
+    const d = await startDeploy(row.id, b.siteId, b.activate, b.confirmReplace, actor(c), { slug: row.slug, zip });
+    if (!b.wait) { d.done.catch(() => {}); return c.json(deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!), 202); }
+    await d.done; const v = deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!);
+    return c.json(v, v.status === "failed" ? 502 : 200);
+  });
+
   app.get("/api/audit", (c) => c.json(q("SELECT id,ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT 200")));
 
   // ---------- public API v1 (FR-API-01/03): deploy, create+publish post, fetch deploys ----------

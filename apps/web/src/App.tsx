@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Site } from "./api.ts";
+import { api, ApiError, type Site } from "./api.ts";
 import { Editor } from "./Editor.tsx";
 
-type Theme = { id: string; siteId: string | null; name: string };
+type Theme = { id: string; siteId: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
+type CatalogItem = { repo: string; title: string; blurb: string; imported: boolean };
+type Raw = { id: string; name: string; slug: string; version: string };
 export const useToast = () => {
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(null), 6000); return () => clearTimeout(t); } }, [msg]);
@@ -65,9 +67,11 @@ function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void })
 function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
   const [name, setName] = useState(""); const [siteId, setSiteId] = useState("");
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]); const [raws, setRaws] = useState<Raw[]>([]);
+  const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated"); const [busy, setBusy] = useState("");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
-  const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); }, []);
+  const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setCatalog(await api.get("/api/catalog")); setRaws(await api.get("/api/raw-themes")); }, []);
   useEffect(() => { void load(); }, [load]);
 
   const addTheme = async (e: React.FormEvent) => { e.preventDefault(); try { const t = await api.post<{ id: string }>("/api/themes", { name, siteId: siteId || undefined }); onOpen(t.id); } catch (x) { toast.err(x); } };
@@ -77,6 +81,21 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
   };
   const test = async (id: string) => { try { const r = await api.post<{ title: string }>(`/api/sites/${id}/test`); toast.ok(`Connected to “${r.title}”`); } catch (x) { toast.err(x); } };
 
+  const shown = themes.filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
+  const importTheme = async (repo: string) => { setBusy(repo); try { await api.post(`/api/catalog/${repo}/import`); toast.ok(`Imported ${repo}`); await load(); } catch (x) { toast.err(x); } setBusy(""); };
+  const deployRaw = async (r: Raw) => {
+    if (!sites.length) return toast.err(new Error("Connect a Ghost site first"));
+    const sid = sites.length === 1 ? sites[0].id : (prompt(`Deploy “${r.name}” to which site?\n${sites.map((x, i) => `${i + 1}. ${x.name}`).join("\n")}`, "1") ?? ""); const site = sites.length === 1 ? sites[0] : sites[Number(sid) - 1]; if (!site) return;
+    setBusy(r.id);
+    try {
+      try { await api.post(`/api/raw-themes/${r.id}/deploy`, { siteId: site.id }); }
+      catch (e) { if (e instanceof ApiError && e.body.code === "live_theme" && confirm(`“${e.body.liveTheme}” is live on ${site.name}. Replace it with ${r.name}?`)) await api.post(`/api/raw-themes/${r.id}/deploy`, { siteId: site.id, confirmReplace: true }); else throw e; }
+      toast.ok(`Deployed ${r.name} to ${site.name}`);
+    } catch (x) { if (!(x instanceof ApiError && x.body.code === "live_theme")) toast.err(x); }
+    setBusy("");
+  };
+
   return (
     <div className="page">
       <header className="top"><h1>Ghost-Editor</h1><button onClick={onLogout}>Sign out</button></header>
@@ -84,11 +103,14 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
       <div className="cols">
         <section className="card">
           <h2>Themes</h2>
-          <ul className="list">{themes.map((t) => (
-            <li key={t.id}><button className="link" onClick={() => onOpen(t.id)}>{t.name}</button>
-              <span className="muted">{sites.find((s) => s.id === t.siteId)?.name ?? "no site"}</span>
+          <div className="row"><input placeholder="Search themes" aria-label="Search themes" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select></div>
+          <ul className="list">{shown.map((t) => (
+            <li key={t.id}>
+              <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "♥" : "♡"}</button>
+              <button className="link" onClick={() => onOpen(t.id)}>{t.name}</button>
+              <span className="muted">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span>
               <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button></li>))}
-            {!themes.length && <li className="muted">No themes yet.</li>}
+            {!shown.length && <li className="muted">{themes.length ? "No themes match." : "No themes yet."}</li>}
           </ul>
           <form onSubmit={addTheme} className="row">
             <input placeholder="New theme name" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -114,6 +136,19 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
           </form>
         </section>
       </div>
+      <section className="card" style={{ marginTop: "1rem" }}>
+        <h2>Ghost theme catalog</h2>
+        <p className="muted small">Ghost's free themes from GitHub. Imported themes are deployed exactly as published (they are not editable in the visual editor).</p>
+        <ul className="list">{catalog.map((c) => (
+          <li key={c.repo}><b>{c.title}</b><span className="muted">{c.blurb}</span>
+            <button disabled={busy === c.repo} onClick={() => importTheme(c.repo)}>{busy === c.repo ? "Importing…" : c.imported ? "Re-import" : "Import"}</button></li>))}</ul>
+        {raws.length > 0 && <><h3>Imported themes</h3>
+          <ul className="list">{raws.map((r) => (
+            <li key={r.id}><b>{r.name}</b><span className="muted">v{r.version}</span>
+              <button disabled={busy === r.id} onClick={() => deployRaw(r)}>{busy === r.id ? "Deploying…" : "Deploy"}</button>
+              <a className="btn" href={`/api/raw-themes/${r.id}/export.zip`} download>ZIP</a>
+              <button className="danger" onClick={async () => { if (confirm(`Remove imported “${r.name}”?`)) { await api.del(`/api/raw-themes/${r.id}`); await load(); } }}>Remove</button></li>))}</ul></>}
+      </section>
     </div>
   );
 }

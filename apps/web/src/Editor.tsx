@@ -23,6 +23,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
   const [help, setHelp] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
+  const [gsOpen, setGsOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
@@ -164,6 +165,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
         <button onClick={() => setSiteOpen(true)}>Menu &amp; redirects</button>
+        {view.siteId && <button onClick={() => setGsOpen(true)}>Ghost settings</button>}
         <button onClick={openVersions}>History</button>
         <button onClick={() => setHelp(true)} title="Keyboard shortcuts (?)">?</button>
         <button onClick={validate}>Validate</button>
@@ -238,6 +240,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
+      {gsOpen && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => setGsOpen(false)} onDone={(m) => toast.ok(m)} />}
       {siteOpen && <SiteModal theme={t} siteId={view.siteId} onClose={() => setSiteOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setSiteOpen(false); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
       {help && (
         <div className="modal" onClick={() => setHelp(false)}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
@@ -422,6 +425,33 @@ function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme
       <div className="row"><button className="primary" onClick={async () => {
         setErr(""); try { await onSave([managed ? { op: "setMenu", navigation: nav, secondary: sec } : { op: "clearMenu" }, { op: "setRedirects", redirects: reds }]); } catch (e) { setErr((e as Error).message); }
       }}>Save</button><button onClick={onClose}>Cancel</button></div>
+    </div></div>
+  );
+}
+
+const GS_FIELDS: { key: string; label: string; kind?: "color" | "code" }[] = [
+  { key: "title", label: "Site title" }, { key: "description", label: "Description" }, { key: "accent_color", label: "Accent colour", kind: "color" },
+  { key: "twitter", label: "X / Twitter handle" }, { key: "facebook", label: "Facebook page name" },
+  { key: "codeinjection_head", label: "Code injection — head", kind: "code" }, { key: "codeinjection_foot", label: "Code injection — footer", kind: "code" },
+];
+function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClose: () => void; onDone: (m: string) => void }) {
+  const [v, setV] = useState<Record<string, string> | null>(null); const [orig, setOrig] = useState<Record<string, string>>({}); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get<Record<string, string>>(`/api/sites/${siteId}/ghost-settings`).then((r) => { setV(r); setOrig(r); }).catch((e) => setErr(e.message)); }, [siteId]);
+  const changed = v ? Object.keys(v).filter((k) => v[k] !== orig[k]) : [];
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()}>
+      <h2>Ghost settings</h2><p className="muted small">Saved straight to your Ghost site (not part of the theme).</p>
+      {!v && !err && <p className="muted">Loading from Ghost…</p>}
+      {v && GS_FIELDS.map((f) => <label key={f.key}>{f.label}
+        {f.kind === "code" ? <textarea rows={4} spellCheck={false} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+          : f.kind === "color" ? <input type="color" value={/^#[0-9a-f]{6}$/i.test(v[f.key]) ? v[f.key] : "#000000"} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+          : <input value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}</label>)}
+      {err && <p className="error">{err}</p>}
+      <div className="row"><button className="primary" disabled={!v || !changed.length || busy} onClick={async () => {
+        setBusy(true); setErr("");
+        try { await api.put(`/api/sites/${siteId}/ghost-settings`, Object.fromEntries(changed.map((k) => [k, v![k]]))); onDone(`Saved ${changed.length} setting(s) to Ghost`); onClose(); } catch (e) { setErr((e as Error).message); }
+        setBusy(false);
+      }}>{busy ? "Saving…" : `Save${changed.length ? ` (${changed.length})` : ""}`}</button><button onClick={onClose}>Cancel</button></div>
     </div></div>
   );
 }
