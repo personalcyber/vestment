@@ -14,12 +14,19 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [report, setReport] = useState<Report | null>(null);
   const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
+  const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
+  const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
+  const [help, setHelp] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const clip = useRef<{ type: string; settings: Record<string, unknown> } | null>(null);
   const toast = useToast();
   const frame = useRef<HTMLIFrameElement>(null);
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   useEffect(() => { void (async () => {
     try {
       const [v, m, s] = await Promise.all([api.get<ThemeView>(`/api/themes/${themeId}`), api.get<SectionMeta[]>("/api/sections"), api.get<Site[]>("/api/sites")]);
+      setMine(await api.get("/api/my-sections"));
       setView(v); setMeta(m); setSites(s); setDeploy((d) => ({ ...d, siteId: v.siteId ?? s[0]?.id ?? "" }));
     } catch (e) { toast.err(e); }
   })(); }, [themeId]);
@@ -30,25 +37,39 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   }, [themeId]);
   const hist = async (dir: "undo" | "redo") => { try { setView(await api.post<ThemeView>(`/api/themes/${themeId}/${dir}`)); setReport(null); } catch (e) { toast.err(e); } };
 
-  // keyboard: Ctrl/Cmd+Z / Shift+Z (FR-ED-10)
+  // Keyboard shortcuts (FR-ED-10/11). The same handler is attached to the preview iframe.
   useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.matches?.("input,textarea,select")) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); void hist(e.shiftKey ? "redo" : "undo"); }
-    };
+    const h = (e: KeyboardEvent) => keyRef.current(e);
     addEventListener("keydown", h); return () => removeEventListener("keydown", h);
-  }, [themeId]);
+  }, []);
 
-  // click-in-place: clicking a section in the preview selects it
+  // Click-in-place: click selects a section; double-click on text edits it right on the page (FR-ED-01).
   const onFrameLoad = () => {
     const doc = frame.current?.contentDocument; if (!doc) return;
     doc.addEventListener("click", (e) => {
-      const el = (e.target as HTMLElement).closest?.("[data-gb-id]") as HTMLElement | null;
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable) return;
+      const el = t.closest?.("[data-gb-id]") as HTMLElement | null;
       e.preventDefault();
       if (el?.dataset.gbId) setSel({ kind: "section", id: el.dataset.gbId });
     }, true);
+    doc.addEventListener("dblclick", (e) => {
+      const el = (e.target as HTMLElement).closest?.("[data-gb-f]") as HTMLElement | null;
+      const secId = (el?.closest("[data-gb-id]") as HTMLElement | null)?.dataset.gbId;
+      if (!el || !secId) return;
+      const field = el.dataset.gbF!; const original = el.textContent ?? ""; let done = false;
+      e.preventDefault(); el.contentEditable = "plaintext-only"; el.focus();
+      const finish = (commit: boolean) => {
+        if (done) return; done = true; el.contentEditable = "false";
+        const v = (el.textContent ?? "").trim();
+        if (commit && v && v !== original) void send([{ op: "updateSection", id: secId, settings: { [field]: v } }]); else el.textContent = original;
+      };
+      el.addEventListener("blur", () => finish(true), { once: true });
+      el.addEventListener("keydown", (ke) => { if (ke.key === "Enter") { ke.preventDefault(); el.blur(); } if (ke.key === "Escape") { ke.preventDefault(); finish(false); el.blur(); } });
+    });
+    doc.addEventListener("keydown", (e) => keyRef.current(e));
     const style = doc.createElement("style");
-    style.textContent = "[data-gb-id]{outline:2px solid transparent;outline-offset:-2px;cursor:pointer}[data-gb-id]:hover{outline-color:rgba(79,70,229,.5)}";
+    style.textContent = "[data-gb-id]{outline:2px solid transparent;outline-offset:-2px;cursor:pointer}[data-gb-id]:hover{outline-color:rgba(79,70,229,.5)}[data-gb-f]:hover{outline:1px dashed rgba(79,70,229,.7);outline-offset:3px}[contenteditable]{outline:2px solid #4f46e5!important;outline-offset:3px}";
     doc.head.appendChild(style);
   };
 
@@ -58,6 +79,30 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const allSections = [t.header, t.footer, ...Object.values(t.pages).flat()];
   const selected = sel?.kind === "section" ? allSections.find((s) => s.id === sel.id) : undefined;
   const addable = meta.filter((m) => !m.global && (m.pages.includes("*") || m.pages.includes(page)));
+
+  const pageOf = (id: string) => (Object.keys(t.pages) as (keyof typeof t.pages)[]).find((p) => t.pages[p].some((x) => x.id === id));
+  const newId = () => "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  const insertAt = async (type: string, settings: Record<string, unknown> | undefined, index?: number) => {
+    const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) setSel({ kind: "section", id });
+  };
+  keyRef.current = (e: KeyboardEvent) => {
+    const tgt = e.target as HTMLElement;
+    if (tgt?.matches?.("input,textarea,select") || tgt?.isContentEditable) return;
+    const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
+    if (mod && k === "z") { e.preventDefault(); void hist(e.shiftKey ? "redo" : "undo"); return; }
+    if (k === "?" ) { setHelp((h) => !h); return; }
+    if (k === "escape") { setHelp(false); setSel(null); return; }
+    const cur = selected && pageOf(selected.id) === page ? selected : undefined;
+    if (mod && k === "c" && cur) { clip.current = { type: cur.type, settings: cur.settings }; toast.ok("Section copied"); e.preventDefault(); }
+    else if (mod && k === "v" && clip.current) { e.preventDefault(); const i = cur ? list.findIndex((x) => x.id === cur.id) + 1 : undefined; if (meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page)) void insertAt(clip.current.type, clip.current.settings, i); else toast.err(new Error("That section can't be placed on this page")); }
+    else if (mod && k === "d" && cur) { e.preventDefault(); void send([{ op: "duplicateSection", page, id: cur.id }]); }
+    else if ((k === "delete" || k === "backspace") && cur) { e.preventDefault(); void send([{ op: "removeSection", page, id: cur.id }]); setSel(null); }
+  };
+  const openVersions = async () => setVersions(await api.get(`/api/themes/${themeId}/versions`));
+  const saveMine = async (sec: Section) => {
+    const name = prompt("Name for this saved section", meta.find((m) => m.type === sec.type)?.label ?? sec.type); if (!name) return;
+    try { await api.post("/api/my-sections", { name, type: sec.type, settings: sec.settings }); setMine(await api.get("/api/my-sections")); toast.ok("Saved to My sections"); } catch (e) { toast.err(e); }
+  };
 
   const validate = async () => { try { setReport(await api.post<Report>(`/api/themes/${themeId}/validate`)); } catch (e) { toast.err(e); } };
   const runDeploy = async () => {
@@ -77,6 +122,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         <button disabled={!view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
+        <button onClick={openVersions}>History</button>
+        <button onClick={() => setHelp(true)} title="Keyboard shortcuts (?)">?</button>
         <button onClick={validate}>Validate</button>
         <a className="btn" href={`/api/themes/${themeId}/export.zip`} download>Download ZIP</a>
         <button className="primary" onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</button>
@@ -100,7 +147,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
           <h3>Sections</h3>
           <ul className="sections">
             {list.map((s, i) => (
-              <SectionRow key={s.id} s={s} meta={meta} active={selected?.id === s.id} onClick={() => setSel({ kind: "section", id: s.id })}>
+              <SectionRow key={s.id} s={s} meta={meta} active={selected?.id === s.id} onClick={() => setSel({ kind: "section", id: s.id })}
+                drag={{ dragging: dragId === s.id, onStart: () => setDragId(s.id), onEnd: () => setDragId(null), onDrop: () => { if (dragId && dragId !== s.id) void send([{ op: "moveSection", page, id: dragId, index: i }]); setDragId(null); } }}>
                 <button disabled={i === 0} title="Move up" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i - 1 }]); }}>↑</button>
                 <button disabled={i === list.length - 1} title="Move down" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i + 1 }]); }}>↓</button>
                 <button title="Duplicate" onClick={(e) => { e.stopPropagation(); void send([{ op: "duplicateSection", page, id: s.id }]); }}>⧉</button>
@@ -110,7 +158,10 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
             {!list.length && <li className="muted">Empty page.</li>}
           </ul>
           <details className="add"><summary>+ Add section</summary>
-            {addable.map((m) => <button key={m.type} onClick={async () => { const id = "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10); if (await send([{ op: "addSection", page, type: m.type, id }])) setSel({ kind: "section", id }); }}><span title={m.category}>{m.label}</span></button>)}
+            {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
+            {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} onClick={() => insertAt(x.type, x.settings)}>★ {x.name}</button>)}
+            <h4 className="muted small">Library</h4>
+            {addable.map((m) => <button key={m.type} onClick={() => insertAt(m.type, undefined)}><span title={m.category}>{m.label}</span></button>)}
           </details>
           <button className="link" onClick={() => setSel({ kind: "design" })}>Design system…</button>
         </aside>
@@ -120,10 +171,26 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         </main>
         <aside className="right">
           {sel?.kind === "design" && <DesignPanel design={t.design} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
-          {selected && <SettingsPanel key={selected.id + view.head} section={selected} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
+          {selected && <SettingsPanel key={selected.id + view.head} section={selected} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to edit it.</p>}
         </aside>
       </div>
+      {help && (
+        <div className="modal" onClick={() => setHelp(false)}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
+          <h2>Keyboard shortcuts</h2>
+          <table className="keys"><tbody>
+            {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete", "Remove section"], ["Esc", "Deselect / close"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
+          </tbody></table><button onClick={() => setHelp(false)}>Close</button></div></div>
+      )}
+      {versions && (
+        <div className="modal" onClick={() => setVersions(null)}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
+          <h2>Version history</h2>
+          <button onClick={async () => { const label = prompt("Label (optional)") ?? undefined; await api.post(`/api/themes/${themeId}/versions`, { label }); await openVersions(); }}>Save a version now</button>
+          <ul className="list">{versions.map((v) => <li key={v.id}><span>{v.label || v.kind}</span><span className="muted">{new Date(v.created).toLocaleString()}</span>
+            <button onClick={async () => { if (confirm("Restore this version? Your current state stays in undo history.")) { try { setView(await api.post<ThemeView>(`/api/themes/${themeId}/versions/${v.id}/restore`)); setVersions(null); } catch (e) { toast.err(e); } } }}>Restore</button></li>)}
+            {!versions.length && <li className="muted">No saved versions yet. One is saved on every deploy.</li>}</ul>
+          <button onClick={() => setVersions(null)}>Close</button></div></div>
+      )}
       {deploy.open && (
         <div className="modal" onClick={() => !deploy.running && setDeploy((d) => ({ ...d, open: false }))}>
           <div className="card narrow" onClick={(e) => e.stopPropagation()}>
@@ -142,11 +209,12 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   );
 }
 
-function SectionRow({ s, meta, active, onClick, children }: { s: Section; meta: SectionMeta[]; active: boolean; onClick: () => void; children?: React.ReactNode }) {
-  return <li className={active ? "active" : ""} onClick={onClick}><span>{meta.find((m) => m.type === s.type)?.label ?? s.type}</span><span className="acts">{children}</span></li>;
+function SectionRow({ s, meta, active, onClick, children, drag }: { s: Section; meta: SectionMeta[]; active: boolean; onClick: () => void; children?: React.ReactNode; drag?: { dragging: boolean; onStart: () => void; onEnd: () => void; onDrop: () => void } }) {
+  return <li className={(active ? "active " : "") + (drag?.dragging ? "dragging" : "")} onClick={onClick} draggable={!!drag} onDragStart={drag?.onStart} onDragEnd={drag?.onEnd}
+    onDragOver={drag ? (e) => e.preventDefault() : undefined} onDrop={drag ? (e) => { e.preventDefault(); drag.onDrop(); } : undefined}>{drag && <span className="grip" aria-hidden="true">⋮⋮</span>}<span>{meta.find((m) => m.type === s.type)?.label ?? s.type}</span><span className="acts">{children}</span></li>;
 }
 
-function SettingsPanel({ section, meta, onChange }: { section: Section; meta?: SectionMeta; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
+function SettingsPanel({ section, meta, onChange, onSave }: { section: Section; meta?: SectionMeta; onSave?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
   const [err, setErr] = useState("");
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
@@ -156,6 +224,7 @@ function SettingsPanel({ section, meta, onChange }: { section: Section; meta?: S
   return (
     <div className="panel">
       <h2>{meta.label}</h2>
+      {onSave && <button onClick={onSave}>★ Save to My sections</button>}
       {err && <p className="error">{err}</p>}
       {Object.entries(groups).filter(([, f]) => f.length).map(([g, fields]) => (
         <details key={g} open={g === "Content"}><summary>{g}</summary>

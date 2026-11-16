@@ -146,6 +146,25 @@ describe("theme editing", () => {
   });
 });
 
+describe("my sections", () => {
+  it("saves a section once and reuses it in another theme", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const a = await (await req("POST", "/api/themes", { name: "A" })).json();
+    const hero = a.theme.pages.home[0];
+    const saved = await (await req("POST", "/api/my-sections", { name: "My hero", type: hero.type, settings: { ...hero.settings, title: "Reusable" } })).json();
+    expect(saved.settings.title).toBe("Reusable");
+    expect((await req("POST", "/api/my-sections", { name: "bad", type: "header", settings: {} })).status).toBe(400);
+    expect((await req("POST", "/api/my-sections", { name: "bad", type: "nope", settings: {} })).status).toBe(400);
+    const b = await (await req("POST", "/api/themes", { name: "B" })).json();
+    const r = await (await req("POST", `/api/themes/${b.id}/commands`, { commands: [{ op: "addSection", page: "home", type: saved.type, settings: saved.settings, index: 0 }] })).json();
+    expect(r.theme.pages.home[0].settings.title).toBe("Reusable");
+    expect((await (await req("GET", "/api/my-sections")).json()).length).toBe(1);
+    await req("DELETE", `/api/my-sections/${saved.id}`);
+    expect((await (await req("GET", "/api/my-sections")).json()).length).toBe(0);
+  });
+});
+
 describe("assets + export + deploy", () => {
   it("embeds uploaded images in the exported ZIP, rejects non-images, and validates", async () => {
     const { req } = setup();

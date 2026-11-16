@@ -216,6 +216,24 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
     const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
   });
 
+  // ---------- My sections: saved sections reusable in any theme (FR-ED-16) ----------
+  const mySectionView = (r: Row) => ({ id: r.id, name: r.name, type: r.type, settings: JSON.parse(r.settings), created: r.created });
+  app.get("/api/my-sections", (c) => c.json(q("SELECT * FROM my_sections ORDER BY created DESC").map(mySectionView)));
+  app.post("/api/my-sections", async (c) => {
+    const b = z.object({ name: z.string().min(1).max(80), type: z.string(), settings: z.record(z.unknown()) }).parse(await c.req.json());
+    const def = (() => { try { return getDef(b.type); } catch { return fail(400, `Unknown section type "${b.type}"`); } })();
+    if (def.global) return fail(400, "Header and footer cannot be saved as sections");
+    const settings = def.schema.parse(b.settings); const id = uid();
+    run("INSERT INTO my_sections(id,name,type,settings,created) VALUES(?,?,?,?,?)", id, b.name, b.type, JSON.stringify(settings), now());
+    return c.json(mySectionView(one("SELECT * FROM my_sections WHERE id=?", id)!), 201);
+  });
+  app.patch("/api/my-sections/:id", async (c) => {
+    const b = z.object({ name: z.string().min(1).max(80) }).parse(await c.req.json());
+    run("UPDATE my_sections SET name=? WHERE id=?", b.name, c.req.param("id"));
+    return c.json(mySectionView(one("SELECT * FROM my_sections WHERE id=?", c.req.param("id")) ?? fail(404, "Not found")));
+  });
+  app.delete("/api/my-sections/:id", (c) => { run("DELETE FROM my_sections WHERE id=?", c.req.param("id")); return c.json({ ok: true }); });
+
   // ---------- versions ----------
   const snapshot = (id: string, kind: "manual" | "deploy" | "daily", label?: string) => {
     const { doc } = loadTheme(id); const vid = uid();

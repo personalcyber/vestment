@@ -2,20 +2,20 @@
 
 Self-hosted visual theme editor for [Ghost](https://ghost.org). Build a site from pre-made sections, edit it in place, and deploy to Ghost by Admin API or ZIP download. Spec: [`docs/SPEC.md`](docs/SPEC.md). Plan: [`docs/ROADMAP.md`](docs/ROADMAP.md) (optimized from `docs/roadmap-original.md`; see its review table for what changed and why).
 
-## Status: M0 (walking skeleton) complete
+## Status: M0 complete; M1 (click-in-place editor) in progress
 
 | Area | State |
 |---|---|
 | Theme model, command layer, undo/redo, version snapshots | done |
 | Design system → CSS tokens (colors, radius, spacing, shadow, buttons, dark mode, RTL, custom CSS) | done |
-| 12 starter sections, 7 page types, Ghost theme output + `routes.yaml` | done (library target 250+ is M1–M5) |
+| 18 sections (heroes, features, pricing, FAQ, testimonials, stats, logos, steps, newsletter, gallery, post feed/header/content, …), 7 page types, Ghost theme output + `routes.yaml`; every section gated by `gscan` on every allowed page | done (library target 250+ is M1–M5) |
 | **Ghost validator gate** (`gscan`) on every export/deploy | done |
 | Images embedded in the theme (content-addressed, magic-byte checked) | done |
 | Auth (username+password), API token, audit log, CSRF defence | done |
 | Ghost keys encrypted at rest (AES-256-GCM), never returned | done |
 | Deploy via Admin API (JWT) with per-step record; ZIP download | done |
 | Public API v1: deploy, create+publish post, list deploys, OpenAPI | done |
-| Web editor: dashboard, sites, click-in-place selection, settings, design panel, phone preview, deploy | basic (M1 deepens) |
+| Web editor: dashboard, sites, click-in-place selection, **double-click inline text editing**, settings panel, design panel, phone preview, **drag-reorder**, **copy/paste/duplicate/delete shortcuts + `?` sheet**, **My sections**, **version history (save/restore)**, deploy | done for these; Layers panel, element-level copy/paste, right-click menu, light/dark preview toggle, page menu still open |
 | AI assistant, MCP, site audit, menus, forms, search, i18n UI, … | not started (M1–M5) |
 
 ## Run
@@ -37,7 +37,8 @@ Configuration (env): `PORT`, `HOST` (default `127.0.0.1`; put a TLS proxy in fro
 ```bash
 npm test            # unit + API + gscan validator gate (mock Ghost Admin API)
 npm run typecheck
-node scripts/e2e.cjs  # browser smoke test against a running, fresh server (needs playwright)
+node scripts/e2e.cjs     # browser smoke test against a running, fresh server (needs playwright)
+node scripts/e2e-m1.cjs  # M1 editor features (inline edit, shortcuts, drag, My sections, history); fresh server
 ```
 
 ## Layout

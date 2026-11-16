@@ -14,3 +14,6 @@ export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: s
   return `<section ${attrs}><div class="gb-inner">${inner}</div></section>`;
 }
 export const heading = (level: number, cls: string, text: string) => `<h${level} class="${cls}">${esc(text)}</h${level}>`;
+
+/** Preview-only marker that makes a text setting editable in place (FR-ED-01). */
+export const F = (ctx: RenderCtx, key: string) => (ctx.preview ? ` data-gb-f="${key}"` : "");
