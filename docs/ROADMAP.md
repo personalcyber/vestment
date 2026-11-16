@@ -43,12 +43,14 @@ Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by depend
 - **Gate:** create theme via API → `gscan` clean → ZIP → (mock) Ghost accepts upload; no secrets in any response.
 
 ### M1 — Click-in-place editor  *(in progress)*
-**Done:** inline text edit, drag-reorder, copy/paste/duplicate/delete shortcuts, shortcut sheet, My sections, version history UI, right-click menu, light/dark preview, item editor + Layers (cards, plans, questions…), 26 sections. **Remaining:** grouped page menu with addresses, element-level copy/paste across pages/themes, Motion/Advanced setting groups, copy/paste style, library to ~75.
+**Done:** inline text edit, drag-reorder, shortcuts, My sections, version history UI, right-click menu, light/dark preview, item editor + Layers, page menu with addresses, copy/paste style, Motion + Advanced groups, 26 sections. **Remaining:** element-level copy/paste across pages/themes, library to ~75.
 
 WYSIWYG iframe preview with live Ghost data, selection overlay, on-page settings panel (Content→Style→Layout→Motion→Advanced), Layers, page menu, copy/paste/drag, right-click, undo/redo UI, My sections, shortcuts, light/dark + device preview, version history UI. *(FR-ED-*)*. Library grows to ~75.
 **Gate:** Playwright e2e edits a heading in place → persisted → deploys valid.
 
-### M2 — Ghost integration & publishing
+### M2 — Ghost integration & publishing  *(started)*
+**Done:** live Ghost posts/menu/site title in the preview (FR-GH-02), unreachable-site errors surfaced clearly. **Next:** deploy-time Ghost metadata (accent colour, favicons), menu panel, redirects, multi-theme safety, deploy progress that keeps the editor usable, dashboard, Ghost free-theme import.
+
 Ghost data binding/preview, author/tag/archive shared design, deploy pipeline with progress, multi-theme safety, accent/favicons/sample About on deploy, redirects, dashboard (multi-site), **Ghost free theme import (v6+)**, Ghost settings passthrough, sample content. *(FR-GH, FR-DP, FR-AC-02/03)* Library ~150.
 
 ### M3 — Depth: site features

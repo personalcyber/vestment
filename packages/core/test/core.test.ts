@@ -69,3 +69,15 @@ describe("video embeds + array metadata", () => {
     expect(describeFields(getDef("features").schema).find((x) => x.key === "items")?.item?.blank).toMatchObject({ title: "", text: "" });
   });
 });
+
+describe("motion + visibility settings", () => {
+  it("emit reveal/hide classes only when set, and the CSS respects reduced motion", () => {
+    let t = createTheme("T", "t");
+    const id = t.pages.home[0].id;
+    expect(buildTheme(t).files.get("home.hbs") as string).not.toMatch(/gb-reveal|gb-hide/);
+    t = applyCommand(t, { op: "updateSection", id, settings: { reveal: "up", hideOn: "phone" } });
+    expect(buildTheme(t).files.get("home.hbs") as string).toMatch(/gb-reveal-up gb-hide-phone/);
+    expect(() => applyCommand(t, { op: "updateSection", id, settings: { reveal: "spin" } })).toThrow();
+    expect(buildTheme(t).files.get("assets/css/screen.css") as string).toMatch(/prefers-reduced-motion:reduce[\s\S]*gb-reveal-fade/);
+  });
+});

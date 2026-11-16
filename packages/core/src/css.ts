@@ -31,6 +31,8 @@ h1,h2,h3,h4{font-family:var(--gb-font-h);line-height:1.2}img{max-width:100%;heig
 .gb-btn:hover{filter:brightness(1.08)}.gb-btn:focus-visible{outline:3px solid var(--gb-text);outline-offset:2px}${hover}
 .gb-btn-ghost{background:transparent;color:var(--gb-brand)}.gb-btn-row{display:flex;flex-wrap:wrap;gap:.75rem}
 .gb-bg-brand .gb-btn,.gb-bg-gradient .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:720px){.gb-hide-phone{display:none!important}}@media(min-width:721px){.gb-hide-desktop{display:none!important}}
+.gb-js .gb-reveal-fade:not(.gb-in),.gb-js .gb-reveal-up:not(.gb-in){opacity:0}.gb-js .gb-reveal-up:not(.gb-in){transform:translateY(24px)}.gb-reveal-fade,.gb-reveal-up{transition:opacity .6s ease,transform .6s ease}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.gb-js .gb-reveal-fade:not(.gb-in),.gb-js .gb-reveal-up:not(.gb-in){opacity:1;transform:none}}
 ${safeCss(d.customCss)}`;
 }

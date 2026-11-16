@@ -11,6 +11,7 @@ import {
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
 import { validateTheme } from "./validate.ts";
+import { mapLiveData } from "./livedata.ts";
 
 export interface AppDeps { db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean }
 type Row = Record<string, any>;
@@ -70,6 +71,10 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
     if (err instanceof GhostError) return c.json({ error: err.message }, 502);
+    if (err instanceof TypeError && /fetch failed/i.test(err.message)) {
+      const cause = (err as any).cause?.code ?? (err as any).cause?.message ?? "network error";
+      return c.json({ error: `Could not reach the Ghost site (${cause}). Check the URL and that the site is online.` }, 502);
+    }
     if (err instanceof HttpError) return c.json({ error: err.message }, err.status as any);
     console.error(err);
     return c.json({ error: "Internal error" }, 500);
@@ -155,6 +160,20 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
   app.post("/api/sites/:id/test", async (c) => {
     const s = await ghost.site(conn(c.req.param("id")));
     return c.json({ ok: true, title: s?.site?.title, version: s?.site?.version });
+  });
+
+  // ---------- live Ghost data for the preview (FR-GH-02) ----------
+  const liveCache = new Map<string, { at: number; data: ReturnType<typeof mapLiveData> }>();
+  const liveData = async (siteId: string, fresh = false) => {
+    const hit = liveCache.get(siteId);
+    if (hit && !fresh && now() - hit.at < 60_000) return hit.data;
+    const c = conn(siteId);
+    const [p, st] = await Promise.all([ghost.posts(c), ghost.settings(c).catch(() => ({}))]);
+    const data = mapLiveData(c.url, p, st); liveCache.set(siteId, { at: now(), data }); return data;
+  };
+  app.get("/api/sites/:id/preview-data", async (c) => {
+    const d = await liveData(c.req.param("id"), true);
+    return c.json({ posts: d.posts.length, title: d.site.title, navigation: d.navigation.length });
   });
 
   // ---------- themes ----------
@@ -277,13 +296,16 @@ export function createApp({ db, kek, dataDir, secureCookies = false }: AppDeps) 
 
   // ---------- build / preview / export ----------
   const build = (doc: Theme) => buildTheme(doc, { assets: readAsset });
-  app.get("/api/themes/:id/preview/:page", (c) => {
+  const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
+  app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));
     const page = c.req.param("page") as PageType;
     if (!PAGE_TYPES.includes(page)) return fail(404, "Unknown page type");
     const base = `/api/themes/${c.req.param("id")}/preview-assets/`;
     const files = buildTheme(doc, { assets: readAsset, preview: true }).files;
-    const html = renderPage(doc, page, { files, assetBase: base });
+    let data; // ?data=site renders with the linked Ghost site's real posts/menu; falls back to samples on any failure
+    if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = await liveData(sid); } catch { data = undefined; } } }
+    const html = renderPage(doc, page, { files, assetBase: base, data });
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
     return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; script-src 'self'` });
   });

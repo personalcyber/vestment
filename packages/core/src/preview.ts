@@ -5,7 +5,7 @@ import { buildTheme, type BuildOptions, type Files } from "./engine.ts";
 
 const svg = (c: string, t: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="338"><rect width="100%" height="100%" fill="${c}"/><text x="50%" y="50%" fill="#fff" font-size="28" font-family="sans-serif" text-anchor="middle">${t}</text></svg>`)}`;
 const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#0ea5e9", "#8b5cf6"];
-export interface PreviewData { posts: any[]; site: any; navigation: any[] }
+export interface PreviewData { posts: any[]; site: any; navigation: any[]; secondary_navigation?: any[] }
 
 export function sampleData(): PreviewData {
   const author = { name: "Alex Rivera", slug: "alex", url: "/author/alex/", bio: "Writer and editor.", profile_image: svg("#64748b", "AR") };
@@ -50,16 +50,19 @@ function ghostEnv(assetBase: string) {
   return hb;
 }
 
-export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { assetBase?: string; files?: Files } = {}): string {
+export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { assetBase?: string; files?: Files; data?: Partial<PreviewData> } = {}): string {
   const files = opts.files ?? buildTheme(theme, { ...opts, preview: true }).files;
   const hb = ghostEnv(opts.assetBase ?? "/assets/");
-  const d = sampleData();
+  const sample = sampleData();
+  const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
+  if (!d.posts.length) d.posts = [];
   const tpl = (files.get(PAGE_TEMPLATE[page]) as string).replace(/^\{\{!< default\}\}\s*/, "");
-  const ctx: any = { __page: page, posts: d.posts, navigation: d.navigation, secondary_navigation: d.navigation.slice(1),
+  const ctx: any = { __page: page, posts: d.posts, navigation: d.navigation, secondary_navigation: d.secondary_navigation ?? d.navigation.slice(1),
     pagination: { page: 1, pages: 2, total: 12 }, meta_title: `${theme.name} — preview`, statusCode: 404 };
-  if (page === "post" || page === "page") ctx.post = d.posts[0];
-  if (page === "tag") ctx.tag = d.posts[0].primary_tag;
-  if (page === "author") ctx.author = d.posts[0].primary_author;
+  const first = d.posts[0] ?? sample.posts[0];
+  if (page === "post" || page === "page") ctx.post = first;
+  if (page === "tag") ctx.tag = first.primary_tag ?? sample.posts[0].primary_tag;
+  if (page === "author") ctx.author = first.primary_author ?? sample.posts[0].primary_author;
   const data = { site: d.site, custom: { brand_color: theme.design.brand }, member: null };
   ctx.body = hb.compile(tpl)(ctx, { data });
   return hb.compile(files.get("default.hbs") as string)(ctx, { data });

@@ -1,0 +1,36 @@
+import type { PreviewData } from "@ghost-editor/core";
+
+/** Ghost post HTML is staff-authored but is rendered in our origin's preview: strip active content defensively. */
+export function cleanHtml(html: string): string {
+  return String(html ?? "")
+    .replace(/<\s*(script|style|iframe|object|embed|link|meta|base|form)\b[\s\S]*?(<\s*\/\s*\1\s*>|$)/gi, "")
+    .replace(/<\s*(script|style|iframe|object|embed|link|meta|base|form)\b[^>]*>/gi, "")
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src)\s*=\s*("|')\s*(javascript|data|vbscript):[^"']*\2/gi, '$1=$2#$2');
+}
+const readingTime = (html: string) => `${Math.max(1, Math.ceil(String(html).replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 265))} min read`;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** Map Ghost Admin API responses to the shape our preview renderer expects. */
+export function mapLiveData(base: string, postsRes: any, settingsRes: any): PreviewData {
+  const abs = (u: string) => (u ? (/^https?:\/\//.test(u) ? u : base + u) : u);
+  const setting = (k: string) => (settingsRes?.settings ?? []).find((x: any) => x.key === k)?.value;
+  const path = (u: string) => { try { return new URL(u, base).pathname; } catch { return "/"; } };
+  const posts = (postsRes?.posts ?? []).map((p: any) => {
+    const a = p.primary_author ?? p.authors?.[0]; const tg = p.primary_tag ?? p.tags?.[0];
+    return {
+      title: str(p.title), slug: str(p.slug), url: path(str(p.url)), excerpt: str(p.custom_excerpt || p.excerpt),
+      feature_image: p.feature_image ? str(p.feature_image) : null, feature_image_alt: str(p.feature_image_alt),
+      published_at: str(p.published_at) || new Date().toISOString(), reading_time: readingTime(p.html ?? ""), html: cleanHtml(p.html ?? ""),
+      primary_author: a ? { name: str(a.name), slug: str(a.slug), url: path(str(a.url)), bio: str(a.bio), profile_image: a.profile_image ? str(a.profile_image) : null } : undefined,
+      primary_tag: tg ? { name: str(tg.name), slug: str(tg.slug), url: path(str(tg.url)), description: str(tg.description), accent_color: /^#[0-9a-f]{6}$/i.test(str(tg.accent_color)) ? tg.accent_color : null } : undefined,
+    };
+  });
+  const nav = (key: string) => (Array.isArray(setting(key)) ? setting(key) : (() => { try { return JSON.parse(setting(key) ?? "[]"); } catch { return []; } })()) as { label: string; url: string }[];
+  const mapNav = (items: { label: string; url: string }[]) => items.map((n, i) => ({ label: str(n.label), url: path(str(n.url)), slug: str(n.label).toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
+  return {
+    posts,
+    site: { title: str(setting("title")) || "Your site", description: str(setting("description")), url: "/", logo: setting("logo") ? abs(str(setting("logo"))) : null, locale: str(setting("locale")) || "en" },
+    navigation: mapNav(nav("navigation")), secondary_navigation: mapNav(nav("secondary_navigation")),
+  } as PreviewData;
+}

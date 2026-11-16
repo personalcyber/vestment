@@ -121,6 +121,8 @@ ${design.footCode}
 
 const MAIN_JS = `(function(){
   var d=document,r=d.documentElement;
+  var rv=d.querySelectorAll(".gb-reveal-fade,.gb-reveal-up");
+  if(rv.length&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){r.classList.add("gb-js");var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("gb-in");io.unobserve(e.target)}})},{threshold:.1});rv.forEach(function(el){io.observe(el)})}
   var t=d.querySelector("[data-gb-theme-toggle]");
   if(t)t.addEventListener("click",function(){var cur=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");var n=cur==="dark"?"light":"dark";r.setAttribute("data-theme",n);try{localStorage.setItem("gb-theme",n)}catch(e){}});
   var m=d.querySelector("[data-gb-menu]"),nav=d.getElementById("gb-nav");

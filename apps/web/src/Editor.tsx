@@ -2,6 +2,11 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast } from "./App.tsx";
 
+const PAGE_INFO: Record<string, { label: string; addr: string }> = {
+  home: { label: "Home", addr: "/" }, posts: { label: "Blog", addr: "/blog/" }, post: { label: "Post", addr: "/{slug}/" }, page: { label: "Page", addr: "/{slug}/" },
+  tag: { label: "Tag", addr: "/tag/{slug}/" }, author: { label: "Author", addr: "/author/{slug}/" }, error: { label: "404", addr: "Not found page" },
+};
+const STYLE_KEYS = ["width", "background", "paddingTop", "paddingBottom", "reveal", "hideOn"];
 type Selection = { kind: "section"; id: string } | { kind: "design" } | null;
 type Report = { ok: boolean; errors: { rule: string }[]; warnings: { rule: string }[]; buildWarnings: string[] };
 
@@ -17,6 +22,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
   const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
   const [help, setHelp] = useState(false);
+  const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
+  const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -114,6 +121,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const setItems = (sec: Section, key: string, items: unknown[]) => send([{ op: "updateSection", id: sec.id, settings: { [key]: items } }]);
   const itemLabel = (it: Record<string, any>, i: number) => String(Object.values(it).find((v) => typeof v === "string" && v.trim()) ?? `Item ${i + 1}`).slice(0, 28);
   const moveSec = (id: string, d: number) => { const pg = pageOf(id); if (!pg) return; const i = t.pages[pg].findIndex((x) => x.id === id); const j = i + d; if (j >= 0 && j < t.pages[pg].length) void send([{ op: "moveSection", page: pg, id, index: j }]); };
+  const copyStyle = (sec: Section) => { styleClip.current = Object.fromEntries(STYLE_KEYS.filter((k) => sec.settings[k] !== undefined).map((k) => [k, sec.settings[k]])); toast.ok("Style copied"); };
+  const pasteStyle = (sec: Section) => { if (styleClip.current) void send([{ op: "updateSection", id: sec.id, settings: styleClip.current }]); };
   const openVersions = async () => setVersions(await api.get(`/api/themes/${themeId}/versions`));
   const saveMine = async (sec: Section) => {
     const name = prompt("Name for this saved section", meta.find((m) => m.type === sec.type)?.label ?? sec.type); if (!name) return;
@@ -137,6 +146,11 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         <span className="sp" />
         <button disabled={!view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
+        {view.siteId && <select value={dataMode} title="Preview data" onChange={async (e) => {
+          const m = e.target.value as "sample" | "site";
+          if (m === "site") { try { const r = await api.get<{ posts: number; title: string }>(`/api/sites/${view.siteId}/preview-data`); toast.ok(`Using “${r.title}” — ${r.posts} post(s)`); } catch (x) { toast.err(x); return; } }
+          setDataMode(m);
+        }}><option value="sample">Sample data</option><option value="site">Live site data</option></select>}
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
         <button onClick={openVersions}>History</button>
@@ -155,7 +169,9 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
       )}
       <div className="body">
         <aside className="left">
-          <label>Page<select value={page} onChange={(e) => { setPage(e.target.value as any); setSel(null); }}>{PAGES.map((p) => <option key={p}>{p}</option>)}</select></label>
+          <h3>Pages</h3>
+          <ul className="pages">{PAGES.map((p) => (
+            <li key={p}><button aria-current={p === page} className={p === page ? "on" : ""} onClick={() => { setPage(p); setSel(null); }}><span>{PAGE_INFO[p].label}</span><span className="muted small">{PAGE_INFO[p].addr}</span></button></li>))}</ul>
           <h3>Global</h3>
           <ul className="sections">
             <SectionRow s={t.header} meta={meta} active={selected?.id === t.header.id} onClick={() => setSel({ kind: "section", id: t.header.id })} />
@@ -185,11 +201,11 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         </aside>
         <main className="center-pane">
           <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin"
-            src={`/api/themes/${themeId}/preview/${page}?v=${view.head}`} />
+            src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
         </main>
         <aside className="right">
           {sel?.kind === "design" && <DesignPanel design={t.design} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
-          {selected && <SettingsPanel key={selected.id + view.head} crumb={pageOf(selected.id) ?? "Global"} section={selected} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
+          {selected && <SettingsPanel key={selected.id + view.head} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to edit it.</p>}
         </aside>
       </div>
@@ -205,6 +221,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
               <li role="menuitem" onClick={act(() => { clip.current = { type: sec!.type, settings: sec!.settings }; toast.ok("Section copied"); })}>Copy</li>
             </>}
             {clip.current && meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page) && <li role="menuitem" onClick={act(() => void insertAt(clip.current!.type, clip.current!.settings, pg === page ? list.findIndex((x) => x.id === menu.id) + 1 : undefined))}>Paste below</li>}
+            <li role="menuitem" onClick={act(() => copyStyle(sec!))}>Copy style</li>
+            {styleClip.current && <li role="menuitem" onClick={act(() => pasteStyle(sec!))}>Paste style</li>}
             {isPage && <li role="menuitem" onClick={act(() => void saveMine(sec!))}>Save to My sections</li>}
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
@@ -293,18 +311,22 @@ function ItemField({ f, value, onChange, onBlur, onNow }: { f: FieldInfo; value:
   return <label>{label}{long ? <textarea rows={3} value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} /> : <input value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />}</label>;
 }
 
-function SettingsPanel({ section, meta, onChange, onSave, crumb }: { section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
+function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteStyle, crumb }: { section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onCopyStyle?: () => void; onPasteStyle?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
   const [err, setErr] = useState("");
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
-  const groups: Record<string, FieldInfo[]> = { Content: [], Style: [], Layout: [], Advanced: [] };
+  const groups: Record<string, FieldInfo[]> = { Content: [], Style: [], Layout: [], Motion: [], Advanced: [] };
   const styleKeys = new Set(["background", "align", "columns", "layout"]); const layoutKeys = new Set(["width", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel"]);
-  for (const f of meta.fields) (f.key === "anchor" ? groups.Advanced : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
+  for (const f of meta.fields) (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
       <p className="crumb muted small">{crumb} › {meta.label}</p>
       <h2>{meta.label}</h2>
-      {onSave && <button onClick={onSave}>★ Save to My sections</button>}
+      <div className="row wrap">
+        {onSave && <button onClick={onSave}>★ Save to My sections</button>}
+        {onCopyStyle && <button onClick={onCopyStyle} title="Copy width, background, spacing, motion, visibility">Copy style</button>}
+        {onPasteStyle && <button onClick={onPasteStyle}>Paste style</button>}
+      </div>
       {err && <p className="error">{err}</p>}
       {Object.entries(groups).filter(([, f]) => f.length).map(([g, fields]) => (
         <details key={g} open={g === "Content"}><summary>{g}</summary>

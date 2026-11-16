@@ -33,4 +33,8 @@ export const Common = z.object({
   paddingTop: z.number().min(0).max(400).optional(),
   paddingBottom: z.number().min(0).max(400).optional(),
   anchor: z.string().regex(/^[a-z0-9-]*$/).default(""),
+  /** Motion: reveal when scrolled into view (respects prefers-reduced-motion). */
+  reveal: z.enum(["none", "fade", "up"]).default("none"),
+  /** Advanced: hide this section on phones or on larger screens. */
+  hideOn: z.enum(["none", "phone", "desktop"]).default("none"),
 });

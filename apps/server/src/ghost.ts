@@ -44,6 +44,8 @@ export const ghost = {
     fd.append("file", new Blob([zip as BlobPart], { type: "application/zip" }), `${name}.zip`);
     return call(c, "/themes/upload/", { method: "POST", body: fd });
   },
+  posts: (c: GhostConn, limit = 9) => call(c, `/posts/?limit=${limit}&include=authors,tags&formats=html&filter=${encodeURIComponent("status:published")}&order=${encodeURIComponent("published_at desc")}`),
+  settings: (c: GhostConn) => call(c, "/settings/"),
   activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT" }),
   /** Create (and optionally publish) a post from HTML (FR-API-01). */
   createPost: (c: GhostConn, p: { title: string; html: string; status?: "draft" | "published"; tags?: string[] }) =>

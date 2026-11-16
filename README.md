@@ -15,7 +15,7 @@ Self-hosted visual theme editor for [Ghost](https://ghost.org). Build a site fro
 | Ghost keys encrypted at rest (AES-256-GCM), never returned | done |
 | Deploy via Admin API (JWT) with per-step record; ZIP download | done |
 | Public API v1: deploy, create+publish post, list deploys, OpenAPI | done |
-| Web editor: dashboard, sites, click-in-place selection, **double-click inline text editing**, settings panel, design panel, phone preview, **drag-reorder**, **copy/paste/duplicate/delete shortcuts + `?` sheet**, **My sections**, **version history (save/restore)**, **right-click menu**, **light/dark preview**, **item editor for cards/plans/questions with Layers (add/reorder/duplicate/remove)**, URL-based theme routing, deploy | done; element-level copy/paste across pages and a grouped page menu still open |
+| Web editor: dashboard, sites, click-in-place selection, **double-click inline text editing**, settings panel, design panel, phone preview, **drag-reorder**, **copy/paste/duplicate/delete shortcuts + `?` sheet**, **My sections**, **version history (save/restore)**, **right-click menu**, **light/dark preview**, **item editor for cards/plans/questions with Layers (add/reorder/duplicate/remove)**, URL-based theme routing, **page menu with each page's address**, **copy/paste style**, **Motion (scroll reveal) and Advanced (hide on phone/desktop) setting groups**, **live Ghost posts/menu/title in the preview** (sanitized), deploy | done; element-level copy/paste across pages still open |
 | AI assistant, MCP, site audit, menus, forms, search, i18n UI, … | not started (M1–M5) |
 
 ## Run
@@ -40,6 +40,7 @@ npm run typecheck
 node scripts/e2e.cjs     # browser smoke test against a running, fresh server (needs playwright)
 node scripts/e2e-m1.cjs  # M1 editor features (inline edit, shortcuts, drag, My sections, history); fresh server
 node scripts/e2e-m1b.cjs # context menu, dark preview, item editor, Layers; fresh server
+node scripts/e2e-m2.cjs  # page menu, copy/paste style, Motion/Advanced, live Ghost data (own mock Ghost); fresh server
 ```
 
 ## Layout

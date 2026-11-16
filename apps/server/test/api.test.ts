@@ -25,6 +25,9 @@ beforeAll(async () => {
     received.push(rec);
     res.setHeader("content-type", "application/json");
     if (!req.headers.authorization?.startsWith("Ghost ")) { res.statusCode = 401; return res.end(JSON.stringify({ errors: [{ message: "Unauthorized" }] })); }
+    if (req.method === "GET" && req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ title: "Live Post From Ghost", slug: "live", url: "http://x/live/", excerpt: "Real excerpt", published_at: "2026-10-01T00:00:00.000Z", feature_image: null,
+      html: `<p>Hello</p><script>alert(1)</script><img src=x onerror="alert(2)"><a href="javascript:alert(3)">x</a>`, primary_author: { name: "Real Author", slug: "ra", url: "http://x/author/ra/" }, primary_tag: { name: "Real Tag", slug: "rt", url: "http://x/tag/rt/", accent_color: "#112233" } }] }));
+    if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
     if (req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ id: "p1", url: "http://x/p1/", status: rec.body?.posts?.[0]?.status }] }));
     if (req.url?.includes("/site/")) return res.end(JSON.stringify({ site: { title: "Mock Ghost", version: "5.0" } }));
     res.end(JSON.stringify({ themes: [{ name: "ok" }] }));
@@ -143,6 +146,29 @@ describe("theme editing", () => {
     }
     const css = await req("GET", `/api/themes/${t.id}/preview-assets/css/screen.css`);
     expect(css.headers.get("content-type")).toBe("text/css");
+  });
+});
+
+describe("live Ghost data in the preview", () => {
+  it("renders the site's real posts, menu and title; sanitizes post HTML; falls back to samples", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "Live", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    const t = await (await req("POST", "/api/themes", { name: "L", siteId: site.id })).json();
+    expect(await (await req("POST", "/api/sites/" + site.id + "/preview-data", {})).status).toBe(404); // GET-only route
+    expect(await (await req("GET", `/api/sites/${site.id}/preview-data`)).json()).toMatchObject({ posts: 1, title: "Real Site Title", navigation: 1 });
+    const home = await (await req("GET", `/api/themes/${t.id}/preview/home?data=site`)).text();
+    expect(home).toContain("Live Post From Ghost"); expect(home).toContain("Real Site Title"); expect(home).toContain("Real Nav");
+    expect(home).not.toContain("Welcome to the new site"); // sample content is gone
+    const post = await (await req("GET", `/api/themes/${t.id}/preview/post?data=site`)).text();
+    expect(post).toContain("<p>Hello</p>"); expect(post).not.toMatch(/<script>alert|onerror|javascript:alert/);
+    const sample = await (await req("GET", `/api/themes/${t.id}/preview/home`)).text();
+    expect(sample).toContain("Welcome to the new site");
+    // unreachable site -> falls back to samples instead of failing the preview
+    const dead = await (await req("POST", "/api/sites", { name: "Dead", ghostUrl: "http://127.0.0.1:1", adminKey: ADMIN_KEY })).json();
+    const fb = await req("GET", `/api/themes/${t.id}/preview/home?data=site&siteId=${dead.id}`);
+    expect(fb.status).toBe(200); expect(await fb.text()).toContain("Welcome to the new site");
+    expect((await req("GET", `/api/sites/${dead.id}/preview-data`)).status).toBe(502);
   });
 });
 
