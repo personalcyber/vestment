@@ -25,6 +25,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [siteOpen, setSiteOpen] = useState(false);
   const [gsOpen, setGsOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [formsOpen, setFormsOpen] = useState(false);
+  const [strOpen, setStrOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
@@ -66,7 +68,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
       const t = e.target as HTMLElement;
       if (t.isContentEditable) return;
       const el = t.closest?.("[data-gb-id]") as HTMLElement | null;
-      e.preventDefault();
+      // Form controls keep working so a form can be tried right in the preview (its submissions are real and listed under Forms).
+      if (!t.closest?.("[data-gb-form] :is(input,textarea,select,button,label)")) e.preventDefault();
       if (el?.dataset.gbId) setSel({ kind: "section", id: el.dataset.gbId });
     }, true);
     doc.addEventListener("dblclick", (e) => {
@@ -167,6 +170,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
         <button onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>✨ Assistant</button>
+        <button onClick={() => setFormsOpen(true)}>Forms</button>
+        <button onClick={() => setStrOpen(true)}>Words</button>
         <button onClick={() => setSiteOpen(true)}>Menu &amp; redirects</button>
         {view.siteId && <button onClick={() => setGsOpen(true)}>Ghost settings</button>}
         <button onClick={openVersions}>History</button>
@@ -218,7 +223,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
           <button className="link" onClick={() => setSel({ kind: "design" })}>Design system…</button>
         </aside>
         <main className="center-pane">
-          <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin"
+          <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
             src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
         </main>
         <aside className="right">
@@ -245,6 +250,8 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
+      {strOpen && <StringsModal strings={t.strings} onClose={() => setStrOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setStrOpen(false); toast.ok("Words updated"); } }} />}
+      {formsOpen && <FormsModal themeId={themeId} onClose={() => setFormsOpen(false)} />}
       {aiOpen && <AssistantPanel themeId={themeId} onTheme={(v) => { setView(v); setReport(null); }} onClose={() => setAiOpen(false)} />}
       {gsOpen && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => setGsOpen(false)} onDone={(m) => toast.ok(m)} />}
       {siteOpen && <SiteModal theme={t} siteId={view.siteId} onClose={() => setSiteOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setSiteOpen(false); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
@@ -542,5 +549,56 @@ function SampleContent({ siteId, onDone }: { siteId: string; onDone: (m: string)
         <button disabled={busy || count === null || count > 0} onClick={add}>Add sample posts</button><button className="danger" disabled={busy || !count} onClick={remove}>Remove sample posts</button></div>
       {err && <p className="error small" role="status">{err}</p>}
     </fieldset>
+  );
+}
+
+type FormRow = { formId: string; sectionId: string; type: string; title: string; count: number };
+type Sub = { id: string; data: Record<string, string>; position: number | null; memberStatus: string | null; created: number };
+const MEMBER_LABEL: Record<string, string> = { created: "Added to Ghost", exists: "Already a member", failed: "Ghost failed", no_site: "No site linked", pending: "Pending" };
+function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void }) {
+  const [forms, setForms] = useState<FormRow[] | null>(null); const [cfg, setCfg] = useState<{ publicUrl: string | null } | null>(null);
+  const [open, setOpen] = useState<string>(""); const [subs, setSubs] = useState<{ total: number; items: Sub[]; fields: { name: string; label: string }[] } | null>(null); const [err, setErr] = useState("");
+  const load = async () => { try { setForms(await api.get(`/api/themes/${themeId}/forms`)); setCfg(await api.get("/api/config")); } catch (e) { setErr((e as Error).message); } };
+  useEffect(() => { void load(); }, [themeId]);
+  const show = async (id: string) => { setOpen(id); setSubs(null); try { setSubs(await api.get(`/api/forms/${id}/submissions?limit=200`)); } catch (e) { setErr((e as Error).message); } };
+  const isWl = forms?.find((f) => f.formId === open)?.type === "waitlist";
+  return (
+    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Forms and signups">
+      <h2>Forms &amp; signups</h2>
+      {cfg && !cfg.publicUrl && <p className="warnbox" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>GHOSTBUILDER_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</p>}
+      {err && <p className="error">{err}</p>}
+      <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear below; delete them before you launch.</p>
+      {forms && !forms.length && <p className="muted">This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</p>}
+      <ul className="list">{(forms ?? []).map((f) => (
+        <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}</span>
+          <button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</button>
+          <a className="btn" href={`/api/forms/${f.formId}/export.csv`} download>CSV</a></li>))}</ul>
+      {open && subs && (
+        <div className="subs"><p className="muted small">{subs.total} total{subs.total > subs.items.length ? ` (showing latest ${subs.items.length}; download the CSV for everything)` : ""}</p>
+          <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th>{isWl && <><th>#</th><th>Ghost</th></>}{subs.fields.map((f) => <th key={f.name}>{f.label}</th>)}<th /></tr></thead>
+            <tbody>{subs.items.map((r) => (
+              <tr key={r.id}><td>{new Date(r.created).toLocaleString()}</td>{isWl && <><td>{r.position}</td><td>{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
+                {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
+                <td><button className="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</button></td></tr>))}
+              {!subs.items.length && <tr><td colSpan={9} className="muted">Nothing yet.</td></tr>}</tbody></table></div>
+          {subs.total > 0 && <button className="danger" onClick={async () => { if (confirm(`Delete all ${subs.total} entries? This cannot be undone.`)) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</button>}
+        </div>)}
+      <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
+    </div></div>
+  );
+}
+
+function StringsModal({ strings, onClose, onSave }: { strings: Record<string, string>; onClose: () => void; onSave: (cmds: unknown[]) => Promise<void> }) {
+  const [defaults, setDefaults] = useState<Record<string, string>>({}); const [vals, setVals] = useState<Record<string, string>>({ ...strings });
+  useEffect(() => { api.get<Record<string, string>>("/api/strings").then(setDefaults).catch(() => {}); }, []);
+  const changed = Object.keys(defaults).filter((k) => (vals[k] ?? "") !== (strings[k] ?? ""));
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Words visitors see">
+      <h2>Words visitors see</h2>
+      <p className="muted small">Translate or reword the interface text your theme shows (buttons, labels, messages). Leave a box empty to use the default. For right-to-left languages, turn on “Right-to-left” under Design system → Dark mode &amp; direction.</p>
+      <div className="strs">{Object.entries(defaults).map(([k, d]) => (
+        <label key={k}><span>{d}</span><input value={vals[k] ?? ""} placeholder={d} dir="auto" onChange={(e) => setVals({ ...vals, [k]: e.target.value })} /></label>))}</div>
+      <div className="row"><button className="primary" disabled={!changed.length} onClick={() => onSave(changed.map((k) => ({ op: "setString", key: k, value: vals[k] ?? "" })))}>Save{changed.length ? ` (${changed.length})` : ""}</button><button onClick={onClose}>Cancel</button></div>
+    </div></div>
   );
 }

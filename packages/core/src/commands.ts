@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DesignSystem, MenuLink, PAGE_TYPES, Redirect, Theme, type PageType, type Section } from "./model.ts";
 import { defaultsFor, getDef } from "./registry.ts";
-import { menuUrl, uid } from "./util.ts";
+import { menuUrl, newFormKey, uid } from "./util.ts";
 
 const Page = z.enum(PAGE_TYPES);
 export const Command = z.discriminatedUnion("op", [
@@ -35,7 +35,7 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
       const def = getDef(cmd.type);
       if (def.global) throw new Error(`"${cmd.type}" is a global section`);
       if (!def.pages.includes("*") && !def.pages.includes(cmd.page)) throw new Error(`"${cmd.type}" cannot be placed on "${cmd.page}" pages`);
-      const settings = def.schema.parse({ ...(cmd.settings ?? {}) });
+      const settings = withFormKey(cmd.type, def.schema.parse({ ...(cmd.settings ?? {}) }));
       const list = t.pages[cmd.page];
       list.splice(Math.min(cmd.index ?? list.length, list.length), 0, { id: cmd.id ?? uid(), type: cmd.type, settings });
       break;
@@ -53,14 +53,15 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
     case "duplicateSection": {
       const list = t.pages[cmd.page]; const i = list.findIndex((s) => s.id === cmd.id);
       if (i < 0) throw new Error("Section not found");
-      list.splice(i + 1, 0, { ...structuredClone(list[i]), id: uid() }); break;
+      list.splice(i + 1, 0, { ...structuredClone(list[i]), id: uid(), settings: withFormKey(list[i].type, structuredClone(list[i].settings)) }); break;
     }
     case "updateSection": {
       const s = findSection(t, cmd.id); if (!s) throw new Error("Section not found");
-      s.settings = getDef(s.type).schema.parse({ ...s.settings, ...cmd.settings }); break;
+      const { formId: _ignored, ...patch } = cmd.settings as Record<string, unknown>; // a form's key is not editable
+      s.settings = getDef(s.type).schema.parse({ ...s.settings, ...patch }); break;
     }
     case "updateDesign": t.design = DesignSystem.parse({ ...t.design, ...cmd.patch }); break;
-    case "setString": t.strings[cmd.key] = cmd.value; break;
+    case "setString": if (cmd.value.trim() === "") delete t.strings[cmd.key]; else t.strings[cmd.key] = cmd.value; break; // empty = back to the default wording
     case "setMenu": {
       const fix = (l: { label: string; url: string }[], which: string) => l.map((x, i) => { try { return { label: x.label, url: menuUrl(x.url) }; } catch (e) { throw new Error(`${which} link “${x.label || i + 1}”: ${(e as Error).message}`); } });
       t.menu = { navigation: fix(cmd.navigation, "Menu"), secondary: fix(cmd.secondary, "Footer") }; break;
@@ -78,7 +79,9 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
 }
 
 /** Build a validated section (used by templates and tests). */
-export const mk = (type: string, settings: Record<string, unknown> = {}): Section => ({ id: uid(), type, settings: getDef(type).schema.parse(settings) });
+/** Sections with a public form key always get a fresh one: it can never be set by a caller, copied, or shared between sections. */
+const withFormKey = (type: string, settings: Record<string, unknown>) => ("formId" in (getDef(type).schema as any).shape ? { ...settings, formId: newFormKey() } : settings);
+export const mk = (type: string, settings: Record<string, unknown> = {}): Section => ({ id: uid(), type, settings: withFormKey(type, getDef(type).schema.parse(settings)) });
 
 /** A starter theme that exercises every page type. */
 export function createTheme(name: string, slug: string): Theme {

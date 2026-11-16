@@ -29,3 +29,5 @@ export function menuUrl(raw: string): string {
 export function redirectRegex(from: string): string {
   return "^" + from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\/+$/, "") + "/?$";
 }
+/** Unguessable public key for a form (it appears in the deployed site's HTML, so it is an address, not a secret). */
+export const newFormKey = () => "f_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);

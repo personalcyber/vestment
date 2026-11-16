@@ -14,7 +14,9 @@ const db = openDb(join(dataDir, "ghostbuilder.db"));
 const kek = loadKek(join(dataDir, "kek.key"));
 
 const root = new Hono();
-root.route("/", createApp({ db, kek, dataDir, secureCookies: process.env.GHOSTBUILDER_SECURE_COOKIES === "1" }));
+const publicUrl = process.env.GHOSTBUILDER_PUBLIC_URL;
+if (publicUrl && !/^https?:\/\/[^\s/]+/.test(publicUrl)) { console.error("GHOSTBUILDER_PUBLIC_URL must be an http(s) URL"); process.exit(1); }
+root.route("/", createApp({ db, kek, dataDir, secureCookies: process.env.GHOSTBUILDER_SECURE_COOKIES === "1", publicUrl, trustProxy: process.env.GHOSTBUILDER_TRUST_PROXY === "1" }));
 const webDist = resolve(process.env.GHOSTBUILDER_WEB ?? "./apps/web/dist");
 if (existsSync(webDist)) {
   root.use("/*", serveStatic({ root: webDist.replace(process.cwd() + "/", "./") }));

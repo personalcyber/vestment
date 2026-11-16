@@ -10,6 +10,8 @@ export interface BuildOptions {
   /** Resolve an asset:<hash>.<ext> reference. Return undefined if missing. */
   assets?: (file: string) => AssetInfo | undefined;
   preview?: boolean;
+  /** Public base URL of this editor, used by forms/waitlists on the deployed site. "" = same origin (preview). */
+  formEndpoint?: string;
   /** Author email for package.json (required by Ghost's validator). */
   authorEmail?: string;
 }
@@ -34,8 +36,8 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   const usedAssets = new Set<string>();
   const strings = { ...DEFAULT_STRINGS, ...theme.strings };
   const ctx: RenderCtx = {
-    design: theme.design, preview: !!opts.preview, page: "home",
-    t: (k) => strings[k] ?? k,
+    design: theme.design, preview: !!opts.preview, page: "home", formEndpoint: opts.formEndpoint ?? (opts.preview ? "" : undefined),
+    t: (k) => strings[k] || k,
     img(ref) {
       const r = String(ref ?? "");
       const m = ASSET_RE.exec(r);
@@ -45,6 +47,10 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
     },
   };
 
+  if (ctx.formEndpoint === undefined) {
+    const used = [theme.header, theme.footer, ...Object.values(theme.pages).flat()].some((s) => getDef(s.type).needsEndpoint);
+    if (used) warnings.push("This theme has a form or waitlist, but the editor has no public URL configured (set GHOSTBUILDER_PUBLIC_URL). Submissions from the deployed site cannot reach the editor until it is set.");
+  }
   const cssParts = new Set<string>();
   const addCss = (set: Iterable<string>) => { for (const c of set) cssParts.add(c); };
   const chrome = (s: Section) => { const d = getDef(s.type); addCss(d.css ? [d.css] : []); return d.render(d.schema.parse(s.settings), ctx, s.id); };
@@ -86,7 +92,7 @@ ${boot}
 {{ghost_head}}
 ${design.headCode}
 </head>
-<body class="{{body_class}}">
+<body class="{{body_class}}" data-s-copy="${esc(ctx.t("Copy"))}" data-s-copied="${esc(ctx.t("Copied"))}" data-s-more="${esc(ctx.t("Load more"))}">
 ${headerHtml}
 <main class="gb-main">
 {{{body}}}
@@ -129,18 +135,111 @@ ${design.footCode}
 }
 
 const MAIN_JS = `(function(){
-  var d=document,r=d.documentElement;
-  var rv=d.querySelectorAll(".gb-reveal-fade,.gb-reveal-up");
-  if(rv.length&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){r.classList.add("gb-js");var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("gb-in");io.unobserve(e.target)}})},{threshold:.1});rv.forEach(function(el){io.observe(el)})}
+  var d=document,r=d.documentElement,B=d.body;
+  function on(el,ev,fn,o){el&&el.addEventListener(ev,fn,o)}
+  var S=function(k,f){return(B&&B.dataset[k])||f};
+
+  // dark / light switch
   var t=d.querySelector("[data-gb-theme-toggle]");
-  if(t)t.addEventListener("click",function(){var cur=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");var n=cur==="dark"?"light":"dark";r.setAttribute("data-theme",n);try{localStorage.setItem("gb-theme",n)}catch(e){}});
+  on(t,"click",function(){var cur=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");var n=cur==="dark"?"light":"dark";r.setAttribute("data-theme",n);try{localStorage.setItem("gb-theme",n)}catch(e){}});
+
+  // phone menu
   var m=d.querySelector("[data-gb-menu]"),nav=d.getElementById("gb-nav");
-  if(m&&nav)m.addEventListener("click",function(){var o=nav.classList.toggle("open");m.setAttribute("aria-expanded",o)});
+  if(m&&nav)on(m,"click",function(){var o=nav.classList.toggle("open");m.setAttribute("aria-expanded",o)});
+
+  // search: Ctrl/Cmd+K or "/" opens Ghost's own search window
+  on(d,"keydown",function(e){
+    var el=e.target,typing=el&&(el.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)),k=(e.key||"").toLowerCase();
+    var hot=((e.ctrlKey||e.metaKey)&&k==="k")||(k==="/"&&!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey);
+    if(!hot)return;var s=d.querySelector("[data-ghost-search]");if(s){e.preventDefault();s.click()}});
+
+  // reading progress
   var p=d.querySelector("[data-gb-progress]");
-  if(p)addEventListener("scroll",function(){var h=r.scrollHeight-innerHeight;p.style.width=(h>0?Math.min(100,scrollY/h*100):0)+"%"},{passive:true});
-  d.querySelectorAll(".gb-prose pre").forEach(function(pre){var b=d.createElement("button");b.className="gb-copy";b.type="button";b.textContent="Copy";
-    b.addEventListener("click",function(){navigator.clipboard&&navigator.clipboard.writeText(pre.innerText.replace(/Copy$/,"")).then(function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1500)})});pre.appendChild(b)});
+  if(p)on(window,"scroll",function(){var h=r.scrollHeight-innerHeight;p.style.width=(h>0?Math.min(100,scrollY/h*100):0)+"%"},{passive:true});
+
+  // code blocks: language bar, copy button, syntax colours, optional line numbers
+  var KW={
+    js:"break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new of return super switch this throw try typeof var void while with yield async await static get set null true false undefined from as",
+    py:"and as assert async await break class continue def del elif else except finally for from global if import in is lambda None nonlocal not or pass raise return try while with yield True False self",
+    go:"break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false",
+    rust:"as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while",
+    java:"abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for if implements import instanceof int interface long new package private protected public return short static super switch this throw throws try void volatile while null true false",
+    c:"auto break case char const continue default do double else enum extern float for goto if inline int long register return short signed sizeof static struct switch typedef union unsigned void volatile while NULL true false class namespace template using",
+    sh:"if then else elif fi for while do done case esac function in return exit export local echo cd",
+    sql:"select from where insert into values update set delete create table drop alter join left right inner outer on group by order having limit and or not null as distinct union",
+    json:"true false null"};
+  KW.ts=KW.js+" interface type enum implements private public protected readonly namespace declare abstract keyof";
+  var ALIAS={javascript:"js",jsx:"js",mjs:"js",typescript:"ts",tsx:"ts",python:"py",golang:"go",rs:"rust",bash:"sh",shell:"sh",zsh:"sh",yml:"yaml",cpp:"c","c++":"c",cs:"c",csharp:"c",kotlin:"java",php:"js"};
+  var NAME={js:"JavaScript",ts:"TypeScript",py:"Python",go:"Go",rust:"Rust",java:"Java",c:"C / C++",sh:"Shell",sql:"SQL",json:"JSON",css:"CSS",html:"HTML",xml:"XML",yaml:"YAML"};
+  var LINE={js:"//",ts:"//",go:"//",rust:"//",java:"//",c:"//",py:"#",sh:"#",yaml:"#",sql:"--"};
+  function esc(x){return x.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+  function span(c,x){return x.split("\\n").map(function(l){return c&&l?'<span class="gb-tk-'+c+'">'+esc(l)+"</span>":esc(l)}).join("\\n")}
+  function highlight(code,lang){
+    var set={};(KW[lang]||"").split(" ").forEach(function(w){if(w)set[w]=1});
+    var lc=LINE[lang],cm=(lang==="html"||lang==="xml")?"<!--[\\\\s\\\\S]*?-->":"/\\\\*[\\\\s\\\\S]*?\\\\*/"+(lc?"|"+lc.replace(/[-\\/\\\\^$*+?.()|[\\]{}]/g,"\\\\$&")+"[^\\\\n]*":"");
+    var tag=(lang==="html"||lang==="xml")?"|<\\\\/?[A-Za-z][\\\\w:-]*|\\\\/?>":"";
+    var re=new RegExp("("+cm+")|(\\"(?:\\\\\\\\.|[^\\"\\\\\\\\\\\\n])*\\"|'(?:\\\\\\\\.|[^'\\\\\\\\\\\\n])*'|\`(?:\\\\\\\\.|[^\`\\\\\\\\])*\`)|(0x[0-9a-fA-F]+|\\\\b\\\\d[\\\\d_]*(?:\\\\.\\\\d+)?\\\\b)|(\\\\b[A-Za-z_$][\\\\w$]*\\\\b)"+tag,"g");
+    var out="",i=0,mm;
+    while((mm=re.exec(code))){
+      out+=span("",code.slice(i,mm.index));i=re.lastIndex;
+      if(mm[1])out+=span("c",mm[0]);else if(mm[2])out+=span("s",mm[0]);else if(mm[3])out+=span("n",mm[0]);
+      else if(mm[4]){var w=mm[4];out+=set[w]?span("k",w):(code.charAt(i)==="("?span("f",w):span("",w))}
+      else out+=span("k",mm[0]);
+      if(mm[0]==="")re.lastIndex++}
+    return out+span("",code.slice(i))}
+  d.querySelectorAll(".gb-prose pre").forEach(function(pre){
+    if(pre.parentNode.classList.contains("gb-code"))return;
+    var code=pre.querySelector("code")||pre,cls=(code.className||"").match(/language-([\\w+#-]+)/),raw=cls?cls[1].toLowerCase():"",lang=ALIAS[raw]||raw;
+    var text=code.textContent.replace(/\\n$/,"");
+    if(/^(js|ts|py|go|rust|java|c|sh|sql|json|css|html|xml|yaml)$/.test(lang)){
+      var html=highlight(text,lang==="css"?"c":lang);
+      if(lang==="css"||lang==="yaml"||lang==="html"||lang==="xml"||lang==="json"){html=highlight(text,lang)}
+      if(pre.closest(".gb-code-ln"))html=html.split("\\n").map(function(l){return'<span class="gb-ln">'+l+"</span>"}).join("");
+      code.innerHTML=html}
+    else if(pre.closest(".gb-code-ln")){code.innerHTML=text.split("\\n").map(function(l){return'<span class="gb-ln">'+esc(l)+"</span>"}).join("")}
+    var box=d.createElement("div");box.className="gb-code";var bar=d.createElement("div");bar.className="gb-code-bar";
+    var lab=d.createElement("span");lab.className="gb-code-lang";lab.textContent=NAME[lang]||raw||"Code";
+    var b=d.createElement("button");b.type="button";b.className="gb-copy";b.textContent=S("sCopy","Copy");
+    on(b,"click",function(){
+      function done(){b.textContent=S("sCopied","Copied");setTimeout(function(){b.textContent=S("sCopy","Copy")},1500)}
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,function(){});
+      else{var ta=d.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";d.body.appendChild(ta);ta.select();try{d.execCommand("copy");done()}catch(e){}ta.remove()}});
+    bar.appendChild(lab);bar.appendChild(b);pre.parentNode.insertBefore(box,pre);box.appendChild(bar);box.appendChild(pre)});
+
+  // table of contents
   var toc=d.querySelector("[data-gb-toc]");
   if(toc){var hs=toc.querySelectorAll("h2,h3");if(hs.length){var ul=d.createElement("ul");ul.className="gb-toc";hs.forEach(function(h){if(!h.id)h.id=h.textContent.toLowerCase().replace(/[^a-z0-9]+/g,"-");var li=d.createElement("li"),a=d.createElement("a");a.href="#"+h.id;a.textContent=h.textContent;li.appendChild(a);ul.appendChild(li)});toc.parentNode.insertBefore(ul,toc)}}
+
+  // "Load more" / infinite scroll for post feeds (the <noscript> page links remain the no-JS fallback)
+  d.querySelectorAll("[data-gb-more]").forEach(function(btn){
+    var feed=btn.parentNode.previousElementSibling;if(!feed||!feed.hasAttribute("data-gb-feed"))return;
+    var feeds=[].slice.call(d.querySelectorAll("[data-gb-feed]")),idx=feeds.indexOf(feed),busy=false;
+    btn.hidden=false;
+    function load(){
+      var next=btn.dataset.next;if(busy||!next)return;var u;try{u=new URL(next,location.href)}catch(e){return}
+      if(u.origin!==location.origin)return;busy=true;btn.disabled=true;
+      fetch(u.href,{credentials:"same-origin"}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){
+        var doc=new DOMParser().parseFromString(h,"text/html"),src=doc.querySelectorAll("[data-gb-feed]")[idx];if(!src)throw 0;
+        [].slice.call(src.children).forEach(function(li){if(li.tagName!=="LI")return;li.querySelectorAll("script").forEach(function(x){x.remove()});feed.appendChild(d.importNode(li,true))});
+        var nb=doc.querySelectorAll("[data-gb-more]")[idx];
+        if(nb&&nb.dataset.next){btn.dataset.next=nb.dataset.next;btn.disabled=false;busy=false}else{btn.parentNode.removeChild(btn);if(io)io.disconnect()}
+      }).catch(function(){btn.disabled=false;busy=false;btn.textContent=S("sMore","Load more")+" ↻"})}
+    on(btn,"click",load);
+    var io=null;if(btn.hasAttribute("data-infinite")&&"IntersectionObserver" in window){io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)load()})},{rootMargin:"400px"});io.observe(btn)}});
+
+  // forms and waitlists (the editor's public endpoint)
+  d.querySelectorAll("[data-gb-form]").forEach(function(f){
+    var msg=f.querySelector(".gb-form-msg"),btn=f.querySelector("button[type=submit]");
+    function show(t,err){msg.textContent=t;msg.hidden=false;msg.className="gb-form-msg"+(err?" err":"")}
+    on(f,"submit",function(e){e.preventDefault();btn.disabled=true;var data={};new FormData(f).forEach(function(v,k){data[k]=v});
+      fetch(f.action,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(data)})
+        .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+        .then(function(x){btn.disabled=false;if(x.ok){if(f.dataset.redirect){location.href=f.dataset.redirect;return}f.reset();f.classList.add("sent");show((x.j.message||f.dataset.success)+(x.j.position&&f.hasAttribute("data-position")?" You are number "+x.j.position+" in line.":""),false)}else show((x.j&&x.j.error)||"Something went wrong. Please try again.",true)})
+        .catch(function(){btn.disabled=false;show("Could not send. Please try again.",true)})})});
+  d.querySelectorAll("[data-gb-count]").forEach(function(el){fetch(el.dataset.countUrl,{headers:{Accept:"application/json"}}).then(function(r){return r.json()}).then(function(j){if(typeof j.count==="number"){el.textContent=j.count.toLocaleString();var q=el.closest(".gb-count");if(q)q.hidden=false}}).catch(function(){})});
+
+  // scroll reveal
+  var rv=d.querySelectorAll(".gb-reveal-fade,.gb-reveal-up");
+  if(rv.length&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){r.classList.add("gb-js");var io2=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("gb-in");io2.unobserve(e.target)}})},{threshold:.1});rv.forEach(function(el){io2.observe(el)})}
 })();
 `;

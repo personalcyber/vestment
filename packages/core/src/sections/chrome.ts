@@ -19,7 +19,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
     const toggle = ctx.design.darkMode === "toggle"
       ? `<button class="gb-icon-btn" type="button" data-gb-theme-toggle aria-label="${esc(ctx.t("Toggle dark mode"))}">◐</button>` : "";
     const search = s.showSearch ? `<button class="gb-icon-btn" type="button" data-ghost-search aria-label="${esc(ctx.t("Search"))}">⌕</button>` : "";
-    const sub = s.showSubscribe ? `{{#unless @member}}<a class="gb-btn" href="#/portal/signup" data-portal="signup">${esc(s.subscribeLabel)}</a>{{/unless}}` : "";
+    const sub = s.showSubscribe ? `{{#unless @member}}<a class="gb-btn" href="#/portal/signup" data-portal="signup">${esc(s.subscribeLabel === "Subscribe" ? ctx.t("Subscribe") : s.subscribeLabel)}</a>{{/unless}}` : "";
     return `<header class="gb-header gb-h-${s.height}${s.sticky ? " gb-sticky" : ""}" ${ctx.preview ? 'data-gb-id="header" data-gb-type="header"' : ""}>
 <div class="gb-header-inner"><a class="gb-brand" href="{{@site.url}}">${logo}</a>
 <button class="gb-menu-btn" type="button" aria-expanded="false" aria-controls="gb-nav" data-gb-menu>☰<span class="gb-sr">Menu</span></button>

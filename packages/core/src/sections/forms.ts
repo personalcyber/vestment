@@ -1,0 +1,85 @@
+import { z } from "zod";
+import { Common, type RenderCtx, type SectionDef } from "./types.ts";
+import { wrap, F } from "./helpers.ts";
+import { esc, url } from "../util.ts";
+import { fieldNames } from "../forms.ts";
+
+const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const Field = z.object({
+  label: z.string().min(1).max(80),
+  type: z.enum(["text", "email", "tel", "textarea", "select", "checkbox"]).default("text"),
+  required: z.boolean().default(false),
+  placeholder: z.string().max(120).default(""),
+  options: z.array(z.string().max(80)).max(20).default([]),
+});
+
+function action(ctx: RenderCtx, formId: string) { return `${esc(ctx.formEndpoint ?? "")}/f/${esc(formId)}`; }
+const honeypot = `<p class="gb-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="_hp" tabindex="-1" autocomplete="off"></label></p>`;
+
+function renderFields(fields: z.infer<typeof Field>[], formId: string) {
+  const names = fieldNames(fields);
+  return fields.map((f, i) => {
+    const id = `gb-f-${esc(formId)}-${names[i]}`; const req = f.required ? " required" : ""; const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : "";
+    const star = f.required ? ` <span class="gb-req" aria-hidden="true">*</span>` : "";
+    if (f.type === "checkbox") return `<div class="gb-field gb-check"><label><input type="checkbox" name="${names[i]}" value="yes"${req}> ${esc(f.label)}${star}</label></div>`;
+    const label = `<label for="${id}">${esc(f.label)}${star}</label>`;
+    if (f.type === "textarea") return `<div class="gb-field">${label}<textarea id="${id}" name="${names[i]}" rows="5" maxlength="2000"${req}${ph}></textarea></div>`;
+    if (f.type === "select") return `<div class="gb-field">${label}<select id="${id}" name="${names[i]}"${req}><option value="">Choose…</option>${f.options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select></div>`;
+    return `<div class="gb-field">${label}<input id="${id}" type="${f.type}" name="${names[i]}" maxlength="${f.type === "email" ? 254 : 500}" autocomplete="${f.type === "email" ? "email" : f.type === "tel" ? "tel" : "off"}"${req}${ph}></div>`;
+  }).join("");
+}
+
+function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: string; successMessage: string; redirectUrl: string }, fields: z.infer<typeof Field>[]) {
+  const redirect = s.redirectUrl ? ` data-redirect="${url(s.redirectUrl)}"` : "";
+  return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}<button class="gb-btn" type="submit">${esc(s.submitLabel)}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
+}
+
+const FormSchema = Common.extend({
+  formId: z.string().default(""), title: z.string().default("Get in touch"), titleLevel: lvl.default(2), text: z.string().default("Send us a message and we'll reply within a couple of days."),
+  fields: z.array(Field).min(1).max(20).default([{ label: "Name", type: "text", required: true, placeholder: "", options: [] }, { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] }, { label: "Message", type: "textarea", required: true, placeholder: "", options: [] }]),
+  submitLabel: z.string().default("Send message"), successMessage: z.string().default("Thanks! Your message has been sent."), redirectUrl: z.string().default(""),
+});
+export const form: SectionDef<typeof FormSchema> = {
+  type: "form", label: "Form", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: FormSchema,
+  render(s, ctx, id) {
+    return wrap("form", s, ctx, `<div class="gb-formwrap"><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${formMarkup(ctx, s, s.fields)}</div>`, id);
+  },
+  css: `.gb-formwrap{max-width:36rem;margin-inline:auto}.gb-formwrap .gb-lead{margin-inline:0}`,
+};
+
+const ContactSchema = FormSchema.extend({
+  title: z.string().default("Contact us"),
+  details: z.array(z.object({ label: z.string().max(60), value: z.string().max(200) })).max(8).default([{ label: "Email", value: "hello@example.com" }, { label: "Phone", value: "+1 555 0100" }, { label: "Address", value: "123 Main Street" }]),
+});
+export const contact: SectionDef<typeof ContactSchema> = {
+  type: "contact", label: "Contact (form + details)", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: ContactSchema,
+  render(s, ctx, id) {
+    const dl = s.details.map((d) => `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join("");
+    return wrap("contact", s, ctx, `<div class="gb-contact"><div><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<dl class="gb-details">${dl}</dl></div>${formMarkup(ctx, s, s.fields)}</div>`, id);
+  },
+  css: `.gb-contact{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:start}.gb-contact .gb-lead{margin-inline:0}.gb-details{margin:1.5rem 0 0}.gb-details dt{font-weight:600}.gb-details dd{margin:0 0 .75rem;color:var(--gb-muted)}@media(max-width:720px){.gb-contact{grid-template-columns:1fr;gap:1.5rem}}`,
+};
+
+const WaitlistSchema = Common.extend({
+  formId: z.string().default(""), variant: z.enum(["hero", "card", "split", "bar"]).default("card"),
+  title: z.string().default("Join the waitlist"), titleLevel: lvl.default(2), text: z.string().default("Be the first to know when we launch."),
+  askName: z.boolean().default(false), emailPlaceholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Join the waitlist"),
+  successMessage: z.string().default("You're on the list!"), memberLabel: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("waitlist"),
+  showCount: z.boolean().default(false), countLabel: z.string().default("people waiting"), showPosition: z.boolean().default(true),
+  launched: z.boolean().default(false), launchedLabel: z.string().default("Get started"), launchedUrl: z.string().default(""),
+});
+export const waitlist: SectionDef<typeof WaitlistSchema> = {
+  type: "waitlist", label: "Waitlist", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: WaitlistSchema,
+  render(s, ctx, id) {
+    const head = `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}`;
+    const fields = [...(s.askName ? [{ label: "Name", type: "text" as const, required: false, placeholder: "Your name", options: [] }] : []), { label: "Email", type: "email" as const, required: true, placeholder: s.emailPlaceholder, options: [] }];
+    const form = s.launched
+      ? `<a class="gb-btn" href="${url(s.launchedUrl)}">${esc(s.launchedLabel)}</a>`
+      : `${formMarkup(ctx, { formId: s.formId, submitLabel: s.buttonLabel, successMessage: s.successMessage, redirectUrl: "" }, fields).replace("<form ", `<form data-waitlist${s.showPosition ? " data-position" : ""} `)}`;
+    const count = s.showCount && !s.launched ? `<p class="gb-count" hidden><b data-gb-count data-count-url="${action(ctx, s.formId)}/count">…</b> ${esc(s.countLabel)}</p>` : "";
+    return wrap("waitlist", s, ctx, `<div class="gb-wl gb-wl-${s.variant}"><div class="gb-wl-copy">${head}</div><div class="gb-wl-form">${form}${count}</div></div>`, id);
+  },
+  css: `.gb-wl{text-align:center;max-width:36rem;margin-inline:auto}.gb-wl .gb-lead{margin-inline:auto}.gb-wl-card{background:var(--gb-surface);padding:2.5rem 1.5rem;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-wl-hero{padding:4rem 0;max-width:44rem}.gb-wl-hero .gb-title{font-size:clamp(2rem,5vw,3.25rem)}
+.gb-wl-split{max-width:none;display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:center;text-align:start}.gb-wl-split .gb-lead{margin-inline:0}.gb-wl-bar{max-width:none;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between;text-align:start}.gb-wl-bar .gb-title{font-size:1.25rem;margin:0}.gb-wl-bar .gb-lead{margin:0;font-size:1rem}
+.gb-wl .gb-form-box{display:flex;flex-direction:column;gap:.75rem}.gb-wl-bar .gb-form-box{flex-direction:row;align-items:flex-end}.gb-count{margin:.75rem 0 0;color:var(--gb-muted)}@media(max-width:720px){.gb-wl-split{grid-template-columns:1fr}.gb-wl-bar .gb-form-box{flex-direction:column;align-items:stretch}}`,
+};

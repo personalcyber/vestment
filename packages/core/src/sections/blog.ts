@@ -9,7 +9,7 @@ const FeedSchema = Common.extend({
   columns: z.union([z.literal(2), z.literal(3)]).default(3),
   showImage: z.boolean().default(true), showExcerpt: z.boolean().default(true),
   showAuthor: z.boolean().default(true), showDate: z.boolean().default(true),
-  pagination: z.enum(["pages", "none"]).default("pages"),
+  pagination: z.enum(["pages", "loadmore", "infinite", "none"]).default("pages"),
 });
 export const postFeed: SectionDef<typeof FeedSchema> = {
   type: "post-feed", label: "Post feed", category: "Blog", pages: ["home", "posts", "tag", "author"], schema: FeedSchema,
@@ -18,12 +18,15 @@ export const postFeed: SectionDef<typeof FeedSchema> = {
 <h3 class="gb-post-title"><a href="{{url}}">{{title}}</a></h3>
 ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
 <p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} {{name}}{{/primary_author}} ` : ""}${s.showDate ? `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>` : ""} · {{reading_time}}</p></li>`;
-    const pag = s.pagination === "pages" ? `<nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav>` : "";
-    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"}">{{#foreach posts}}${card}{{/foreach}}</ul>${pag}`, id);
+    // "Load more" / infinite scroll are enhancements: without JavaScript the plain page links inside <noscript> still work.
+    const pag = s.pagination === "pages" ? `<nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav>`
+      : s.pagination === "none" ? ""
+      : `{{#if pagination.next}}<div class="gb-more-wrap"><button type="button" class="gb-btn gb-loadmore" data-gb-more data-next="{{page_url pagination.next}}"${s.pagination === "infinite" ? " data-infinite" : ""} hidden>${esc(ctx.t("Load more"))}</button><noscript><nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav></noscript></div>{{/if}}`;
+    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>${pag}`, id);
   },
   css: `.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
 .gb-post-title,.gb-post-excerpt,.gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
-.gb-list{grid-template-columns:1fr}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-brand)}`,
+.gb-list{grid-template-columns:1fr}.gb-more-wrap{text-align:center;margin:2rem 0}.gb-loadmore[hidden]{display:none}.gb-loadmore:disabled{opacity:.6;cursor:wait}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-brand)}`,
 };
 
 const PostHeaderSchema = Common.extend({
@@ -50,16 +53,25 @@ ${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" src="{{feature_im
 
 const PostContentSchema = Common.extend({
   showShare: z.boolean().default(true), progressBar: z.boolean().default(true), toc: z.boolean().default(false),
-  codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false),
+  codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false), codeWrap: z.boolean().default(false),
 });
 export const postContent: SectionDef<typeof PostContentSchema> = {
   type: "post-content", label: "Post content", category: "Post", pages: ["post", "page"], schema: PostContentSchema,
   render(s, ctx, id) {
     const share = s.showShare ? `<p class="gb-share">Share: <a href="https://twitter.com/intent/tweet?url={{url absolute="true"}}&text={{encode title}}" rel="noopener" target="_blank">X</a> · <a href="https://www.linkedin.com/shareArticle?mini=true&url={{url absolute="true"}}" rel="noopener" target="_blank">LinkedIn</a> · <a href="https://www.facebook.com/sharer/sharer.php?u={{url absolute="true"}}" rel="noopener" target="_blank">Facebook</a></p>` : "";
-    return wrap("post-content", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<article class="gb-prose gb-code-${s.codeTheme}${s.codeLineNumbers ? " gb-code-ln" : ""}${s.toc ? " gb-has-toc" : ""}" ${s.toc ? "data-gb-toc" : ""}>{{content}}</article>${share}{{/post}}`, id);
+    return wrap("post-content", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<article class="gb-prose gb-code-${s.codeTheme}${s.codeLineNumbers ? " gb-code-ln" : ""}${s.codeWrap ? " gb-code-wrap" : ""}${s.toc ? " gb-has-toc" : ""}" ${s.toc ? "data-gb-toc" : ""}>{{content}}</article>${share}{{/post}}`, id);
   },
   css: `.gb-prose{font-size:1.1rem;line-height:1.75}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-brand)}
-.gb-prose pre{background:#0d1117;color:#e6edf3;padding:1rem;border-radius:var(--gb-radius);overflow:auto;position:relative}.gb-code-light pre{background:#f6f8fa;color:#24292f}
+.gb-prose{--gb-code-bg:#0d1117;--gb-code-fg:#e6edf3;--gb-code-bar:#161b22;--tk-k:#ff7b72;--tk-s:#a5d6ff;--tk-c:#8b949e;--tk-n:#79c0ff;--tk-f:#d2a8ff}
+.gb-code-light{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}
+.gb-code-auto{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}
+:root[data-theme=dark] .gb-code-auto{--gb-code-bg:color-mix(in srgb,var(--gb-surface) 85%,#fff);--gb-code-fg:#e6edf3;--gb-code-bar:var(--gb-surface);--tk-k:#ff7b72;--tk-s:#a5d6ff;--tk-c:#8b949e;--tk-n:#79c0ff;--tk-f:#d2a8ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .gb-code-auto{--gb-code-bg:color-mix(in srgb,var(--gb-surface) 85%,#fff);--gb-code-fg:#e6edf3;--gb-code-bar:var(--gb-surface);--tk-k:#ff7b72;--tk-s:#a5d6ff;--tk-c:#8b949e;--tk-n:#79c0ff;--tk-f:#d2a8ff}}
+.gb-prose pre{background:var(--gb-code-bg);color:var(--gb-code-fg);padding:1rem;border-radius:var(--gb-radius);overflow:auto;position:relative;line-height:1.55;font-size:.9rem}.gb-prose pre code{background:none;padding:0;color:inherit}
+.gb-code{margin:1.5rem 0;border-radius:var(--gb-radius);overflow:hidden;background:var(--gb-code-bg)}.gb-code pre{margin:0;border-radius:0}.gb-code-bar{display:flex;justify-content:space-between;align-items:center;padding:.3rem .75rem;background:var(--gb-code-bar);color:var(--gb-code-fg);font-size:.75rem}.gb-code-lang{text-transform:uppercase;letter-spacing:.06em;opacity:.8}
+.gb-code-bar .gb-copy{position:static;background:none;border:1px solid currentColor;color:inherit;border-radius:4px;padding:.1rem .5rem;cursor:pointer;opacity:.8}.gb-code-bar .gb-copy:hover{opacity:1}
+.gb-tk-k{color:var(--tk-k)}.gb-tk-s{color:var(--tk-s)}.gb-tk-c{color:var(--tk-c);font-style:italic}.gb-tk-n{color:var(--tk-n)}.gb-tk-f{color:var(--tk-f)}
+.gb-code-wrap pre{white-space:pre-wrap;overflow-wrap:anywhere}.gb-ln{display:block}.gb-code-ln pre code{counter-reset:ln}.gb-code-ln .gb-ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:2.2em;margin-inline-end:1em;text-align:end;opacity:.45;user-select:none}
 .gb-prose :not(pre)>code{background:var(--gb-surface);padding:.1em .35em;border-radius:4px}.gb-prose blockquote{border-inline-start:4px solid var(--gb-brand);margin-inline:0;padding-inline-start:1rem;color:var(--gb-muted)}
 .gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-brand)}
 .gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}`,

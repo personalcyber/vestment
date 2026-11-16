@@ -147,3 +147,60 @@ describe("shared archive layout", () => {
     expect(renderPage(t, "tag")).not.toMatch(/\{\{/);
   });
 });
+
+import { fieldNames, mk } from "../src/index.ts";
+describe("forms core", () => {
+  it("derives stable, unique, safe field names from labels", () => {
+    expect(fieldNames([{ label: "Your name" }, { label: "Email address" }, { label: "Your name" }, { label: "" }, { label: "!!!" }, { label: "Ünïcode ñame" }, { label: "_hp" }, { label: "formId" }]))
+      .toEqual(["your_name", "email_address", "your_name_2", "field_4", "field_5", "unicode_name", "hp", "formid_2"]);
+    expect(fieldNames([{ label: "x".repeat(100) }])[0].length).toBe(30);
+  });
+  it("gives every form a unique key that callers cannot choose, copy or change", () => {
+    let t = createTheme("T", "t");
+    t = applyCommand(t, { op: "addSection", page: "home", type: "form", settings: { formId: "attacker_chosen" } });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "waitlist" });
+    const [f, w] = t.pages.home.slice(-2); expect(f.settings.formId).toMatch(/^f_[a-f0-9]{20}$/); expect(f.settings.formId).not.toBe("attacker_chosen"); expect(w.settings.formId).not.toBe(f.settings.formId);
+    t = applyCommand(t, { op: "duplicateSection", page: "home", id: f.id }); const copy = t.pages.home.find((s) => s.type === "form" && s.id !== f.id)!;
+    expect(copy.settings.formId).toMatch(/^f_/); expect(copy.settings.formId).not.toBe(f.settings.formId); expect(copy.settings.fields).toEqual(f.settings.fields); // copied content, new address
+    t = applyCommand(t, { op: "updateSection", id: f.id, settings: { formId: "hijack", title: "New title" } });
+    const after = t.pages.home.find((s) => s.id === f.id)!; expect(after.settings.formId).toBe(f.settings.formId); expect(after.settings.title).toBe("New title");
+    expect(mk("form").settings.formId).toMatch(/^f_/); expect(mk("hero").settings).not.toHaveProperty("formId");
+    // pasting a saved section into another theme also yields a fresh key
+    const pasted = applyCommand(createTheme("U", "u"), { op: "addSection", page: "home", type: "form", settings: f.settings }); expect(pasted.pages.home.at(-1)!.settings.formId).not.toBe(f.settings.formId);
+  });
+  it("renders accessible, escaped, spam-guarded markup that posts to the configured endpoint", () => {
+    let t = createTheme("T", "t");
+    t = applyCommand(t, { op: "addSection", page: "home", type: "form", settings: { title: "<b>Hi</b>", fields: [{ label: "Name \"quoted\"", type: "text", required: true }, { label: "Topic", type: "select", options: ["A <1>", "B"] }, { label: "Agree", type: "checkbox", required: true }], redirectUrl: "javascript:alert(1)" } });
+    const f = t.pages.home.at(-1)!; const home = buildTheme(t, { formEndpoint: "https://edit.example.com" }).files.get("home.hbs") as string;
+    expect(home).toContain(`action="https://edit.example.com/f/${f.settings.formId}"`); expect(home).toContain('name="_hp"'); expect(home).toContain('tabindex="-1"'); expect(home).toContain("data-gb-form");
+    expect(home).toContain("&lt;b&gt;Hi&lt;/b&gt;"); expect(home).not.toContain("<b>Hi</b>"); expect(home).toContain("A &lt;1&gt;"); expect(home).toMatch(/<label for="gb-f-[^"]+-name_quoted">Name &quot;quoted&quot;/);
+    expect(home).toContain('data-redirect="#"'); // javascript: URL neutralised
+    expect(home.match(/<input[^>]*required/g)!.length + (home.match(/<select[^>]*required/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(renderPage(t, "home")).toContain(`action="/f/${f.settings.formId}"`); // preview posts to the editor's own origin
+  });
+  it("warns when forms exist but no public URL is configured, and only then", () => {
+    let t = createTheme("T", "t"); expect(buildTheme(t).warnings.join()).not.toMatch(/public URL/);
+    t = applyCommand(t, { op: "addSection", page: "home", type: "waitlist" });
+    expect(buildTheme(t).warnings.join()).toMatch(/GHOSTBUILDER_PUBLIC_URL/); expect(buildTheme(t, { formEndpoint: "https://x.example" }).warnings.join()).not.toMatch(/public URL/); expect(buildTheme(t, { preview: true }).warnings.join()).not.toMatch(/public URL/);
+  });
+  it("waitlist: launched switch swaps the form for a button; count and variants render", () => {
+    let t = applyCommand(createTheme("T", "t"), { op: "addSection", page: "home", type: "waitlist", settings: { showCount: true, variant: "bar", askName: true } });
+    const w = t.pages.home.at(-1)!; let html = buildTheme(t, { formEndpoint: "https://e.example" }).files.get("home.hbs") as string;
+    expect(html).toContain("gb-wl-bar"); expect(html).toContain("data-gb-count"); expect(html).toContain('<p class="gb-count" hidden>'); // hidden until a real number arrives expect(html).toContain(`data-count-url="https://e.example/f/${w.settings.formId}/count"`); expect(html).toContain('name="name"'); expect(html).toContain("data-waitlist");
+    t = applyCommand(t, { op: "updateSection", id: w.id, settings: { launched: true, launchedUrl: "https://app.example.com" } }); html = buildTheme(t, { formEndpoint: "https://e.example" }).files.get("home.hbs") as string;
+    expect(html).not.toContain("data-waitlist"); expect(html).toContain('href="https://app.example.com"'); expect(html).not.toContain("data-gb-count");
+  });
+});
+
+import { DEFAULT_STRINGS } from "../src/index.ts";
+describe("translatable strings", () => {
+  it("replaces visitor-facing words, resets on empty, and escapes what it is given", () => {
+    let t = applyCommand(createTheme("T", "t"), { op: "setString", key: "Subscribe", value: "Suscribirse" });
+    expect(buildTheme(t).files.get("default.hbs") as string).toContain("Suscribirse");
+    t = applyCommand(t, { op: "setString", key: "Load more", value: "Cargar <más>" }); t = applyCommand(t, { op: "setString", key: "Copy", value: "Copiar" });
+    const def = buildTheme(t).files.get("default.hbs") as string; expect(def).toContain('data-s-copy="Copiar"'); expect(def).toContain('data-s-more="Cargar &lt;más&gt;"');
+    t = applyCommand(t, { op: "setString", key: "Subscribe", value: "   " }); expect(t.strings).not.toHaveProperty("Subscribe"); // blank = default, never an empty button
+    expect(buildTheme(t).files.get("default.hbs") as string).toContain("Subscribe");
+    expect(Object.keys(DEFAULT_STRINGS)).toEqual(expect.arrayContaining(["Subscribe", "Search", "Load more", "Copy", "Copied", "By", "min read"]));
+  });
+});

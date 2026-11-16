@@ -81,4 +81,5 @@ export const DEFAULT_STRINGS: Record<string, string> = {
   "Older posts": "Older posts", "Newer posts": "Newer posts", "min read": "min read",
   "Page not found": "Page not found", "Back to home": "Back to home",
   "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By",
+  "Load more": "Load more", "Copy": "Copy", "Copied": "Copied", "Share": "Share",
 };

@@ -16,7 +16,10 @@ ${d.darkMode === "off" ? "" : `:root[data-theme=dark]{${dark}}${d.darkMode === "
 }
 
 /** Primitives used by several sections. They MUST live here, not in one section's CSS: section CSS is only emitted when that section is on a page. */
-const SHARED_CSS = `.gb-title{font-size:2rem;margin:0 0 2rem;font-family:var(--gb-font-h)}.gb-align-center{text-align:center;align-items:center}.gb-align-center .gb-btn-row{justify-content:center}
+const SHARED_CSS = `.gb-form-box{display:flex;flex-direction:column;gap:1rem}.gb-field{display:flex;flex-direction:column;gap:.3rem}.gb-field label{font-weight:500}.gb-req{color:var(--gb-brand)}
+.gb-field input,.gb-field textarea,.gb-field select{font:inherit;padding:.65rem .8rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-bg);color:var(--gb-text);width:100%}.gb-field input:focus-visible,.gb-field textarea:focus-visible,.gb-field select:focus-visible{outline:2px solid var(--gb-brand);outline-offset:1px}
+.gb-check label{display:flex;gap:.5rem;align-items:center;font-weight:400}.gb-check input{width:auto}.gb-hp{position:absolute!important;inset-inline-start:-9999px;width:1px;height:1px;overflow:hidden}.gb-form-msg{margin:0;padding:.6rem .8rem;border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-form-msg.err{color:#b91c1c}.gb-form-box.sent .gb-field,.gb-form-box.sent .gb-btn{display:none}
+.gb-title{font-size:2rem;margin:0 0 2rem;font-family:var(--gb-font-h)}.gb-align-center{text-align:center;align-items:center}.gb-align-center .gb-btn-row{justify-content:center}
 .gb-hero-title{font-size:clamp(2rem,5vw,3.75rem);line-height:1.1;margin:.25rem 0}.gb-lead{font-size:1.2rem;color:var(--gb-muted);max-width:42rem;margin:1rem auto}.gb-align-left .gb-lead{margin-inline:0}
 .gb-hero-img{max-width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-eyebrow{color:var(--gb-brand);font-weight:600;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;margin:0}
 .gb-grid{display:grid;gap:1.25rem;list-style:none;margin:0;padding:0}.gb-cols-2{grid-template-columns:repeat(2,1fr)}.gb-cols-3{grid-template-columns:repeat(3,1fr)}.gb-cols-4{grid-template-columns:repeat(4,1fr)}

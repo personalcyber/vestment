@@ -62,7 +62,7 @@ describe("styles ship with the markup that needs them", () => {
     return out;
   };
   /** Classes that are intentionally style-less hooks (selectors for scripts, tests or per-section CSS elsewhere). */
-  const HOOKS = /^(gb-s-.+|gb-bg-none|gb-code-(auto|dark|light|ln)|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-(left|right)|gb-pcols-[12]|gb-plans|gb-has-toc)$/;
+  const HOOKS = /^(gb-s-.+|gb-bg-none|gb-code-(auto|dark|light|ln)|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-(left|right)|gb-pcols-[12]|gb-plans|gb-has-toc|gb-wl-copy|gb-wl-form)$/;
   const missing = (files: Map<string, string | Uint8Array>) => {
     const css = files.get("assets/css/screen.css") as string;
     return [...classesIn(files)].filter((c) => !HOOKS.test(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(css));
@@ -92,7 +92,24 @@ describe("shared archive mode is validator-clean for every starter", () => {
       const { files } = buildTheme(doc); const r = await validateTheme(files); expect(r.errors, JSON.stringify(r.errors)).toEqual([]);
       for (const p of PAGE_TYPES) expect(renderPage(doc, p), `${t.id}/${p}`).not.toMatch(/\{\{/);
       const css = files.get("assets/css/screen.css") as string;
-      for (const f of ["tag.hbs", "author.hbs"]) for (const m of String(files.get(f)).matchAll(/class="([^"]*)"/g)) for (const c of m[1].split(/\s+/)) if (/^gb-[a-z0-9-]+$/.test(c) && !/^(gb-s-.+|gb-bg-none|gb-code-.+|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-.+|gb-pcols-.+|gb-plans|gb-has-toc)$/.test(c)) expect(new RegExp(`\\.${c}(?![\\w-])`).test(css), `${t.id}:${f}:${c}`).toBe(true);
+      for (const f of ["tag.hbs", "author.hbs"]) for (const m of String(files.get(f)).matchAll(/class="([^"]*)"/g)) for (const c of m[1].split(/\s+/)) if (/^gb-[a-z0-9-]+$/.test(c) && !/^(gb-s-.+|gb-bg-none|gb-code-.+|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-.+|gb-pcols-.+|gb-plans|gb-has-toc|gb-wl-copy|gb-wl-form)$/.test(c)) expect(new RegExp(`\\.${c}(?![\\w-])`).test(css), `${t.id}:${f}:${c}`).toBe(true);
     });
   }
+});
+
+describe("right-to-left readiness (FR-I18N-04)", () => {
+  /** Physical left/right properties break RTL layouts. Use logical ones (margin-inline-start, inset-inline-end, text-align:start…). */
+  const PHYSICAL = /(?:^|[;{}\s])(?:margin-left|margin-right|padding-left|padding-right|border-left|border-right|border-top-left-radius|border-top-right-radius|left|right|float|text-align\s*:\s*(?:left|right)|clear\s*:\s*(?:left|right))\s*[:]/g;
+  const allSections = () => { let t = createFromTemplate("blank", "T", "t"); for (const def of registry.values()) { if (def.global) continue; for (const page of PAGE_TYPES) { if (def.pages.includes("*") || def.pages.includes(page)) { t = applyCommand(t, { op: "addSection", page, type: def.type }); break; } } } return t; };
+  it("no section or base style uses a physical left/right property", () => {
+    const css = buildTheme(allSections()).files.get("assets/css/screen.css") as string;
+    const hits = [...css.matchAll(PHYSICAL)].map((m) => m[0].trim()); expect([...new Set(hits)]).toEqual([]);
+    // shorthand padding/margin with four DIFFERENT values is also direction-dependent
+    const four = [...css.matchAll(/(?:padding|margin)\s*:\s*([^;}{]+)/g)].map((m) => m[1].trim().split(/\s+/)).filter((p) => p.length === 4 && p[1] !== p[3]).map((p) => p.join(" "));
+    expect(four).toEqual([]);
+  });
+  it("declares dir=rtl on the document when enabled and ltr otherwise", () => {
+    const t = createTheme("T", "t"); expect(buildTheme(t).files.get("default.hbs") as string).toContain('dir="ltr"');
+    const r = applyCommand(t, { op: "updateDesign", patch: { rtl: true } }); expect(buildTheme(r).files.get("default.hbs") as string).toContain('dir="rtl"');
+  });
 });

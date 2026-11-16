@@ -37,6 +37,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   assert((await p.locator(".sections").nth(1).locator("> li:not(.layers-wrap)").count()) > 5, "starter arrives with many editable sections");
   // edit inline on a starter, as a real user would
   await fr.locator(".gb-hero-title").dblclick(); await fr.locator(".gb-hero-title").evaluate((el) => { el.textContent = ""; }); await p.keyboard.type("Our own headline"); await p.keyboard.press("Enter");
+  await fr.locator(".gb-hero-title", { hasText: "Our own headline" }).waitFor();
+  await fr.locator(".gb-hero-title[contenteditable]").waitFor({ state: "detached" }); // the editor saved and reloaded the preview (the typed text alone appears instantly)
   await fr.locator(".gb-hero-title", { hasText: "Our own headline" }).waitFor(); assert(true, "starter content is editable in place");
   const bg = await fr.locator("body").evaluate((el) => getComputedStyle(el.ownerDocument.documentElement).getPropertyValue("--gb-brand").trim()); assert(bg === "#4f46e5", "starter's own brand colour is applied");
 

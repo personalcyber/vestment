@@ -46,6 +46,7 @@ function ghostEnv(assetBase: string) {
   hb.registerHelper("url", function (this: any) { return this.url ?? ""; });
   hb.registerHelper("encode", (s: string) => encodeURIComponent(String(s ?? "")));
   hb.registerHelper("plural", (n: number, o: any) => (n === 1 ? o.hash.singular : o.hash.plural).replace("%", String(n)));
+  hb.registerHelper("page_url", (n: number) => `/page/${n}/`);
   hb.registerHelper("pagination", () => new hb.SafeString('<a href="#">Older posts</a>'));
   return hb;
 }
@@ -62,7 +63,7 @@ export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { 
   if (!d.posts.length) d.posts = [];
   const tpl = (files.get(PAGE_TEMPLATE[page]) as string).replace(/^\{\{!< default\}\}\s*/, "");
   const ctx: any = { __page: page, posts: d.posts, navigation: d.navigation, secondary_navigation: d.secondary_navigation ?? d.navigation.slice(1),
-    pagination: { page: 1, pages: 2, total: 12 }, meta_title: `${theme.name} — preview`, statusCode: 404 };
+    pagination: { page: 1, pages: 2, total: 12, next: 2, prev: null }, meta_title: `${theme.name} — preview`, statusCode: 404 };
   const first = d.posts[0] ?? sample.posts[0];
   if (page === "post" || page === "page") ctx.post = first;
   if (page === "tag") ctx.tag = first.primary_tag ?? sample.posts[0].primary_tag;

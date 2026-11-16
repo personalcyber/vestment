@@ -47,7 +47,7 @@ export const timeline: SectionDef<typeof TimelineSchema> = {
     const items = s.items.map((i) => `<li><span class="gb-when">${esc(i.when)}</span><h3>${esc(i.title)}</h3>${i.text ? `<p class="gb-muted">${esc(i.text)}</p>` : ""}</li>`).join("");
     return wrap("timeline", s, ctx, `${head(s, ctx)}<ol class="gb-timeline">${items}</ol>`, id);
   },
-  css: `.gb-timeline{list-style:none;margin:0 auto;padding:0 0 0 1.5rem;max-width:40rem;border-inline-start:2px solid var(--gb-line)}.gb-timeline li{position:relative;padding:0 0 1.75rem 1rem}
+  css: `.gb-timeline{list-style:none;margin:0 auto;padding:0;padding-inline-start:1.5rem;max-width:40rem;border-inline-start:2px solid var(--gb-line)}.gb-timeline li{position:relative;padding:0;padding-block-end:1.75rem;padding-inline-start:1rem}
 .gb-timeline li::before{content:"";position:absolute;inset-inline-start:-1.95rem;top:.35rem;width:.75rem;height:.75rem;border-radius:50%;background:var(--gb-brand)}.gb-when{color:var(--gb-brand);font-weight:700}.gb-timeline h3{margin:.2rem 0}`,
 };
 

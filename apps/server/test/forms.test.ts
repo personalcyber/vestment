@@ -1,0 +1,148 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { createServer, type Server } from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import { openDb } from "../src/db.ts";
+
+const KEY = "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32);
+const members: any[] = []; let memberMode: "ok" | "exists" | "fail" = "ok"; let mock: Server; let siteUrl = "";
+beforeAll(async () => {
+  mock = createServer(async (req, res) => { const ch: Buffer[] = []; for await (const c of req) ch.push(c as Buffer); const raw = Buffer.concat(ch).toString(); res.setHeader("content-type", "application/json");
+    if (req.method === "POST" && req.url?.includes("/members/")) { members.push(JSON.parse(raw).members[0]); if (memberMode === "exists") { res.statusCode = 422; return res.end(JSON.stringify({ errors: [{ message: "Member already exists. Attempting to add member with existing email address" }] })); } if (memberMode === "fail") { res.statusCode = 500; return res.end(JSON.stringify({ errors: [{ message: "boom" }] })); } return res.end("{}"); }
+    if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }] })); res.end("{}"); });
+  await new Promise<void>((r) => mock.listen(0, "127.0.0.1", r)); siteUrl = `http://127.0.0.1:${(mock.address() as any).port}`;
+});
+afterAll(() => { mock.close(); });
+beforeEach(() => { members.length = 0; memberMode = "ok"; });
+
+let visitor = 0;
+async function boot(opts: { publicUrl?: string; trustProxy?: boolean; withSite?: boolean } = {}) {
+  const db = openDb(":memory:"); const app = createApp({ db, kek: randomBytes(32), dataDir: mkdtempSync(join(tmpdir(), "gb-frm-")), publicUrl: opts.publicUrl, trustProxy: opts.trustProxy ?? true });
+  let cookie = "";
+  const api = async (method: string, path: string, body?: unknown) => { const h: Record<string, string> = cookie ? { cookie, "x-gb-csrf": "1" } : {}; if (body !== undefined) h["content-type"] = "application/json";
+    const res = await app.request(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0]; return res; };
+  await api("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+  const site = opts.withSite === false ? undefined : await (await api("POST", "/api/sites", { name: "Blog", ghostUrl: siteUrl, adminKey: KEY })).json();
+  const theme = await (await api("POST", "/api/themes", { name: "Forms", siteId: site?.id })).json();
+  const add = async (type: string, settings: Record<string, unknown> = {}) => { const r = await (await api("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "addSection", page: "home", type, settings }] })).json(); return r.theme.pages.home.at(-1); };
+  const post = (formId: string, body: unknown, h: Record<string, string> = {}, ct = "application/json") => app.request(`/f/${formId}`, { method: "POST", headers: { "content-type": ct, accept: "application/json", "x-forwarded-for": `10.0.${Math.floor(++visitor / 250)}.${visitor % 250}`, ...h }, body: ct === "application/json" ? JSON.stringify(body) : (body as string) });
+  const rows = (formId: string) => db.prepare("SELECT * FROM submissions WHERE form_id=? ORDER BY created, id").all(formId) as any[];
+  return { app, api, db, site, theme, add, post, rows };
+}
+const GOOD = { name: "Ada Lovelace", email: "ada@example.com", message: "Hello there" };
+
+describe("form ingest", () => {
+  it("stores a valid submission, replies with the section's message, and needs no login", async () => {
+    const { add, post, rows } = await boot(); const f = await add("form", { successMessage: "Got it, thanks!" }); const id = f.settings.formId;
+    const r = await post(id, GOOD); expect(r.status).toBe(200); expect(await r.json()).toMatchObject({ ok: true, message: "Got it, thanks!" });
+    expect(rows(id)).toHaveLength(1); expect(JSON.parse(rows(id)[0].data)).toEqual({ name: "Ada Lovelace", email: "ada@example.com", message: "Hello there" });
+  });
+  it("accepts JSON, urlencoded and multipart, and answers a plain browser post with a page or a redirect", async () => {
+    const { add, post, rows } = await boot(); const id = (await add("form")).settings.formId;
+    expect((await post(id, new URLSearchParams(GOOD).toString(), { accept: "text/html" }, "application/x-www-form-urlencoded")).headers.get("content-type")).toContain("text/html");
+    const fd = new FormData(); for (const [k, v] of Object.entries(GOOD)) fd.set(k, v);
+    const mp = await (async () => { const req = new Request("http://x/f", { method: "POST", body: fd }); return { ct: req.headers.get("content-type")!, body: await req.text() }; })();
+    expect((await post(id, mp.body, {}, mp.ct)).status).toBe(200); expect((await post(id, "plain text", {}, "text/plain")).status).toBe(415); expect(rows(id)).toHaveLength(2);
+    const red = await add("form", { redirectUrl: "/thanks/" }); const rr = await post(red.settings.formId, new URLSearchParams(GOOD).toString(), { accept: "text/html" }, "application/x-www-form-urlencoded");
+    expect(rr.status).toBe(303); expect(rr.headers.get("location")).toBe("/thanks/");
+    expect((await (await post(id, new URLSearchParams({ ...GOOD, name: "<img src=x onerror=alert(1)>" }).toString(), { accept: "text/html" }, "application/x-www-form-urlencoded")).text())).not.toContain("onerror");
+  });
+  it("validates against the form's own definition and stores nothing it didn't ask for", async () => {
+    const { add, post, rows } = await boot();
+    const f = await add("form", { fields: [{ label: "Name", type: "text", required: true }, { label: "Email", type: "email", required: true }, { label: "Topic", type: "select", options: ["Sales", "Support"], required: true }, { label: "Phone", type: "tel" }, { label: "Agree", type: "checkbox", required: true }] }); const id = f.settings.formId;
+    const ok = { name: "A", email: "a@b.co", topic: "Sales", phone: "+1 (555) 010-0000", agree: "yes" };
+    for (const [bad, field] of [[{ name: "" }, "name"], [{ email: "not-an-email" }, "email"], [{ topic: "Hacking" }, "topic"], [{ phone: "call me" }, "phone"], [{ agree: "" }, "agree"], [{ name: "x".repeat(2001) }, "name"], [{ email: "a".repeat(250) + "@b.co" }, "email"]] as const) {
+      const r = await post(id, { ...ok, ...bad }); expect(r.status, JSON.stringify(bad)).toBe(400); expect(Object.keys((await r.json()).fields)).toContain(field);
+    }
+    expect(rows(id)).toHaveLength(0);
+    expect((await post(id, { ...ok, injected: "evil", _admin: "1" })).status).toBe(200); expect(Object.keys(JSON.parse(rows(id)[0].data)).sort()).toEqual(["agree", "email", "name", "phone", "topic"]);
+    expect((await post(id, "{not json")).status).toBe(400); expect((await post(id, [1, 2])).status).toBe(400);
+  });
+  it("silently drops honeypot hits, hides unknown/removed forms, and ignores forged ids", async () => {
+    const { add, post, rows, api, theme } = await boot(); const f = await add("form"); const id = f.settings.formId;
+    const r = await post(id, { ...GOOD, _hp: "i am a bot" }); expect(r.status).toBe(200); expect((await r.json()).ok).toBe(true); expect(rows(id)).toHaveLength(0);
+    for (const bad of ["f_" + "0".repeat(20), "nope", "../etc/passwd", "f_" + "a".repeat(19)]) expect((await post(bad, GOOD)).status, bad).toBe(404);
+    await api("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "removeSection", page: "home", id: f.id }] }); expect((await post(id, GOOD)).status).toBe(404); // removed from the theme -> closed
+  });
+  it("caps request size", async () => {
+    const { add, post } = await boot(); const id = (await add("form")).settings.formId;
+    expect((await post(id, { ...GOOD, message: "x".repeat(25_000) })).status).toBe(413); expect((await post(id, GOOD, { "content-length": "999999" })).status).toBe(413);
+  });
+  it("rate-limits per visitor and per form; a different visitor is unaffected; the address is only ever stored hashed", async () => {
+    const t = await boot(); const id = (await t.add("form")).settings.formId; const same = { "x-forwarded-for": "1.1.1.1" };
+    for (let i = 0; i < 5; i++) expect((await t.post(id, GOOD, same)).status).toBe(200);
+    const limited = await t.post(id, GOOD, same); expect(limited.status).toBe(429); expect(limited.headers.get("retry-after")).toBe("60"); expect((await limited.json()).error).toMatch(/wait a minute/);
+    expect((await t.post(id, GOOD, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
+    const rows = t.db.prepare("SELECT ip_hash FROM submissions").all() as any[]; expect(rows.every((r) => /^[a-f0-9]{16}$/.test(r.ip_hash))).toBe(true); expect(JSON.stringify(rows)).not.toContain("1.1.1.1");
+  });
+  it("ignores spoofed X-Forwarded-For unless the operator says a proxy is trusted", async () => {
+    const u = await boot({ trustProxy: false }); const id = (await u.add("form")).settings.formId;
+    for (let i = 0; i < 5; i++) expect((await u.post(id, GOOD, { "x-forwarded-for": `9.9.9.${i}` })).status).toBe(200); // pretending to be 5 visitors does not help
+    expect((await u.post(id, GOOD, { "x-forwarded-for": "8.8.8.8" })).status).toBe(429);
+  });
+  it("applies an origin policy and answers CORS preflight only for connected sites", async () => {
+    const { add, post, rows } = await boot({ publicUrl: "https://edit.example.com" }); const id = (await add("form")).settings.formId; const siteOrigin = siteUrl;
+    const ok = await post(id, GOOD, { origin: siteOrigin }); expect(ok.status).toBe(200); expect(ok.headers.get("access-control-allow-origin")).toBe(siteOrigin); expect(ok.headers.get("vary")).toBe("Origin");
+    expect((await post(id, GOOD, { origin: "https://evil.example" })).status).toBe(403); expect((await post(id, GOOD, { origin: "https://evil.example" })).headers.get("access-control-allow-origin")).toBeNull();
+    expect((await post(id, { ...GOOD, email: "n@b.co" }, { origin: "null" })).status).toBe(200); expect(rows(id)).toHaveLength(2);
+    const pre = (origin: string) => ({ method: "OPTIONS", headers: { origin, "access-control-request-method": "POST" } });
+    const { app } = await boot({}); void app;
+    const b = await boot({}); const bid = (await b.add("form")).settings.formId; const ok2 = await b.app.request(`/f/${bid}`, pre(siteUrl)); expect(ok2.status).toBe(204); expect(ok2.headers.get("access-control-allow-methods")).toContain("POST");
+    expect((await b.app.request(`/f/${bid}`, pre("https://evil.example"))).status).toBe(403);
+  });
+  it("lets the owner list, export (formula-safe), and delete submissions; blocks everyone else", async () => {
+    const { add, post, api, app, theme } = await boot(); const f = await add("form"); const id = f.settings.formId;
+    await post(id, { ...GOOD, name: "=HYPERLINK(\"http://evil\",\"x\")", message: 'He said "hi", twice' }, { "x-forwarded-for": "1.1.1.1" }); await post(id, { ...GOOD, email: "b@b.co", name: "+SUM(1)" });
+    expect((await app.request(`/api/forms/${id}/submissions`)).status).toBe(401); expect((await app.request(`/api/forms/${id}/export.csv`)).status).toBe(401);
+    expect(await (await api("GET", `/api/themes/${theme.id}/forms`)).json()).toEqual([expect.objectContaining({ formId: id, type: "form", count: 2 })]);
+    const list = await (await api("GET", `/api/forms/${id}/submissions?limit=1`)).json(); expect(list.total).toBe(2); expect(list.items).toHaveLength(1); expect(list.fields.map((x: any) => x.label)).toEqual(["Name", "Email", "Message"]);
+    const csv = await api("GET", `/api/forms/${id}/export.csv`); expect(csv.headers.get("content-type")).toContain("text/csv"); const bytes = new Uint8Array(await csv.arrayBuffer()); expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // BOM so Excel reads UTF-8
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toContain('"Submitted","Name","Email","Message"'); expect(text).toContain(`"'=HYPERLINK(""http://evil"",""x"")"`); expect(text).toContain(`"'+SUM(1)"`); expect(text).toContain('"He said ""hi"", twice"'); expect(text).not.toMatch(/,"=HYPERLINK|,"\+SUM/);
+    expect((await api("GET", "/api/forms/not-a-form/submissions")).status).toBe(404);
+    expect((await api("DELETE", `/api/forms/${id}/submissions/${list.items[0].id}`)).status).toBe(200); expect((await (await api("GET", `/api/forms/${id}/submissions`)).json()).total).toBe(1);
+    expect(await (await api("DELETE", `/api/forms/${id}/submissions`)).json()).toEqual({ removed: 1 }); expect((await (await api("GET", `/api/forms/${id}/submissions`)).json()).total).toBe(0);
+    expect(await (await api("GET", "/api/audit")).text()).not.toContain("Ada"); // submissions are never written to the audit log
+  });
+});
+
+describe("waitlist", () => {
+  it("assigns positions, deduplicates by email, and adds Ghost members with the chosen label", async () => {
+    const { add, post, rows } = await boot(); const w = await add("waitlist", { memberLabel: "launch-list", askName: true }); const id = w.settings.formId;
+    expect(await (await post(id, { email: "One@Example.com", name: "One" })).json()).toMatchObject({ ok: true, position: 1 });
+    expect(await (await post(id, { email: "two@example.com" })).json()).toMatchObject({ position: 2 });
+    expect(await (await post(id, { email: "ONE@example.com" })).json()).toMatchObject({ position: 1 }); // same person: same place, no duplicate
+    expect(rows(id)).toHaveLength(2); expect(members).toHaveLength(2); expect(members[0]).toEqual({ email: "one@example.com", name: "One", labels: [{ name: "launch-list" }] });
+    expect(rows(id).map((r) => r.member_status)).toEqual(["created", "created"]);
+    expect((await post(id, { email: "bad" })).status).toBe(400); expect((await post(id, {})).status).toBe(400);
+  });
+  it("keeps the signup even when Ghost refuses, and records what happened", async () => {
+    const { add, post, rows } = await boot(); const id = (await add("waitlist")).settings.formId;
+    memberMode = "exists"; await post(id, { email: "a@b.co" }); memberMode = "fail"; const r = await post(id, { email: "c@d.co" }); expect(r.status).toBe(200); // the visitor never sees Ghost's trouble
+    expect(rows(id).map((x) => x.member_status)).toEqual(["exists", "failed"]);
+    const none = await boot({ withSite: false }); const nid = (await none.add("waitlist")).settings.formId; await none.post(nid, { email: "z@z.co" }); expect(none.rows(nid)[0].member_status).toBe("no_site");
+  });
+  it("shows a public count only when the section opts in", async () => {
+    const { add, post, app } = await boot(); const on = (await add("waitlist", { showCount: true })).settings.formId; const off = (await add("waitlist")).settings.formId;
+    await post(on, { email: "a@b.co" }); await post(on, { email: "b@b.co" }); await post(off, { email: "c@b.co" });
+    expect(await (await app.request(`/f/${on}/count`)).json()).toEqual({ count: 2 }); expect(await (await app.request(`/f/${off}/count`)).json()).toEqual({ count: null }); expect(await (await app.request(`/f/f_${"1".repeat(20)}/count`)).json()).toEqual({ count: null });
+    expect((await app.request(`/f/${on}/count`, { headers: { origin: "https://evil.example" } })).status).toBe(403);
+  });
+});
+
+describe("public URL and deploys", () => {
+  it("bakes the public URL into exports, warns deploys when it is missing, and exposes config", async () => {
+    const withUrl = await boot({ publicUrl: "https://edit.example.com/" }); await withUrl.add("form");
+    expect(await (await withUrl.api("GET", "/api/config")).json()).toEqual({ publicUrl: "https://edit.example.com" });
+    const zip = new Uint8Array(await (await withUrl.api("GET", `/api/themes/${withUrl.theme.id}/export.zip`)).arrayBuffer()); const { unzipSync } = await import("fflate");
+    expect(new TextDecoder().decode(unzipSync(zip)["home.hbs"])).toMatch(/action="https:\/\/edit\.example\.com\/f\/f_[a-f0-9]{20}"/);
+    const d1 = await (await withUrl.api("POST", `/api/themes/${withUrl.theme.id}/deploy`, { confirmReplace: true })).json(); expect(d1.steps.find((s: any) => s.name === "building").note).toBeUndefined();
+    const none = await boot(); await none.add("waitlist"); expect(await (await none.api("GET", "/api/config")).json()).toEqual({ publicUrl: null });
+    const d2 = await (await none.api("POST", `/api/themes/${none.theme.id}/deploy`, { confirmReplace: true })).json(); expect(d2.status).toBe("done");
+    expect(d2.steps.find((s: any) => s.name === "building").note).toMatch(/GHOSTBUILDER_PUBLIC_URL/);
+    const v = await (await none.api("POST", `/api/themes/${none.theme.id}/validate`, {})).json(); expect(v.ok).toBe(true); expect(v.buildWarnings.join()).toMatch(/public URL/);
+  });
+});

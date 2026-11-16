@@ -72,6 +72,9 @@ export const ghost = {
     return (r?.posts ?? []).map((p: any) => String(p.id));
   },
   deleteEntity: (c: GhostConn, kind: "posts" | "tags", id: string) => call(c, `/${kind}/${encodeURIComponent(id)}/`, { method: "DELETE" }),
+  /** Add a member (e.g. a waitlist signup) with a label so they can be emailed from Ghost later. */
+  createMember: (c: GhostConn, m: { email: string; name?: string; label: string }) =>
+    call(c, "/members/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ members: [{ email: m.email, ...(m.name ? { name: m.name } : {}), labels: m.label ? [{ name: m.label }] : [] }] }) }),
   themes: (c: GhostConn) => call(c, "/themes/"),
   /** Write settings (navigation, accent_color…). Values are stored by Ghost as strings. */
   async putSettings(c: GhostConn, settings: Record<string, string>, altAuth?: string) {

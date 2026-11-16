@@ -9,6 +9,8 @@ export interface RenderCtx {
   img(ref: unknown): string;
   /** Preview mode adds data-gb-* attributes for click-in-place editing. */
   preview: boolean;
+  /** Base URL of the editor's public form endpoint ("" in preview = same origin). Undefined when not configured. */
+  formEndpoint?: string;
   /** The page type currently being rendered (header/footer render with "home"). */
   page: "home" | "posts" | "post" | "page" | "tag" | "author" | "error";
 }
@@ -21,6 +23,8 @@ export interface SectionDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
   pages: ("*" | "home" | "posts" | "post" | "page" | "tag" | "author" | "error")[];
   /** Global sections (header/footer) are not placed in page lists. */
   global?: boolean;
+  /** Needs the editor's public endpoint at runtime (forms, waitlists). */
+  needsEndpoint?: boolean;
   schema: T;
   render(s: z.infer<T>, ctx: RenderCtx, id?: string): string;
   css?: string;

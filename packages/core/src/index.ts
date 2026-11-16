@@ -7,3 +7,4 @@ export { registry, getDef, defaultsFor } from "./registry.ts";
 export { uid, esc, menuUrl, redirectRegex } from "./util.ts";
 export { describeFields, type FieldInfo } from "./introspect.ts";
 export { TEMPLATES, templateInfos, createFromTemplate, type TemplateInfo } from "./templates.ts";
+export { fieldNames, type FormField } from "./forms.ts";
