@@ -49,4 +49,11 @@ describe("applyCalendars", () => {
     expect((t.pages.home as any[]).find((s) => s.type === "calendar-month").settings.events).toEqual(["2027-03-01 | Mine"]);
     expect(applyCalendars(t, () => undefined)).toEqual(t);
   });
+  it("limits how many feed events the list takes, soonest first, not counting its own", () => {
+    let t = createTheme("G", "g");
+    t = applyCommand(t, { op: "addSection", page: "home", type: "event-list", settings: { googleCalendar: "a@b.com", googleLimit: 2 } } as any);
+    const feed = [1, 2, 3, 4].map((d) => ({ date: `2027-03-0${d}`, endDate: `2027-03-0${d}`, time: "", title: `E${d}`, place: "", url: "" }));
+    const items = (applyCalendars(t, () => feed, new Date("2027-03-01")).pages.home as any[]).find((s) => s.type === "event-list").settings.items;
+    expect(items.filter((i: any) => /^E/.test(i.title)).map((i: any) => i.title)).toEqual(["E1", "E2"]);
+  });
 });
