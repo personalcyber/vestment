@@ -8,7 +8,8 @@ import { formMarkup, FormFields } from "./forms.ts";
 // ---- Event list ----
 const EventListSchema = Common.extend({
   title: z.string().default("Upcoming events"), titleLevel: lvl.default(2), hidePast: z.boolean().default(true), emptyText: z.boolean().default(true),
-  items: z.array(z.object({ date: DateStr, time: z.string().max(40).default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), tag: z.string().max(30).default("") })).max(40)
+  googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
+  items: z.array(z.object({ date: DateStr, time: z.string().max(40).default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), tag: z.string().max(30).default("") })).max(400)
     .default([{ date: "2027-03-12", time: "7:00 pm", title: "Community meetup", place: "Town Hall", url: "", tag: "Meetup" }, { date: "2027-04-02", time: "10:00 am", title: "Spring workshop", place: "Online", url: "", tag: "Workshop" }, { date: "2027-05-21", time: "6:30 pm", title: "Annual gathering", place: "The Old Mill", url: "", tag: "" }]),
 });
 export const eventList: SectionDef<typeof EventListSchema> = {
@@ -44,7 +45,8 @@ const CalSchema = Common.extend({
   title: z.string().default(""), titleLevel: lvl.default(2), year: z.number().int().min(2000).max(2100).default(2027), month: z.number().int().min(1).max(12).default(3), weekStart: z.enum(["sunday", "monday"]).default("monday"),
   months: z.number().int().min(1).max(4).default(4).describe("How many months to flip through, starting with this one (1 = a single month, up to the current month plus 3 more)."),
   followToday: z.boolean().default(true).describe("Open on the visitor's current month and highlight today. The calendar then covers 12 months from the start month above; set that a little before today."),
-  events: z.array(z.string().max(200)).max(60).default(["2027-03-12 | Community meetup", "2027-03-26 | Book club"]).describe("One per line: YYYY-MM-DD | Title | optional link"),
+  googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
+  events: z.array(z.string().max(200)).max(400).default(["2027-03-12 | Community meetup", "2027-03-26 | Book club"]).describe("One per line: YYYY-MM-DD | Title | optional link"),
 });
 export const calendarMonth: SectionDef<typeof CalSchema> = {
   type: "calendar-month", label: "Month calendar", category: "Events", pages: ["*"], schema: CalSchema,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { SectionDef } from "./types.ts";
 import { esc, url } from "../util.ts";
-import { button, IconField, IconPosField } from "./helpers.ts";
+import { button, iconSvg, IconField, IconPosField } from "./helpers.ts";
 
 const HeaderSchema = z.object({
   logoText: z.string().default(""),
@@ -93,8 +93,10 @@ export const header: SectionDef<typeof HeaderSchema> = {
 @media(max-width:720px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin{display:none}}`,
 };
 
-const SOCIALS = ["twitter", "facebook", "instagram", "youtube", "linkedin", "github", "mastodon", "tiktok"] as const;
-const SOCIAL_LABEL: Record<string, string> = { twitter: "X", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", github: "GitHub", mastodon: "Mastodon", tiktok: "TikTok" };
+const SOCIALS = ["twitter", "facebook", "instagram", "youtube", "linkedin", "github", "mastodon", "tiktok", "twitch", "dribbble", "email", "website"] as const;
+const SOCIAL_LABEL: Record<string, string> = { twitter: "X", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", github: "GitHub", mastodon: "Mastodon", tiktok: "TikTok", twitch: "Twitch", dribbble: "Dribbble", email: "Email", website: "Website", rss: "RSS" };
+/** Icon-set names for each network (the set has no Mastodon or TikTok marks, so those use a close stand-in). */
+const SOCIAL_ICON: Record<string, string> = { twitter: "twitter", facebook: "facebook", instagram: "instagram", youtube: "youtube", linkedin: "linkedin", github: "github", mastodon: "at-sign", tiktok: "music-2", twitch: "twitch", dribbble: "dribbble", email: "mail", website: "globe", rss: "rss" };
 const FooterSchema = z.object({
   text: z.string().default(""),
   showMenu: z.boolean().default(true),
@@ -110,7 +112,17 @@ const FooterSchema = z.object({
   showLogo: z.boolean().default(true).describe("Show the site logo or name above the blurb (Brand layout)."),
   showPrimaryMenu: z.boolean().default(true).describe("Also list the main navigation as a column (Brand layout)."),
   primaryTitle: z.string().default("Explore"), secondaryTitle: z.string().default("More"),
-  twitter: z.string().default(""), facebook: z.string().default(""), instagram: z.string().default(""), youtube: z.string().default(""), linkedin: z.string().default(""), github: z.string().default(""), mastodon: z.string().default(""), tiktok: z.string().default(""),
+  twitter: z.string().default(""), facebook: z.string().default(""), instagram: z.string().default(""), youtube: z.string().default(""), linkedin: z.string().default(""), github: z.string().default(""), mastodon: z.string().default(""), tiktok: z.string().default(""), twitch: z.string().default(""), dribbble: z.string().default(""),
+  email: z.string().default("").describe("An email address; it becomes a mail link."), website: z.string().default(""),
+  socialStyle: z.enum(["text", "icons", "both"]).default("text").describe("text: names only. icons: round logos only. both: logo and name."),
+  socialShape: z.enum(["plain", "circle", "square"]).default("plain").describe("A background behind each icon."),
+  socialSize: z.enum(["small", "normal", "large"]).default("normal"),
+  socialTitle: z.string().default("").describe("A small heading above the social links (Brand layout), like Follow us."),
+  textAlign: z.enum(["auto", "start", "center", "end"]).default("auto").describe("Where the text sits in the simple, newsletter and minimal layouts."),
+  fontSize: z.enum(["small", "normal", "large"]).default("normal"),
+  linkStyle: z.enum(["plain", "underline", "hover"]).default("plain").describe("plain: links look like text. underline: always underlined. hover: underlined when pointed at."),
+  columnRatio: z.enum(["wide", "equal"]).default("wide").describe("Brand and columns layouts: wide gives the first column twice the room."),
+  baseDivider: z.boolean().default(true).describe("A line above the copyright row (Brand layout)."),
   rss: z.boolean().default(false).describe("Add an RSS link to the social links."),
   backToTop: z.boolean().default(false).describe("Add a 'Back to top' link."),
   newsletterTitle: z.string().default("Stay in the loop"), newsletterText: z.string().default("New posts, straight to your inbox."), newsletterButton: z.string().default("Subscribe"),
@@ -123,11 +135,12 @@ export const footer: SectionDef<typeof FooterSchema> = {
     const band = s.layout === "newsletter" ? `<div class="gb-fnews"><div class="gb-fnews-copy"><p class="gb-fnews-title">${esc(s.newsletterTitle)}</p>${s.newsletterText ? `<p class="gb-muted">${esc(s.newsletterText)}</p>` : ""}</div><form class="gb-form gb-fnews-form" data-members-form="subscribe" data-members-label="footer"><label class="gb-sr" for="gb-fe-${k}">Email</label><input id="gb-fe-${k}" data-members-email type="email" required placeholder="you@example.com" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(s.newsletterButton)}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(ctx.t("Thanks"))}</p><p class="gb-err" data-members-error></p></form></div>` : "";
     const text = `<p class="gb-footer-text">${s.text ? esc(s.text) : "&copy; {{date format=\"YYYY\"}} {{@site.title}}"}</p>`;
     const secondary = `{{navigation type="secondary"}}`;
-    const links = SOCIALS.filter((n) => s[n].trim()).map((n) => `<li><a href="${url(s[n])}" rel="me noopener" target="_blank">${SOCIAL_LABEL[n]}</a></li>`).join("") + (s.rss ? `<li><a href="{{@site.url}}/rss/">RSS</a></li>` : "");
-    const social = links ? `<ul class="gb-fsocial" aria-label="${esc(ctx.t("Follow"))}">${links}</ul>` : "";
+    const soc = (n: string, href: string, ext: boolean) => { const label = ctx.t(SOCIAL_LABEL[n]); const ic = s.socialStyle === "text" ? "" : iconSvg(SOCIAL_ICON[n]); const txt = s.socialStyle === "icons" ? `<span class="gb-sr">${esc(label)}</span>` : esc(label); return `<li><a class="gb-fsl" href="${href}"${ext ? ' rel="me noopener" target="_blank"' : ""}>${ic}${txt}</a></li>`; };
+    const links = SOCIALS.filter((n) => s[n].trim()).map((n) => soc(n, n === "email" ? url(/^mailto:/i.test(s.email.trim()) ? s.email : `mailto:${s.email.trim()}`) : url(s[n]), n !== "email")).join("") + (s.rss ? soc("rss", "{{@site.url}}/rss/", false) : "");
+    const social = links ? `${s.socialTitle && s.layout === "brand" ? `<p class="gb-fcol-title gb-fsoc-title">${esc(s.socialTitle)}</p>` : ""}<ul class="gb-fsocial gb-fss-${s.socialStyle} gb-fsh-${s.socialShape} gb-fsz-${s.socialSize}" aria-label="${esc(ctx.t("Follow"))}">${links}</ul>` : "";
     const top = s.backToTop ? `<a class="gb-ftop" href="#">${esc(ctx.t("Back to top"))}</a>` : "";
     const credit = s.poweredBy ? `<a class="gb-muted" href="https://ghost.org" target="_blank" rel="noopener">Powered by Ghost</a>` : "";
-    const cls = `gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.contentWidth} gb-fsp-${s.spacing} gb-fms-${s.menuStyle}`;
+    const cls = `gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.contentWidth} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}`;
     const attr = ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : "";
     if (s.layout === "brand") {
       const blurb = s.description ? esc(s.description) : "{{@site.description}}";
@@ -158,6 +171,17 @@ ${social}${top}${credit}</div></footer>`;
 .gb-fbase{margin-block-start:2rem;padding-block-start:1.25rem;border-top:1px solid var(--gb-line);font-size:.9rem}
 .gb-fbrand{display:inline-block;font-family:var(--gb-font-h);font-weight:700;font-size:1.3rem;color:var(--gb-text);text-decoration:none}.gb-fbrand img{display:block;height:32px;width:auto}
 .gb-fblurb{margin:.5rem 0 0;max-width:32rem}.gb-fcol-title{margin:0 0 .75rem;font-weight:600;color:var(--gb-text);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
+.gb-fta-auto{--gb-fta:auto}.gb-fta-start .gb-footer-inner{justify-content:flex-start;text-align:start}.gb-fta-center .gb-footer-inner{justify-content:center;text-align:center}.gb-fta-end .gb-footer-inner{justify-content:flex-end;text-align:end}
+.gb-ffs-small{font-size:.85rem}.gb-ffs-normal{font-size:1rem}.gb-ffs-large{font-size:1.1rem}
+.gb-fls-plain a{text-decoration:none}.gb-fls-underline a{text-decoration:underline;text-underline-offset:.2em}.gb-fls-hover a{text-decoration:none}.gb-fls-hover a:hover{text-decoration:underline;text-underline-offset:.2em}
+.gb-fcr-wide{--gb-fcr:2fr}.gb-fl-brand.gb-fcr-equal .gb-footer-inner:not(.gb-fbase),.gb-fl-columns.gb-fcr-equal .gb-footer-inner{grid-template-columns:1fr 1fr 1fr}.gb-fnobase .gb-fbase{border-top:0;padding-block-start:0}
+.gb-fsocial{flex-wrap:wrap;gap:.5rem 1rem}.gb-fsl{display:inline-flex;align-items:center;gap:.45em;text-decoration:none}.gb-fsoc-title{margin-block:1rem .5rem}
+.gb-fss-icons,.gb-fss-both{gap:.5rem}.gb-fsocial .gb-ico{width:1.25em;height:1.25em;vertical-align:middle}
+.gb-fsz-small .gb-ico{width:1.05em;height:1.05em}.gb-fsz-normal .gb-ico{width:1.25em;height:1.25em}.gb-fsz-large .gb-ico{width:1.6em;height:1.6em}
+.gb-fsh-plain .gb-fsl{padding:.25rem}.gb-fss-text.gb-fsh-plain .gb-fsl{padding:0}
+.gb-fsh-circle .gb-fsl,.gb-fsh-square .gb-fsl{padding:.55rem;background:var(--gb-surface);border:1px solid var(--gb-line);color:var(--gb-text)}.gb-fsh-circle .gb-fsl{border-radius:50%}.gb-fsh-square .gb-fsl{border-radius:calc(var(--gb-radius)/1.5)}
+.gb-fss-both.gb-fsh-circle .gb-fsl,.gb-fss-both.gb-fsh-square .gb-fsl{padding:.4rem .9rem;border-radius:2rem}.gb-fss-both.gb-fsh-square .gb-fsl{border-radius:calc(var(--gb-radius)/1.5)}
+.gb-fsh-circle .gb-fsl:hover,.gb-fsh-square .gb-fsl:hover{background:var(--gb-brand);border-color:var(--gb-brand);color:var(--gb-on-brand)}
 .gb-fsocial a:hover,.gb-footer ul a:hover,.gb-ftop:hover{color:var(--gb-text)}.gb-ftop{text-decoration:none}
 @media(max-width:720px){.gb-fl-columns .gb-footer-inner,.gb-fl-brand .gb-footer-inner:not(.gb-fbase){grid-template-columns:1fr}.gb-fl-columns .gb-muted{justify-self:start}}`,
 };

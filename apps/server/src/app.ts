@@ -11,9 +11,10 @@ import {
 import { randomBytes } from "node:crypto";
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
+import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
-import { imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
@@ -23,7 +24,7 @@ import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Re
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders> }
+export interface AppDeps { /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -42,7 +43,7 @@ const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders, speed, shooter: shooterDep }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders, speed, shooter: shooterDep, fetchIcs }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -623,17 +624,20 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
 
   // ---------- build / preview / export ----------
-  const build = (doc: Theme, siteId?: string | null) => buildTheme(doc, { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
+  const gcal = createCalendarFeed(fetchIcs);
+  const withCal = (doc: Theme) => applyCalendars(doc, gcal.events);
+  const build = (doc: Theme, siteId?: string | null) => buildTheme(withCal(doc), { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));
     const page = c.req.param("page") as PageType;
     if (!PAGE_TYPES.includes(page) && !(isCustomPage(page) && (doc.pages as Record<string, unknown>)[page])) return fail(404, "Unknown page type");
     const base = `/api/themes/${c.req.param("id")}/preview-assets/`;
-    const files = buildTheme(doc, { assets: readAsset, preview: true }).files;
+    await gcal.warm(doc).catch(() => []); const cdoc = withCal(doc);
+    const files = buildTheme(cdoc, { assets: readAsset, preview: true }).files;
     let data; // ?data=site renders with the linked Ghost site's real posts/menu; falls back to samples on any failure
     if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = await liveData(sid); } catch { data = undefined; } } }
-    const html = renderPage(doc, page, { files, assetBase: base, data });
+    const html = renderPage(cdoc, page, { files, assetBase: base, data });
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
     if (c.req.query("thumb") === "1") { // dashboard thumbnail: a picture, so no executable scripts at all
       return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:" });
@@ -664,12 +668,19 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       return new Response(png as BodyInit, { headers: { "Content-Type": "image/png", "Content-Disposition": `attachment; filename="${doc.slug}-${b.page}-${b.device}${b.scale === 2 ? "@2x" : ""}.png"`, "Cache-Control": "no-store" } });
     } catch (e) { if (e instanceof ShotError) return fail(e.status, e.message); throw e; }
   });
+  // Check a Google Calendar address from the editor: how many events it has in the next year.
+  app.post("/api/calendar/check", async (c) => {
+    const b = z.object({ source: z.string().max(400) }).parse(await c.req.json());
+    const url = googleIcsUrl(b.source); if (!url) return fail(400, "That is not a calendar ID or a calendar.google.com iCal link");
+    try { const text = await (fetchIcs ?? fetchIcsText)(url); const now = new Date(); const to = new Date(now.getTime() + 366 * 86400000).toISOString().slice(0, 10); const ev = parseIcs(text, now.toISOString().slice(0, 10), to); return c.json({ ok: true, upcoming: ev.length, next: ev.slice(0, 3).map((e) => ({ date: e.date, title: e.title })) }); }
+    catch (e) { return c.json({ ok: false, error: (e as Error).message }); }
+  });
   app.post("/api/themes/:id/validate", async (c) => {
-    const { doc, row } = loadTheme(c.req.param("id")); const b = build(doc, row.site_id);
+    const { doc, row } = loadTheme(c.req.param("id")); await gcal.warm(doc).catch(() => []); const b = build(doc, row.site_id);
     return c.json({ ...(await validateTheme(b.files)), buildWarnings: b.warnings });
   });
   const exportZip = async (id: string): Promise<{ zip: Uint8Array; slug: string }> => {
-    const { doc, row } = loadTheme(id); const b = build(doc, row.site_id);
+    const { doc, row } = loadTheme(id); await gcal.warm(doc, true); const b = build(doc, row.site_id);
     const report = await validateTheme(b.files);
     if (!report.ok) throw new HttpError(422, `Theme failed Ghost validation: ${report.errors.map((e) => e.rule).join("; ")}`);
     return { zip: zipFiles(b.files), slug: doc.slug };
@@ -714,7 +725,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       };
       try {
         await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
-        await stepRun("building", () => { built = build(doc, sid); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
+        await stepRun("building", async () => { const cw = await gcal.warm(doc, true); built = build(doc, sid); built.warnings.push(...cw); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
         await stepRun("validating", async () => {
           const files = built!.files;
           const r = await validateTheme(files);
