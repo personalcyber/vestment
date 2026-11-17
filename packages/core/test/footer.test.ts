@@ -30,3 +30,18 @@ describe("footer social links and formatting", () => {
     for (const textAlign of ["auto", "start", "center", "end"]) for (const linkStyle of ["plain", "underline", "hover"]) expect(build({ textAlign, linkStyle, fontSize: "large", columnRatio: "equal", baseDivider: false, layout: "brand", socialTitle: "Follow us", twitter: "https://x.com/a" })).toContain("Follow us");
   });
 });
+
+describe("footer backgrounds", () => {
+  const build = (fs: object) => { let t = createTheme("F", "f"); t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: fs }); return [...buildTheme(t).files.values()].filter((v) => typeof v === "string").join("\n"); };
+  const foot = (h: string) => /<footer[^>]*>/.exec(h)![0];
+  it("custom colour picks readable text; gradients and pictures reuse the section machinery", () => {
+    expect(foot(build({ bg: "color", bgColor: "#ffffff" }))).toContain("--gb-on-brand:#000000");
+    expect(foot(build({ bg: "color", bgColor: "#102030" }))).toContain("--gb-on-brand:#ffffff");
+    expect(foot(build({ bg: "gradient-custom", bgFrom: "#112233", bgTo: "#445566" }))).toContain("--gb-g1:#112233");
+    expect(foot(build({ bg: "gradient" }))).toContain("gb-bg-gradient");
+    const img = build({ bg: "image", bgImage: "https://example.com/p.jpg" });
+    expect(foot(img)).toContain("gb-has-bgm"); expect(img).toContain('class="gb-bgm"');
+    expect(build({ bg: "image" })).not.toContain('class="gb-bgm"'); // no picture chosen: plain footer
+    expect(build({ bg: "video", bgVideo: "https://example.com/v.mp4", bgPoster: "https://example.com/p.jpg", layout: "brand" })).toContain("<video");
+  });
+});

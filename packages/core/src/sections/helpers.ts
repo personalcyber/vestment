@@ -8,7 +8,8 @@ const hexMix = (a: string, b: string) => "#" + [1, 3, 5].map((i) => Math.round((
 /** Text colour for a gradient: whichever of white/black reads better on the middle of it (the text sits mostly there). */
 const onGradient = (a: string, b: string) => { const m = hexMix(a, b); return ratio("#ffffff", m) >= ratio("#000000", m) ? "#ffffff" : "#000000"; };
 const POS: Record<string, string> = { center: "center", top: "center top", bottom: "center bottom", left: "left center", right: "right center" };
-export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: string): string {
+/** What a background setting needs: the class kind, an optional media layer, and inline CSS variables. */
+export function bgParts(c: any, ctx: RenderCtx): { kind: string; media: string; style: string[] } {
   const style: string[] = [];
   // Background: a picture or video needs a source, otherwise the section falls back to a plain one.
   let bgKind: string = c.background ?? "none"; let media = "";
@@ -25,6 +26,11 @@ export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: s
     const a = c.bgFrom ?? "#4f46e5", b = c.bgTo ?? "#9333ea";
     style.push(`--gb-g1:${a}`, `--gb-g2:${b}`, `--gb-gdeg:${c.bgAngle ?? 135}deg`, `--gb-brand:${hexMix(a, b)}`, `--gb-on-brand:${onGradient(a, b)}`);
   }
+  return { kind: bgKind, media, style };
+}
+
+export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: string): string {
+  const { kind: bgKind, media, style } = bgParts(c, ctx);
   if (c.paddingTop !== undefined) style.push(`--gb-pt:${c.paddingTop}px`);
   if (c.paddingBottom !== undefined) style.push(`--gb-pb:${c.paddingBottom}px`);
   if (c.phonePaddingTop !== undefined) style.push(`--gb-ppt:${c.phonePaddingTop}px`);
