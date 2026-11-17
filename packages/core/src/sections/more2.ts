@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Common, type SectionDef } from "./types.ts";
+import { Common, HeroCommon, type SectionDef } from "./types.ts";
 import { wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl } from "./kit.ts";
@@ -52,7 +52,7 @@ export const jobList: SectionDef<typeof JobsSchema> = {
 };
 
 // ---- Hero: newsletter sign-up ----
-const HeroNewsSchema = Common.extend({
+const HeroNewsSchema = HeroCommon.extend({
   eyebrow: z.string().default(""), title: z.string().default("Good writing, every Friday"), titleLevel: lvl.default(1), subtitle: z.string().default("One thoughtful email a week. No ads, no noise."), note: z.string().default("Join 12,000 readers"),
   placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm."), label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("hero-newsletter"), align: Align,
 });
@@ -67,7 +67,7 @@ export const heroNewsletter: SectionDef<typeof HeroNewsSchema> = {
 };
 
 // ---- Hero: with a row of numbers ----
-const HeroStatsSchema = Common.extend({
+const HeroStatsSchema = HeroCommon.extend({
   eyebrow: z.string().default(""), title: z.string().default("Built by readers, for readers"), titleLevel: lvl.default(1), subtitle: z.string().default("A small publication with a big community."), align: Align,
   primaryLabel: z.string().default("Join us"), primaryUrl: z.string().default("#/portal/signup"), primaryIcon: IconField, primaryIconPos: IconPosField,
   stats: z.array(z.object({ value: z.string().max(12), label: z.string().max(30) })).max(4).default([{ value: "12k", label: "Readers" }, { value: "240", label: "Essays" }, { value: "4.9", label: "Rating" }]),
@@ -81,7 +81,7 @@ export const heroStats: SectionDef<typeof HeroStatsSchema> = {
 };
 
 // ---- Hero: with a video ----
-const HeroVideoSchema = Common.extend({
+const HeroVideoSchema = HeroCommon.extend({
   eyebrow: z.string().default(""), title: z.string().default("See it in action"), titleLevel: lvl.default(1), subtitle: z.string().default("A two-minute tour."), videoUrl: z.string().default(""), caption: z.string().default("Video"),
   primaryLabel: z.string().default("Get started"), primaryUrl: z.string().default("#/portal/signup"), primaryIcon: IconField, primaryIconPos: IconPosField,
 });

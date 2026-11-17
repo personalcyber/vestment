@@ -64,3 +64,8 @@ export const Common = z.object({
   /** Advanced: hide this section on phones or on larger screens. */
   hideOn: z.enum(["none", "phone", "desktop"]).default("none"),
 });
+/** Heroes also choose whether they run edge to edge or sit inside the page width as a rounded panel. */
+export const HeroCommon = Common.extend({
+  frame: z.enum(["full", "contained"]).default("full").describe("full: the hero reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
+});
+

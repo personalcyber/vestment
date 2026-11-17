@@ -42,26 +42,44 @@ export const eventSpotlight: SectionDef<typeof SpotSchema> = {
 // ---- Month calendar ----
 const CalSchema = Common.extend({
   title: z.string().default(""), titleLevel: lvl.default(2), year: z.number().int().min(2000).max(2100).default(2027), month: z.number().int().min(1).max(12).default(3), weekStart: z.enum(["sunday", "monday"]).default("monday"),
+  months: z.number().int().min(1).max(4).default(4).describe("How many months to flip through, starting with this one (1 = a single month, up to the current month plus 3 more)."),
+  followToday: z.boolean().default(true).describe("Open on the visitor's current month and highlight today. The calendar then covers 12 months from the start month above; set that a little before today."),
   events: z.array(z.string().max(200)).max(60).default(["2027-03-12 | Community meetup", "2027-03-26 | Book club"]).describe("One per line: YYYY-MM-DD | Title | optional link"),
 });
 export const calendarMonth: SectionDef<typeof CalSchema> = {
   type: "calendar-month", label: "Month calendar", category: "Events", pages: ["*"], schema: CalSchema,
   render(s, ctx, id) {
-    const ev = new Map<number, { t: string; u: string }[]>();
-    for (const line of s.events) { const [d, t, u] = line.split("|").map((x) => x.trim()); if (!d || !t || !validDate(d)) continue; const [y, m, dd] = d.split("-").map(Number); if (y === s.year && m === s.month) ev.set(dd, [...(ev.get(dd) ?? []), { t, u: u ?? "" }]); }
-    const first = new Date(Date.UTC(s.year, s.month - 1, 1)); const days = new Date(Date.UTC(s.year, s.month, 0)).getUTCDate();
-    const lead = (first.getUTCDay() + (s.weekStart === "monday" ? 6 : 0)) % 7;
+    const ev = new Map<string, { t: string; u: string }[]>();
+    for (const line of s.events) { const [d, t, u] = line.split("|").map((x) => x.trim()); if (!d || !t || !validDate(d)) continue; ev.set(d, [...(ev.get(d) ?? []), { t, u: u ?? "" }]); }
     const names = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2023, 0, 1 + ((i + (s.weekStart === "monday" ? 1 : 0)) % 7))));
     const th = names.map((d) => `<th scope="col"><abbr title="${esc(new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(d))}">${esc(new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(d))}</abbr></th>`).join("");
-    const cells: string[] = []; for (let i = 0; i < lead; i++) cells.push(`<td class="gb-cal-off"></td>`);
-    for (let d = 1; d <= days; d++) { const e = ev.get(d) ?? []; cells.push(`<td${e.length ? ' class="gb-cal-has"' : ""}><span class="gb-cal-n">${d}</span>${e.map((x) => `<span class="gb-cal-ev">${x.u ? `<a href="${url(x.u)}">${esc(x.t)}</a>` : esc(x.t)}</span>`).join("")}</td>`); }
-    while (cells.length % 7) cells.push(`<td class="gb-cal-off"></td>`);
-    const rows: string[] = []; for (let i = 0; i < cells.length; i += 7) rows.push(`<tr>${cells.slice(i, i + 7).join("")}</tr>`);
-    const month = fmt(`${s.year}-${String(s.month).padStart(2, "0")}-01`, { month: "long", year: "numeric" });
-    const list = [...ev.entries()].sort((a, b) => a[0] - b[0]).flatMap(([d, es]) => es.map((x) => `<li><b>${d}</b> ${x.u ? `<a href="${url(x.u)}">${esc(x.t)}</a>` : esc(x.t)}</li>`)).join("");
-    return wrap("calendar-month", s, ctx, `${head(s, ctx)}<table class="gb-cal"><caption>${esc(month)}</caption><thead><tr>${th}</tr></thead><tbody>${rows.join("")}</tbody></table>${list ? `<ul class="gb-cal-list">${list}</ul>` : ""}`, id);
+    const total = s.followToday && s.months > 1 ? 12 : s.months;
+    const panel = (k: number) => {
+      const y = s.year + Math.floor((s.month - 1 + k) / 12), m = ((s.month - 1 + k) % 12) + 1; const ym = `${y}-${String(m).padStart(2, "0")}`;
+      const first = new Date(Date.UTC(y, m - 1, 1)); const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const lead = (first.getUTCDay() + (s.weekStart === "monday" ? 6 : 0)) % 7;
+      const cells: string[] = []; for (let i = 0; i < lead; i++) cells.push(`<td class="gb-cal-off"></td>`);
+      const listItems: string[] = [];
+      for (let d = 1; d <= days; d++) { const key = `${ym}-${String(d).padStart(2, "0")}`; const e = ev.get(key) ?? [];
+        cells.push(`<td data-gb-d="${key}"${e.length ? ' class="gb-cal-has"' : ""}><span class="gb-cal-n">${d}</span>${e.map((x) => `<span class="gb-cal-ev">${x.u ? `<a href="${url(x.u)}">${esc(x.t)}</a>` : esc(x.t)}</span>`).join("")}</td>`);
+        for (const x of e) listItems.push(`<li><b>${d}</b> ${x.u ? `<a href="${url(x.u)}">${esc(x.t)}</a>` : esc(x.t)}</li>`); }
+      while (cells.length % 7) cells.push(`<td class="gb-cal-off"></td>`);
+      const rows: string[] = []; for (let i = 0; i < cells.length; i += 7) rows.push(`<tr>${cells.slice(i, i + 7).join("")}</tr>`);
+      const month = fmt(`${ym}-01`, { month: "long", year: "numeric" });
+      const list = listItems.join("");
+      const table = `<table class="gb-cal"><caption>${esc(month)}</caption><thead><tr>${th}</tr></thead><tbody>${rows.join("")}</tbody></table>${list ? `<ul class="gb-cal-list">${list}</ul>` : ""}`;
+      return total === 1 ? table : `<div class="gb-cal-slide" role="group" aria-label="${esc(month)}" data-gb-m="${ym}"${k >= s.months ? " hidden" : ""}>${table}</div>`;
+    };
+    const panels = Array.from({ length: total }, (_, k) => panel(k)).join("");
+    if (total === 1) return wrap("calendar-month", s, ctx, `${head(s, ctx)}<div data-gb-cal data-gb-n="1" data-gb-start="${s.year}-${s.month}"${s.followToday ? " data-gb-follow" : ""}>${panels}</div>`, id);
+    const bar = `<div class="gb-calc-bar" hidden><button class="gb-calc-btn" type="button" data-gb-cprev aria-label="${esc(ctx.t("Previous month"))}">‹</button><span class="gb-calc-label" aria-live="polite"></span><button class="gb-calc-btn" type="button" data-gb-cnext aria-label="${esc(ctx.t("Next month"))}">›</button></div>`;
+    return wrap("calendar-month", s, ctx, `${head(s, ctx)}<div class="gb-calc" data-gb-cal data-gb-n="${s.months}" data-gb-start="${s.year}-${s.month}"${s.followToday ? " data-gb-follow" : ""}>${bar}<div class="gb-calc-track">${panels}</div><div class="gb-calc-dots" hidden></div></div>`, id);
   },
   css: `.gb-cal{width:100%;border-collapse:collapse;table-layout:fixed}.gb-cal caption{font-family:var(--gb-font-h);font-size:1.3rem;font-weight:700;padding-bottom:.75rem;text-align:start}.gb-cal th{padding:.4rem;font-size:.8rem;color:var(--gb-muted);text-transform:uppercase}.gb-cal abbr{text-decoration:none}.gb-cal td{height:5.5rem;vertical-align:top;padding:.35rem;border:1px solid var(--gb-line);font-size:.85rem;overflow:hidden}.gb-cal-off{background:var(--gb-surface);opacity:.5}.gb-cal-has{background:var(--gb-surface)}.gb-cal-n{display:block;font-weight:600;margin-bottom:.2rem}.gb-cal-ev{display:block;padding:.1rem .35rem;margin-top:.15rem;border-radius:4px;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.75rem;line-height:1.3}.gb-cal-ev a{color:inherit;text-decoration:none}.gb-cal-list{display:none;list-style:none;margin:1rem 0 0;padding:0}.gb-cal-list li{padding:.35rem 0;border-bottom:1px solid var(--gb-line)}.gb-cal-list b{display:inline-block;min-width:2rem}
+.gb-calc{min-width:0}.gb-calc-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;overscroll-behavior-x:contain}.gb-cal-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start}.gb-cal-slide[hidden]{display:none}
+.gb-calc-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-block-end:.5rem}.gb-calc-bar[hidden]{display:none}.gb-calc-label{font-family:var(--gb-font-h);font-weight:700;font-size:1.1rem}.gb-calc-btn{width:2.5rem;height:2.5rem;border:1px solid var(--gb-line);border-radius:50%;background:var(--gb-surface);color:var(--gb-text);font-size:1.2rem;line-height:1;cursor:pointer}.gb-calc-btn:disabled{opacity:.35;cursor:default}.gb-calc-btn:not(:disabled):hover{border-color:var(--gb-brand)}
+.gb-calc-dots{display:flex;justify-content:center;gap:.5rem;margin-block-start:.75rem}.gb-calc-dots[hidden]{display:none}.gb-calc-dot{width:.6rem;height:.6rem;padding:0;border:0;border-radius:50%;background:var(--gb-line);cursor:pointer}.gb-calc-dot[aria-current="true"]{background:var(--gb-brand)}
+.gb-cal-today{background:color-mix(in srgb,var(--gb-brand) 12%,var(--gb-bg));box-shadow:inset 0 0 0 2px var(--gb-brand)}.gb-cal-today .gb-cal-n{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding-inline:.2em;border-radius:1em;background:var(--gb-brand);color:var(--gb-on-brand)}
 @media(max-width:720px){.gb-cal td{height:3rem;padding:.2rem;font-size:.75rem}.gb-cal-ev{display:none}.gb-cal-has .gb-cal-n{color:var(--gb-link)}.gb-cal-has .gb-cal-n::after{content:"•";margin-inline-start:.15rem}.gb-cal-list{display:block}}`,
 };
 

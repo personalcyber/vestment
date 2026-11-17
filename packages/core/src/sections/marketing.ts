@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Common, type SectionDef } from "./types.ts";
+import { Common, HeroCommon, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { faqLd } from "./kit.ts";
@@ -7,7 +7,7 @@ import { faqLd } from "./kit.ts";
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const Align = z.enum(["left", "center"]).default("center");
 
-const HeroSchema = Common.extend({
+const HeroSchema = HeroCommon.extend({
   eyebrow: z.string().default(""),
   eyebrowLevel: z.union([z.literal(0), z.literal(1), z.literal(2)]).default(0),
   title: z.string().default("Build something people want to read"),
