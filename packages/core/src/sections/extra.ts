@@ -135,13 +135,20 @@ export const featuredPost: SectionDef<typeof FeaturedSchema> = {
 };
 
 // ---- Topics (tags) ----
-const TopicsSchema = Common.extend({ title: z.string().default("Browse by topic"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(30).default(12) });
+const TopicsSchema = Common.extend({
+  title: z.string().default("Browse by topic"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(30).default(12),
+  colorStyle: z.enum(["none", "dot", "pill"]).default("pill").describe("Use each tag's own colour from Ghost's tag settings. dot: a coloured dot. pill: a tinted, outlined label. none: plain."),
+  showIcon: z.boolean().default(false).describe("Show each tag's picture (set in Ghost) as a small round icon."),
+  showCount: z.boolean().default(true),
+});
 export const topics: SectionDef<typeof TopicsSchema> = {
   type: "topics", label: "Topics", category: "Blog", pages: ["*"], schema: TopicsSchema,
   render(s, ctx, id) {
-    return wrap("topics", s, ctx, `${head(s, ctx)}{{#get "tags" limit="${s.limit}" order="count.posts desc"}}<ul class="gb-tp">{{#foreach tags}}<li><a href="{{url}}">{{name}}{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}</a></li>{{/foreach}}</ul>{{/get}}`, id);
+    return wrap("topics", s, ctx, `${head(s, ctx)}{{#get "tags" limit="${s.limit}" order="count.posts desc"}}<ul class="gb-tp gb-tpc-${s.colorStyle}">{{#foreach tags}}<li><a href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.colorStyle === "dot" ? `<span class="gb-tp-dot" aria-hidden="true"></span>` : ""}${s.showIcon ? `{{#if feature_image}}<img class="gb-tp-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}${s.showCount ? `{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}` : ""}</a></li>{{/foreach}}</ul>{{/get}}`, id);
   },
-  css: `.gb-tp{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-tp a{display:inline-block;padding:.35rem .9rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none;background:var(--gb-surface)}.gb-tp a:hover{border-color:var(--gb-brand);color:var(--gb-link)}`,
+  css: `.gb-tp{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-tp a{display:inline-block;padding:.35rem .9rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none;background:var(--gb-surface)}.gb-tp a:hover{border-color:var(--gb-brand);color:var(--gb-link)}.gb-tp a{display:inline-flex;align-items:center;gap:.4rem}
+.gb-tpc-none a{text-decoration:none}.gb-tpc-dot .gb-tp-dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand));flex:none}
+.gb-tpc-pill a{background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 14%,transparent);border-color:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 55%,transparent)}.gb-tp-ico{width:20px;height:20px;border-radius:50%;object-fit:cover;flex:none}`,
 };
 
 // ---- Table ----

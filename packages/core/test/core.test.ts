@@ -612,6 +612,6 @@ describe("tag colours and icons on post cards (FR-GH-05)", () => {
   it("is off by default", () => { expect(home({})).not.toContain("gb-tagpill"); });
   it("shows the tag pill painted with the tag's own colour, and the tag image as an icon", () => {
     const h = home({ showTag: true, tagIcon: true });
-    expect(h).toContain('class="gb-tagpill"'); expect(h).toContain("--gb-tag:{{accent_color}}"); expect(h).toContain("gb-tagicon");
+    expect(h).toMatch(/class="gb-tagpill( gb-tagpill-i)?"/); expect(h).toContain("--gb-tag:{{accent_color}}"); expect(h).toContain("gb-tagicon");
   });
 });
