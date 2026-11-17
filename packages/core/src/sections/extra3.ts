@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, FeaturedOnly, AuthorFilter, postFilter } from "./kit.ts";
 
 const Align = z.enum(["start", "center"]).default("center");
 type B = { label: string; url: string; icon?: string; pos?: string };
@@ -146,8 +146,9 @@ export const lostHelp: SectionDef<typeof LostSchema> = {
 
 // ---- Hero: carousel of featured posts ----
 const HeroCarSchema = Common.extend({
-  source: z.enum(["featured", "latest", "tag"]).default("featured").describe("featured: posts marked Featured in Ghost (falls back to the latest posts if there are none). latest: newest posts. tag: newest posts with one tag."),
-  tag: z.string().regex(/^[a-z0-9-]*$/, "Tag slug: lowercase letters, numbers and dashes").default("").describe("Tag slug, used when the source is “tag”."),
+  source: z.enum(["featured", "latest", "tag"]).default("featured").describe("featured: posts marked Featured in Ghost (falls back to the latest posts if there are none). latest: newest posts. tag: same as latest; set Tag to choose the tag. Tag and Author narrow any source."),
+  tag: z.string().regex(/^[a-z0-9-]*$/, "Tag slug: lowercase letters, numbers and dashes").default("").describe("Only posts with this tag (its slug). Works with any source."),
+  author: AuthorFilter,
   count: z.number().int().min(2).max(8).default(4),
   height: z.enum(["small", "medium", "large"]).default("medium"),
   overlay: z.enum(["light", "medium", "strong"]).default("medium"), align: Align,
@@ -164,8 +165,9 @@ export const heroCarousel: SectionDef<typeof HeroCarSchema> = {
     const slidesOf = (prio: boolean) => `{{#foreach posts}}<li class="gb-hc-slide" role="group" aria-roledescription="slide">{{#if feature_image}}<img class="gb-hc-img" src="{{feature_image}}" alt="" width="1600" height="900" ${prio ? `{{#if @first}}fetchpriority="high" decoding="async"{{else}}loading="lazy"{{/if}}` : `loading="lazy"`}>{{/if}}<div class="gb-hc-shade"></div><div class="gb-hc-copy gb-align-${s.align}">${s.showTag ? `{{#primary_tag}}<p class="gb-eyebrow">{{name}}</p>{{/primary_tag}}` : ""}<h2 class="gb-hc-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-hc-text">{{excerpt words="28"}}</p>{{/if}}` : ""}${s.showMeta ? `<p class="gb-hc-meta">{{#primary_author}}{{name}} · {{/primary_author}}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p>` : ""}${s.buttonLabel ? `<div class="gb-btn-row"><a class="gb-btn" href="{{url}}">${esc(s.buttonLabel)}</a></div>` : ""}</div></li>{{/foreach}}`;
     const track = (prio: boolean) => `<ul class="gb-hc-track" tabindex="0" aria-label="${esc(s.label)}">${slidesOf(prio)}</ul>`;
     const list = (filter: string, prio = true) => `{{#get "posts" limit="${s.count}"${filter ? ` filter="${filter}"` : ""}}}${track(prio)}{{/get}}`;
-    const body = s.source === "featured" ? `{{#get "posts" filter="featured:true" limit="${s.count}"}}{{#if posts}}${track(true)}{{else}}${list("", false)}{{/if}}{{/get}}`
-      : s.source === "tag" && s.tag ? list(`tag:${s.tag}`) : list("");
+    // Tag and author narrow every source. "featured" shows the featured ones, and falls back to the latest (with the same tag/author) when none are featured; Ghost renders an empty get block rather than running {{else}}, so the fallback tests the list itself.
+    const narrow = postFilter({ tag: s.tag, author: s.author });
+    const body = s.source === "featured" ? `{{#get "posts" filter="${postFilter({ featuredOnly: true, tag: s.tag, author: s.author })}" limit="${s.count}"}}{{#if posts}}${track(true)}{{else}}${list(narrow, false)}{{/if}}{{/get}}` : list(narrow);
     const t = (k: string) => esc(ctx.t(k));
     const ctrl = `<div class="gb-hc-ctrl" hidden>${s.autoplay ? `<button type="button" class="gb-hc-btn gb-hc-pause" data-gb-hc-pause aria-label="${t("Pause slideshow")}"></button>` : ""}${s.arrows ? `<button type="button" class="gb-hc-btn gb-hc-prev" data-gb-hc-prev aria-label="${t("Previous slide")}"></button>` : ""}${s.dots ? `<div class="gb-hc-dots"></div>` : ""}${s.arrows ? `<button type="button" class="gb-hc-btn gb-hc-next" data-gb-hc-next aria-label="${t("Next slide")}"></button>` : ""}</div>`;
     return wrap("hero-carousel", { ...s, width: "full", background: "none", paddingTop: 0, paddingBottom: 0 }, ctx,

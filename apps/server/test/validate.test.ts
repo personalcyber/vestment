@@ -82,4 +82,12 @@ describe("site icons pass Ghost's validator", () => {
     const { files } = buildTheme(applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { icons: { webManifest: true, svg: "monogram", letter: "S" } } }));
     expect(files.has("manifest.hbs") && files.has("assets/icon.svg")).toBe(true); expect((await validateTheme(files)).errors).toEqual([]);
   });
+  it("sections with every post filter set pass gscan (Ghost wants authors:, not author:)", async () => {
+    let t = createTheme("S", "s");
+    const add = (page: any, type: string, settings: object) => { t = applyCommand(t, { op: "addSection", page, type, settings }); };
+    const f = { featuredOnly: true, tag: "news", author: "alex" };
+    add("home", "post-feed", f); add("posts", "post-feed", f); add("tag", "post-feed", f); add("home", "tagged-posts", f); add("home", "featured-post", { tag: "news", author: "alex" });
+    add("home", "hero-carousel", { source: "featured", tag: "news", author: "alex" }); add("post", "related-posts", { relatedBy: "author", featuredOnly: true });
+    expect((await validateTheme(buildTheme(t).files)).errors).toEqual([]);
+  });
 });

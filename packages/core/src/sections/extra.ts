@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { CardImg, ciClass } from "./kit.ts";
+import { CardImg, ciClass, TagFilter, AuthorFilter, postFilter } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
@@ -125,11 +125,11 @@ export const contactInfo: SectionDef<typeof InfoSchema> = {
 };
 
 // ---- Featured post (home / any page; Ghost fetches it) ----
-const FeaturedSchema = Common.extend({ label: z.string().default("Featured"), showExcerpt: z.boolean().default(true) });
+const FeaturedSchema = Common.extend({ label: z.string().default("Featured"), showExcerpt: z.boolean().default(true), tag: TagFilter, author: AuthorFilter });
 export const featuredPost: SectionDef<typeof FeaturedSchema> = {
   type: "featured-post", label: "Featured post", category: "Blog", pages: ["home", "posts", "page", "tag", "author", "error"], schema: FeaturedSchema,
   render(s, ctx, id) {
-    return wrap("featured-post", s, ctx, `{{#get "posts" filter="featured:true" limit="1"}}{{#foreach posts}}<article class="gb-fp">{{#if feature_image}}<a href="{{url}}" class="gb-fp-img"><img src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" width="1200" height="750" loading="lazy"></a>{{/if}}<div class="gb-fp-body">${s.label ? `<p class="gb-eyebrow"${F(ctx, "label")}>${esc(s.label)}</p>` : ""}<h2 class="gb-fp-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `<p class="gb-lead">{{excerpt words="30"}}</p>` : ""}<p class="gb-meta"><time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p></div></article>{{/foreach}}{{/get}}`, id);
+    return wrap("featured-post", s, ctx, `{{#get "posts" filter="${postFilter({ featuredOnly: true, tag: s.tag, author: s.author })}" limit="1"}}{{#foreach posts}}<article class="gb-fp">{{#if feature_image}}<a href="{{url}}" class="gb-fp-img"><img src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" width="1200" height="750" loading="lazy"></a>{{/if}}<div class="gb-fp-body">${s.label ? `<p class="gb-eyebrow"${F(ctx, "label")}>${esc(s.label)}</p>` : ""}<h2 class="gb-fp-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `<p class="gb-lead">{{excerpt words="30"}}</p>` : ""}<p class="gb-meta"><time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p></div></article>{{/foreach}}{{/get}}`, id);
   },
   css: `.gb-fp{display:grid;grid-template-columns:1.1fr 1fr;gap:2rem;align-items:center}.gb-fp-body{min-width:0}.gb-fp-img img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:var(--gb-radius)}.gb-fp-title{font-size:calc(2rem*var(--gb-ts,1));margin:.25rem 0 .75rem}.gb-fp-title a{color:var(--gb-text);text-decoration:none}.gb-fp-title a:hover{color:var(--gb-link)}@media(max-width:720px){.gb-fp{grid-template-columns:1fr}}`,
 };
