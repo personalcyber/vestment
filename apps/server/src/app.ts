@@ -278,7 +278,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const b = z.object({ count: z.number().int().min(1).max(12).default(6) }).parse(await c.req.json().catch(() => ({})));
     if ((await ghost.idsByTag(gc, INTERNAL_TAG.slug)).length) return fail(409, "Sample content is already on this site. Remove it first to add it again.");
     let created = 0;
-    try { for (const p of samplePosts(b.count)) { await ghost.createPublished(gc, { ...p, tags: [INTERNAL_TAG, TOPIC_TAG] }); created++; } }
+    try { for (const p of samplePosts(b.count)) { await ghost.createPublished(gc, { ...p, tags: [TOPIC_TAG, INTERNAL_TAG] }); created++; } }
     catch (e) { return fail(502, `${(e as Error).message} (${created} of ${b.count} sample posts were created; use Remove to clean up)`); }
     audit(actor(c), "sample.added", { siteId: id, created }); return c.json({ created }, 201);
   });

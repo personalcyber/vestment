@@ -21,7 +21,7 @@ export function sampleData(): PreviewData {
     title: ["Welcome to the new site", "How we ship every week", "A guide to calm email", "Designing for dark mode", "Notes on reading time", "What's next"][i],
     id: `post-${i + 1}`, slug: `post-${i + 1}`, url: `/post-${i + 1}/`, excerpt: "A short summary of the post that explains what readers will find inside.",
     feature_image: i === 4 ? null : svg(COLORS[i], `Post ${i + 1}`), feature_image_alt: "", published_at: new Date(Date.UTC(2026, 9, 20 - i * 3)).toISOString(),
-    reading_time: `${i + 2} min read`, primary_author: i % 2 ? author2 : author, primary_tag: TAGS[i % 3], featured: i === 0 || i === 3,
+    reading_time: `${i + 2} min read`, primary_author: i % 2 ? author2 : author, authors: i === 1 ? [author2, author] : [i % 2 ? author2 : author], primary_tag: TAGS[i % 3], tags: i === 0 ? [TAGS[0], TAGS[1]] : [TAGS[i % 3]], updated_at: new Date(Date.UTC(2026, 9, 24 - i * 3)).toISOString(), featured: i === 0 || i === 3,
     html: `<p>This is sample content for the preview.</p><h2>A heading</h2><p>More text with a <a href="#">link</a>.</p><pre><code>const x = 1;</code></pre><blockquote>A quote.</blockquote>`,
   }));
   return { posts, site: { title: "My Publication", description: "Notes and essays", url: "/", logo: null, locale: "en" },
@@ -44,9 +44,11 @@ function ghostEnv(assetBase: string, d: PreviewData) {
   hb.registerHelper("post_class", () => "post");
   hb.registerHelper("foreach", function (this: any, ctx: any[], opts: any) {
     if (!Array.isArray(ctx)) return opts.inverse(this);
-    return ctx.map((item, i) => opts.fn(item, { data: { ...opts.data, first: i === 0, last: i === ctx.length - 1, index: i } })).join("");
+    const lim = Number(opts.hash?.limit); const list = lim > 0 ? ctx.slice(0, lim) : ctx;
+    return list.map((item, i) => opts.fn(item, { data: { ...opts.data, first: i === 0, last: i === list.length - 1, index: i } })).join("");
   });
-  hb.registerHelper("date", function (this: any, o: any) { return fmtDate(this.published_at ?? new Date().toISOString(), o.hash.format ?? "MMM D, YYYY"); });
+  hb.registerHelper("date", function (this: any, ...args: any[]) { const o = args.pop(); const first = args[0]; return fmtDate(typeof first === "string" && first ? first : (this.published_at ?? new Date().toISOString()), o.hash.format ?? "MMM D, YYYY"); });
+  hb.registerHelper("link_class", function (this: any, o: any) { return o?.hash?.for && o.hash.for === d.posts[0]?.url ? "nav-current" : ""; });
   hb.registerHelper("navigation", function (o: any) { const list = (o?.hash?.type === "secondary" ? d.secondary_navigation ?? d.navigation.slice(1) : d.navigation) as any[]; return new hb.SafeString(`<ul class="nav">${list.map((n) => `<li class="nav-${n.slug}${n.current ? " nav-current" : ""}"><a href="${hb.escapeExpression(n.url)}">${hb.escapeExpression(n.label)}</a></li>`).join("")}</ul>`); });
   hb.registerHelper("excerpt", function (this: any, o: any) { const w = Number(o.hash.words ?? 50); return String(this.excerpt ?? "").split(/\s+/).slice(0, w).join(" "); });
   hb.registerHelper("reading_time", function (this: any) { return this.reading_time ?? ""; });
