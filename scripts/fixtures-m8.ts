@@ -36,6 +36,19 @@ t = applyCommand(base(), { op: "addSection", page: "home", type: "post-feed", se
 writeFileSync(`${out}/pages.html`, renderPage(t, "home", { assetBase: "/assets/" }));
 t = applyCommand(createFromTemplate("starter", "F", "f"), { op: "updateDesign", patch: { darkMode: "toggle" } });
 writeFileSync(`${out}/search.html`, renderPage(t, "home", { assetBase: "/assets/" }));
+// galleries with a lightbox: LTR, RTL, translated labels, and a single-image gallery
+const gal = (items: { image: string; alt: string }[], patch: Record<string, unknown> = {}, strings: Record<string, string> = {}) => {
+  let g = applyCommand(base(), { op: "addSection", page: "home", type: "gallery", settings: { items } });
+  if (Object.keys(patch).length) g = applyCommand(g, { op: "updateDesign", patch });
+  for (const [k, v] of Object.entries(strings)) g = applyCommand(g, { op: "setString", key: k, value: v });
+  return g;
+};
+const three = [{ image: "/img/1.png", alt: "One" }, { image: "/img/2.png", alt: "Two" }, { image: "/img/3.png", alt: "Three" }];
+writeFileSync(`${out}/lightbox.html`, renderPage(gal(three), "home", { assetBase: "/assets/" }));
+writeFileSync(`${out}/lightbox-rtl.html`, renderPage(gal(three, { rtl: true }), "home", { assetBase: "/assets/" }));
+writeFileSync(`${out}/lightbox-es.html`, renderPage(gal(three, {}, { Close: "Cerrar", Next: "Siguiente", Previous: "Anterior", "Image viewer": "Visor de imágenes" }), "home", { assetBase: "/assets/" }));
+writeFileSync(`${out}/lightbox-one.html`, renderPage(gal([three[0]]), "home", { assetBase: "/assets/" }));
+t = applyCommand(t, { op: "addSection", page: "home", type: "gallery", settings: { items: three } }); // so the shared stylesheet includes the gallery + lightbox styles
 const files = buildTheme(t).files;
 writeFileSync(`${out}/screen.css`, files.get("assets/css/screen.css") as string); writeFileSync(`${out}/main.js`, files.get("assets/js/main.js") as string);
 console.log("fixtures ok");

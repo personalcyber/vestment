@@ -13,10 +13,13 @@ const host = process.env.HOST ?? "127.0.0.1"; // loopback by default; put a TLS 
 const db = openDb(join(dataDir, "ghostbuilder.db"));
 const kek = loadKek(join(dataDir, "kek.key"));
 
+// Optional: point the image providers at mirrors (JSON, e.g. {"unsplashApi":"https://…","allowedHosts":["cdn.example.com"]}).
+let imageProviders: Record<string, unknown> | undefined;
+if (process.env.GHOSTBUILDER_IMAGE_PROVIDERS) { try { imageProviders = JSON.parse(process.env.GHOSTBUILDER_IMAGE_PROVIDERS); } catch { console.error("GHOSTBUILDER_IMAGE_PROVIDERS must be valid JSON"); process.exit(1); } }
 const root = new Hono();
 const publicUrl = process.env.GHOSTBUILDER_PUBLIC_URL;
 if (publicUrl && !/^https?:\/\/[^\s/]+/.test(publicUrl)) { console.error("GHOSTBUILDER_PUBLIC_URL must be an http(s) URL"); process.exit(1); }
-root.route("/", createApp({ db, kek, dataDir, secureCookies: process.env.GHOSTBUILDER_SECURE_COOKIES === "1", publicUrl, trustProxy: process.env.GHOSTBUILDER_TRUST_PROXY === "1" }));
+root.route("/", createApp({ db, kek, dataDir, secureCookies: process.env.GHOSTBUILDER_SECURE_COOKIES === "1", publicUrl, trustProxy: process.env.GHOSTBUILDER_TRUST_PROXY === "1", imageProviders: imageProviders as any }));
 const webDist = resolve(process.env.GHOSTBUILDER_WEB ?? "./apps/web/dist");
 if (existsSync(webDist)) {
   root.use("/*", serveStatic({ root: webDist.replace(process.cwd() + "/", "./") }));

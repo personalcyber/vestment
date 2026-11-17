@@ -20,7 +20,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await fr.locator(".gb-header a.gb-btn", { hasText: "Subscribe" }).waitFor(); assert(true, "clearing a word restores the default");
   assert((await fr.locator("html").getAttribute("dir")) === "ltr", "left-to-right by default");
   await p.click("text=Design system…"); await p.click("summary:has-text('Dark mode & direction')"); await p.click("label.check:has-text('Right-to-left')");
-  await p.waitForFunction(() => document.querySelector('iframe[title="Preview"]').contentDocument.documentElement.getAttribute("dir") === "rtl"); assert(true, "the Right-to-left switch flips the document direction");
+  await p.waitForFunction(() => { const f = document.querySelector('iframe[title="Preview"]'); const d = f && f.contentDocument; return !!(d && d.documentElement && d.documentElement.getAttribute("dir") === "rtl"); }); // the iframe's document is briefly null while it reloads assert(true, "the Right-to-left switch flips the document direction");
   const nav = await fr.locator(".gb-header-inner").evaluate((e) => { const brand = e.querySelector(".gb-brand").getBoundingClientRect().left, act = e.querySelector(".gb-actions").getBoundingClientRect().left; return brand > act; });
   assert(nav, "in RTL the logo sits on the right and the actions on the left");
   assert(errs.length === 0, "no console/page errors: " + JSON.stringify(errs));

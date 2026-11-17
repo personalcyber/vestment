@@ -82,4 +82,5 @@ export const DEFAULT_STRINGS: Record<string, string> = {
   "Page not found": "Page not found", "Back to home": "Back to home",
   "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By",
   "Load more": "Load more", "Copy": "Copy", "Copied": "Copied", "Share": "Share",
+  "Close": "Close", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer",
 };

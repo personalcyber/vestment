@@ -24,7 +24,7 @@ export const hero: SectionDef<typeof HeroSchema> = {
     const eb = s.eyebrow ? (s.eyebrowLevel ? `<h${s.eyebrowLevel} class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</h${s.eyebrowLevel}>` : `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>`) : "";
     const btns = [s.primaryLabel && `<a class="gb-btn" href="${url(s.primaryUrl)}">${esc(s.primaryLabel)}</a>`,
       s.secondaryLabel && `<a class="gb-btn gb-btn-ghost" href="${url(s.secondaryUrl)}">${esc(s.secondaryLabel)}</a>`].filter(Boolean).join("");
-    const img = s.image ? `<img class="gb-hero-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="1200" height="675" fetchpriority="high">` : "";
+    const dm = ctx.dims(s.image); const img = s.image ? `<img class="gb-hero-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="${dm?.w ?? 1200}" height="${dm?.h ?? 675}" fetchpriority="high" decoding="async">` : "";
     return wrap("hero", s, ctx, `<div class="gb-hero gb-align-${s.align} gb-ht-${s.height}"><div class="gb-hero-copy">${eb}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div></div>${img}</div>`, id);
   },
   css: `.gb-hero{display:flex;flex-direction:column;gap:2rem;justify-content:center}

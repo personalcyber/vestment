@@ -1,0 +1,180 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { createServer, type Server } from "node:http";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import { openDb } from "../src/db.ts";
+import { cleanAlt, isDomain } from "../src/images.ts";
+
+const png = (w: number, h: number, tag = 0) => { const b = new Uint8Array(48); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); new DataView(b.buffer).setUint32(16, w); new DataView(b.buffer).setUint32(20, h); b[40] = tag; return b; };
+const seen: { host: string; url: string; auth?: string }[] = []; let cdn: Server; let api: Server; let llm: Server; let base = ""; let cdnBase = ""; let llmUrl = "";
+let failUnsplash: number | null = null; let failPexels: number | null = null; const llmSeen: any[] = []; let llmReply = "A red tomato on a wooden table";
+beforeAll(async () => {
+  cdn = createServer((req, res) => { seen.push({ host: "cdn", url: req.url ?? "" }); const u = req.url ?? "";
+    if (u.startsWith("/photo/")) { res.setHeader("content-type", "image/png"); return res.end(Buffer.from(png(1200, 800, Number(u.slice(7, 8))))); }
+    if (u === "/redirect-evil") { res.statusCode = 302; res.setHeader("location", "http://evil.invalid/x.png"); return res.end(); }
+    if (u === "/html") { res.setHeader("content-type", "image/png"); return res.end("<html><script>alert(1)</script></html>"); }
+    if (u === "/huge") { res.setHeader("content-type", "image/png"); return res.end(Buffer.alloc(11 * 1024 * 1024, 1)); }
+    if (u.startsWith("/logo/")) { res.setHeader("content-type", "image/png"); return res.end(Buffer.from(png(256, 256, 9))); }
+    res.statusCode = 404; res.end("nf"); });
+  api = createServer((req, res) => { const url = new URL(req.url ?? "/", "http://x"); seen.push({ host: "api", url: req.url ?? "", auth: req.headers.authorization }); res.setHeader("content-type", "application/json");
+    if (url.pathname === "/search/photos") { if (failUnsplash) { res.statusCode = failUnsplash; return res.end("{}"); }
+      return res.end(JSON.stringify({ results: [1, 2].map((i) => ({ id: `u${i}`, width: 1200, height: 800, alt_description: `unsplash ${i}`, color: "#aabbcc", urls: { small: `${cdnBase}/photo/${i}s`, regular: `${cdnBase}/photo/${i}` }, user: { name: "Una Splash", links: { html: "https://unsplash.com/@una" } }, links: { html: `https://unsplash.com/photos/u${i}`, download_location: `${base}/photos/u${i}/download` } })) })); }
+    if (url.pathname.startsWith("/photos/") && url.pathname.endsWith("/download")) return res.end("{}");
+    if (url.pathname === "/v1/search") { if (failPexels) { res.statusCode = failPexels; return res.end("{}"); }
+      return res.end(JSON.stringify({ photos: [3, 4].map((i) => ({ id: i, width: 900, height: 1200, alt: `pexels ${i}`, avg_color: "#112233", url: `https://pexels.com/photo/${i}`, photographer: "Pex Els", photographer_url: "https://pexels.com/@pex", src: { medium: `${cdnBase}/photo/${i}m`, large2x: `${cdnBase}/photo/${i}` } })) })); }
+    if (url.pathname === "/search" && req.headers.authorization === "Bearer sk_secret_key") return res.end(JSON.stringify([{ name: "Stripe", domain: "stripe.com" }, { name: "Bad", domain: "not a domain" }, { name: "Acme", domain: "acme.io" }]));
+    if (url.pathname === "/search") { res.statusCode = 401; return res.end("{}"); }
+    res.statusCode = 404; res.end("{}"); });
+  llm = createServer(async (req, res) => { const ch: Buffer[] = []; for await (const c of req) ch.push(c as Buffer); llmSeen.push(JSON.parse(Buffer.concat(ch).toString())); res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: llmReply } }] })); });
+  for (const s of [cdn, api, llm]) await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  cdnBase = `http://127.0.0.1:${(cdn.address() as any).port}`; base = `http://127.0.0.1:${(api.address() as any).port}`; llmUrl = `http://127.0.0.1:${(llm.address() as any).port}/v1`;
+});
+afterAll(() => { cdn.close(); api.close(); llm.close(); });
+beforeEach(() => { seen.length = 0; llmSeen.length = 0; failUnsplash = null; failPexels = null; llmReply = "A red tomato on a wooden table"; });
+
+async function boot() {
+  const dataDir = mkdtempSync(join(tmpdir(), "gb-img-")); const db = openDb(":memory:");
+  const app = createApp({ db, kek: randomBytes(32), dataDir, imageProviders: { unsplashApi: base, pexelsApi: base, logoSearchApi: base, logoImgBase: `${cdnBase}/logo`, allowedHosts: ["127.0.0.1"] } });
+  let cookie = ""; const api = async (method: string, path: string, body?: unknown) => { const h: Record<string, string> = cookie ? { cookie, "x-gb-csrf": "1" } : {}; if (body !== undefined && !(body instanceof Uint8Array)) h["content-type"] = "application/json";
+    const res = await app.request(path, { method, headers: h, body: body === undefined ? undefined : body instanceof Uint8Array ? (body as any) : JSON.stringify(body) }); const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0]; return res; };
+  await api("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+  const keys = async (o: Record<string, string | null> = { unsplash: "unsplash-key-123", pexels: "pexels-key-123", logodevPublishable: "pk_public_key", logodevSecret: "sk_secret_key" }) => api("PUT", "/api/integrations", o);
+  return { api, db, dataDir, keys, app };
+}
+
+describe("integrations (API keys)", () => {
+  it("stores keys encrypted, reports only whether they are set, never logs them, and validates format", async () => {
+    const { api, db, keys } = await boot(); expect(await (await api("GET", "/api/integrations")).json()).toEqual({ unsplash: false, pexels: false, logodevPublishable: false, logodevSecret: false });
+    const r = await keys(); expect(r.status).toBe(200); expect(await r.json()).toEqual({ unsplash: true, pexels: true, logodevPublishable: true, logodevSecret: true });
+    const dump = JSON.stringify(db.prepare("SELECT key,value FROM kv WHERE key LIKE 'integration_%'").all()); for (const k of ["unsplash-key-123", "pexels-key-123", "pk_public_key", "sk_secret_key"]) expect(dump).not.toContain(k); expect(dump).toContain("v1.");
+    expect(await (await api("GET", "/api/audit")).text()).not.toMatch(/unsplash-key-123|sk_secret_key/);
+    expect(await (await api("PUT", "/api/integrations", { pexels: null })).json()).toMatchObject({ pexels: false, unsplash: true });
+    for (const bad of ["short", "has space in it", "x".repeat(300), "<script>alert(1)</script>"]) expect((await api("PUT", "/api/integrations", { unsplash: bad })).status, bad).toBe(400);
+  });
+  it("tests each provider with its own key and reports a bad key clearly", async () => {
+    const { api, keys } = await boot(); await keys();
+    for (const n of ["unsplash", "pexels", "logodev"]) expect((await api("POST", `/api/integrations/${n}/test`, {})).status, n).toBe(200);
+    expect(seen.find((s) => s.url.startsWith("/search/photos"))!.auth).toBe("Client-ID unsplash-key-123"); expect(seen.find((s) => s.url.startsWith("/v1/search"))!.auth).toBe("pexels-key-123");
+    failUnsplash = 401; const bad = await api("POST", "/api/integrations/unsplash/test", {}); expect(bad.status).toBe(502); expect((await bad.json()).error).toMatch(/rejected the API key/);
+    expect((await api("POST", "/api/integrations/nope/test", {})).status).toBe(404); const none = await boot(); expect((await none.api("POST", "/api/integrations/pexels/test", {})).status).toBe(400);
+  });
+});
+
+describe("photo search", () => {
+  it("merges Unsplash and Pexels, normalises results, and keeps attribution", async () => {
+    const { api, keys } = await boot(); await keys();
+    const r = await (await api("GET", "/api/images/photos?q=tomato&orientation=landscape&color=red&page=2")).json();
+    expect(r.results.map((x: any) => x.provider)).toEqual(["unsplash", "pexels", "unsplash", "pexels"]); expect(r.errors).toEqual([]);
+    expect(r.results[0]).toMatchObject({ id: "u1", thumb: `${cdnBase}/photo/1s`, full: `${cdnBase}/photo/1`, alt: "unsplash 1", author: "Una Splash", width: 1200, color: "#aabbcc" }); expect(r.results[0].authorUrl).toContain("utm_source=ghost_editor"); expect(r.results[1]).toMatchObject({ provider: "pexels", id: "3", author: "Pex Els", alt: "pexels 3" });
+    const uq = new URL("http://x" + seen.find((s) => s.url.startsWith("/search/photos"))!.url).searchParams; const pq = new URL("http://x" + seen.find((s) => s.url.startsWith("/v1/search"))!.url).searchParams;
+    expect([uq.get("query"), uq.get("orientation"), uq.get("color"), uq.get("page")]).toEqual(["tomato", "landscape", "red", "2"]); expect([pq.get("query"), pq.get("orientation"), pq.get("color"), pq.get("page")]).toEqual(["tomato", "landscape", "red", "2"]);
+    seen.length = 0; await api("GET", "/api/images/photos?q=x&orientation=square&color=pink"); expect(new URL("http://x" + seen.find((s) => s.url.startsWith("/search/photos"))!.url).searchParams.get("orientation")).toBe("squarish"); expect(new URL("http://x" + seen.find((s) => s.url.startsWith("/search/photos"))!.url).searchParams.get("color")).toBe("magenta");
+  });
+  it("survives one provider failing, and never returns unfiltered results for a colour a provider can't filter", async () => {
+    const { api, keys } = await boot(); await keys(); failPexels = 429;
+    const r = await (await api("GET", "/api/images/photos?q=tomato")).json(); expect(r.results.every((x: any) => x.provider === "unsplash")).toBe(true); expect(r.errors).toEqual([{ provider: "pexels", message: expect.stringMatching(/rate limit/) }]);
+    failPexels = null; failUnsplash = 401; const r2 = await (await api("GET", "/api/images/photos?q=tomato")).json(); expect(r2.results.length).toBe(2); expect(r2.errors[0].message).toMatch(/rejected the API key/);
+    failUnsplash = null; seen.length = 0; const r3 = await (await api("GET", "/api/images/photos?q=tomato&color=brown")).json(); expect(r3.notes[0]).toMatch(/Unsplash can't filter by "brown"/); expect(r3.results.every((x: any) => x.provider === "pexels")).toBe(true); expect(seen.some((s) => s.url.startsWith("/search/photos"))).toBe(false);
+  });
+  it("explains when no key is configured and validates the query", async () => {
+    const { api, keys } = await boot(); const r = await (await api("GET", "/api/images/photos?q=tomato")).json(); expect(r.results).toEqual([]); expect(r.errors[0].message).toMatch(/Add an Unsplash or Pexels API key in Integrations/);
+    await keys({ pexels: "pexels-key-123" }); const only = await (await api("GET", "/api/images/photos?q=tomato")).json(); expect(only.results.map((x: any) => x.provider)).toEqual(["pexels", "pexels"]);
+    for (const q of ["", "q=" + "x".repeat(101), "q=a&page=0", "q=a&page=51", "q=a&color=chartreuse", "q=a&orientation=wide"]) expect((await api("GET", "/api/images/photos?" + (q.startsWith("q") ? q : "q=" + q))).status, q).toBe(400);
+  });
+});
+
+describe("importing into the library", () => {
+  it("copies a photo into the asset store with credit, size and alt, reports the Unsplash download, and de-duplicates", async () => {
+    const { api, keys, dataDir } = await boot(); await keys(); seen.length = 0;
+    const r = await api("POST", "/api/images/import", { provider: "unsplash", url: `${cdnBase}/photo/1`, alt: "A tomato", author: "Una Splash", downloadLocation: `${base}/photos/u1/download` }); expect(r.status).toBe(201);
+    const a = await r.json(); expect(a).toMatchObject({ width: 1200, height: 800, alt: "A tomato", credit: "Photo by Una Splash on Unsplash", source: "unsplash", existing: false }); expect(a.ref).toBe(`asset:${a.file}`);
+    expect(readdirSync(join(dataDir, "assets"))).toEqual([a.file]); expect(seen.some((s) => s.url === "/photos/u1/download" && s.auth === "Client-ID unsplash-key-123")).toBe(true);
+    const again = await api("POST", "/api/images/import", { provider: "pexels", url: `${cdnBase}/photo/1`, alt: "ignored if one exists" }); expect(again.status).toBe(200); expect((await again.json()).existing).toBe(true); expect(readdirSync(join(dataDir, "assets"))).toHaveLength(1);
+    expect((await api("GET", `/api/assets/${a.file}`)).headers.get("content-type")).toBe("image/png");
+  });
+  it("refuses unsafe downloads: wrong host, redirect off the allow-list, non-images, oversized files", async () => {
+    const { api, dataDir } = await boot();
+    for (const [url, status, msg] of [["https://evil.example/x.png", 400, /not allowed/], [`${cdnBase}/redirect-evil`, 400, /not allowed/], [`${cdnBase}/html`, 415, /not a supported image/], [`${cdnBase}/huge`, 413, /too large/], [`${cdnBase}/missing`, 502, /answered 404/], ["file:///etc/passwd", 400, /not allowed|Invalid/]] as const) {
+      const r = await api("POST", "/api/images/import", { provider: "pexels", url }); expect(r.status, url).toBe(status); expect((await r.json()).error, url).toMatch(msg);
+    }
+    expect(readdirSync(join(dataDir, "assets"))).toEqual([]); expect((await api("POST", "/api/images/import", { provider: "bogus", url: "x" })).status).toBe(400);
+  });
+  it("imports logos using the server-held token, and only for real domains", async () => {
+    const { api, keys } = await boot(); await keys(); seen.length = 0;
+    const r = await api("POST", "/api/images/import", { provider: "logodev", domain: "Stripe.com", greyscale: true }); expect(r.status).toBe(201); const a = await r.json(); expect(a.credit).toBe("Logo: stripe.com (Logo.dev)");
+    const hit = seen.find((s) => s.url.startsWith("/logo/stripe.com"))!; expect(hit.url).toContain("token=pk_public_key"); expect(hit.url).toContain("greyscale=true"); expect(JSON.stringify(a)).not.toContain("pk_public_key");
+    for (const d of ["not a domain", "../../etc", "evil.com/../x", "a".repeat(260) + ".com"]) expect((await api("POST", "/api/images/import", { provider: "logodev", domain: d })).status, d).toBe(400);
+    const none = await boot(); expect((await none.api("POST", "/api/images/import", { provider: "logodev", domain: "stripe.com" })).status).toBe(400);
+  });
+  it("imports a Ghost site's own images but nothing else", async () => {
+    const { api } = await boot(); const site = await (await api("POST", "/api/sites", { name: "S", ghostUrl: cdnBase, adminKey: "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32) })).json();
+    expect((await api("POST", "/api/images/import", { provider: "ghost", siteId: site.id, url: `${cdnBase}/photo/5` })).status).toBe(201);
+    expect((await api("POST", "/api/images/import", { provider: "ghost", siteId: site.id, url: "http://127.0.0.1:1/photo/5" })).status).toBe(400); expect((await api("POST", "/api/images/import", { provider: "ghost", siteId: "nope", url: `${cdnBase}/photo/5` })).status).toBe(404);
+  });
+});
+
+describe("logo search and previews", () => {
+  it("finds companies by name, accepts a pasted website, drops junk, and proxies previews without leaking the token", async () => {
+    const { api, keys } = await boot(); await keys();
+    const r = await (await api("GET", "/api/images/logos?q=stripe")).json(); expect(r.results).toEqual([{ name: "Stripe", domain: "stripe.com" }, { name: "Acme", domain: "acme.io" }]); // junk domain dropped
+    const site = await (await api("GET", "/api/images/logos?q=https://www.example.com/about")).json(); expect(site.results[0]).toEqual({ name: "example.com", domain: "example.com" });
+    const img = await api("GET", "/api/images/logo/stripe.com?greyscale=1&size=128"); expect(img.status).toBe(200); expect(img.headers.get("content-type")).toBe("image/png"); expect(seen.some((s) => s.url.includes("greyscale=true") && s.url.includes("size=128"))).toBe(true);
+    expect((await api("GET", "/api/images/logo/not_a_domain")).status).toBe(400); expect((await api("GET", "/api/images/logos?q=")).status).toBe(400);
+    const pub = await boot(); await pub.keys({ logodevPublishable: "pk_public_key" }); const byName = await (await pub.api("GET", "/api/images/logos?q=stripe")).json(); expect(byName.results).toEqual([{ name: "stripe", domain: "stripe" }].slice(0, 0)); expect(byName.errors[0].message).toMatch(/secret key/);
+    const direct = await (await pub.api("GET", "/api/images/logos?q=stripe.com")).json(); expect(direct.results[0].domain).toBe("stripe.com"); // a website works with just the publishable key
+    const nokeys = await boot(); expect((await (await nokeys.api("GET", "/api/images/logos?q=stripe")).json()).errors[0].message).toMatch(/publishable key/); expect((await nokeys.api("GET", "/api/images/logo/stripe.com")).status).toBe(404);
+  });
+});
+
+describe("Your images: list, usage, alt, delete", () => {
+  async function withUse() {
+    const b = await boot(); await b.keys(); const up = await (await b.api("POST", "/api/assets?alt=Uploaded%20pic", png(640, 480, 1))).json();
+    const t = await (await b.api("POST", "/api/themes", { name: "Uses Images" })).json(); const hero = t.theme.pages.home[0];
+    await b.api("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateSection", id: hero.id, settings: { image: up.ref } }, { op: "addSection", page: "home", type: "gallery", settings: { items: [{ image: up.ref, alt: "again" }] } }] });
+    return { ...b, up, t, hero };
+  }
+  it("lists images with size, alt and every place they are used, and filters by text", async () => {
+    const { api, up, t, hero } = await withUse(); const list = await (await api("GET", "/api/images")).json(); expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ file: up.file, width: 640, height: 480, alt: "Uploaded pic", source: "upload" }); expect(list[0].usage).toHaveLength(2); expect(list[0].usage[0]).toMatchObject({ themeId: t.id, themeName: "Uses Images", page: "home" }); expect(list[0].usage.map((u: any) => u.section).sort()).toEqual(["gallery", "hero"]); expect(list[0].usage.some((u: any) => u.sectionId === hero.id)).toBe(true);
+    expect(await (await api("GET", "/api/images?q=uploaded")).json()).toHaveLength(1); expect(await (await api("GET", "/api/images?q=nomatch")).json()).toHaveLength(0);
+  });
+  it("edits alt text and refuses to delete an image that is in use unless forced", async () => {
+    const { api, up, t, dataDir } = await withUse();
+    expect((await (await api("PATCH", `/api/images/${up.file}`, { alt: "  A new description  " })).json()).alt).toBe("A new description"); expect((await api("PATCH", `/api/images/${up.file}`, { alt: "x".repeat(301) })).status).toBe(400); expect((await api("PATCH", "/api/images/../etc", { alt: "x" })).status).toBe(404);
+    const blocked = await api("DELETE", `/api/images/${up.file}`); expect(blocked.status).toBe(409); const j = await blocked.json(); expect(j.code).toBe("in_use"); expect(j.usage).toHaveLength(2); expect(readdirSync(join(dataDir, "assets"))).toHaveLength(1);
+    expect((await api("DELETE", `/api/images/${up.file}?force=1`)).status).toBe(200); expect(readdirSync(join(dataDir, "assets"))).toEqual([]); expect(await (await api("GET", "/api/images")).json()).toEqual([]);
+    const v = await (await api("POST", `/api/themes/${t.id}/validate`, {})).json(); expect(v.buildWarnings.join()).toMatch(/Missing image asset/); // the theme tells you what dangles
+  });
+  it("deletes an unused image straight away", async () => {
+    const { api } = await boot(); const up = await (await api("POST", "/api/assets", png(10, 10, 2))).json(); expect((await api("DELETE", `/api/images/${up.file}`)).status).toBe(200);
+  });
+  it("embeds real dimensions in the exported theme", async () => {
+    const { api, up, t } = await withUse(); const zip = new Uint8Array(await (await api("GET", `/api/themes/${t.id}/export.zip`)).arrayBuffer()); const { unzipSync } = await import("fflate");
+    expect(new TextDecoder().decode(unzipSync(zip)["home.hbs"])).toMatch(/gb-hero-img"[^>]*width="640" height="480"/);
+  });
+});
+
+describe("AI alt text", () => {
+  it("sends the picture to the model as an image and cleans the answer", async () => {
+    const { api } = await boot(); await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: llmUrl, model: "vision-model" }); const up = await (await api("POST", "/api/assets", png(100, 100, 3))).json();
+    llmReply = '"Alt text: An image of a red tomato on a wooden table."'; const r = await (await api("POST", `/api/images/${up.file}/describe`, {})).json(); expect(r.alt).toBe("A red tomato on a wooden table."); // quotes, "Alt text:" label and "An image of" removed
+    const msg = llmSeen[0].messages[1].content; expect(msg[0]).toEqual({ type: "text", text: expect.any(String) }); expect(msg[1].type).toBe("image_url"); expect(msg[1].image_url.url).toMatch(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/); expect(llmSeen[0].messages[0].content).toMatch(/under 125 characters/);
+    llmReply = "word ".repeat(60); expect((await (await api("POST", `/api/images/${up.file}/describe`, {})).json()).alt.length).toBeLessThanOrEqual(125);
+    expect((await api("POST", "/api/images/nope.png/describe", {})).status).toBe(404);
+  });
+  it("reports a model that can't be reached or can't see", async () => {
+    const { api } = await boot(); await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: "http://127.0.0.1:1/v1", model: "m" }); const up = await (await api("POST", "/api/assets", png(100, 100, 4))).json();
+    const r = await api("POST", `/api/images/${up.file}/describe`, {}); expect(r.status).toBe(502); expect((await r.json()).error).toMatch(/Could not reach/);
+  });
+});
+
+describe("helpers", () => {
+  it("cleanAlt and isDomain", () => {
+    expect(cleanAlt("  “A photo of a dog running”  ")).toBe("A dog running"); expect(cleanAlt("Alt: the picture of the sea")).toBe("The sea"); expect(cleanAlt("A sunset over the sea")).toBe("A sunset over the sea"); // real descriptions are left alone expect(cleanAlt("")).toBe("");
+    expect(cleanAlt("a ".repeat(100)).length).toBeLessThanOrEqual(125);
+    for (const ok of ["example.com", "a-b.co.uk", "sub.domain.io"]) expect(isDomain(ok), ok).toBe(true); for (const bad of ["example", "a b.com", "-a.com", "a.c", "x/../y.com", "a..com", "http://a.com", ""]) expect(isDomain(bad), bad).toBe(false);
+  });
+});

@@ -69,3 +69,10 @@ export async function simpleCompletion(config: LlmConfig, system: string, user: 
   const m = await complete(config, { model: config.model, messages: [{ role: "system", content: system }, { role: "user", content: user }], temperature: 0.4, stream: false }, fetchImpl);
   return String(m.content ?? "").trim();
 }
+
+/** Describe a picture for screen readers using a vision-capable model (the image is sent as a data URL). */
+export async function describeImage(config: LlmConfig, dataUrl: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const system = "You write alt text for images on websites. Reply with ONLY the alt text: one plain sentence under 125 characters, no quotes, no label, no 'image of' or 'picture of'. Describe what is visible; do not guess names, brands or places unless text in the image shows them.";
+  const m = await complete(config, { model: config.model, temperature: 0.2, stream: false, messages: [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: "Write the alt text for this image." }, { type: "image_url", image_url: { url: dataUrl } }] }] }, fetchImpl);
+  return String(m.content ?? "").trim();
+}

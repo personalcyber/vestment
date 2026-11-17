@@ -1,6 +1,9 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast } from "./App.tsx";
+import { ImageInput, ImagesModal } from "./Images.tsx";
+
+const IMAGE_KEYS = new Set(["image", "photo", "avatar"]);
 
 const PAGE_INFO: Record<string, { label: string; addr: string }> = {
   home: { label: "Home", addr: "/" }, posts: { label: "Blog", addr: "/blog/" }, post: { label: "Post", addr: "/{slug}/" }, page: { label: "Page", addr: "/{slug}/" },
@@ -27,6 +30,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
   const [aiOpen, setAiOpen] = useState(false);
   const [formsOpen, setFormsOpen] = useState(false);
   const [strOpen, setStrOpen] = useState(false);
+  const [imgOpen, setImgOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
@@ -170,6 +174,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
         <button onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>✨ Assistant</button>
+        <button onClick={() => setImgOpen(true)}>Images</button>
         <button onClick={() => setFormsOpen(true)}>Forms</button>
         <button onClick={() => setStrOpen(true)}>Words</button>
         <button onClick={() => setSiteOpen(true)}>Menu &amp; redirects</button>
@@ -228,7 +233,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
         </main>
         <aside className="right">
           {sel?.kind === "design" && <DesignPanel design={t.design} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
-          {selected && <SettingsPanel key={selected.id + view.head} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
+          {selected && <SettingsPanel key={selected.id + view.head} siteId={view.siteId} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to edit it.</p>}
         </aside>
       </div>
@@ -250,6 +255,7 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
+      {imgOpen && <ImagesModal siteId={view.siteId} onClose={() => setImgOpen(false)} />}
       {strOpen && <StringsModal strings={t.strings} onClose={() => setStrOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setStrOpen(false); toast.ok("Words updated"); } }} />}
       {formsOpen && <FormsModal themeId={themeId} onClose={() => setFormsOpen(false)} />}
       {aiOpen && <AssistantPanel themeId={themeId} onTheme={(v) => { setView(v); setReport(null); }} onClose={() => setAiOpen(false)} />}
@@ -311,7 +317,7 @@ function Layers({ section, meta, label, onItems }: { section: Section; meta?: Se
     </ul></li>);
 }
 
-function ArrayEditor({ f, value, label, onCommit }: { f: FieldInfo; value: unknown; label: string; onCommit: (v: unknown[]) => void }) {
+function ArrayEditor({ f, value, label, onCommit, siteId }: { f: FieldInfo; value: unknown; label: string; onCommit: (v: unknown[]) => void; siteId?: string | null }) {
   const [items, setItems] = useState<Record<string, any>[]>(Array.isArray(value) ? (value as any) : []);
   const it = f.item!; const canAdd = it.max === undefined || items.length < it.max; const canRemove = items.length > (it.min ?? 0);
   const structural = (n: Record<string, any>[]) => { setItems(n); onCommit(n); };
@@ -326,14 +332,15 @@ function ArrayEditor({ f, value, label, onCommit }: { f: FieldInfo; value: unkno
             <button disabled={i === items.length - 1} title="Move down" onClick={() => { const n = [...items]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; structural(n); }}>↓</button>
             <button disabled={!canAdd} title="Duplicate" onClick={() => { const n = [...items]; n.splice(i + 1, 0, structuredClone(x)); structural(n); }}>⧉</button>
             <button disabled={!canRemove} title="Remove" onClick={() => structural(items.filter((_, k) => k !== i))}>✕</button></span></summary>
-          {it.fields.map((sf) => <ItemField key={sf.key} f={sf} value={x[sf.key]} onChange={(v) => edit(i, sf.key, v)} onBlur={() => onCommit(items)} onNow={(v) => structural(items.map((y, k) => (k === i ? { ...y, [sf.key]: v } : y)))} />)}
+          {it.fields.map((sf) => <ItemField key={sf.key} f={sf} value={x[sf.key]} siteId={siteId} item={x} hasAlt={it.fields.some((q) => q.key === "alt")} onChange={(v) => edit(i, sf.key, v)} onBlur={() => onCommit(items)} onNow={(v) => structural(items.map((y, k) => (k === i ? { ...y, [sf.key]: v } : y)))} onNowMany={(patch) => structural(items.map((y, k) => (k === i ? { ...y, ...patch } : y)))} />)}
         </details>))}
       <button disabled={!canAdd} onClick={() => structural([...items, structuredClone(it.blank)])}>+ Add item</button>
     </div>);
 }
 
-function ItemField({ f, value, onChange, onBlur, onNow }: { f: FieldInfo; value: any; onChange: (v: unknown) => void; onBlur: () => void; onNow: (v: unknown) => void }) {
+function ItemField({ f, value, onChange, onBlur, onNow, onNowMany, siteId, item, hasAlt }: { f: FieldInfo; value: any; onChange: (v: unknown) => void; onBlur: () => void; onNow: (v: unknown) => void; onNowMany?: (patch: Record<string, unknown>) => void; siteId?: string | null; item?: Record<string, any>; hasAlt?: boolean }) {
   const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  if (IMAGE_KEYS.has(f.key) && f.kind === "string") return <ImageInput label={label} value={String(value ?? "")} siteId={siteId ?? null} onChange={(v, alt) => { const patch: Record<string, unknown> = { [f.key]: v }; if (alt && hasAlt && !String(item?.alt ?? "").trim()) patch.alt = alt; if (onNowMany) onNowMany(patch); else onNow(v); }} />;
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onNow(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onNow(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)}>{String(o)}</option>)}</select></label>;
   if (f.kind === "number") return <label>{label}<input type="number" value={value ?? 0} min={f.min} max={f.max} onChange={(e) => onChange(Number(e.target.value))} onBlur={onBlur} /></label>;
@@ -342,7 +349,7 @@ function ItemField({ f, value, onChange, onBlur, onNow }: { f: FieldInfo; value:
   return <label>{label}{long ? <textarea rows={3} value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} /> : <input value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />}</label>;
 }
 
-function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteStyle, crumb }: { section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onCopyStyle?: () => void; onPasteStyle?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
+function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteStyle, crumb, siteId }: { siteId: string | null; section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onCopyStyle?: () => void; onPasteStyle?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
   const [err, setErr] = useState("");
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
@@ -361,25 +368,25 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
       {err && <p className="error">{err}</p>}
       {Object.entries(groups).filter(([, f]) => f.length).map(([g, fields]) => (
         <details key={g} open={g === "Content"}><summary>{g}</summary>
-          {fields.map((f) => <Field key={f.key} f={f} value={section.settings[f.key]} onCommit={(v) => commit(f.key, v)} />)}
+          {fields.map((f) => <Field key={f.key} f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} />)}
         </details>))}
     </div>
   );
 }
 
-function Field({ f, value, onCommit }: { f: FieldInfo; value: any; onCommit: (v: unknown) => void }) {
+function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo; value: any; onCommit: (v: unknown) => void; onMany?: (patch: Record<string, unknown>) => void; siteId?: string | null; settings?: Record<string, any> }) {
   const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
   const [draft, setDraft] = useState<string>(f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? ""));
   const [bad, setBad] = useState("");
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onCommit(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}</select></label>;
   if (f.kind === "number") return <label>{label}<input type="number" min={f.min} max={f.max} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft === "" ? undefined : Number(draft))} /></label>;
-  if (f.item) return <ArrayEditor f={f} value={value} label={label} onCommit={(v) => onCommit(v)} />;
+  if (f.item) return <ArrayEditor f={f} value={value} label={label} siteId={siteId} onCommit={(v) => onCommit(v)} />;
   if (f.kind === "lines") return <label>{label} <span className="muted small">(one per line)</span><textarea rows={4} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft.split("\n").filter((x) => x.trim()))} /></label>;
   if (f.kind === "json") return <label>{label} <span className="muted small">(JSON)</span><textarea rows={8} value={draft} onChange={(e) => { setDraft(e.target.value); setBad(""); }}
     onBlur={() => { try { onCommit(JSON.parse(draft)); setBad(""); } catch { setBad("Invalid JSON"); } }} />{bad && <span className="error">{bad}</span>}</label>;
-  if (f.key === "image") return <label>{label}<input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} placeholder="https://… or upload" />
-    <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; try { const r = await api.upload(file); setDraft(r.ref); onCommit(r.ref); } catch (x) { setBad((x as Error).message); } }} />{bad && <span className="error">{bad}</span>}</label>;
+  if (IMAGE_KEYS.has(f.key) && f.kind === "string") return <ImageInput label={label} value={String(value ?? "")} siteId={siteId ?? null}
+    onChange={(v, alt) => { const patch: Record<string, unknown> = { [f.key]: v }; if (alt && f.key === "image" && settings && "imageAlt" in settings && !String(settings.imageAlt ?? "").trim()) patch.imageAlt = alt; if (onMany) onMany(patch); else onCommit(v); }} />;
   const long = String(value ?? "").length > 50;
   return <label>{label}{long ? <textarea rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} /> : <input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} />}</label>;
 }

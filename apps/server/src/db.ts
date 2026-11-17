@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS my_sections(id TEXT PRIMARY KEY, name TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);`);
   // Lightweight migrations for columns added after the first release.
   const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
+  for (const [col, ddl] of [["alt", "TEXT"], ["credit", "TEXT"], ["source", "TEXT"], ["width", "INTEGER"], ["height", "INTEGER"]] as const) if (!cols("assets").includes(col)) db.exec(`ALTER TABLE assets ADD COLUMN ${col} ${ddl}`);
   if (!cols("themes").includes("favorite")) db.exec("ALTER TABLE themes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0");
   return db;
 }

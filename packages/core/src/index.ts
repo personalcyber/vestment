@@ -8,3 +8,4 @@ export { uid, esc, menuUrl, redirectRegex } from "./util.ts";
 export { describeFields, type FieldInfo } from "./introspect.ts";
 export { TEMPLATES, templateInfos, createFromTemplate, type TemplateInfo } from "./templates.ts";
 export { fieldNames, type FormField } from "./forms.ts";
+export { imageInfo, type ImgInfo, type ImgKind } from "./imgsize.ts";

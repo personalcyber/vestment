@@ -3,6 +3,7 @@ import { getDef, defaultsFor } from "./registry.ts";
 import type { RenderCtx } from "./sections/types.ts";
 import { baseCss, tokensCss } from "./css.ts";
 import { esc } from "./util.ts";
+import { imageInfo } from "./imgsize.ts";
 
 export type Files = Map<string, string | Uint8Array>;
 export interface AssetInfo { bytes: Uint8Array; ext: string }
@@ -38,6 +39,11 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   const ctx: RenderCtx = {
     design: theme.design, preview: !!opts.preview, page: "home", formEndpoint: opts.formEndpoint ?? (opts.preview ? "" : undefined),
     t: (k) => strings[k] || k,
+    dims(ref) {
+      const m = ASSET_RE.exec(String(ref ?? "")); if (!m) return undefined;
+      const a = opts.assets?.(m[1]); const info = a ? imageInfo(a.bytes) : undefined;
+      return info && info.width > 0 && info.height > 0 ? { w: info.width, h: info.height } : undefined;
+    },
     img(ref) {
       const r = String(ref ?? "");
       const m = ASSET_RE.exec(r);
@@ -92,7 +98,7 @@ ${boot}
 {{ghost_head}}
 ${design.headCode}
 </head>
-<body class="{{body_class}}" data-s-copy="${esc(ctx.t("Copy"))}" data-s-copied="${esc(ctx.t("Copied"))}" data-s-more="${esc(ctx.t("Load more"))}">
+<body class="{{body_class}}" data-s-copy="${esc(ctx.t("Copy"))}" data-s-copied="${esc(ctx.t("Copied"))}" data-s-more="${esc(ctx.t("Load more"))}" data-s-close="${esc(ctx.t("Close"))}" data-s-prev="${esc(ctx.t("Previous"))}" data-s-next="${esc(ctx.t("Next"))}" data-s-viewer="${esc(ctx.t("Image viewer"))}">
 ${headerHtml}
 <main class="gb-main">
 {{{body}}}
@@ -213,7 +219,7 @@ const MAIN_JS = `(function(){
   // "Load more" / infinite scroll for post feeds (the <noscript> page links remain the no-JS fallback)
   d.querySelectorAll("[data-gb-more]").forEach(function(btn){
     var feed=btn.parentNode.previousElementSibling;if(!feed||!feed.hasAttribute("data-gb-feed"))return;
-    var feeds=[].slice.call(d.querySelectorAll("[data-gb-feed]")),idx=feeds.indexOf(feed),busy=false;
+    var feeds=[].slice.call(d.querySelectorAll("[data-gb-feed]")),idx=feeds.indexOf(feed),busy=false;var inf=btn.hasAttribute("data-infinite");function near(){var q=btn.getBoundingClientRect();return q.top<innerHeight+400}
     btn.hidden=false;
     function load(){
       var next=btn.dataset.next;if(busy||!next)return;var u;try{u=new URL(next,location.href)}catch(e){return}
@@ -222,10 +228,39 @@ const MAIN_JS = `(function(){
         var doc=new DOMParser().parseFromString(h,"text/html"),src=doc.querySelectorAll("[data-gb-feed]")[idx];if(!src)throw 0;
         [].slice.call(src.children).forEach(function(li){if(li.tagName!=="LI")return;li.querySelectorAll("script").forEach(function(x){x.remove()});feed.appendChild(d.importNode(li,true))});
         var nb=doc.querySelectorAll("[data-gb-more]")[idx];
-        if(nb&&nb.dataset.next){btn.dataset.next=nb.dataset.next;btn.disabled=false;busy=false}else{btn.parentNode.removeChild(btn);if(io)io.disconnect()}
+        if(nb&&nb.dataset.next){btn.dataset.next=nb.dataset.next;btn.disabled=false;busy=false;if(btn._sched)btn._sched()}else{btn.parentNode.removeChild(btn)}
       }).catch(function(){btn.disabled=false;busy=false;btn.textContent=S("sMore","Load more")+" ↻"})}
     on(btn,"click",load);
-    var io=null;if(btn.hasAttribute("data-infinite")&&"IntersectionObserver" in window){io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)load()})},{rootMargin:"400px"});io.observe(btn)}});
+    // infinite scroll: check on every scroll/resize (one check per frame) and after each load, so it can never stall
+    var tick=false;function check(){tick=false;if(inf&&btn.isConnected&&!busy&&near())load()}function sched(){if(inf&&!tick){tick=true;requestAnimationFrame(check)}}
+    if(inf){on(window,"scroll",sched,{passive:true});on(window,"resize",sched);sched()}
+    btn._sched=sched});
+
+  // lightbox for galleries: full-size, swipeable, keyboard and screen-reader friendly
+  d.querySelectorAll("[data-gb-lightbox]").forEach(function(g){
+    var links=[].slice.call(g.querySelectorAll("a[data-gb-lb]")),box=null,cur=0,from=null,sx=null;
+    if(!links.length)return;
+    function rtl(){return getComputedStyle(r).direction==="rtl"}
+    function show(i){cur=(i+links.length)%links.length;var a=links[cur],im=a.querySelector("img");
+      box.querySelector("img").src=a.href;box.querySelector("img").alt=im?im.alt:"";box.querySelector("figcaption").textContent=im&&im.alt?im.alt:"";
+      [links[(cur+1)%links.length],links[(cur-1+links.length)%links.length]].forEach(function(n){var pi=new Image();pi.src=n.href})}
+    function close(){if(!box)return;box.remove();box=null;B.style.overflow="";d.removeEventListener("keydown",key,true);if(from)from.focus()}
+    function key(e){
+      if(e.key==="Escape"){e.preventDefault();close();return}
+      var ar=e.key==="ArrowRight",al=e.key==="ArrowLeft";if(ar||al){e.preventDefault();show(cur+((ar!==rtl())?1:-1));return}
+      if(e.key==="Tab"){var f=[].slice.call(box.querySelectorAll("button"));var i=f.indexOf(d.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus()}}
+    function open(i,trigger){
+      from=trigger;box=d.createElement("div");box.className="gb-lightbox";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-label",S("sViewer","Image viewer"));
+      box.innerHTML='<button type="button" class="gb-lb-btn gb-lb-close"></button><button type="button" class="gb-lb-btn gb-lb-prev"></button><figure><img alt=""><figcaption></figcaption></figure><button type="button" class="gb-lb-btn gb-lb-next"></button>';
+      var c=box.querySelector(".gb-lb-close"),pv=box.querySelector(".gb-lb-prev"),nx=box.querySelector(".gb-lb-next");
+      c.textContent="✕";c.setAttribute("aria-label",S("sClose","Close"));pv.textContent="‹";pv.setAttribute("aria-label",S("sPrev","Previous"));nx.textContent="›";nx.setAttribute("aria-label",S("sNext","Next"));
+      if(links.length<2){pv.hidden=true;nx.hidden=true}
+      on(c,"click",close);on(pv,"click",function(){show(cur-1)});on(nx,"click",function(){show(cur+1)});
+      on(box,"click",function(e){if(e.target===box)close()});
+      on(box,"touchstart",function(e){sx=e.touches[0].clientX},{passive:true});
+      on(box,"touchend",function(e){if(sx===null)return;var dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>50)show(cur+((dx<0)!==rtl()?1:-1))},{passive:true});
+      d.addEventListener("keydown",key,true);B.style.overflow="hidden";B.appendChild(box);show(i);c.focus()}
+    links.forEach(function(a,i){on(a,"click",function(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button===1)return;e.preventDefault();open(i,a)})})});
 
   // forms and waitlists (the editor's public endpoint)
   d.querySelectorAll("[data-gb-form]").forEach(function(f){

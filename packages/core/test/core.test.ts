@@ -53,7 +53,7 @@ describe("commands", () => {
 
 import { describeFields, getDef } from "../src/index.ts";
 describe("video embeds + array metadata", () => {
-  const render = (u: string) => { const d = getDef("video"); return d.render(d.schema.parse({ url: u }), { design: createTheme("T", "t").design, t: (k: string) => k, img: () => "", preview: false, page: "home" }, "x"); };
+  const render = (u: string) => { const d = getDef("video"); return d.render(d.schema.parse({ url: u }), { design: createTheme("T", "t").design, t: (k: string) => k, img: () => "", dims: () => undefined, preview: false, page: "home" }, "x"); };
   it("only embeds allow-listed providers via nocookie/dnt URLs", () => {
     expect(render("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toContain("youtube-nocookie.com/embed/dQw4w9WgXcQ");
     expect(render("https://youtu.be/dQw4w9WgXcQ")).toContain("youtube-nocookie.com/embed/dQw4w9WgXcQ");
@@ -202,5 +202,28 @@ describe("translatable strings", () => {
     t = applyCommand(t, { op: "setString", key: "Subscribe", value: "   " }); expect(t.strings).not.toHaveProperty("Subscribe"); // blank = default, never an empty button
     expect(buildTheme(t).files.get("default.hbs") as string).toContain("Subscribe");
     expect(Object.keys(DEFAULT_STRINGS)).toEqual(expect.arrayContaining(["Subscribe", "Search", "Load more", "Copy", "Copied", "By", "min read"]));
+  });
+});
+
+describe("image dimensions and lightbox", () => {
+  const png = (w: number, h: number) => { const b = new Uint8Array(40); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); new DataView(b.buffer).setUint32(16, w); new DataView(b.buffer).setUint32(20, h); return b; };
+  const assets = (m: Record<string, Uint8Array>) => (f: string) => (m[f] ? { bytes: m[f], ext: "png" } : undefined);
+  it("uses the real pixel size of embedded images so space is held while they load", () => {
+    const hero = "a".repeat(32) + ".png", g1 = "b".repeat(32) + ".png";
+    let t = createTheme("T", "t"); const h = t.pages.home[0];
+    t = applyCommand(t, { op: "updateSection", id: h.id, settings: { image: `asset:${hero}`, imageAlt: "x" } });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "gallery", settings: { items: [{ image: `asset:${g1}`, alt: "one" }, { image: "https://example.com/p.jpg", alt: "ext" }] } });
+    const home = buildTheme(t, { assets: assets({ [hero]: png(1920, 1080), [g1]: png(900, 1350) }) }).files.get("home.hbs") as string;
+    expect(home).toMatch(/gb-hero-img"[^>]*width="1920" height="1080"/); expect(home).toMatch(/src="\{\{asset "images\/b+\.png"\}\}"[^>]*width="900" height="1350"/);
+    expect(home).toMatch(/src="https:\/\/example\.com\/p\.jpg"[^>]*width="600" height="400"/); // external: sensible default
+    expect(home).toContain('decoding="async"');
+  });
+  it("makes galleries open a lightbox by default (full-size link, accessible markup), and can switch it off", () => {
+    let t = applyCommand(createTheme("T", "t"), { op: "addSection", page: "home", type: "gallery", settings: { items: [{ image: "https://e.com/a.jpg", alt: "A <b>" }] } });
+    const on = buildTheme(t).files.get("home.hbs") as string; expect(on).toContain("data-gb-lightbox"); expect(on).toContain('<a class="gb-lb" href="https://e.com/a.jpg" data-gb-lb>'); expect(on).toContain('alt="A &lt;b&gt;"');
+    const css = buildTheme(t).files.get("assets/css/screen.css") as string; expect(css).toContain(".gb-lightbox"); expect(css).toContain("inset-inline-end");
+    const g = t.pages.home.at(-1)!; t = applyCommand(t, { op: "updateSection", id: g.id, settings: { lightbox: false } });
+    const off = buildTheme(t).files.get("home.hbs") as string; expect(off).not.toContain("data-gb-lightbox"); expect(off).not.toContain("gb-lb");
+    expect(buildTheme(t).files.get("default.hbs") as string).toContain('data-s-viewer="Image viewer"');
   });
 });

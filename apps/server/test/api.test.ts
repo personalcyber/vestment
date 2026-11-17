@@ -63,7 +63,7 @@ function setup() {
   return { req, app, db, kek, dir, getCookie: () => cookie, setCookie: (c: string) => { cookie = c; } };
 }
 const ADMIN_KEY = "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32);
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const PNG = (() => { const b = new Uint8Array(33); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); new DataView(b.buffer).setUint32(16, 64); new DataView(b.buffer).setUint32(20, 48); return b; })(); // a real (header-valid) PNG
 
 describe("auth", () => {
   it("requires auth, sets up once, logs in, rate-limits", async () => {
@@ -366,6 +366,7 @@ describe("assets + export + deploy", () => {
     const { req } = setup();
     await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
     expect((await req("POST", "/api/assets", new TextEncoder().encode("<svg onload=alert(1)>"))).status).toBe(415);
+    expect((await req("POST", "/api/assets", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]))).status).toBe(415); // magic bytes alone (a truncated PNG) are not an image
     const a = await (await req("POST", "/api/assets", PNG)).json();
     const t = await (await req("POST", "/api/themes", { name: "Img" })).json();
     await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateSection", id: t.theme.pages.home[0].id, settings: { image: a.ref, imageAlt: "pic" } }] });
