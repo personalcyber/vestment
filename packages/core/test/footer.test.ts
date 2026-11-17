@@ -15,3 +15,18 @@ describe("footer options", () => {
     for (const layout of ["simple", "centered", "columns", "newsletter", "brand", "minimal"]) for (const bg of ["page", "surface", "brand", "dark"]) expect(build({ layout, bg, menuStyle: "stacked", contentWidth: "full", border: "none" }).size).toBeGreaterThan(0);
   });
 });
+
+describe("footer social links and formatting", () => {
+  const build = (fs: object) => { let t = createTheme("F", "f"); t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: fs }); return [...buildTheme(t).files.values()].filter((v) => typeof v === "string").join("\n"); };
+  it("icons-only links keep an accessible name; both shows icon and name", () => {
+    const a = build({ twitter: "https://x.com/a", github: "https://github.com/a", email: "hi@example.com", socialStyle: "icons", socialShape: "circle", socialSize: "large" });
+    expect(a).toContain('<span class="gb-sr">X</span>'); expect(a).toContain("<svg"); expect(a).toContain("mailto:hi@example.com"); expect(a).toContain("gb-fsh-circle"); expect(a).toContain("gb-fsz-large");
+    const b = build({ website: "https://example.com", socialStyle: "both" });
+    expect(b).toMatch(/gb-fsl"[^>]*><svg[^]*?<\/svg>Website/);
+    expect(build({ twitter: "https://x.com/a" })).not.toMatch(/gb-fsl"[^>]*><svg/);
+  });
+  it("rejects javascript: links and builds with every formatting option", () => {
+    expect(build({ twitter: "javascript:alert(1)", socialStyle: "icons" })).not.toContain("href=\"javascript:");
+    for (const textAlign of ["auto", "start", "center", "end"]) for (const linkStyle of ["plain", "underline", "hover"]) expect(build({ textAlign, linkStyle, fontSize: "large", columnRatio: "equal", baseDivider: false, layout: "brand", socialTitle: "Follow us", twitter: "https://x.com/a" })).toContain("Follow us");
+  });
+});
