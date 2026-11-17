@@ -20,9 +20,10 @@ import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
 import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
 import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Report } from "./audit.ts";
+import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders> }
+export interface AppDeps { /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders> }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -41,7 +42,8 @@ const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders, speed }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders, speed, shooter: shooterDep }: AppDeps) {
+  const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
   const publicBase = publicUrl ? publicUrl.replace(/\/+$/, "") : undefined;
@@ -645,6 +647,22 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (f === undefined) return c.text("Not found", 404);
     const type = path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[path.split(".").pop() ?? ""] ?? "application/octet-stream");
     return new Response(f as BodyInit, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff" } });
+  });
+  // Screenshots (optional): needs Playwright + Chromium on the server. Capability is probed once and re-checked when asked.
+  let shotCap: { ok: boolean; reason?: string } | undefined;
+  app.get("/api/capabilities", async (c) => { if (!shotCap || c.req.query("refresh") === "1") shotCap = await shooter.available(); return c.json({ screenshots: shotCap }); });
+  app.post("/api/themes/:id/screenshot", async (c) => {
+    const id = c.req.param("id"); const { doc } = loadTheme(id);
+    const b = z.object({ page: z.string().max(60).default("home"), device: z.enum(["phone", "tablet", "desktop"]).default("phone"), scale: z.union([z.literal(1), z.literal(2)]).default(2), dark: z.boolean().default(false), full: z.boolean().default(true) }).parse(await c.req.json());
+    if (!PAGE_TYPES.includes(b.page as PageType) && !(isCustomPage(b.page) && (doc.pages as Record<string, unknown>)[b.page])) return fail(404, "Unknown page type");
+    const base = `/api/themes/${id}/preview-assets/`; const files = buildTheme(doc, { assets: readAsset, preview: true }).files; const html = renderPage(doc, b.page as PageType, { files, assetBase: base });
+    const assets = new Map<string, { bytes: Uint8Array; type: string }>();
+    for (const [k, v] of build(doc).files) if (k.startsWith("assets/")) { const p = k.slice(7); const bytes = typeof v === "string" ? new TextEncoder().encode(v) : v; assets.set(p, { bytes, type: p.endsWith(".css") ? "text/css" : p.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[p.split(".").pop() ?? ""] ?? "application/octet-stream") }); }
+    try {
+      const png = await shooter.shoot({ html, assets, base, device: b.device, scale: b.scale, dark: b.dark, full: b.full });
+      audit(actor(c), "screenshot", { themeId: id, page: b.page, device: b.device, scale: b.scale });
+      return new Response(png as BodyInit, { headers: { "Content-Type": "image/png", "Content-Disposition": `attachment; filename="${doc.slug}-${b.page}-${b.device}${b.scale === 2 ? "@2x" : ""}.png"`, "Cache-Control": "no-store" } });
+    } catch (e) { if (e instanceof ShotError) return fail(e.status, e.message); throw e; }
   });
   app.post("/api/themes/:id/validate", async (c) => {
     const { doc, row } = loadTheme(c.req.param("id")); const b = build(doc, row.site_id);
