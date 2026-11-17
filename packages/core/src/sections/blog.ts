@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, iconSvg } from "./helpers.ts";
-import { tagPill, CardImg, ciClass, FeaturedOnly, TagFilter, AuthorFilter, postFilter } from "./kit.ts";
+import { tagPill, CardImg, ciClass, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc } from "./kit.ts";
 import { esc } from "../util.ts";
 
 const FeedSchema = Common.extend({
@@ -21,8 +21,10 @@ const FeedSchema = Common.extend({
 export const postFeed: SectionDef<typeof FeedSchema> = {
   type: "post-feed", label: "Post feed", category: "Blog", pages: ["home", "posts", "tag", "author"], schema: FeedSchema,
   render(s, ctx, id) {
-    const card = `<li class="gb-post gb-card {{post_class}}">{{#if feature_image}}${s.showImage ? `<a class="gb-post-media" href="{{url}}"><img class="gb-post-img" src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" loading="lazy" width="600" height="338">${s.tagIcon ? `{{#primary_tag}}{{#if feature_image}}<span class="gb-tagicon"><img src="{{feature_image}}" alt="" width="28" height="28" loading="lazy"></span>{{/if}}{{/primary_tag}}` : ""}</a>` : ""}{{else}}<div class="gb-post-img gb-placeholder" ${"style=\"background:{{#if primary_tag.accent_color}}{{primary_tag.accent_color}}{{else}}var(--gb-surface){{/if}}\""}></div>{{/if}}
-${s.showTag ? `<p class="gb-post-tag">${tagPill(s.tagIcon || false)}</p>` : ""}<h3 class="gb-post-title"><a href="{{url}}">{{title}}</a></h3>
+    const lcp = ctx.page === "tag" || ctx.page === "author" || ctx.page === "posts"; // the first card is what these pages open on: do not lazy-load it
+    const cl = s.title ? 3 : 2; // cards sit one level under the section heading; with none they follow the page title
+    const card = `<li class="gb-post gb-card {{post_class}}">{{#if feature_image}}${s.showImage ? `<a class="gb-post-media" href="{{url}}"><img class="gb-post-img" ${responsiveSrc("feature_image", "(min-width:900px) 33vw, (min-width:560px) 50vw, 100vw")} alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" ${lcp ? `{{#if @first}}fetchpriority="high" decoding="async"{{else}}loading="lazy"{{/if}}` : `loading="lazy"`} width="600" height="338">${s.tagIcon ? `{{#primary_tag}}{{#if feature_image}}<span class="gb-tagicon"><img src="{{feature_image}}" alt="" width="28" height="28" loading="lazy"></span>{{/if}}{{/primary_tag}}` : ""}</a>` : ""}{{else}}<div class="gb-post-img gb-placeholder" ${"style=\"background:{{#if primary_tag.accent_color}}{{primary_tag.accent_color}}{{else}}var(--gb-surface){{/if}}\""}></div>{{/if}}
+${s.showTag ? `<p class="gb-post-tag">${tagPill(s.tagIcon || false)}</p>` : ""}<h${cl} class="gb-post-title"><a href="{{url}}">{{title}}</a></h${cl}>
 ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
 <p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} {{name}}{{/primary_author}} ` : ""}${s.showDate ? `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>` : ""} · {{reading_time}}</p></li>`;
     // "Load more" / infinite scroll are enhancements: without JavaScript the plain page links inside <noscript> still work.
@@ -55,7 +57,7 @@ ${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@si
 ${s.showTags ? (s.tagStyle === "pill" ? `<p class="gb-ph-tag">${tagPill(s.tagIcon)}</p>` : `{{#primary_tag}}<a class="gb-eyebrow gb-ph-eb${s.tagIcon ? " gb-ph-eb-i" : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagIcon ? `{{#if feature_image}}<img class="gb-ph-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/primary_tag}}`) : ""}
 <h1 class="gb-hero-title">{{title}}</h1>
 <p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} <a href="{{url}}">{{name}}</a>{{/primary_author}} · ` : ""}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>{{#if reading_time}} · {{reading_time}}{{/if}}</p>
-${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" width="1200" height="675" fetchpriority="high">{{/if}}` : ""}
+${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" ${responsiveSrc("feature_image", "(min-width:1240px) 1200px, 100vw", "l")} alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" width="1200" height="675" fetchpriority="high">{{/if}}` : ""}
 </header>`;
     // On Ghost pages, honour the editor's "show title and feature image" setting (gscan GS110).
     const body = ctx.page === "page" ? `{{#if @page.show_title_and_feature_image}}${inner}{{/if}}` : inner;
@@ -117,7 +119,7 @@ export const archiveHeader: SectionDef<typeof ArchiveHeaderSchema> = {
   type: "archive-header", label: "Tag / author header", category: "Blog", pages: ["tag", "author"], schema: ArchiveHeaderSchema,
   render(s, ctx, id) {
     const count = s.showCount ? ` <span class="gb-meta">{{plural pagination.total empty="No posts" singular="% post" plural="% posts"}}</span>` : "";
-    const tag = `{{#tag}}<div class="gb-ah-tag gb-aha-${s.tagAccent}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagImage === "cover" ? `{{#if feature_image}}<img class="gb-ah-cover" src="{{feature_image}}" alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">${s.tagImage === "icon" ? `{{#if feature_image}}<img class="gb-ah-icon" src="{{feature_image}}" alt="" width="64" height="64" loading="lazy">{{/if}}` : ""}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if description}}<p class="gb-lead">{{description}}</p>{{/if}}</div></div></div>{{/tag}}`;
+    const tag = `{{#tag}}<div class="gb-ah-tag gb-aha-${s.tagAccent}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagImage === "cover" ? `{{#if feature_image}}<img class="gb-ah-cover" ${responsiveSrc("feature_image", "100vw", "l")} alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">${s.tagImage === "icon" ? `{{#if feature_image}}<img class="gb-ah-icon" src="{{feature_image}}" alt="" width="64" height="64" loading="lazy">{{/if}}` : ""}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if description}}<p class="gb-lead">{{description}}</p>{{/if}}</div></div></div>{{/tag}}`;
     const facts = [
       s.authorLocation ? `{{#if location}}<li class="gb-ah-fact">${iconSvg("map-pin")}<span>{{location}}</span></li>{{/if}}` : "",
       s.authorWebsite ? `{{#if website}}<li class="gb-ah-fact">${iconSvg("globe")}<a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}` : "",

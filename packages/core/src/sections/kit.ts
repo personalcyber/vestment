@@ -36,3 +36,7 @@ export const AuthorFilter = Slug("Only posts by this author. Use the author's sl
 /** Ghost filter (NQL) for the chosen post filters, e.g. "featured:true+tag:news+authors:alex" (Ghost wants the plural for authors). Empty when nothing is chosen. */
 export const postFilter = (s: { featuredOnly?: boolean; tag?: string; author?: string }, extra: string[] = []): string =>
   [...(s.featuredOnly ? ["featured:true"] : []), ...(s.tag ? [`tag:${s.tag}`] : []), ...(s.author ? [`authors:${s.author}`] : []), ...extra].join("+");
+
+/** Ghost resizes pictures it hosts: ask for a few widths as WebP so phones don't download a 2000px original. (Pictures hosted elsewhere come back unchanged.) */
+export const responsiveSrc = (field: string, sizes: string, base: "s" | "m" | "l" = "m"): string =>
+  `src="{{img_url ${field} size="${base}"}}" srcset="${([["s", 300], ["m", 600], ["l", 1000], ["xl", 2000]] as const).map(([n, w]) => `{{img_url ${field} size="${n}" format="webp"}} ${w}w`).join(", ")}" sizes="${sizes}"`;

@@ -726,7 +726,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       };
       try {
         await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
-        await stepRun("building", async () => { const cw = await gcal.warm(doc, true); built = build(doc, sid); built.warnings.push(...cw); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
+        await stepRun("building", async () => { const cw = await gcal.warm(doc, true); built = build(doc, sid); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
         await stepRun("validating", async () => {
           const files = built!.files;
           const r = await validateTheme(files);

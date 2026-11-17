@@ -2,13 +2,13 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { CardImg, ciClass, FeaturedOnly, AuthorFilter, postFilter } from "./kit.ts";
+import { CardImg, ciClass, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
 
 /** A compact post card used by related / tagged lists (inside a Ghost {{#foreach posts}} block). */
-const pcard = `<li class="gb-pc gb-card"><a class="gb-pc-link" href="{{url}}">{{#if feature_image}}<img class="gb-pc-img" src="{{feature_image}}" alt="" loading="lazy">{{else}}<span class="gb-pc-img gb-pc-ph"></span>{{/if}}<span class="gb-pc-body"><b class="gb-pc-title">{{title}}</b><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></span></a></li>`;
+const pcard = `<li class="gb-pc gb-card"><a class="gb-pc-link" href="{{url}}">{{#if feature_image}}<img class="gb-pc-img" ${responsiveSrc("feature_image", "(min-width:900px) 33vw, (min-width:560px) 50vw, 100vw")} alt="" loading="lazy">{{else}}<span class="gb-pc-img gb-pc-ph"></span>{{/if}}<span class="gb-pc-body"><b class="gb-pc-title">{{title}}</b><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></span></a></li>`;
 const PC_CSS = `.gb-pc-grid{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-pc{padding:0;overflow:hidden}.gb-pc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-pc-link:hover .gb-pc-title{color:var(--gb-link)}.gb-pc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-pc-ph{background:var(--gb-surface)}.gb-pc-body{display:flex;flex-direction:column;gap:.3rem;padding:1rem 1.2rem}`;
 
 // ---- Related posts (post page) ----

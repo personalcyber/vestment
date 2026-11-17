@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
 import { wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, FeaturedOnly, AuthorFilter, postFilter } from "./kit.ts";
+import { head, lvl, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc } from "./kit.ts";
 
 const Align = z.enum(["start", "center"]).default("center");
 type B = { label: string; url: string; icon?: string; pos?: string };
@@ -162,8 +162,8 @@ const HeroCarSchema = HeroCommon.extend({
 export const heroCarousel: SectionDef<typeof HeroCarSchema> = {
   type: "hero-carousel", label: "Hero · featured posts carousel", category: "Hero", pages: ["home", "posts", "page"], schema: HeroCarSchema,
   render(s, ctx, id) {
-    const slidesOf = (prio: boolean) => `{{#foreach posts}}<li class="gb-hc-slide" role="group" aria-roledescription="slide">{{#if feature_image}}<img class="gb-hc-img" src="{{feature_image}}" alt="" width="1600" height="900" ${prio ? `{{#if @first}}fetchpriority="high" decoding="async"{{else}}loading="lazy"{{/if}}` : `loading="lazy"`}>{{/if}}<div class="gb-hc-shade"></div><div class="gb-hc-copy gb-align-${s.align}">${s.showTag ? `{{#primary_tag}}<p class="gb-eyebrow">{{name}}</p>{{/primary_tag}}` : ""}<h2 class="gb-hc-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-hc-text">{{excerpt words="28"}}</p>{{/if}}` : ""}${s.showMeta ? `<p class="gb-hc-meta">{{#primary_author}}{{name}} · {{/primary_author}}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p>` : ""}${s.buttonLabel ? `<div class="gb-btn-row"><a class="gb-btn" href="{{url}}">${esc(s.buttonLabel)}</a></div>` : ""}</div></li>{{/foreach}}`;
-    const track = (prio: boolean) => `<ul class="gb-hc-track" tabindex="0" aria-label="${esc(s.label)}">${slidesOf(prio)}</ul>`;
+    const slidesOf = (prio: boolean) => `{{#foreach posts}}<div class="gb-hc-slide" role="group" aria-roledescription="slide">{{#if feature_image}}<img class="gb-hc-img" ${responsiveSrc("feature_image", "100vw", "l")} alt="" width="1600" height="900" ${prio ? `{{#if @first}}fetchpriority="high" decoding="async"{{else}}loading="lazy"{{/if}}` : `loading="lazy"`}>{{/if}}<div class="gb-hc-shade"></div><div class="gb-hc-copy gb-align-${s.align}">${s.showTag ? `{{#primary_tag}}<p class="gb-eyebrow">{{name}}</p>{{/primary_tag}}` : ""}<h2 class="gb-hc-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-hc-text">{{excerpt words="28"}}</p>{{/if}}` : ""}${s.showMeta ? `<p class="gb-hc-meta">{{#primary_author}}{{name}} · {{/primary_author}}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p>` : ""}${s.buttonLabel ? `<div class="gb-btn-row"><a class="gb-btn" href="{{url}}">${esc(s.buttonLabel)}<span class="gb-sr">: {{title}}</span></a></div>` : ""}</div></div>{{/foreach}}`;
+    const track = (prio: boolean) => `<div class="gb-hc-track" role="group" tabindex="0" aria-label="${esc(s.label)}">${slidesOf(prio)}</div>`;
     const list = (filter: string, prio = true) => `{{#get "posts" limit="${s.count}"${filter ? ` filter="${filter}"` : ""}}}${track(prio)}{{/get}}`;
     // Tag and author narrow every source. "featured" shows the featured ones, and falls back to the latest (with the same tag/author) when none are featured; Ghost renders an empty get block rather than running {{else}}, so the fallback tests the list itself.
     const narrow = postFilter({ tag: s.tag, author: s.author });
