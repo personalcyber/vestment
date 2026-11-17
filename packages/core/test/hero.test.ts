@@ -34,7 +34,8 @@ describe("hero layouts", () => {
 describe("hero carousel", () => {
   it("fetches featured posts and falls back to the latest when there are none", () => {
     const { html } = home("hero-carousel", {});
-    expect(html).toContain('{{#get "posts" filter="featured:true" limit="4"}}'); expect(html).toMatch(/\{\{else\}\}\{\{#get "posts" limit="4"\}\}/);
+    expect(html).toContain('{{#get "posts" filter="featured:true" limit="4"}}'); // Ghost renders a get block with an empty list (it does not run {{else}}) when nothing is featured, so the fallback must test the list itself.
+    expect(html).toMatch(/\{\{#if posts\}\}.*\{\{else\}\}\{\{#get "posts" limit="4"\}\}/);
     expect((html.match(/fetchpriority="high"/g) ?? []).length).toBe(1);
   });
   it("can use the latest posts or one tag, with the slide count", () => {
