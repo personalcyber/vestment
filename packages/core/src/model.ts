@@ -46,9 +46,19 @@ export const DesignSystem = z.object({
   /** Show the credit line stored with a library image (photographer / source) wherever it is used. */
   showCredits: z.boolean().default(true),
   customCss: z.string().max(50000).default(""),
+  /** Cookie consent with Google Consent Mode v2 (FR-SEO-11). Off unless switched on: it only matters if the site runs analytics or ads. */
+  consent: z.object({
+    enabled: z.boolean().default(false),
+    text: z.string().max(400).default("We use cookies to understand how this site is used. You can accept or reject non-essential cookies."),
+    accept: z.string().max(30).default("Accept"), reject: z.string().max(30).default("Reject"),
+    settingsLabel: z.string().max(40).default("Cookie settings"),
+    policyLabel: z.string().max(40).default(""), policyUrl: z.string().max(300).default(""),
+  }).default({}),
   /** Search-engine helpers (FR-SEO-08/10). */
   seo: z.object({
     breadcrumbs: z.boolean().default(true),
+    /** Serve /llms.txt (a plain-text map of the site for AI search engines). Needs the routes file to be applied on deploy. */
+    llms: z.boolean().default(false),
     faqSchema: z.boolean().default(true),
     /** Shipped as robots.txt in the theme when not empty. %SITE_URL% becomes the linked Ghost site's address. */
     robots: z.string().max(4000).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/, "Plain text only").default(""),

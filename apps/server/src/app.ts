@@ -13,7 +13,7 @@ import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
-import { imageInfo, flattenMenu, parseMenu, menuUrl, findSectionFor, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { imageInfo, flattenMenu, parseMenu, menuUrl, findSectionFor, missingAlts, altCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
@@ -366,6 +366,24 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.post("/api/themes", async (c) => {
     const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional(), template: z.string().default("starter") }).parse(await c.req.json());
     return c.json(createThemeRecord(b.name, b.siteId, b.template, actor(c)), 201);
+  });
+  // Images in the theme that have no description (FR-SEO-06): count them, and write them with a model that can see pictures.
+  const ASSET_REF = /^asset:([a-f0-9]{8,64}\.[a-z0-9]{2,5})$/;
+  const altState = (id: string) => { const doc = loadTheme(id).doc; const all = missingAlts(doc); return { doc, all, describable: all.filter((t) => ASSET_REF.test(t.ref) && readAsset(ASSET_REF.exec(t.ref)![1])) }; };
+  app.get("/api/themes/:id/alt-text", (c) => { const s = altState(c.req.param("id")); return c.json({ missing: s.all.length, describable: s.describable.length }); });
+  app.post("/api/themes/:id/alt-text", async (c) => {
+    const id = c.req.param("id"); const { doc, describable } = altState(id); if (!describable.length) return c.json({ written: 0, failed: 0, remaining: 0 });
+    const cfg = llmConfig(); const byRef = new Map<string, string>(); const failed: string[] = [];
+    for (const t of describable.slice(0, 20)) {
+      if (byRef.has(t.ref)) continue; const a = readAsset(ASSET_REF.exec(t.ref)![1])!;
+      if (a.bytes.length > 5 * 1024 * 1024) { failed.push("An image is too large to describe (5 MB max)"); continue; }
+      try { const alt = cleanAlt(await describeImage(cfg, `data:${MIME_BY_EXT[a.ext] ?? "image/png"};base64,${Buffer.from(a.bytes).toString("base64")}`)); if (alt) byRef.set(t.ref, alt); else failed.push("The model returned nothing usable"); }
+      catch (e) { if (e instanceof LlmError) return fail(502, `${e.message} (describing images needs a model that can see pictures)`); throw e; }
+    }
+    const cmds = altCommands(doc, describable.filter((t) => byRef.has(t.ref)).map((t) => ({ target: t, alt: byRef.get(t.ref)! })));
+    if (cmds.length) applyCommands(id, cmds, actor(c)); // one step: a single undo reverts every description
+    audit(actor(c), "alt.written", { themeId: id, images: byRef.size });
+    return c.json({ written: byRef.size, failed: failed.length, remaining: altState(id).all.length });
   });
   // Which section of this theme causes an audit issue (FR-SEO-05)? The editor selects it.
   app.post("/api/themes/:id/focus", async (c) => {

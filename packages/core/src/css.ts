@@ -31,6 +31,7 @@ const SHARED_CSS = `.gb-form-box{display:flex;flex-direction:column;gap:1rem}.gb
 .gb-badge{background:var(--gb-brand);color:var(--gb-on-brand);font-size:.75rem;padding:.2rem .6rem;border-radius:99px}
 @media(max-width:720px){.gb-grid{grid-template-columns:1fr!important}}`;
 
+const CONSENT_CSS = `.gb-consent{position:fixed;inset-inline:1rem;bottom:1rem;z-index:50;max-width:44rem;margin-inline:auto;display:flex;gap:1rem;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:1rem 1.25rem;background:var(--gb-bg);color:var(--gb-text);border:1px solid var(--gb-line);border-radius:var(--gb-radius);box-shadow:0 8px 30px rgba(0,0,0,.25)}.gb-consent[hidden],.gb-consent-open[hidden]{display:none}.gb-consent-text{margin:0;flex:1 1 18rem;font-size:.95rem}.gb-consent-actions{display:flex;gap:.5rem}.gb-consent-open{position:fixed;inset-inline-start:1rem;bottom:1rem;z-index:40;padding:.3rem .7rem;font:inherit;font-size:.8rem;color:var(--gb-muted);background:var(--gb-bg);border:1px solid var(--gb-line);border-radius:99px;cursor:pointer}`;
 export function baseCss(d: DesignSystem): string {
   const b = d.button;
   const hover = b.hover === "lift" ? ".gb-btn:hover{transform:translateY(-2px);box-shadow:var(--gb-shadow)}" : b.hover === "zoom" ? ".gb-btn:hover{transform:scale(1.04)}" : b.hover === "invert" ? ".gb-btn:hover{filter:none;background:transparent;color:var(--gb-brand)}.gb-btn-ghost:hover{background:var(--gb-brand);color:var(--gb-on-brand)}.gb-bg-brand .gb-btn:hover,.gb-bg-gradient .gb-btn:hover{background:transparent;color:var(--gb-on-brand)}" : "";
@@ -57,5 +58,6 @@ ${MEMBERS_FORM_CSS}
 @media(max-width:720px){.gb-pt-small{--gb-ts:.85;font-size:.92rem}.gb-pt-large{--gb-ts:1.15;font-size:1.08rem}}@media(min-width:721px){.gb-hide-desktop{display:none!important}}
 .gb-js .gb-reveal-fade:not(.gb-in),.gb-js .gb-reveal-up:not(.gb-in){opacity:0}.gb-js .gb-reveal-up:not(.gb-in){transform:translateY(24px)}.gb-reveal-fade,.gb-reveal-up{transition:opacity .6s ease,transform .6s ease}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.gb-js .gb-reveal-fade:not(.gb-in),.gb-js .gb-reveal-up:not(.gb-in){opacity:1;transform:none}}
+${d.consent.enabled ? CONSENT_CSS : ""}
 ${safeCss(d.customCss)}`;
 }

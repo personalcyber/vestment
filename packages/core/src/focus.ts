@@ -31,3 +31,32 @@ export function findSectionFor(theme: Theme, page: PageType, find: FocusFind): F
   if (!hit) return null;
   return { id: hit.id, note: find === "placeholder_link" ? "Selected the first button or link that has no address yet." : "Selected the first image that has no description." };
 }
+
+/** An image that is set but has no description, and where to write one (FR-SEO-06). */
+export interface AltTarget { sectionId: string; path: (string | number)[]; altKey: string; ref: string }
+const isImageKey = (k: string) => /^(image|photo|avatar|logo|cover)$/i.test(k);
+const emptyAlt = (v: unknown) => typeof v === "string" && v.trim() === "";
+export function missingAlts(theme: Theme): AltTarget[] {
+  const out: AltTarget[] = [];
+  const visit = (sectionId: string, v: unknown, path: (string | number)[]) => {
+    if (Array.isArray(v)) { v.forEach((x, i) => visit(sectionId, x, [...path, i])); return; }
+    if (!v || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    for (const k of Object.keys(o)) {
+      if (isImageKey(k) && filled(o[k])) { const alt = ["alt", `${k}Alt`, "imageAlt"].find((a) => a in o); if (alt && emptyAlt(o[alt])) out.push({ sectionId, path, altKey: alt, ref: String(o[k]) }); }
+      else visit(sectionId, o[k], [...path, k]);
+    }
+  };
+  for (const s of [...Object.values(theme.pages).flat(), theme.header, theme.footer]) visit(s.id, s.settings, []);
+  return out;
+}
+/** Commands that write the given descriptions, one updateSection per section (so one undo step covers all of them). */
+export function altCommands(theme: Theme, filled: { target: AltTarget; alt: string }[]): { op: "updateSection"; id: string; settings: Record<string, unknown> }[] {
+  const all = [...Object.values(theme.pages).flat(), theme.header, theme.footer]; const bySection = new Map<string, Record<string, unknown>>();
+  for (const { target, alt } of filled) {
+    const sec = all.find((s) => s.id === target.sectionId); if (!sec) continue;
+    const settings = bySection.get(sec.id) ?? (structuredClone(sec.settings) as Record<string, unknown>); bySection.set(sec.id, settings);
+    let cur: any = settings; for (const p of target.path) cur = cur?.[p]; if (cur && typeof cur === "object") cur[target.altKey] = alt;
+  }
+  return [...bySection].map(([id, settings]) => ({ op: "updateSection" as const, id, settings }));
+}

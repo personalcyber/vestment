@@ -165,6 +165,19 @@ describe("AI alt text", () => {
     llmReply = "word ".repeat(60); expect((await (await api("POST", `/api/images/${up.file}/describe`, {})).json()).alt.length).toBeLessThanOrEqual(125);
     expect((await api("POST", "/api/images/nope.png/describe", {})).status).toBe(404);
   });
+  it("counts images without alt text in a theme and writes them in one undoable step, leaving described and external images alone", async () => {
+    const { api } = await boot(); await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: llmUrl, model: "vision-model" });
+    const a = await (await api("POST", "/api/assets", png(100, 100, 5))).json(); const b2 = await (await api("POST", "/api/assets", png(120, 80, 6))).json();
+    const t = await (await api("POST", "/api/themes", { name: "Alt Theme", template: "blank" })).json(); const home = async () => (await (await api("GET", `/api/themes/${t.id}`)).json()).theme.pages.home;
+    const cmd = (type: string, settings: object) => api("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addSection", page: "home", type, settings }] });
+    await cmd("split", { title: "One", image: a.ref, imageAlt: "" }); await cmd("split", { title: "Two", image: b2.ref, imageAlt: "Already described" }); await cmd("split", { title: "Ext", image: "https://example.com/x.png", imageAlt: "" });
+    await cmd("speakers", { items: [{ photo: b2.ref, name: "Ann", role: "", talk: "", link: "" }] });
+    const c0 = await (await api("GET", `/api/themes/${t.id}/alt-text`)).json(); expect(c0).toEqual({ missing: 2, describable: 1 }); // the split's image; speakers have no alt field; the external one can't be described
+    llmReply = '"A red tomato on a wooden table."'; llmSeen.length = 0; const r = await (await api("POST", `/api/themes/${t.id}/alt-text`, {})).json(); expect(r).toMatchObject({ written: 1, failed: 0, remaining: 1 }); expect(llmSeen.length).toBe(1);
+    const h = await home(); expect(h.find((s: any) => s.settings.title === "One").settings.imageAlt).toBe("A red tomato on a wooden table."); expect(h.find((s: any) => s.settings.title === "Two").settings.imageAlt).toBe("Already described"); expect(h.find((s: any) => s.settings.title === "Ext").settings.imageAlt).toBe("");
+    const un = await (await api("POST", `/api/themes/${t.id}/undo`, {})).json(); expect(un.theme.pages.home.find((s: any) => s.settings.title === "One").settings.imageAlt).toBe(""); // one step undoes it
+    await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: "http://127.0.0.1:1/v1", model: "m" }); const down = await api("POST", `/api/themes/${t.id}/alt-text`, {}); expect(down.status).toBe(502); expect((await home()).find((s: any) => s.settings.title === "One").settings.imageAlt).toBe(""); // a failed model changes nothing
+  });
   it("reports a model that can't be reached or can't see", async () => {
     const { api } = await boot(); await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: "http://127.0.0.1:1/v1", model: "m" }); const up = await (await api("POST", "/api/assets", png(100, 100, 4))).json();
     const r = await api("POST", `/api/images/${up.file}/describe`, {}); expect(r.status).toBe(502); expect((await r.json()).error).toMatch(/Could not reach/);

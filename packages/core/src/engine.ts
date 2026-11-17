@@ -1,8 +1,8 @@
-import { PAGE_TEMPLATE, PAGE_TYPES, DEFAULT_STRINGS, type PageType, type Theme, type Section } from "./model.ts";
+import { PAGE_TEMPLATE, PAGE_TYPES, DEFAULT_STRINGS, type PageType, type Theme, type Section, type DesignSystem } from "./model.ts";
 import { getDef, defaultsFor } from "./registry.ts";
 import type { RenderCtx } from "./sections/types.ts";
 import { baseCss, tokensCss } from "./css.ts";
-import { esc } from "./util.ts";
+import { esc, url } from "./util.ts";
 import { imageInfo } from "./imgsize.ts";
 
 export type Files = Map<string, string | Uint8Array>;
@@ -30,6 +30,14 @@ function breadcrumbLd(p: PageType): string {
   if (p === "tag") return `{{#tag}}${wrap(`${home},${item("2", "{{name}}", abs)}`)}{{/tag}}`;
   if (p === "author") return `{{#author}}${wrap(`${home},${item("2", "{{name}}", abs)}`)}{{/author}}`;
   return "";
+}
+
+/** Consent Mode v2: everything non-essential starts denied, BEFORE any analytics tag in Ghost\'s code injection can run. */
+const CONSENT_DEFAULT = `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("consent","default",{ad_storage:"denied",analytics_storage:"denied",ad_user_data:"denied",ad_personalization:"denied",wait_for_update:500});</script>`;
+function consentHtml(d: DesignSystem): string {
+  const c = d.consent; if (!c.enabled) return "";
+  const policy = c.policyLabel && c.policyUrl ? ` <a href="${url(c.policyUrl)}">${esc(c.policyLabel)}</a>` : "";
+  return `<div class="gb-consent" data-gb-consent role="dialog" aria-live="polite" aria-label="${esc(c.settingsLabel)}" hidden><p class="gb-consent-text">${esc(c.text)}${policy}</p><div class="gb-consent-actions"><button class="gb-btn gb-btn-ghost" type="button" data-gb-consent-reject>${esc(c.reject)}</button><button class="gb-btn" type="button" data-gb-consent-accept>${esc(c.accept)}</button></div></div>\n<button class="gb-consent-open" type="button" data-gb-consent-open hidden>${esc(c.settingsLabel)}</button>\n`;
 }
 
 const ASSET_RE = /^asset:([a-f0-9]{8,64}\.[a-z0-9]{2,5})$/;
@@ -125,7 +133,7 @@ ${headerHtml}
 {{{body}}}
 </main>
 ${footerHtml}
-<script src="{{asset "js/main.js"}}" defer></script>
+${consentHtml(design)}<script src="{{asset "js/main.js"}}" defer></script>
 {{ghost_foot}}
 ${design.footCode}
 </body>
@@ -154,7 +162,7 @@ ${design.footCode}
   const def = files.get("default.hbs") as string;
   // Ghost's {{ghost_head}} already adds the favicon <link>; add the Apple touch icon and the browser UI colour from the brand.
   const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}`;
-  files.set("default.hbs", def.replace("{{ghost_head}}", `<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n{{ghost_head}}`));
+  files.set("default.hbs", def.replace("{{ghost_head}}", `${design.consent.enabled && !opts.preview ? CONSENT_DEFAULT + "\n" : ""}<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n{{ghost_head}}`));
 
   // Images travel with the theme (FR-IMG-06 / NFR-02).
   for (const file of usedAssets) {
@@ -171,7 +179,10 @@ ${design.footCode}
     keywords: ["ghost-theme"],
     config: { posts_per_page: 12, card_assets: true, image_sizes: { xxs: { width: 30 }, xs: { width: 100 }, s: { width: 300 }, m: { width: 600 }, l: { width: 1000 }, xl: { width: 2000 } }, custom },
   }, null, 2));
-  files.set("routes.yaml", `routes:\n  /:\n    template: home\n\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
+  // llms.txt (FR-SEO-09): a plain-text map of the site, with each page's own words, for AI search engines. Served by a custom route.
+  const llms = design.seo.llms;
+  if (llms) files.set("llms.hbs", `# {{@site.title}}\n\n{{#if @site.description}}> {{{@site.description}}}\n\n{{/if}}## Pages\n\n{{#get "pages" limit="all" fields="title,url,excerpt"}}{{#foreach pages}}### {{{title}}}\n{{url absolute="true"}}\n\n{{{excerpt words="80"}}}\n\n{{/foreach}}{{/get}}## Posts\n\n{{#get "posts" limit="100" fields="title,url,excerpt"}}{{#foreach posts}}- [{{{title}}}]({{url absolute="true"}}){{#if excerpt}}: {{{excerpt words="30"}}}{{/if}}\n{{/foreach}}{{/get}}`);
+  files.set("routes.yaml", `routes:\n  /:\n    template: home\n${llms ? "  /llms.txt/:\n    template: llms\n    content_type: text/plain\n" : ""}\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
   return { files, warnings };
 }
 
@@ -222,6 +233,18 @@ const MAIN_JS = `(function(){
     var q=box.querySelector("input"),items=[].slice.call(box.querySelectorAll("[data-gb-text]")),none=box.querySelector(".gb-dir-none");
     if(q)on(q,"input",function(){var v=q.value.trim().toLowerCase(),n=0;items.forEach(function(li){var m=!v||li.getAttribute("data-gb-text").indexOf(v)>-1;li.hidden=!m;if(m)n++});if(none)none.hidden=n>0})});
   [].forEach.call(d.querySelectorAll("[data-gb-hours]"),function(el){var dow=String(new Date().getDay());[].forEach.call(el.querySelectorAll("[data-gb-dow]"),function(r){if(r.getAttribute("data-gb-dow")===dow){r.classList.add("gb-today");r.setAttribute("aria-current","date")}})});
+
+  // cookie consent (Google Consent Mode v2). Scripts written as <script type="text/plain" data-gb-consent="analytics"> only run once consent is granted.
+  var cb=d.querySelector(".gb-consent[data-gb-consent]"),co=d.querySelector("[data-gb-consent-open]");
+  if(cb&&co){
+    var CK="gb-consent",cs=null;try{cs=localStorage.getItem(CK)}catch(e){}
+    function applyConsent(v){var g=v==="granted"?"granted":"denied";if(window.gtag)window.gtag("consent","update",{ad_storage:g,analytics_storage:g,ad_user_data:g,ad_personalization:g});
+      if(v==="granted")[].forEach.call(d.querySelectorAll('script[type="text/plain"][data-gb-consent="analytics"]'),function(o){var s=d.createElement("script");[].forEach.call(o.attributes,function(a){if(a.name!=="type"&&a.name!=="data-gb-consent")s.setAttribute(a.name,a.value)});s.text=o.text;o.parentNode.replaceChild(s,o)})}
+    function choose(v){try{localStorage.setItem(CK,v)}catch(e){}applyConsent(v);cb.hidden=true;co.hidden=false}
+    if(cs==="granted"||cs==="denied"){applyConsent(cs);co.hidden=false}else cb.hidden=false;
+    on(cb.querySelector("[data-gb-consent-accept]"),"click",function(){choose("granted")});
+    on(cb.querySelector("[data-gb-consent-reject]"),"click",function(){choose("denied")});
+    on(co,"click",function(){co.hidden=true;cb.hidden=false;var b=cb.querySelector("[data-gb-consent-accept]");if(b)b.focus()})}
 
   // search: Ctrl/Cmd+K or "/" opens Ghost's own search window
   on(d,"keydown",function(e){

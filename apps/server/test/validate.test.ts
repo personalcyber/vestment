@@ -41,6 +41,14 @@ describe("theme validator gate", () => {
     const { files } = buildTheme(createTheme("S", "s"), { formEndpoint: "https://editor.example.com" }); expect(files.get("error.hbs") as string).toContain("e/missing");
     expect((await validateTheme(files)).errors).toEqual([]);
   });
+  it("passes Ghost's validator with the llms.txt template", async () => {
+    const { files } = buildTheme(applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { seo: { llms: true } } })); expect(files.has("llms.hbs")).toBe(true);
+    expect((await validateTheme(files)).errors).toEqual([]);
+  });
+  it("passes Ghost's validator with the cookie banner", async () => {
+    const { files } = buildTheme(applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { consent: { enabled: true, policyLabel: "Privacy", policyUrl: "/privacy/" } } }));
+    expect((await validateTheme(files)).errors).toEqual([]);
+  });
   it("stays valid when sections are removed (post body guaranteed)", async () => {
     let t = createTheme("X", "x");
     for (const s of [...t.pages.post]) t = applyCommand(t, { op: "removeSection", page: "post", id: s.id });

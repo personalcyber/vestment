@@ -237,7 +237,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
         </main>
         <aside className="right">
-          {sel?.kind === "design" && <DesignPanel design={t.design} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
+          {sel?.kind === "design" && <DesignPanel design={t.design} themeId={themeId} onRefresh={async () => setView(await api.get<ThemeView>(`/api/themes/${themeId}`))} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
           {selected && <SettingsPanel key={selected.id + view.head} siteId={view.siteId} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to edit it.</p>}
         </aside>
@@ -424,7 +424,16 @@ function FontUploads({ design, onChange }: { design: Record<string, any>; onChan
     {err && <p className="err" role="alert">{err}</p>}
   </div>;
 }
-function DesignPanel({ design, onChange }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void }) {
+function AltText({ themeId, onRefresh }: { themeId: string; onRefresh: () => Promise<void> }) {
+  const [c, setC] = useState<{ missing: number; describable: number } | null>(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
+  const load = () => api.get<{ missing: number; describable: number }>(`/api/themes/${themeId}/alt-text`).then(setC).catch(() => setC(null));
+  useEffect(() => { void load(); }, [themeId]);
+  const write = async () => { setBusy(true); setMsg(""); try { const r = await api.post<{ written: number; failed: number; remaining: number }>(`/api/themes/${themeId}/alt-text`); await onRefresh(); await load(); setMsg(r.written ? `Wrote ${r.written} description${r.written === 1 ? "" : "s"}. Undo (Ctrl/⌘ Z) reverts them all.` : "Nothing was written."); } catch (e) { setMsg((e as Error).message); } setBusy(false); };
+  if (!c) return null;
+  return <div className="alttext"><p className="small"><b>{c.missing}</b> image{c.missing === 1 ? "" : "s"} without a description{c.missing > c.describable ? ` (${c.describable} can be written; images from other websites can't)` : ""}.</p>
+    {c.describable > 0 && <button disabled={busy} onClick={write}>{busy ? "Writing…" : `Write ${c.describable} with AI`}</button>}{msg && <p className="small" role="status">{msg}</p>}</div>;
+}
+function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void; themeId: string; onRefresh: () => Promise<void> }) {
   const color = (k: string, label: string) => <label className="color">{label}<input type="color" value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })} /></label>;
   const sel = (k: string, opts: string[]) => <select value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })}>{opts.map((o) => <option key={o}>{o}</option>)}</select>;
   const btn = (patch: Record<string, unknown>) => onChange({ button: { ...design.button, ...patch } });
@@ -442,11 +451,24 @@ function DesignPanel({ design, onChange }: { design: Record<string, any>; onChan
         <FontUploads design={design} onChange={onChange} />
         <p className="hint">Ghost Admin's own font pickers (Design → Brand) override these when the site owner chooses a font there.</p></details>
       <details><summary>SEO</summary>
+        <AltText themeId={themeId} onRefresh={onRefresh} />
         <label className="check"><input type="checkbox" checked={design.seo?.breadcrumbs ?? true} onChange={(e) => onChange({ seo: { ...design.seo, breadcrumbs: e.target.checked } })} /> Breadcrumb data on posts, pages and tag pages</label>
         <label className="check"><input type="checkbox" checked={design.seo?.faqSchema ?? true} onChange={(e) => onChange({ seo: { ...design.seo, faqSchema: e.target.checked } })} /> FAQ data from FAQ sections</label>
+        <label className="check"><input type="checkbox" checked={!!design.seo?.llms} onChange={(e) => onChange({ seo: { ...design.seo, llms: e.target.checked } })} /> Serve /llms.txt (a plain-text map of your pages and posts for AI search)</label>
+        {design.seo?.llms && <p className="hint">Needs the routes file: tick “Also apply this theme’s routes” when you deploy.</p>}
         <label>robots.txt<textarea key={design.seo?.robots ?? ""} rows={6} spellCheck={false} placeholder="Leave empty to keep Ghost's own robots.txt" defaultValue={design.seo?.robots ?? ""} onBlur={(e) => e.target.value !== (design.seo?.robots ?? "") && onChange({ seo: { ...design.seo, robots: e.target.value } })} /></label>
         <button className="link" onClick={() => onChange({ seo: { ...design.seo, robots: "User-agent: *\nSitemap: %SITE_URL%/sitemap.xml\nDisallow: /ghost/\nDisallow: /email/\nDisallow: /r/" } })}>Insert Ghost's usual rules</button>
         <p className="hint">A robots.txt here replaces Ghost's own. <code>%SITE_URL%</code> becomes your site's address when the theme is built.</p></details>
+      <details><summary>Cookie consent</summary>
+        <label className="check"><input type="checkbox" checked={!!design.consent?.enabled} onChange={(e) => onChange({ consent: { ...design.consent, enabled: e.target.checked } })} /> Ask visitors before analytics or ad cookies (Google Consent Mode v2)</label>
+        {design.consent?.enabled && <>
+          <label>Message<textarea rows={3} defaultValue={design.consent.text} onBlur={(e) => onChange({ consent: { ...design.consent, text: e.target.value } })} /></label>
+          <label>Accept button<input defaultValue={design.consent.accept} onBlur={(e) => onChange({ consent: { ...design.consent, accept: e.target.value } })} /></label>
+          <label>Reject button<input defaultValue={design.consent.reject} onBlur={(e) => onChange({ consent: { ...design.consent, reject: e.target.value } })} /></label>
+          <label>Reopen link<input defaultValue={design.consent.settingsLabel} onBlur={(e) => onChange({ consent: { ...design.consent, settingsLabel: e.target.value } })} /></label>
+          <label>Privacy link text<input defaultValue={design.consent.policyLabel} onBlur={(e) => onChange({ consent: { ...design.consent, policyLabel: e.target.value } })} /></label>
+          <label>Privacy link address<input defaultValue={design.consent.policyUrl} placeholder="/privacy/" onBlur={(e) => onChange({ consent: { ...design.consent, policyUrl: e.target.value } })} /></label></>}
+        <p className="hint">Everything starts denied until the visitor accepts. Google tags honour this automatically. For other scripts in Code injection, write <code>{'<script type="text/plain" data-gb-consent="analytics">'}</code> and it runs only after Accept. This is a tool, not legal advice: check what your region requires.</p></details>
       <details><summary>Buttons</summary>
         <label>Size<select value={design.button.size} onChange={(e) => btn({ size: e.target.value })}>{["sm", "md", "lg"].map((o) => <option key={o}>{o}</option>)}</select></label>
         <label>Hover<select value={design.button.hover} onChange={(e) => btn({ hover: e.target.value })}>{["none", "lift", "zoom", "invert"].map((o) => <option key={o}>{o}</option>)}</select></label>

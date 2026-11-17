@@ -443,3 +443,42 @@ describe("404 page reports missing addresses", () => {
     for (const other of ["home.hbs", "post.hbs"]) expect(buildTheme(t, { formEndpoint: "https://editor.example.com" }).files.get(other) as string).not.toContain("e/missing");
   });
 });
+
+describe("alt text targets", () => {
+  it("lists only images that are set, have an alt field, and are undescribed, even inside lists; writes them back without touching other settings", async () => {
+    const { missingAlts, altCommands } = await import("../src/index.ts");
+    let t = createTheme("A", "a"); const ids = () => t.pages.home.at(-1)!.id;
+    t = applyCommand(t, { op: "addSection", page: "home", type: "split", settings: { title: "S", image: "asset:" + "a".repeat(32) + ".png", imageAlt: "  " } });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "cta", settings: {} });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "cards", settings: { items: [{ image: "https://example.com/i.png", title: "T", text: "", link: "" }] } });
+    const found = missingAlts(t); expect(found.map((f) => f.altKey)).toEqual(["imageAlt"]); expect(found[0].ref).toContain("asset:");
+    const cmds = altCommands(t, [{ target: found[0], alt: "A chart" }]); expect(cmds).toHaveLength(1); expect(cmds[0].settings.imageAlt).toBe("A chart"); expect(cmds[0].settings.title).toBe("S");
+    t = applyCommand(t, cmds[0]); expect(missingAlts(t)).toEqual([]); void ids;
+  });
+});
+
+describe("llms.txt (FR-SEO-09)", () => {
+  it("is off by default; when on it adds a plain-text template and a route that serves it as text/plain", () => {
+    const off = buildTheme(createTheme("L", "l")).files; expect(off.has("llms.hbs")).toBe(false); expect(off.get("routes.yaml") as string).not.toContain("llms");
+    const on = buildTheme(applyCommand(createTheme("L", "l"), { op: "updateDesign", patch: { seo: { llms: true } } })).files;
+    expect(on.get("routes.yaml") as string).toContain("/llms.txt/:\n    template: llms\n    content_type: text/plain"); const tpl = on.get("llms.hbs") as string;
+    expect(tpl).toContain("# {{@site.title}}"); expect(tpl).toContain('{{#get "pages"'); expect(tpl).toContain("{{{title}}}"); expect(tpl).not.toContain("<"); // text, not HTML
+    expect((on.get("routes.yaml") as string).indexOf("/llms.txt/")).toBeLessThan((on.get("routes.yaml") as string).indexOf("collections:")); // inside routes:
+  });
+});
+
+describe("cookie consent (FR-SEO-11)", () => {
+  const withConsent = (c: object = {}) => buildTheme(applyCommand(createTheme("C", "c"), { op: "updateDesign", patch: { consent: { enabled: true, ...c } } })).files;
+  it("is absent unless switched on", () => {
+    const f = buildTheme(createTheme("C", "c")).files; const def = f.get("default.hbs") as string;
+    expect(def).not.toContain("gtag"); expect(def).not.toContain("data-gb-consent"); expect(f.get("assets/css/screen.css") as string).not.toContain(".gb-consent{");
+  });
+  it("denies everything before Ghost's own code injection can run, shows an escaped banner, and can't be broken out of", () => {
+    const f = withConsent({ text: '</p><script>alert(1)</script> "x"', accept: "OK", reject: "No", policyLabel: "Privacy", policyUrl: "javascript:alert(1)" }); const def = f.get("default.hbs") as string;
+    expect(def.indexOf('gtag("consent","default"')).toBeGreaterThan(-1); expect(def.indexOf('gtag("consent","default"')).toBeLessThan(def.indexOf("{{ghost_head}}"));
+    for (const k of ["ad_storage", "analytics_storage", "ad_user_data", "ad_personalization"]) expect(def).toContain(`${k}:"denied"`);
+    expect(def).toContain("data-gb-consent-accept>OK<"); expect(def).toContain("data-gb-consent-reject>No<"); expect(def).not.toContain("<script>alert(1)"); expect(def).not.toContain('href="javascript:');
+    expect(f.get("assets/css/screen.css") as string).toContain(".gb-consent{"); expect(f.get("assets/js/main.js") as string).toContain("data-gb-consent");
+  });
+  it("is a banner that starts hidden (no JavaScript, no banner and nothing granted)", () => { expect(withConsent().get("default.hbs") as string).toMatch(/<div class="gb-consent" data-gb-consent[^>]* hidden>/); });
+});
