@@ -13,7 +13,28 @@ const HeaderSchema = z.object({
   sticky: z.boolean().default(true),
   /** left: logo then menu; center: menu | logo | actions; stacked: logo above a centred menu. */
   layout: z.enum(["left", "center", "stacked"]).default("left"),
+  /** Look of the bar. */
+  bg: z.enum(["solid", "surface", "brand", "glass", "transparent"]).default("solid").describe("solid: the page colour. surface: the soft panel colour. brand: your brand colour. glass: see-through with a blur. transparent: no background (use with Overlay on a hero picture)."),
+  border: z.enum(["line", "none", "shadow"]).default("line").describe("What separates the header from the page."),
+  shape: z.enum(["bar", "floating"]).default("bar").describe("bar: edge to edge. floating: a rounded, inset bar with a shadow."),
+  contentWidth: z.enum(["contained", "full"]).default("contained").describe("contained: lines up with the page content. full: logo and menu reach the screen edges."),
+  overlay: z.boolean().default(false).describe("Lay the header over the top of the page (over a hero picture) instead of above it. It scrolls away with the page, so Sticky is ignored."),
+  lightText: z.boolean().default(false).describe("White header text, for a transparent header over a dark picture."),
+  /** Menu. */
+  menuAlign: z.enum(["end", "start", "center"]).default("end").describe("Where the menu sits in the bar (left layout)."),
+  menuStyle: z.enum(["plain", "underline", "pill"]).default("plain").describe("How the current and hovered menu item is marked."),
+  menuSize: z.enum(["small", "normal", "large"]).default("normal"),
+  menuUppercase: z.boolean().default(false),
+  /** Logo and buttons. */
+  tagline: z.boolean().default(false).describe("Show the site description under the logo."),
+  subscribeStyle: z.enum(["filled", "outline", "link"]).default("filled"),
+  showSignIn: z.boolean().default(false).describe("A Sign in link for visitors, and an Account link for signed-in members."),
+  /** A bar above the header for a short announcement. */
+  announcement: z.string().max(200).default("").describe("A short message in a bar above the header. Leave empty for none."),
+  announcementUrl: z.string().default(""), announcementTone: z.enum(["brand", "dark", "light"]).default("brand"),
+  announcementDismiss: z.boolean().default(true).describe("Let visitors close the bar; their browser remembers it."),
 });
+const hash = (t: string) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
 export const header: SectionDef<typeof HeaderSchema> = {
   type: "header", label: "Header", category: "Header", pages: ["*"], global: true,
   schema: HeaderSchema,
@@ -22,12 +43,16 @@ export const header: SectionDef<typeof HeaderSchema> = {
     const toggle = ctx.design.darkMode === "toggle"
       ? `<button class="gb-icon-btn" type="button" data-gb-theme-toggle aria-label="${esc(ctx.t("Toggle dark mode"))}">◐</button>` : "";
     const search = s.showSearch ? `<button class="gb-icon-btn" type="button" data-ghost-search aria-label="${esc(ctx.t("Search"))}">⌕</button>` : "";
-    const sub = s.showSubscribe ? `{{#unless @member}}${button({ label: s.subscribeLabel === "Subscribe" ? ctx.t("Subscribe") : s.subscribeLabel, url: "#/portal/signup", icon: s.subscribeIcon, pos: s.subscribeIconPos, extra: 'data-portal="signup"' })}{{/unless}}` : "";
-    return `<header class="gb-header gb-h-${s.height} gb-hl-${s.layout}${s.sticky ? " gb-sticky" : ""}" ${ctx.preview ? 'data-gb-id="header" data-gb-type="header"' : ""}>
-<div class="gb-header-inner"><a class="gb-brand" href="{{@site.url}}">${logo}</a>
+    const sub = s.showSubscribe ? `{{#unless @member}}${button({ label: s.subscribeLabel === "Subscribe" ? ctx.t("Subscribe") : s.subscribeLabel, url: "#/portal/signup", icon: s.subscribeIcon, pos: s.subscribeIconPos, ghost: s.subscribeStyle === "outline", extra: 'data-portal="signup"' })}{{/unless}}` : "";
+    const signin = s.showSignIn ? `{{#if @member}}<a class="gb-signin" href="#/portal/account" data-portal="account">${esc(ctx.t("Account"))}</a>{{else}}<a class="gb-signin" href="#/portal/signin" data-portal="signin">${esc(ctx.t("Sign in"))}</a>{{/if}}` : "";
+    const ann = s.announcement ? `<div class="gb-announce gb-an-${s.announcementTone}" data-gb-announce="${hash(s.announcement)}"><p class="gb-announce-text">${s.announcementUrl ? `<a href="${url(s.announcementUrl)}">${esc(s.announcement)}</a>` : esc(s.announcement)}</p>${s.announcementDismiss ? `<button type="button" class="gb-announce-x" data-gb-ann-close hidden aria-label="${esc(ctx.t("Close"))}">×</button>` : ""}</div>` : "";
+    const cls = ["gb-header", `gb-h-${s.height}`, `gb-hl-${s.layout}`, s.sticky && !s.overlay ? "gb-sticky" : "", `gb-hbg-${s.bg}`, `gb-hbd-${s.border}`, `gb-hsh-${s.shape}`, `gb-hw-${s.contentWidth}`, s.overlay ? "gb-hov" : "", s.lightText ? "gb-hlt" : "", `gb-hma-${s.menuAlign}`, `gb-hms-${s.menuStyle}`, `gb-hmz-${s.menuSize}`, s.menuUppercase ? "gb-hmu" : "", `gb-hsb-${s.subscribeStyle}`, s.tagline ? "gb-htag" : ""].filter(Boolean).join(" ");
+    // The announcement normally sits above the header (and scrolls away); when the header overlays the page it travels with it.
+    return `${s.overlay ? "" : ann}<header class="${cls}" ${ctx.preview ? 'data-gb-id="header" data-gb-type="header"' : ""}>${s.overlay ? ann : ""}
+<div class="gb-header-inner"><a class="gb-brand" href="{{@site.url}}">${logo}${s.tagline ? `{{#if @site.description}}<span class="gb-brand-tag">{{@site.description}}</span>{{/if}}` : ""}</a>
 <button class="gb-menu-btn" type="button" aria-expanded="false" aria-controls="gb-nav" data-gb-menu>☰<span class="gb-sr">Menu</span></button>
 <nav id="gb-nav" class="gb-nav" aria-label="Main"><ul>{{#foreach navigation}}<li class="nav-{{slug}}{{#if current}} nav-current{{/if}}"><a href="{{url}}">{{label}}</a></li>{{/foreach}}</ul></nav>
-<div class="gb-actions">${search}${toggle}${sub}</div></div></header>`;
+<div class="gb-actions">${search}${toggle}${signin}${sub}</div></div></header>`;
   },
   css: `.gb-header{background:var(--gb-bg);border-bottom:1px solid var(--gb-line);z-index:20}.gb-sticky{position:sticky;top:0}
 .gb-header-inner{max-width:var(--gb-page);margin:0 auto;padding:0 1.25rem;display:flex;align-items:center;gap:1.5rem}
@@ -44,7 +69,28 @@ export const header: SectionDef<typeof HeaderSchema> = {
 .gb-actions{display:flex;gap:.5rem;align-items:center}.gb-menu-btn{display:none;margin-inline-start:auto}
 .gb-icon-btn,.gb-menu-btn{background:none;border:0;color:var(--gb-text);font-size:1.2rem;cursor:pointer;padding:.4rem;min-width:36px;min-height:36px;border-radius:var(--gb-radius)}
 @media(max-width:720px){.gb-header-inner{gap:.5rem;padding:0 .75rem}.gb-brand{flex:1}.gb-menu-btn{display:block;margin-inline-start:0;order:3}.gb-actions{order:2}.gb-actions .gb-btn{padding:.3rem .7rem;font-size:.85rem;white-space:nowrap}.gb-nav{display:none;position:absolute;top:100%;inset-inline:0;background:var(--gb-bg);border-bottom:1px solid var(--gb-line);padding:1rem 1.25rem;margin:0}
-.gb-nav.open{display:block}.gb-nav ul{flex-direction:column;gap:.75rem}.gb-nav .gb-sub{position:static;margin:.4rem 0 0;padding:0;padding-inline-start:.75rem;border:0;box-shadow:none;background:none;min-width:0}.gb-has-sub{flex-wrap:wrap}.gb-has-sub>.gb-sub{flex-basis:100%}.gb-actions{margin-inline-start:0}}`,
+.gb-nav.open{display:block}.gb-nav ul{flex-direction:column;gap:.75rem}.gb-nav .gb-sub{position:static;margin:.4rem 0 0;padding:0;padding-inline-start:.75rem;border:0;box-shadow:none;background:none;min-width:0}.gb-has-sub{flex-wrap:wrap}.gb-has-sub>.gb-sub{flex-basis:100%}.gb-actions{margin-inline-start:0}}
+/* Header options */
+.gb-hbg-solid{background:var(--gb-bg)}.gb-hbd-line{border-bottom:1px solid var(--gb-line)}.gb-hsh-bar{border-radius:0}.gb-hw-contained .gb-header-inner{max-width:var(--gb-page)}.gb-hma-end:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline-start:auto}.gb-hms-plain .gb-nav a{text-decoration:none}.gb-hmz-normal .gb-nav a{font-size:1rem}.gb-hsb-filled .gb-actions .gb-btn{white-space:nowrap}
+.gb-hbg-surface{background:var(--gb-surface)}.gb-hbg-brand{background:var(--gb-brand);--gb-text:var(--gb-on-brand);--gb-link:var(--gb-on-brand);--gb-line:color-mix(in srgb,var(--gb-on-brand) 35%,transparent);--gb-bg:var(--gb-brand);--gb-surface:color-mix(in srgb,var(--gb-on-brand) 14%,transparent)}.gb-hbg-brand .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}.gb-hbg-brand .gb-btn-ghost{background:transparent;color:var(--gb-on-brand)}
+.gb-hbg-glass{background:color-mix(in srgb,var(--gb-bg) 72%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}.gb-hbg-transparent{background:transparent;border-bottom-color:transparent}
+.gb-hbd-none{border-bottom:0}.gb-hbd-shadow{border-bottom:0;box-shadow:var(--gb-shadow)}
+.gb-hsh-floating{margin-block:.75rem;margin-inline:auto;width:calc(100% - 1.5rem);max-width:calc(var(--gb-page) - 1rem);border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*2);box-shadow:var(--gb-shadow)}.gb-hsh-floating.gb-sticky{top:.5rem}.gb-hsh-floating .gb-header-inner{padding-inline:1.25rem}
+.gb-hw-full .gb-header-inner{max-width:none}
+.gb-hov{position:absolute;inset-inline:0;top:0;width:100%}.gb-hov.gb-hsh-floating{width:calc(100% - 1.5rem);inset-inline:0}
+.gb-hlt{--gb-text:#fff;--gb-link:#fff;--gb-muted:rgba(255,255,255,.85);--gb-line:rgba(255,255,255,.35);--gb-bg:#111}.gb-hlt .gb-sub{background:#111;border-color:rgba(255,255,255,.3)}
+.gb-hma-start:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline-start:0}.gb-hma-center:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline:auto}
+.gb-hms-underline .gb-nav>ul>li>a{display:inline-block;padding-block:.35rem;border-bottom:2px solid transparent}.gb-hms-underline .gb-nav>ul>li>a:hover,.gb-hms-underline .gb-nav .nav-current>a{border-bottom-color:currentColor}
+.gb-hms-pill .gb-nav>ul>li>a{display:inline-block;padding:.35rem .85rem;border-radius:2rem}.gb-hms-pill .gb-nav>ul>li>a:hover,.gb-hms-pill .gb-nav .nav-current>a{background:color-mix(in srgb,var(--gb-text) 12%,transparent)}
+.gb-hmz-small .gb-nav a{font-size:.85rem}.gb-hmz-large .gb-nav a{font-size:1.1rem}.gb-hmu .gb-nav a{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem}.gb-hmu.gb-hmz-large .gb-nav a{font-size:.95rem}
+.gb-htag .gb-brand{display:flex;flex-direction:column;justify-content:center;line-height:1.15}.gb-brand-tag{font-family:var(--gb-font-b);font-weight:400;font-size:.75rem;color:var(--gb-muted);overflow:hidden;text-overflow:ellipsis}
+.gb-hsb-link .gb-actions .gb-btn{background:none;border:0;box-shadow:none;padding-inline:.4rem;color:var(--gb-link);text-decoration:underline}
+.gb-signin{color:var(--gb-text);text-decoration:none;font-size:.95rem;white-space:nowrap}.gb-signin:hover{color:var(--gb-link);text-decoration:underline}
+.gb-announce{position:relative;display:flex;align-items:center;justify-content:center;gap:.75rem;padding:.55rem 2.75rem;text-align:center;font-size:.9rem}.gb-announce[hidden]{display:none}.gb-announce-text{margin:0}.gb-announce a{color:inherit;text-decoration:underline}
+.gb-an-brand{background:var(--gb-brand);color:var(--gb-on-brand)}.gb-an-dark{background:#111827;color:#fff}.gb-an-light{background:var(--gb-surface);color:var(--gb-text)}
+.gb-announce-x{position:absolute;inset-inline-end:.5rem;inset-block-start:50%;transform:translateY(-50%);width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:inherit;font-size:1.3rem;line-height:1;cursor:pointer}.gb-announce-x:hover{background:color-mix(in srgb,currentColor 18%,transparent)}.gb-announce-x[hidden]{display:none}
+.gb-hov .gb-announce{position:relative}
+@media(max-width:720px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin{display:none}}`,
 };
 
 const FooterSchema = z.object({

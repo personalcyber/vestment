@@ -272,6 +272,9 @@ const MAIN_JS = `(function(){
   [].forEach.call(d.querySelectorAll(".gb-bgm-vid"),function(v){
     if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.pause();v.hidden=true;return}
     if(window.IntersectionObserver)new window.IntersectionObserver(function(en){var p=v.play&&en[0].isIntersecting?v.play():null;if(p&&p.catch)p.catch(function(){});if(!en[0].isIntersecting)v.pause()}).observe(v)});
+  // announcement bar: closable, and the browser remembers it was closed
+  [].forEach.call(d.querySelectorAll("[data-gb-announce]"),function(el){var k="gb-ann-"+el.getAttribute("data-gb-announce"),st=null;try{st=localStorage.getItem(k)}catch(e){}
+    if(st){el.hidden=true;return}var b=el.querySelector("[data-gb-ann-close]");if(b){b.hidden=false;on(b,"click",function(){el.hidden=true;try{localStorage.setItem(k,"1")}catch(e){}})}});
   // hero carousel: a scroll-snap track that works (swipe, scroll, keyboard) without JS; JS adds buttons, dots and optional autoplay
   [].forEach.call(d.querySelectorAll("[data-gb-carousel]"),function(box){
     var tr=box.querySelector(".gb-hc-track"),sl=tr?[].slice.call(tr.children):[],ctrl=box.querySelector(".gb-hc-ctrl");if(!tr||sl.length<2||!ctrl)return;
