@@ -5,9 +5,9 @@ const out = process.argv[2]; mkdirSync(out, { recursive: true }); const manifest
 for (const def of registry.values()) {
   if (def.global) continue; const page = PAGE_TYPES.find((p) => def.pages.includes("*") || def.pages.includes(p as any)); if (!page) continue;
   const hasBg = "background" in (def.schema as any).shape;
-  for (const bg of hasBg ? ["none", "surface", "brand", "gradient", "gradient-custom", "brand+contained", "none+contained"] : ["none"]) {
+  for (const bg of hasBg ? ["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "brand+contained", "none+contained"] : ["none"]) {
     let t = createFromTemplate("blank", "S", "s"); for (const s of [...t.pages[page]]) t = applyCommand(t, { op: "removeSection", page, id: s.id });
-    t = applyCommand(t, { op: "addSection", page, type: def.type, settings: bg === "none" ? {} : bg.endsWith("+contained") ? { frame: "contained", ...(bg.startsWith("none") ? {} : { background: bg.split("+")[0] }) } : { background: bg } }); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
+    t = applyCommand(t, { op: "addSection", page, type: def.type, settings: bg === "none" ? {} : bg === "image" ? { background: "image", bgImage: "https://x.test/fx/white.svg" } : bg === "video" ? { background: "video", bgVideo: "https://x.test/fx/none.mp4", bgPoster: "https://x.test/fx/white.svg" } : bg.endsWith("+contained") ? { frame: "contained", ...(bg.startsWith("none") ? {} : { background: bg.split("+")[0] }) } : { background: bg } }); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
     const f = buildTheme(t).files; const name = bg === "none" ? def.type : `${def.type}@${bg.replace("+", "-")}`; // the real build, as deployed
     writeFileSync(`${out}/${name}.html`, renderPage(t, page, { assetBase: "/assets/", files: f })); writeFileSync(`${out}/${name}.css`, f.get("assets/css/screen.css") as string); manifest.push({ type: name, page, scope: "main" });
   }
@@ -25,6 +25,28 @@ for (const [h, f] of [["left", "simple"], ["center", "centered"], ["stacked", "c
   t = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { layout: h } }); t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: { layout: f } });
   const files = buildTheme(t).files; const name = `chrome:${h}:${f}`; const fn = name.replace(/:/g, "__");
   writeFileSync(`${out}/${fn}.html`, renderPage(t, "home", { assetBase: "/assets/", files })); writeFileSync(`${out}/${fn}.css`, files.get("assets/css/screen.css") as string); manifest.push({ type: name, page: "home", scope: "body" });
+}
+// card pictures in every position, for every section that has the setting
+const emit = (name: string, t: any, page: any, scope: "main" | "body") => { const files = buildTheme(t).files; const fn = name.replace(/:/g, "__"); writeFileSync(`${out}/${fn}.html`, renderPage(t, page, { assetBase: "/assets/", files })); writeFileSync(`${out}/${fn}.css`, files.get("assets/css/screen.css") as string); manifest.push({ type: name, page: page === "home" ? "home" : "page", scope }); };
+const fresh = (page: any) => { let t = createFromTemplate("blank", "S", "s"); for (const s of [...t.pages[page]]) t = applyCommand(t, { op: "removeSection", page, id: s.id }); return applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } }); };
+for (const def of registry.values()) {
+  if (def.global || !("cardImage" in (def.schema as any).shape)) continue; const page = PAGE_TYPES.find((p) => def.pages.includes("*") || def.pages.includes(p as any)); if (!page) continue;
+  for (const ci of ["top", "left", "right", "cover"]) { let t = fresh(page); t = applyCommand(t, { op: "addSection", page, type: def.type, settings: { cardImage: ci } }); emit(`${def.type}@card-${ci}`, t, page, "main"); }
+}
+// hero layouts with a picture (the brightest possible one), and the carousel
+for (const layout of ["background", "image-left", "image-right", "stacked"]) for (const overlay of ["light", "medium", "strong"]) { let t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero", settings: { layout, overlay, image: "https://x.test/fx/white.svg" } }); emit(`hero@layout-${layout}-${overlay}`, t, "home", "main"); }
+// footer: every background, in several layouts, with icons
+for (const bg of ["page", "surface", "brand", "dark", "color", "gradient", "gradient-custom", "image", "video"]) for (const layout of ["brand", "simple", "columns", "newsletter", "minimal", "centered"]) {
+  if (layout !== "brand" && !["dark", "image", "color", "gradient-custom"].includes(bg)) continue;
+  let t = createFromTemplate("starter", "S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
+  t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: { layout, bg, bgColor: "#fde68a", bgImage: "https://x.test/fx/white.svg", bgVideo: "https://x.test/fx/none.mp4", bgPoster: "https://x.test/fx/white.svg", socialStyle: "both", socialShape: "circle", twitter: "https://x.com/a", github: "https://github.com/a", email: "hi@example.com", rss: true, backToTop: true, socialTitle: "Follow us" } });
+  emit(`footer@${bg}-${layout}`, t, "home", "body");
+}
+// header: backgrounds, overlay on a hero picture, announcement bar
+for (const bg of ["solid", "surface", "brand", "glass", "transparent"]) for (const lightText of [false]) {
+  if (bg !== "transparent" && lightText) continue; let t = createFromTemplate("starter", "S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
+  t = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { bg, lightText, overlay: bg === "transparent", shape: bg === "glass" ? "floating" : "bar", menuStyle: "pill", tagline: true, showSignIn: true, announcement: "Spring supper on Friday", announcementUrl: "/events/", announcementTone: bg === "brand" ? "dark" : "brand" } });
+  emit(`header@${bg}${lightText ? "-light" : ""}`, t, "home", "body");
 }
 // custom page templates with their own accent colour (light brand -> dark button text, dark brand -> white)
 for (const brand of ["#fde047", "#1e3a8a", "#0f766e"]) {

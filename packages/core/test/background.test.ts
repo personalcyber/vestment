@@ -48,3 +48,12 @@ describe("section backgrounds: image and video", () => {
     expect(() => home({ background: "video", bgVideo: "/content/media/loop.webm?v=2" })).not.toThrow();
   });
 });
+
+describe("picture and video backgrounds stay readable", () => {
+  it("the default overlay keeps white text at AA even on the brightest possible picture", async () => {
+    const { Common } = await import("../src/sections/types.ts"); const ov = (Common.parse({}) as any).bgOverlay as number;
+    const lum = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const bg = Math.round(255 * (1 - ov / 100)); const text = Math.round(255 * 0.9 + bg * 0.1); // the slightly dimmer secondary text
+    expect((1 + 0.05) / (lum(bg) + 0.05)).toBeGreaterThanOrEqual(4.5); expect((lum(text) + 0.05) / (lum(bg) + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+});
