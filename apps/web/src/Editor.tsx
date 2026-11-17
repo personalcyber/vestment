@@ -12,6 +12,15 @@ const PAGE_INFO: Record<string, { label: string; addr: string }> = {
   tag: { label: "Tag", addr: "/tag/{slug}/" }, author: { label: "Author", addr: "/author/{slug}/" }, error: { label: "404", addr: "Not found page" },
 };
 const STYLE_KEYS = ["width", "background", "paddingTop", "paddingBottom", "reveal", "hideOn"];
+/** Library groups in roughly the order a page is built top to bottom; anything not listed goes last. Sections are alphabetical within a group. */
+const LIBRARY_ORDER = ["Hero", "Features", "Content", "Media", "Blog", "Post", "Portfolio", "Events", "Community", "Pricing", "Commerce", "Conversion", "Info", "Docs", "Error"];
+function libraryGroups(items: SectionMeta[]): [string, SectionMeta[]][] {
+  const rank = (c: string) => { const i = LIBRARY_ORDER.indexOf(c); return i < 0 ? LIBRARY_ORDER.length : i; };
+  const by = new Map<string, SectionMeta[]>();
+  for (const m of items) by.set(m.category, [...(by.get(m.category) ?? []), m]);
+  return [...by.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+    .map(([c, ms]) => [c, [...ms].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))]);
+}
 type Selection = { kind: "section"; id: string } | { kind: "design" } | null;
 type Report = { ok: boolean; errors: { rule: string }[]; warnings: { rule: string }[]; buildWarnings: string[] };
 
@@ -118,6 +127,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const selected = sel?.kind === "section" ? allSections.find((s) => s.id === sel.id) : undefined;
   const sharedHere = t.archive === "shared" && (page === "tag" || page === "author");
   const addable = meta.filter((m) => !m.global && (m.pages.includes("*") || m.pages.includes(isCustom ? "page" : page)));
+  // Where a library double-click inserts: below the selected section on this page, at the top when the header is selected, otherwise at the end.
+  const addAt = (() => {
+    const i = selected ? list.findIndex((x) => x.id === selected.id) : -1;
+    if (i >= 0) return { index: i + 1, label: `below “${meta.find((m) => m.type === list[i].type)?.label ?? list[i].type}”` };
+    if (selected?.id === t.header.id) return { index: 0, label: "at the top of the page" };
+    return { index: undefined, label: "at the end of the page" };
+  })();
 
   const pageOf = (id: string) => Object.keys(t.pages).find((p) => (t.pages as Record<string, Section[]>)[p].some((x) => x.id === id));
   const newId = () => "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
@@ -239,9 +255,12 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </ul>
           {!sharedHere && <details className="add"><summary>+ Add section</summary>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
-            {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} onClick={() => insertAt(x.type, x.settings)}>★ {x.name}</button>)}
-            <h4 className="muted small">Library</h4>
-            {addable.map((m) => <button key={m.type} onClick={() => insertAt(m.type, undefined)}><span title={m.category}>{m.label}</span></button>)}
+            {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => { if (e.detail === 0) void insertAt(x.type, x.settings, addAt.index); }} onDoubleClick={() => insertAt(x.type, x.settings, addAt.index)}>★ {x.name}</button>)}
+            <p className="muted small add-hint">Double-click to add {addAt.label}.</p>
+            {libraryGroups(addable).map(([cat, items]) => <Fragment key={cat}>
+              <h4 className="muted small">{cat}</h4>
+              {items.map((m) => <button key={m.type} title={`Double-click to add ${addAt.label}`} onClick={(e) => { if (e.detail === 0) void insertAt(m.type, undefined, addAt.index); }} onDoubleClick={() => insertAt(m.type, undefined, addAt.index)}>{m.label}</button>)}
+            </Fragment>)}
           </details>}
           <button className="link" onClick={() => setSel({ kind: "design" })}>Design system…</button>
         </aside>

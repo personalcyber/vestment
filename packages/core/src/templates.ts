@@ -112,6 +112,71 @@ export const TEMPLATES: TemplateDef[] = [
         mk("newsletter", { title: "Not ready yet? Start with the free newsletter" }),
       ] })),
   },
+  {
+    id: "social-club", name: "Social club", description: "A warm home for a club or society: what's on next, a month-by-month events calendar with RSVP, member stories and how to join.", tags: ["Club", "Events", "Community"],
+    build: (n, s) => {
+      const events = [
+        "2026-12-04 | Winter quiz night | /events/",
+        "2026-12-12 | Holiday supper | /events/",
+        "2026-12-19 | Carol walk | /events/",
+        "2027-01-09 | New year brunch | /events/",
+        "2027-01-21 | Book club: first meeting | /events/",
+        "2027-01-30 | Board games afternoon | /events/",
+        "2027-02-13 | Valentine's ceilidh | /events/",
+        "2027-02-25 | Annual general meeting | /events/",
+      ];
+      const list = [
+        { date: "2026-12-04", time: "7:30 pm", title: "Winter quiz night", place: "The Club Room", url: "", tag: "Social" },
+        { date: "2026-12-12", time: "7:00 pm", title: "Holiday supper", place: "The Club Room", url: "", tag: "Dinner" },
+        { date: "2026-12-19", time: "4:00 pm", title: "Carol walk", place: "Meet at the market cross", url: "", tag: "Outdoors" },
+        { date: "2027-01-09", time: "11:00 am", title: "New year brunch", place: "The Corner Café", url: "", tag: "Social" },
+        { date: "2027-01-21", time: "7:30 pm", title: "Book club: first meeting", place: "The Club Room", url: "", tag: "Book club" },
+        { date: "2027-01-30", time: "2:00 pm", title: "Board games afternoon", place: "The Club Room", url: "", tag: "Games" },
+        { date: "2027-02-13", time: "7:30 pm", title: "Valentine's ceilidh", place: "St Mary's Hall", url: "", tag: "Dance" },
+        { date: "2027-02-25", time: "7:00 pm", title: "Annual general meeting", place: "The Club Room", url: "", tag: "Members" },
+      ];
+      const cal = (year: number, month: number, extra: Record<string, unknown> = {}) => mk("calendar-month", { year, month, weekStart: "monday", events, ...extra });
+      const t = theme(n, s, { brand: "#1f5f4f", bg: "#fffdf8", text: "#1c1917", muted: "#5f5a54", surface: "#f5efe4", radius: 12, shadow: "soft", spacing: "relaxed", darkMode: "toggle", fontHeading: SERIF, fontBody: SANS, button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
+        standardPages({ home: [
+          mk("hero", { eyebrow: "Est. 1987 · Everyone welcome", title: "Good company, every week", titleLevel: 1, subtitle: "We're a friendly social club for quiz nights, suppers, walks, books and board games. Come along to anything; you'll leave with new friends.", primaryLabel: "See what's on", primaryUrl: "/events/", primaryIcon: "calendar", secondaryLabel: "Become a member", secondaryUrl: "#/portal/signup", height: "medium", background: "surface", reveal: "up" }),
+          mk("event-spotlight", { eyebrow: "Next up", title: "Winter quiz night", date: "2026-12-04", time: "7:30 pm", place: "The Club Room, 12 High Street", text: "Teams of up to six, a cheese board at half time and a prize for the best team name. Bring friends or join a table on the night.", buttonLabel: "Reserve a table", buttonUrl: "/events/#rsvp", buttonIcon: "ticket" }),
+          mk("event-list", { title: "Coming up", items: list.slice(0, 4) }),
+          mk("announcements", { title: "Club news", items: [
+            { date: "2026-11-10", title: "Winter programme is out", text: "Quiz, supper, carols and a brand-new book club. See the full calendar.", level: "new", url: "/events/" },
+            { date: "2026-10-28", title: "Subs due in January", text: "Renew at the AGM or online from your account page.", level: "info", url: "" }], background: "surface" }),
+          mk("member-spotlight", { title: "Why people join", items: [
+            { photo: "", name: "Margaret O.", role: "Member since 1994", quote: "I came for one quiz night thirty years ago and never left.", link: "" },
+            { photo: "", name: "Dev P.", role: "New member", quote: "Moved to town knowing nobody. Now I know everybody.", link: "" },
+            { photo: "", name: "Ellie R.", role: "Events committee", quote: "Every week there's something on, and always a friendly face at the door.", link: "" }] }),
+          mk("pricing", { title: "Membership", plans: [
+            { name: "Guest", price: "Free", period: "", features: ["Come to open events", "Monthly newsletter"], buttonLabel: "Get the newsletter", tierSlug: "free", url: "", badge: "" },
+            { name: "Member", price: "$40", period: "/year", features: ["Member prices on every event", "Vote at the AGM", "Members' book and games library"], buttonLabel: "Join the club", tierSlug: "", url: "#/portal/signup", badge: "Most popular" },
+            { name: "Household", price: "$60", period: "/year", features: ["Everything in Member", "Up to four people at one address"], buttonLabel: "Join as a household", tierSlug: "", url: "#/portal/signup", badge: "" }], background: "surface" }),
+          mk("volunteer-roles", { title: "Lend a hand", items: [
+            { title: "Event helper", commitment: "2 hours / month", text: "Set up, welcome people at the door, tidy away.", url: "" },
+            { title: "Quizmaster", commitment: "One evening / quarter", text: "Write and host a quiz night. Questions supplied if you'd like.", url: "" }] }),
+          mk("faq", { items: [
+            { q: "Do I need to be a member to come along?", a: "No. Most events are open to everyone; members get a discount and first pick of tickets." },
+            { q: "I'm new and don't know anyone. Is that OK?", a: "That's how most of us started. Say hello at the door and we'll introduce you around." },
+            { q: "Is the Club Room accessible?", a: "Yes: step-free entry, an accessible toilet and a hearing loop." }] }),
+          mk("cta", { title: "Never miss an event", text: "One friendly email a month with everything that's on.", buttonLabel: "Sign up", buttonUrl: "#/portal/signup", background: "brand" }),
+        ] }), { subscribeLabel: "Join", layout: "left" }, { layout: "columns" });
+      const ev = [
+        mk("hero", { eyebrow: "What's on", title: "Events calendar", titleLevel: 1, subtitle: "Everything happening at the club over the next three months. Members get first pick of tickets.", primaryLabel: "RSVP to an event", primaryUrl: "#rsvp", primaryIcon: "ticket", height: "small", background: "surface" }),
+        mk("post-content", { showShare: false, progressBar: false }),
+        cal(2026, 12), cal(2027, 1), cal(2027, 2),
+        mk("event-list", { title: "All upcoming events", items: list, background: "surface" }),
+        mk("venue", { title: "Where we meet", name: "The Club Room", address: "12 High Street\nSpringfield", notes: ["Doors open 30 minutes before each event", "Step-free entry and hearing loop", "Bus 12 stops outside"] }),
+        mk("rsvp", { anchor: "rsvp", title: "RSVP", text: "Tell us which event you're coming to so we can plan seats and food.", fields: [
+          { label: "Name", type: "text", required: true, placeholder: "", options: [] },
+          { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] },
+          { label: "Event", type: "select", required: true, placeholder: "", options: list.map((e) => e.title) },
+          { label: "Guests", type: "select", required: false, placeholder: "", options: ["Just me", "2", "3", "4+"] },
+          { label: "Dietary needs", type: "text", required: false, placeholder: "", options: [] }], background: "surface" }),
+      ];
+      return Theme.parse({ ...t, pages: { ...t.pages, "custom-events": ev }, customTemplates: { events: { name: "Events", brand: "" } } });
+    },
+  },
 ];
 
 export const templateInfos = (): TemplateInfo[] => TEMPLATES.map(({ id, name, description, tags }) => ({ id, name, description, tags }));

@@ -270,7 +270,7 @@ describe("templates", () => {
   it("lists starters, previews them, and creates themes from them", async () => {
     const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
     const list = await (await req("GET", "/api/templates")).json();
-    expect(list[0].id).toBe("blank"); expect(list.map((t: any) => t.id)).toEqual(expect.arrayContaining(["starter", "newsletter", "magazine", "blog", "saas", "portfolio", "membership"]));
+    expect(list[0].id).toBe("blank"); expect(list.map((t: any) => t.id)).toEqual(expect.arrayContaining(["starter", "newsletter", "magazine", "blog", "saas", "portfolio", "membership", "social-club"]));
     const prev = await req("GET", "/api/templates/saas/preview/home"); expect(prev.status).toBe(200);
     const html = await prev.text(); expect(html).toContain("The faster way to run your business"); expect(html).not.toContain("{{");
     expect(prev.headers.get("content-security-policy")).not.toContain("script-src"); // no scripts at all in thumbnails

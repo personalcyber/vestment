@@ -50,7 +50,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   p.once("dialog", (d) => d.accept("Reusable one"));
   await p.click("button:has-text('Save to My sections')"); await p.waitForTimeout(500);
   const n1 = await count();
-  await p.click("summary:has-text('Add section')"); await p.click("button:has-text('Reusable one')"); await p.waitForTimeout(600);
+  await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('Reusable one')"); await p.waitForTimeout(600);
   assert((await count()) === n1 + 1, "section saved to My sections can be inserted from the Add menu");
 
   // 6. version history: save a version, change something, restore
