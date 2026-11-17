@@ -51,7 +51,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
     return `${s.overlay ? "" : ann}<header class="${cls}" ${ctx.preview ? 'data-gb-id="header" data-gb-type="header"' : ""}>${s.overlay ? ann : ""}
 <div class="gb-header-inner"><a class="gb-brand" href="{{@site.url}}">${logo}${s.tagline ? `{{#if @site.description}}<span class="gb-brand-tag">{{@site.description}}</span>{{/if}}` : ""}</a>
 <button class="gb-menu-btn" type="button" aria-expanded="false" aria-controls="gb-nav" data-gb-menu>☰<span class="gb-sr">Menu</span></button>
-<nav id="gb-nav" class="gb-nav" aria-label="Main"><ul>{{#foreach navigation}}<li class="nav-{{slug}}{{#if current}} nav-current{{/if}}"><a href="{{url}}">{{label}}</a></li>{{/foreach}}</ul></nav>
+<nav id="gb-nav" class="gb-nav" aria-label="Main">{{navigation}}</nav>
 <div class="gb-actions">${search}${toggle}${signin}${sub}</div></div></header>`;
   },
   css: `.gb-header{background:var(--gb-bg);border-bottom:1px solid var(--gb-line);z-index:20}.gb-sticky{position:sticky;top:0}
@@ -93,12 +93,26 @@ export const header: SectionDef<typeof HeaderSchema> = {
 @media(max-width:720px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin{display:none}}`,
 };
 
+const SOCIALS = ["twitter", "facebook", "instagram", "youtube", "linkedin", "github", "mastodon", "tiktok"] as const;
+const SOCIAL_LABEL: Record<string, string> = { twitter: "X", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", github: "GitHub", mastodon: "Mastodon", tiktok: "TikTok" };
 const FooterSchema = z.object({
   text: z.string().default(""),
   showMenu: z.boolean().default(true),
   poweredBy: z.boolean().default(true),
-  /** simple: one row; centered: stacked and centred; columns: text, menu and credit in columns; newsletter: a sign-up band above one row. */
-  layout: z.enum(["simple", "centered", "columns", "newsletter"]).default("simple"),
+  /** simple: one row; centered: stacked and centred; columns: text, menu and credit in columns; newsletter: a sign-up band above one row; brand: site name, blurb and links beside menu columns; minimal: one small centred line. */
+  layout: z.enum(["simple", "centered", "columns", "newsletter", "brand", "minimal"]).default("simple"),
+  bg: z.enum(["page", "surface", "brand", "dark"]).default("page").describe("page: the page colour. surface: the soft panel colour. brand: your brand colour. dark: near-black."),
+  border: z.enum(["line", "none"]).default("line").describe("A thin line above the footer."),
+  contentWidth: z.enum(["contained", "full"]).default("contained").describe("contained: lines up with the page content. full: reaches the screen edges."),
+  spacing: z.enum(["compact", "normal", "roomy"]).default("normal").describe("Space above and below the footer content."),
+  menuStyle: z.enum(["inline", "stacked"]).default("inline").describe("inline: menu links in a row. stacked: one under another (in the simple, centred and minimal layouts)."),
+  description: z.string().default("").describe("A short blurb under the site name (Brand layout). Empty uses the site description."),
+  showLogo: z.boolean().default(true).describe("Show the site logo or name above the blurb (Brand layout)."),
+  showPrimaryMenu: z.boolean().default(true).describe("Also list the main navigation as a column (Brand layout)."),
+  primaryTitle: z.string().default("Explore"), secondaryTitle: z.string().default("More"),
+  twitter: z.string().default(""), facebook: z.string().default(""), instagram: z.string().default(""), youtube: z.string().default(""), linkedin: z.string().default(""), github: z.string().default(""), mastodon: z.string().default(""), tiktok: z.string().default(""),
+  rss: z.boolean().default(false).describe("Add an RSS link to the social links."),
+  backToTop: z.boolean().default(false).describe("Add a 'Back to top' link."),
   newsletterTitle: z.string().default("Stay in the loop"), newsletterText: z.string().default("New posts, straight to your inbox."), newsletterButton: z.string().default("Subscribe"),
 });
 export const footer: SectionDef<typeof FooterSchema> = {
@@ -107,10 +121,25 @@ export const footer: SectionDef<typeof FooterSchema> = {
   render(s, ctx, id) {
     const k = esc(id ?? "footer");
     const band = s.layout === "newsletter" ? `<div class="gb-fnews"><div class="gb-fnews-copy"><p class="gb-fnews-title">${esc(s.newsletterTitle)}</p>${s.newsletterText ? `<p class="gb-muted">${esc(s.newsletterText)}</p>` : ""}</div><form class="gb-form gb-fnews-form" data-members-form="subscribe" data-members-label="footer"><label class="gb-sr" for="gb-fe-${k}">Email</label><input id="gb-fe-${k}" data-members-email type="email" required placeholder="you@example.com" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(s.newsletterButton)}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(ctx.t("Thanks"))}</p><p class="gb-err" data-members-error></p></form></div>` : "";
-    return `<footer class="gb-footer gb-fl-${s.layout}" ${ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : ""}>${band}<div class="gb-footer-inner">
-<p class="gb-footer-text">${s.text ? esc(s.text) : "&copy; {{date format=\"YYYY\"}} {{@site.title}}"}</p>
-${s.showMenu ? `<nav aria-label="Footer"><ul>{{#foreach secondary_navigation}}<li><a href="{{url}}">{{label}}</a></li>{{/foreach}}</ul></nav>` : ""}
-${s.poweredBy ? `<a class="gb-muted" href="https://ghost.org" target="_blank" rel="noopener">Powered by Ghost</a>` : ""}</div></footer>`;
+    const text = `<p class="gb-footer-text">${s.text ? esc(s.text) : "&copy; {{date format=\"YYYY\"}} {{@site.title}}"}</p>`;
+    const secondary = `{{navigation type="secondary"}}`;
+    const links = SOCIALS.filter((n) => s[n].trim()).map((n) => `<li><a href="${url(s[n])}" rel="me noopener" target="_blank">${SOCIAL_LABEL[n]}</a></li>`).join("") + (s.rss ? `<li><a href="{{@site.url}}/rss/">RSS</a></li>` : "");
+    const social = links ? `<ul class="gb-fsocial" aria-label="${esc(ctx.t("Follow"))}">${links}</ul>` : "";
+    const top = s.backToTop ? `<a class="gb-ftop" href="#">${esc(ctx.t("Back to top"))}</a>` : "";
+    const credit = s.poweredBy ? `<a class="gb-muted" href="https://ghost.org" target="_blank" rel="noopener">Powered by Ghost</a>` : "";
+    const cls = `gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.contentWidth} gb-fsp-${s.spacing} gb-fms-${s.menuStyle}`;
+    const attr = ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : "";
+    if (s.layout === "brand") {
+      const blurb = s.description ? esc(s.description) : "{{@site.description}}";
+      const logo = s.showLogo ? `<a class="gb-fbrand" href="{{@site.url}}">{{#if @site.logo}}<img src="{{@site.logo}}" alt="{{@site.title}}" height="32">{{else}}{{@site.title}}{{/if}}</a>` : "";
+      const prim = s.showPrimaryMenu ? `<nav class="gb-fcol" aria-label="${esc(s.primaryTitle)}"><p class="gb-fcol-title">${esc(s.primaryTitle)}</p>{{navigation}}</nav>` : "";
+      const sec = s.showMenu ? `<nav class="gb-fcol" aria-label="${esc(s.secondaryTitle)}"><p class="gb-fcol-title">${esc(s.secondaryTitle)}</p>${secondary}</nav>` : "";
+      return `<footer class="${cls}" ${attr}><div class="gb-footer-inner"><div class="gb-fabout">${logo}<p class="gb-fblurb">${blurb}</p>${social}</div>${prim}${sec}</div><div class="gb-footer-inner gb-fbase">${text}${top}${credit}</div></footer>`;
+    }
+    return `<footer class="${cls}" ${attr}>${band}<div class="gb-footer-inner">
+${text}
+${s.showMenu ? `<nav aria-label="Footer">${secondary}</nav>` : ""}
+${social}${top}${credit}</div></footer>`;
   },
   css: `.gb-footer{border-top:1px solid var(--gb-line);margin-top:4rem;padding:2rem 0;color:var(--gb-muted)}
 .gb-footer-inner{max-width:var(--gb-page);margin:0 auto;padding:0 1.25rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between}
@@ -118,6 +147,18 @@ ${s.poweredBy ? `<a class="gb-muted" href="https://ghost.org" target="_blank" re
 .gb-fl-simple .gb-footer-inner,.gb-fl-newsletter .gb-footer-inner{flex-wrap:wrap}.gb-fl-centered .gb-footer-inner{flex-direction:column;justify-content:center;text-align:center}.gb-fl-centered ul{justify-content:center;flex-wrap:wrap}
 .gb-fl-columns .gb-footer-inner{display:grid;grid-template-columns:2fr 1fr 1fr;align-items:start;gap:2rem}.gb-fl-columns ul{flex-direction:column;gap:.5rem}.gb-fl-columns .gb-muted{justify-self:end}
 .gb-fnews{max-width:var(--gb-page);margin:0 auto 2rem;padding:1.5rem 1.25rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--gb-line)}.gb-fnews-title{margin:0;font-family:var(--gb-font-h);font-size:1.3rem;color:var(--gb-text)}.gb-fnews-copy p{margin:.2rem 0 0}.gb-fnews-form{margin:0;flex:1 1 22rem;max-width:30rem}
-@media(max-width:720px){.gb-fl-columns .gb-footer-inner{grid-template-columns:1fr}.gb-fl-columns .gb-muted{justify-self:start}}`,
+.gb-fbd-line{border-top:1px solid var(--gb-line)}.gb-fbd-none{border-top:0}.gb-fw-contained .gb-footer-inner{max-width:var(--gb-page)}.gb-fw-full .gb-footer-inner{max-width:none}.gb-fsp-normal{padding-block:2rem}.gb-fms-inline ul{flex-wrap:wrap}
+.gb-fsp-compact{padding-block:1rem}.gb-fsp-roomy{padding-block:3.5rem}
+.gb-fbg-page{background:transparent}.gb-fbg-surface{background:var(--gb-surface)}
+.gb-fbg-brand{background:var(--gb-brand);color:var(--gb-on-brand);--gb-text:var(--gb-on-brand);--gb-muted:color-mix(in srgb,var(--gb-on-brand) 82%,transparent);--gb-link:var(--gb-on-brand);--gb-line:color-mix(in srgb,var(--gb-on-brand) 35%,transparent);--gb-bg:var(--gb-brand);--gb-surface:color-mix(in srgb,var(--gb-on-brand) 14%,transparent)}.gb-fbg-brand .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}
+.gb-fbg-dark{background:#111827;color:#d1d5db;--gb-text:#fff;--gb-muted:#cbd5e1;--gb-link:#fff;--gb-line:rgba(255,255,255,.22);--gb-bg:#111827;--gb-surface:rgba(255,255,255,.08)}
+.gb-fms-stacked ul{flex-direction:column;gap:.5rem}.gb-fl-centered.gb-fms-stacked ul{align-items:center}
+.gb-fl-minimal .gb-footer-inner{flex-direction:column;justify-content:center;text-align:center;gap:.5rem;font-size:.9rem}.gb-fl-minimal ul{justify-content:center;flex-wrap:wrap;gap:.5rem 1rem}.gb-fl-minimal.gb-fms-stacked ul{align-items:center}
+.gb-fl-brand .gb-footer-inner:not(.gb-fbase){display:grid;grid-template-columns:2fr 1fr 1fr;align-items:start;gap:2rem}.gb-fl-brand ul{flex-direction:column;gap:.5rem}.gb-fl-brand .gb-fsocial{flex-direction:row;flex-wrap:wrap;gap:.5rem 1rem;margin-block-start:1rem}
+.gb-fbase{margin-block-start:2rem;padding-block-start:1.25rem;border-top:1px solid var(--gb-line);font-size:.9rem}
+.gb-fbrand{display:inline-block;font-family:var(--gb-font-h);font-weight:700;font-size:1.3rem;color:var(--gb-text);text-decoration:none}.gb-fbrand img{display:block;height:32px;width:auto}
+.gb-fblurb{margin:.5rem 0 0;max-width:32rem}.gb-fcol-title{margin:0 0 .75rem;font-weight:600;color:var(--gb-text);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
+.gb-fsocial a:hover,.gb-footer ul a:hover,.gb-ftop:hover{color:var(--gb-text)}.gb-ftop{text-decoration:none}
+@media(max-width:720px){.gb-fl-columns .gb-footer-inner,.gb-fl-brand .gb-footer-inner:not(.gb-fbase){grid-template-columns:1fr}.gb-fl-columns .gb-muted{justify-self:start}}`,
 };
 export { url };

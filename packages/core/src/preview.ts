@@ -47,6 +47,7 @@ function ghostEnv(assetBase: string, d: PreviewData) {
     return ctx.map((item, i) => opts.fn(item, { data: { ...opts.data, first: i === 0, last: i === ctx.length - 1, index: i } })).join("");
   });
   hb.registerHelper("date", function (this: any, o: any) { return fmtDate(this.published_at ?? new Date().toISOString(), o.hash.format ?? "MMM D, YYYY"); });
+  hb.registerHelper("navigation", function (o: any) { const list = (o?.hash?.type === "secondary" ? d.secondary_navigation ?? d.navigation.slice(1) : d.navigation) as any[]; return new hb.SafeString(`<ul class="nav">${list.map((n) => `<li class="nav-${n.slug}${n.current ? " nav-current" : ""}"><a href="${hb.escapeExpression(n.url)}">${hb.escapeExpression(n.label)}</a></li>`).join("")}</ul>`); });
   hb.registerHelper("excerpt", function (this: any, o: any) { const w = Number(o.hash.words ?? 50); return String(this.excerpt ?? "").split(/\s+/).slice(0, w).join(" "); });
   hb.registerHelper("reading_time", function (this: any) { return this.reading_time ?? ""; });
   hb.registerHelper("content", function (this: any) { return new hb.SafeString(this.html ?? ""); });
