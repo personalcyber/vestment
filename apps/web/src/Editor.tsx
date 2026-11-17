@@ -436,7 +436,9 @@ function DesignPanel({ design, onChange }: { design: Record<string, any>; onChan
         <p className="hint">Ghost Admin's own font pickers (Design → Brand) override these when the site owner chooses a font there.</p></details>
       <details><summary>Buttons</summary>
         <label>Size<select value={design.button.size} onChange={(e) => btn({ size: e.target.value })}>{["sm", "md", "lg"].map((o) => <option key={o}>{o}</option>)}</select></label>
-        <label>Hover<select value={design.button.hover} onChange={(e) => btn({ hover: e.target.value })}>{["none", "lift", "zoom"].map((o) => <option key={o}>{o}</option>)}</select></label>
+        <label>Hover<select value={design.button.hover} onChange={(e) => btn({ hover: e.target.value })}>{["none", "lift", "zoom", "invert"].map((o) => <option key={o}>{o}</option>)}</select></label>
+        <label>Corners<select value={design.button.corners ?? "theme"} onChange={(e) => btn({ corners: e.target.value })}>{["theme", "square", "pill"].map((o) => <option key={o}>{o}</option>)}</select></label>
+        <label className="check"><input type="checkbox" checked={!!design.button.arrow} onChange={(e) => btn({ arrow: e.target.checked })} /> Arrow after label</label>
         <label className="check"><input type="checkbox" checked={design.button.uppercase} onChange={(e) => btn({ uppercase: e.target.checked })} /> Uppercase</label></details>
       <details><summary>Dark mode & direction</summary>
         <label>Dark mode {sel("darkMode", ["off", "auto", "toggle"])}</label>

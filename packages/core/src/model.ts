@@ -38,7 +38,9 @@ export const DesignSystem = z.object({
     size: z.enum(["sm", "md", "lg"]).default("md"),
     weight: z.number().min(400).max(800).default(600),
     uppercase: z.boolean().default(false),
-    hover: z.enum(["none", "lift", "zoom"]).default("lift"),
+    hover: z.enum(["none", "lift", "zoom", "invert"]).default("lift"),
+    corners: z.enum(["theme", "square", "pill"]).default("theme"),
+    arrow: z.boolean().default(false),
   }).default({}),
   rtl: z.boolean().default(false),
   /** Show the credit line stored with a library image (photographer / source) wherever it is used. */

@@ -313,3 +313,15 @@ describe("photo credits", () => {
     expect(buildTheme(theme(), { assets }).files.get("assets/css/screen.css") as string).toContain(".gb-credit{");
   });
 });
+
+describe("button system options", () => {
+  const css = (patch: object) => buildTheme(applyCommand(createTheme("B", "b"), { op: "updateDesign", patch: { button: patch } })).files.get("assets/css/screen.css") as string;
+  it("pill/square corners, arrow and invert hover are emitted only when chosen", () => {
+    expect(css({})).not.toMatch(/gb-btn::after|border-radius:999px|gb-btn\{border-radius:0/);
+    expect(css({ corners: "pill" })).toContain(".gb-btn{border-radius:999px}");
+    expect(css({ corners: "square" })).toContain(".gb-btn{border-radius:0}");
+    const a = css({ arrow: true }); expect(a).toContain('.gb-btn::after{content:" →"}'); expect(a).toContain("[dir=rtl] .gb-btn::after");
+    expect(css({ hover: "invert" })).toMatch(/\.gb-btn:hover\{filter:none;background:transparent/);
+    expect(() => applyCommand(createTheme("B", "b"), { op: "updateDesign", patch: { button: { corners: "blob" } } })).toThrow();
+  });
+});
