@@ -15,8 +15,9 @@ const srv = http.createServer(async (req, res) => {
   await new Promise((r) => srv.listen(4861, "127.0.0.1", r)); const b = await chromium.launch(); const p = await (await b.newContext()).newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message)); 
   try {
     await p.goto("http://127.0.0.1:4861/post/"); await p.waitForTimeout(1500);
-    const paths = reports.map((r) => r.path).sort();
-    assert(JSON.stringify(paths) === JSON.stringify(["/assets/missing.js", "/content/images/gone.jpg"]), "only real 404s are reported, once each: " + JSON.stringify(paths));
+    const paths = reports.map((r) => r.path).filter((x) => x !== "/favicon.ico").sort(); // some browsers also ask for /favicon.ico, which this test server does not have
+    const statusKnown = await p.evaluate(() => performance.getEntriesByType("resource").some((e) => e.responseStatus === 404)); // WebKit does not report it, so a script that failed before ours ran cannot be seen there
+    assert(JSON.stringify(paths) === JSON.stringify(statusKnown ? ["/assets/missing.js", "/content/images/gone.jpg"] : ["/content/images/gone.jpg"]), "only real 404s are reported, once each: " + JSON.stringify(paths));
     assert(reports.every((r) => r.kind === "asset" && r.page === "/post/"), "each report says it is a file and which page uses it");
     assert(errs.length === 0, "no script errors: " + JSON.stringify(errs));
     // a browser that does not report response status (Safari): fall back to a HEAD request for each failed picture, and still skip non-404 failures

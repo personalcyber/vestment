@@ -23,8 +23,13 @@ function parse(s) {
   if (m) { var p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
   cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1); var d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255];
 }
+var worst = false;
 function bgOf(el) {
-  for (var e = el; e; e = e.parentElement) { var cs = win.getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== "none") return null; var c = parse(cs.backgroundColor); if (c && c[3] >= 0.99) return c; }
+  worst = false;
+  for (var e = el; e; e = e.parentElement) { var cs = win.getComputedStyle(e);
+    // Text over a picture or video: judge it against the brightest picture possible (pure white) under the section's darkening overlay.
+    if (e.classList && e.classList.contains("gb-has-bgm")) { var sh = e.querySelector(".gb-bgm-shade"); var sc = sh && parse(win.getComputedStyle(sh).backgroundColor); var v = Math.round(255 * (1 - (sc ? sc[3] : 0))); worst = true; return [v, v, v, 1]; }
+    if (cs.backgroundImage && cs.backgroundImage !== "none") return null; var c = parse(cs.backgroundColor); if (c && c[3] >= 0.99) return c; }
   return parse(win.getComputedStyle(doc.body).backgroundColor) || [255, 255, 255, 1];
 }
 function name(el) { return el.tagName.toLowerCase() + (el.className && typeof el.className === "string" && el.className.split(" ")[0] ? "." + el.className.split(" ")[0] : ""); }
@@ -38,7 +43,7 @@ for (var i = 0; i < all.length; i++) {
   var own = false; for (var n = el.firstChild; n; n = n.nextSibling) { if (n.nodeType === 3 && n.textContent.trim().length > 1) { own = true; break; } }
   if (own) {
     var fg = parse(cs.color), bg = bgOf(el), px = parseFloat(cs.fontSize);
-    if (fg && bg && fg[3] > 0.5) { var L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05); var large = px >= 24 || (px >= 18.66 && parseInt(cs.fontWeight, 10) >= 700); if (ratio < (large ? 3 : 4.5)) add("contrast", "“" + el.textContent.trim().slice(0, 28) + "” is hard to read (" + ratio.toFixed(2) + ":1, needs " + (large ? "3" : "4.5") + ":1)", el); }
+    if (fg && bg && fg[3] > 0.5) { var L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05); var large = px >= 24 || (px >= 18.66 && parseInt(cs.fontWeight, 10) >= 700); if (ratio < (large ? 3 : 4.5)) add("contrast", "“" + el.textContent.trim().slice(0, 28) + "” is hard to read (" + ratio.toFixed(2) + ":1, needs " + (large ? "3" : "4.5") + ":1" + (worst ? " if the picture is very bright: raise Overlay" : "") + ")", el); }
     if (px < 11) add("small-text", "“" + el.textContent.trim().slice(0, 28) + "” is very small (" + Math.round(px * 10) / 10 + "px)", el);
   }
   if ((el.tagName === "BUTTON" || el.tagName === "INPUT" || (el.classList && el.classList.contains("gb-btn"))) && el.type !== "hidden" && el.type !== "checkbox" && (r.width < 24 || r.height < 24)) add("small-target", name(el) + " is hard to tap (" + Math.round(r.width) + "×" + Math.round(r.height) + "px; 24px is the minimum)", el);

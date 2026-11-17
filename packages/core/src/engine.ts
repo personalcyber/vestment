@@ -324,9 +324,11 @@ const MAIN_JS = `(function(){
     function same(u){try{var a=new URL(u,location.href);return a.origin===location.origin&&a.pathname!=="/"?a:null}catch(x){return null}}
     function scan(){[].forEach.call(performance.getEntriesByType("resource"),function(e){if(e.responseStatus===404){var a=same(e.name);if(a&&a.pathname.indexOf("/ghost/")!==0)send(a.pathname)}})}
     if(d.readyState==="complete")setTimeout(scan,300);else window.addEventListener("load",function(){setTimeout(scan,300)});
-    // browsers that do not report the status (Safari): a failed element is checked with a HEAD request first
-    if(window.fetch&&!("responseStatus" in PerformanceResourceTiming.prototype))d.addEventListener("error",function(e){var t=e.target;if(!t||!t.tagName||!/^(IMG|SOURCE|VIDEO|AUDIO|SCRIPT|LINK)$/.test(t.tagName))return;var a=same(t.currentSrc||t.src||t.href);if(!a||seen[a.pathname]||a.pathname.indexOf("/ghost/")===0)return;
-      fetch(a.pathname+a.search,{method:"HEAD",cache:"no-store"}).then(function(r){if(r.status===404)send(a.pathname)}).catch(function(){})},true)})();
+    // browsers that do not report the status (Safari), and failures this script did not see: a failed element is checked with a HEAD request first
+    function head(u){var a=same(u);if(!a||seen[a.pathname]||a.pathname.indexOf("/ghost/")===0||!window.fetch)return;fetch(a.pathname+a.search,{method:"HEAD",cache:"no-store"}).then(function(r){if(r.status===404)send(a.pathname)}).catch(function(){})}
+    d.addEventListener("error",function(e){var t=e.target;if(t&&t.tagName&&/^(IMG|SOURCE|VIDEO|AUDIO|SCRIPT|LINK)$/.test(t.tagName))head(t.currentSrc||t.src||t.href)},true);
+    function pics(){[].forEach.call(d.images,function(i){if(i.complete&&!i.naturalWidth&&i.currentSrc)head(i.currentSrc)})}
+    if(d.readyState==="complete")setTimeout(pics,300);else window.addEventListener("load",function(){setTimeout(pics,300)})})();
   // third-party embeds wait for consent: no src until cookies are accepted (or the visitor presses Load content)
   function loadGate(g){var f=g.querySelector("iframe[data-src]");if(f){f.src=f.getAttribute("data-src");f.removeAttribute("data-src")}g.className+=" gb-gate-on"}
   window.gbLoadGates=function(){[].forEach.call(d.querySelectorAll("[data-gb-gate]"),loadGate)};

@@ -44,7 +44,7 @@ export const BgFields = {
   bgImage: z.string().default(""),
   bgVideo: z.string().regex(/^$|^(https?:\/\/|\/)[^\s"'<>]+\.(mp4|webm|ogv|m4v)(\?[^\s"'<>]*)?$/i, "A link to an .mp4, .webm or .ogv file").default("").describe("Link to an .mp4 / .webm file. Plays muted and looped, and stays still for visitors who prefer reduced motion."),
   bgPoster: z.string().default("").describe("Picture shown before the video loads, and instead of it when motion is reduced."),
-  bgOverlay: z.number().int().min(0).max(90).default(45).describe("Darkening over the image or video, in percent, so the text stays readable."),
+  bgOverlay: z.number().int().min(0).max(90).default(60).describe("Darkening over the image or video, in percent, so the text stays readable."),
   bgPosition: z.enum(["center", "top", "bottom", "left", "right"]).default("center").describe("Which part of the picture stays in view when it is cropped."),
 };
 
