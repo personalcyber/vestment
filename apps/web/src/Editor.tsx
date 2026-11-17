@@ -5,7 +5,7 @@ import { ImageInput, ImagesModal } from "./Images.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
 
-const IMAGE_KEYS = new Set(["image", "photo", "avatar", "bgImage", "bgPoster"]);
+const IMAGE_KEYS = new Set(["image", "photo", "avatar", "bgImage", "bgPoster", "leftImage", "rightImage"]);
 
 const PAGE_INFO: Record<string, { label: string; addr: string }> = {
   home: { label: "Home", addr: "/" }, posts: { label: "Blog", addr: "/blog/" }, post: { label: "Post", addr: "/{slug}/" }, page: { label: "Page", addr: "/{slug}/" },
@@ -434,7 +434,8 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
   const styleKeys = new Set(["bg", "border", "shape", "overlay", "lightText", "menuAlign", "menuStyle", "menuSize", "menuUppercase", "subscribeStyle", "background", "bgFrom", "bgTo", "bgAngle", "bgImage", "bgVideo", "bgPoster", "bgOverlay", "bgPosition", "align", "columns", "layout"]);
   // The background controls that matter for the chosen background; the rest stay out of the way.
   const bg = String(section.settings.background ?? "none");
-  const bgShown = (k: string) => k === "bgFrom" || k === "bgTo" || k === "bgAngle" ? bg === "gradient-custom" : k === "bgImage" ? bg === "image" : k === "bgVideo" ? bg === "video" : k === "bgPoster" ? bg === "video" : k === "bgOverlay" || k === "bgPosition" ? bg === "image" || bg === "video" : true; const layoutKeys = new Set(["width", "contentWidth", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
+  const colShown = (k: string) => { const m = /^(left|right)(Eyebrow|Title|Text|Items|Cite|ButtonLabel|ButtonUrl|Image|ImageAlt|Boxed)$/.exec(k); if (!m || section.type !== "two-columns") return true; const kind = String(section.settings[m[1] + "Kind"] ?? ""); const x = m[2]; return kind === "image" ? x === "Image" || x === "ImageAlt" || x === "Boxed" : kind === "quote" ? x === "Text" || x === "Cite" || x === "Boxed" : kind === "list" ? x !== "Image" && x !== "ImageAlt" && x !== "Cite" : x !== "Image" && x !== "ImageAlt" && x !== "Items" && x !== "Cite"; };
+  const bgShown = (k: string) => !colShown(k) ? false : k === "bgFrom" || k === "bgTo" || k === "bgAngle" ? bg === "gradient-custom" : k === "bgImage" ? bg === "image" : k === "bgVideo" ? bg === "video" : k === "bgPoster" ? bg === "video" : k === "bgOverlay" || k === "bgPosition" ? bg === "image" || bg === "video" : true; const layoutKeys = new Set(["colAlign", "ratio", "gap", "reverseOnPhone", "divider", "width", "contentWidth", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
   for (const f of meta.fields.filter((x) => bgShown(x.key))) (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
