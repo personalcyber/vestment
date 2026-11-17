@@ -34,7 +34,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
     const fr = p.frameLocator(prev); await fr.locator(".gb-hero-title").waitFor();
 
     // shared archive layout
-    await p.click(".pages button:has-text('Blog')"); await p.click("summary:has-text('Add section')"); await p.click("button:has-text('Stats')"); await fr.locator(".gb-s-stats").waitFor();
+    await p.click(".pages button:has-text('Blog')"); await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('Stats')"); await fr.locator(".gb-s-stats").waitFor();
     await p.click(".pages button:has-text('Tag')"); await fr.locator(".gb-s-archive-header").waitFor(); assert((await fr.locator(".gb-s-stats").count()) === 0, "own layout: the tag page does not have the Blog's stats section");
     await p.click("text=Tag & author pages share the Blog layout"); await fr.locator(".gb-s-stats").waitFor(); assert(true, "shared layout: the tag page now follows the Blog layout");
     assert((await p.locator("text=follows the Blog layout").count()) === 1 && (await p.locator("summary:has-text('Add section')").count()) === 0, "the editor explains it and hides Add section on those pages");
@@ -64,7 +64,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
     await p.locator("button.link", { hasText: "Showcase" }).click(); await p.waitForSelector(prev);
     await p.click(".bar button:has-text('Deploy')"); assert(!(await p.locator("label:has-text('routes') input").isChecked()), "applying routes is off by default");
     await p.locator("label:has-text('routes') input").check(); await p.click(".modal button:has-text('Deploy')"); await p.waitForSelector("button:has-text('Replace and deploy')"); await p.click("button:has-text('Replace and deploy')"); await p.waitForSelector("text=Deployed.", { timeout: 15000 });
-    const steps = await p.locator(".steps li").allInnerTexts(); assert(steps.length === 9 && steps.some((t) => /routes/.test(t) && t.startsWith("✓")), "routes step ran: " + steps.map((t) => t.split(" ")[1]).join(","));
+    const steps = await p.locator(".steps li").allInnerTexts(); assert(steps.length === 10 && steps.some((t) => /routes/.test(t) && t.startsWith("✓")), "routes step ran: " + steps.map((t) => t.split(" ")[1]).join(","));
     assert(seen.some((r) => r.m === "POST" && r.u.includes("/settings/routes/yaml") && r.raw.includes("/blog/")), "the theme's routes.yaml was uploaded");
     await p.click(".modal button:has-text('Close')"); await p.click("button:has-text('← Themes')");
 

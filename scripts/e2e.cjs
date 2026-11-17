@@ -26,7 +26,7 @@ const { chromium } = require("playwright");
   const brand = await fr.locator("body").evaluate((el) => getComputedStyle(el.ownerDocument.documentElement).getPropertyValue("--gb-brand").trim());
   console.log("brand var in preview:", brand);
   // add + delete + undo
-  await p.click("summary:has-text('Add section')"); await p.click("button:has-text('FAQ')");
+  await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('FAQ')");
   await fr.locator(".gb-s-faq").waitFor(); console.log("faq added");
   await p.click(".sections li.active button[title^='Delete']");
   await p.waitForTimeout(500); console.log("faq count after delete:", await fr.locator(".gb-s-faq").count());

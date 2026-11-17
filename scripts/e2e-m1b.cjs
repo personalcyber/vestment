@@ -44,7 +44,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
 
   // pricing: nested list (features) is an editable lines field, plan badge
   await p.locator(".sections").nth(1).locator("li", { hasText: "Pricing" }).count(); // may not exist on home; add it
-  await p.click("summary:has-text('Add section')"); await p.click("button:has-text('Pricing plans')"); await fr.locator(".gb-plan").first().waitFor();
+  await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('Pricing plans')"); await fr.locator(".gb-plan").first().waitFor();
   await p.locator(".arr-item summary").first().click();
   assert((await p.locator(".arr-item textarea").count()) > 0, "plan features render as a one-per-line list editor");
   assert((await p.locator("textarea:has-text('{')").count()) === 0, "no raw JSON editor for plans");

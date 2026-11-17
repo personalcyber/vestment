@@ -56,7 +56,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     await p.reload(); await p.click("text=Garden Notes >> nth=0").catch(() => {}); await fr().locator(".gb-hero-title").waitFor();
     await p.click("button:has-text('Forms')"); await p.waitForTimeout(500); await p.locator(".modal li button, .modal li").first().click().catch(() => {}); await shot("14-forms"); await closeModal();
     // custom page template
-    await p.click("text=+ New page template"); await p.waitForSelector(".tplbar"); await p.click("summary:has-text('Add section')"); await p.click(".add button:has-text('Hero')"); await fr().locator(".gb-hero-title").waitFor(); await shot("15-page-template");
+    await p.click("text=+ New page template"); await p.waitForSelector(".tplbar"); await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('Hero')"); await fr().locator(".gb-hero-title").waitFor(); await shot("15-page-template");
     await p.locator("aside.left li button", { hasText: "Home" }).first().click();
     // phone + dark
     await p.selectOption("select >> nth=1", "phone").catch(async () => { await p.locator("select", { hasText: "Phone" }).selectOption("phone"); }); await p.waitForTimeout(700); await shot("16-phone-preview"); await p.locator("select", { hasText: "Desktop" }).selectOption("desktop").catch(() => {});

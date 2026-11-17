@@ -47,7 +47,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.locator(".tpl", { hasText: "Blank" }).click(); await p.fill('input[placeholder="Theme name"]', "From Scratch"); await p.click(".modal button.primary");
   await p.waitForSelector('iframe[title="Preview"]'); await p.waitForTimeout(500);
   assert((await p.locator(".sections").nth(1).locator("> li:not(.layers-wrap):not(.muted)").count()) === 0 && (await p.locator("text=Empty page.").count()) === 1, "Blank home page starts with no sections");
-  await p.click("summary:has-text('Add section')"); await p.click("button:has-text('Hero')"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor(); assert(true, "can build up from Blank by adding sections");
+  await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('Hero')"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor(); assert(true, "can build up from Blank by adding sections");
   await p.click("button:has-text('Validate')"); await p.waitForSelector(".banner"); assert((await p.locator(".banner").innerText()).includes("Passes Ghost"), "Blank theme passes the Ghost validator");
 
   // Ghost settings dialog
