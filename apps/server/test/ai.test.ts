@@ -166,6 +166,29 @@ describe("AI assistant", () => {
     expect(r.steps.map((x: any) => x.tool)).toContain("run_site_audit"); expect(ghostSeen.some((g) => g.m === "GET")).toBe(true);
     expect(llmSeen[0].body.tools.map((t: any) => t.function.name)).not.toContain("deploy_theme");
   });
+  it("live-site changes are only suggestions until a person applies them", async () => {
+    const { call, theme } = await withLlm();
+    const site = await (await call("POST", "/api/sites", { name: "Blog", ghostUrl, adminKey: ADMIN_KEY })).json();
+    const linked = await (await call("POST", "/api/themes", { name: "Linked", siteId: site.id })).json();
+    // unlinked theme: no such tool; linked: only the propose tool, never the direct one
+    llmBehave = () => ({ content: "ok" }); await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("hi"));
+    expect(llmSeen[0].body.tools.map((t: any) => t.function.name)).not.toContain("propose_site_settings");
+    const ask = async (args: unknown) => { llmSeen.length = 0; ghostSeen.length = 0; llmBehave = (_r, n) => n === 1 ? toolCall("propose_site_settings", args) : { content: "Waiting for your approval." }; return (await (await call("POST", `/api/themes/${linked.id}/ai/chat`, messages("rename the site"))).json()) as any; };
+    const putsSettings = () => ghostSeen.some((g) => g.m === "PUT" && g.u?.includes("/settings"));
+    const r = await ask({ title: "New title", accent_color: "#112233" });
+    const names = llmSeen[0].body.tools.map((t: any) => t.function.name); expect(names).toContain("propose_site_settings"); expect(names).not.toContain("update_site_settings");
+    expect(r.proposals).toHaveLength(1); expect(r.proposals[0].patch).toEqual({ title: "New title", accent_color: "#112233" }); expect(putsSettings()).toBe(false);
+    // another theme cannot apply it; applying writes to Ghost exactly once
+    const other = await call("POST", `/api/themes/${theme.id}/ai/proposals/${r.proposals[0].id}/apply`); expect(other.status).toBe(404); expect(putsSettings()).toBe(false);
+    const ok = await call("POST", `/api/themes/${linked.id}/ai/proposals/${r.proposals[0].id}/apply`); expect(ok.status).toBe(200); expect(putsSettings()).toBe(true);
+    expect((await call("POST", `/api/themes/${linked.id}/ai/proposals/${r.proposals[0].id}/apply`)).status).toBe(404);
+    // dismissed suggestions do nothing and cannot be applied afterwards
+    const d = await ask({ description: "A new description" }); expect(putsSettings()).toBe(false);
+    expect((await call("POST", `/api/themes/${linked.id}/ai/proposals/${d.proposals[0].id}/dismiss`)).status).toBe(200);
+    expect((await call("POST", `/api/themes/${linked.id}/ai/proposals/${d.proposals[0].id}/apply`)).status).toBe(404); expect(putsSettings()).toBe(false);
+    // a bad value never becomes a suggestion
+    const bad = await ask({ accent_color: "red" }); expect(bad.proposals).toHaveLength(0); expect(bad.steps.find((x: any) => x.tool === "propose_site_settings").ok).toBe(false);
+  });
   it("passes attached pictures to the model as images, checks them by their bytes, and rejects anything else", async () => {
     const { call, theme } = await withLlm(); llmBehave = () => ({ content: "I can see a menu." });
     const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="; const ok = `data:image/png;base64,${PNG}`;

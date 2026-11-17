@@ -642,12 +642,20 @@ function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClo
   );
 }
 
-type ChatTurn = { role: "user" | "assistant"; content: string; images?: string[]; steps?: { tool: string; ok: boolean; summary: string }[]; error?: boolean };
+type Proposal = { id: string; patch: Record<string, any> };
+type ChatTurn = { role: "user" | "assistant"; content: string; images?: string[]; steps?: { tool: string; ok: boolean; summary: string }[]; proposals?: Proposal[]; error?: boolean };
+const FIELD_NAMES: Record<string, string> = { title: "Site title", description: "Description", accent_color: "Accent colour", twitter: "X handle", facebook: "Facebook page", announcement: "Announcement bar" };
+const showVal = (k: string, v: any) => (k === "announcement" ? (v?.text ? `“${v.text}” (${(v.visibility ?? ["visitors"]).join(", ")}, ${v.background ?? "accent"})` : "turned off") : String(v) || "(empty)");
 const IDEAS = ["Make the design warmer and friendlier", "Add an FAQ with five questions about a newsletter", "Rewrite the home page hero for a bakery", "Add a pricing section with three plans"];
 function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onTheme: (v: ThemeView) => void; onClose: () => void }) {
   const [turns, setTurns] = useState<ChatTurn[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns, busy]);
+  const [pstate, setPstate] = useState<Record<string, { s: "applied" | "dismissed" | "error"; msg?: string }>>({});
+  const decide = async (p: Proposal, what: "apply" | "dismiss") => {
+    try { await api.post(`/api/themes/${themeId}/ai/proposals/${p.id}/${what}`); setPstate((x) => ({ ...x, [p.id]: { s: what === "apply" ? "applied" : "dismissed" } })); }
+    catch (e) { setPstate((x) => ({ ...x, [p.id]: { s: "error", msg: (e as Error).message } })); }
+  };
   const [pics, setPics] = useState<string[]>([]); const [picErr, setPicErr] = useState("");
   const addPics = (files: FileList | File[] | null) => {
     if (!files) return; setPicErr("");
@@ -661,8 +669,8 @@ function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onThem
     const m = msg.trim(); if (!m || busy) return; const sending = pics;
     const next: ChatTurn[] = [...turns, { role: "user", content: m, images: sending }]; setTurns(next); setText(""); setPics([]); setBusy(true);
     try {
-      const r = await api.post<ThemeView & { reply: string; steps: ChatTurn["steps"] }>(`/api/themes/${themeId}/ai/chat`, { messages: next.filter((t) => !t.error).slice(-20).map((t, i, a) => ({ role: t.role, content: t.content, ...(i === a.length - 1 && t.images?.length ? { images: t.images } : {}) })) });
-      setTurns([...next, { role: "assistant", content: r.reply, steps: r.steps }]); onTheme(r);
+      const r = await api.post<ThemeView & { reply: string; steps: ChatTurn["steps"]; proposals?: Proposal[] }>(`/api/themes/${themeId}/ai/chat`, { messages: next.filter((t) => !t.error).slice(-20).map((t, i, a) => ({ role: t.role, content: t.content, ...(i === a.length - 1 && t.images?.length ? { images: t.images } : {}) })) });
+      setTurns([...next, { role: "assistant", content: r.reply, steps: r.steps, proposals: r.proposals }]); onTheme(r);
     } catch (e) { setTurns([...next, { role: "assistant", content: (e as Error).message, error: true }]); }
     setBusy(false);
   };
@@ -675,6 +683,15 @@ function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onThem
           <div key={i} className={"turn " + (t.role === "assistant" ? "bot" : t.role) + (t.error ? " err" : "")}>
             {t.images && t.images.length > 0 && <div className="chatpics">{t.images.map((u, k) => <img key={k} src={u} alt="Attached" />)}</div>}
             <p>{t.content}</p>
+            {t.proposals?.map((p) => { const st = pstate[p.id]; return (
+              <div key={p.id} className="proposal" role="group" aria-label="Suggested change to your live site">
+                <b>Suggested change to your live site</b>
+                <ul>{Object.entries(p.patch).map(([k, v]) => <li key={k}><span className="muted">{FIELD_NAMES[k] ?? k}:</span> {showVal(k, v)}</li>)}</ul>
+                {!st && <div className="row"><button className="primary" onClick={() => void decide(p, "apply")}>Apply to site</button><button onClick={() => void decide(p, "dismiss")}>Dismiss</button></div>}
+                {st?.s === "applied" && <p className="small">✓ Applied to your Ghost site.</p>}
+                {st?.s === "dismissed" && <p className="small muted">Dismissed. Nothing was changed.</p>}
+                {st?.s === "error" && <p className="err small" role="alert">{st.msg}</p>}
+              </div>); })}
             {t.steps && t.steps.length > 0 && <details className="small muted"><summary>{t.steps.filter((x) => x.ok).length}/{t.steps.length} steps</summary><ul>{t.steps.map((x, k) => <li key={k}>{x.ok ? "✓" : "✗"} {x.tool}{x.ok ? "" : ` — ${x.summary}`}</li>)}</ul></details>}
           </div>))}
         {busy && <div className="turn bot muted">Working…</div>}

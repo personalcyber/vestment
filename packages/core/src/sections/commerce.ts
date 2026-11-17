@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F, button, IconField, IconPosField, iconSvg } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField, iconSvg, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, CardImg, ciClass } from "./kit.ts";
 import { ICONS } from "../icons.ts";
@@ -107,7 +107,7 @@ const BookSchema = Common.extend({
 export const booking: SectionDef<typeof BookSchema> = {
   type: "booking", label: "Booking", category: "Commerce", pages: ["*"], schema: BookSchema,
   render(s, ctx, id) {
-    const src = bookingEmbed(s.bookingUrl); const frame = s.embed && src ? `<div class="gb-bk-frame gb-bk-${s.height}"><iframe src="${esc(src)}" title="${esc(s.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>` : "";
+    const src = bookingEmbed(s.bookingUrl); const frame = s.embed && src ? `<div class="gb-bk-frame gb-bk-${s.height}">${embedFrame(ctx, { src, title: s.title })}</div>` : "";
     return wrap("booking", s, ctx, `<div class="gb-bk gb-align-center"><h${s.titleLevel} class="gb-bk-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${frame || (s.bookingUrl && s.buttonLabel ? `<p>${button({ label: s.buttonLabel, url: s.bookingUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}</p>` : "")}${frame && s.buttonLabel ? `<p><a href="${url(s.bookingUrl)}">${esc(s.buttonLabel)}</a></p>` : ""}</div>`, id);
   },
   css: `.gb-bk{max-width:48rem;margin:0 auto}.gb-bk-title{margin:0 0 .5rem}.gb-bk-frame{border:1px solid var(--gb-line);border-radius:var(--gb-radius);overflow:hidden;margin:1rem 0}.gb-bk-frame iframe{display:block;width:100%;height:100%;border:0}.gb-bk-medium{height:34rem}.gb-bk-large{height:44rem}`,

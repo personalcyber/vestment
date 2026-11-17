@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
-import { wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
+import { wrap, F, button, btnParts, IconField, IconPosField, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl } from "./kit.ts";
 import { embedSrc } from "./more.ts";
@@ -88,7 +88,7 @@ const HeroVideoSchema = HeroCommon.extend({
 export const heroVideo: SectionDef<typeof HeroVideoSchema> = {
   type: "hero-video", label: "Hero · video", category: "Hero", pages: ["home", "posts", "page"], schema: HeroVideoSchema,
   render(s, ctx, id) {
-    const src = embedSrc(s.videoUrl); const media = src ? `<div class="gb-hv-media"><iframe src="${esc(src)}" title="${esc(s.caption || s.title)}" loading="lazy" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>` : `<div class="gb-hv-media gb-hv-ph" aria-hidden="true">▶</div>`;
+    const src = embedSrc(s.videoUrl); const media = src ? `<div class="gb-hv-media">${embedFrame(ctx, { src, title: s.caption || s.title, allow: "fullscreen; picture-in-picture", fullscreen: true })}</div>` : `<div class="gb-hv-media gb-hv-ph" aria-hidden="true">▶</div>`;
     return wrap("hero-video", s, ctx, `<div class="gb-hv"><div class="gb-hv-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}${s.primaryLabel ? `<div class="gb-btn-row">${button({ label: s.primaryLabel, url: s.primaryUrl, icon: s.primaryIcon, pos: s.primaryIconPos })}</div>` : ""}</div>${media}</div>`, id);
   },
   css: `.gb-hv{display:grid;grid-template-columns:1fr 1.1fr;gap:3rem;align-items:center}.gb-hv-copy{min-width:0}.gb-hv .gb-lead{margin-inline:0}.gb-hv-media{position:relative;aspect-ratio:16/9;border-radius:var(--gb-radius);overflow:hidden;background:var(--gb-surface)}.gb-hv-media iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.gb-hv-ph{display:grid;place-items:center;font-size:3rem;color:var(--gb-muted)}@media(max-width:720px){.gb-hv{grid-template-columns:1fr;gap:1.5rem}}`,
