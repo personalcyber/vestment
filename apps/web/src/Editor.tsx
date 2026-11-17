@@ -5,6 +5,14 @@ import { ImageInput, ImagesModal } from "./Images.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
 
+/** Copied sections and list items live in localStorage, so they can be pasted on another page, another theme, or after a reload. */
+type SecClip = { type: string; settings: Record<string, unknown> };
+const loadClip = (): SecClip | null => { try { const v = JSON.parse(localStorage.getItem("gb-clip") ?? "null"); return v && typeof v.type === "string" && v.settings && typeof v.settings === "object" ? v : null; } catch { return null; } };
+const saveClip = (c: SecClip) => { try { localStorage.setItem("gb-clip", JSON.stringify(c)); } catch { /* storage unavailable: the copy still works until reload */ } };
+type ItemClip = { keys: string[]; item: Record<string, unknown> };
+const loadItemClip = (): ItemClip | null => { try { const v = JSON.parse(localStorage.getItem("gb-clip-item") ?? "null"); return v && Array.isArray(v.keys) && v.item && typeof v.item === "object" ? v : null; } catch { return null; } };
+const saveItemClip = (c: ItemClip) => { try { localStorage.setItem("gb-clip-item", JSON.stringify(c)); } catch { /* ignore */ } };
+const sameKeys = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
 const IMAGE_KEYS = new Set(["image", "photo", "avatar", "bgImage", "bgPoster", "leftImage", "rightImage"]);
 
 const PAGE_INFO: Record<string, { label: string; addr: string }> = {
@@ -47,7 +55,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
-  const clip = useRef<{ type: string; settings: Record<string, unknown> } | null>(null);
+  const clip = useRef<SecClip | null>(loadClip());
+  const setClip = (c: SecClip) => { clip.current = c; saveClip(c); };
   const toast = useToast();
   const frame = useRef<HTMLIFrameElement>(null);
   // Keep the place in the preview across reloads: which section is selected and where it sits in the viewport (or the raw scroll offset).
@@ -179,7 +188,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     if (k === "?" ) { setHelp((h) => !h); return; }
     if (k === "escape") { setHelp(false); setSel(null); return; }
     const cur = selected && pageOf(selected.id) === page ? selected : undefined;
-    if (mod && k === "c" && cur) { clip.current = { type: cur.type, settings: cur.settings }; toast.ok("Section copied"); e.preventDefault(); }
+    if (mod && k === "c" && cur) { setClip({ type: cur.type, settings: cur.settings }); toast.ok("Section copied"); e.preventDefault(); }
     else if (mod && k === "v" && clip.current) { e.preventDefault(); const i = cur ? list.findIndex((x) => x.id === cur.id) + 1 : undefined; if (meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page)) void insertAt(clip.current.type, clip.current.settings, i); else toast.err(new Error("That section can't be placed on this page")); }
     else if (mod && k === "d" && cur) { e.preventDefault(); void send([{ op: "duplicateSection", page, id: cur.id }]); }
     else if ((k === "delete" || k === "backspace") && cur) { e.preventDefault(); void send([{ op: "removeSection", page, id: cur.id }]); setSel(null); }
@@ -317,7 +326,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {isPage && <>
               <li role="menuitem" onClick={act(() => moveSec(menu.id, -1))}>Move up</li><li role="menuitem" onClick={act(() => moveSec(menu.id, 1))}>Move down</li>
               <li role="menuitem" onClick={act(() => void send([{ op: "duplicateSection", page: pg, id: menu.id }]))}>Duplicate</li>
-              <li role="menuitem" onClick={act(() => { clip.current = { type: sec!.type, settings: sec!.settings }; toast.ok("Section copied"); })}>Copy</li>
+              <li role="menuitem" onClick={act(() => { setClip({ type: sec!.type, settings: sec!.settings }); toast.ok("Section copied"); })}>Copy</li>
             </>}
             {clip.current && meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page) && <li role="menuitem" onClick={act(() => void insertAt(clip.current!.type, clip.current!.settings, pg === page ? list.findIndex((x) => x.id === menu.id) + 1 : undefined))}>Paste below</li>}
             <li role="menuitem" onClick={act(() => copyStyle(sec!))}>Copy style</li>
@@ -393,6 +402,7 @@ function Layers({ section, meta, label, onItems }: { section: Section; meta?: Se
 
 function ArrayEditor({ f, value, label, onCommit, siteId }: { f: FieldInfo; value: unknown; label: string; onCommit: (v: unknown[]) => void; siteId?: string | null }) {
   const [items, setItems] = useState<Record<string, any>[]>(Array.isArray(value) ? (value as any) : []);
+  const [, bump] = useState(0);
   const it = f.item!; const canAdd = it.max === undefined || items.length < it.max; const canRemove = items.length > (it.min ?? 0);
   const structural = (n: Record<string, any>[]) => { setItems(n); onCommit(n); };
   const edit = (i: number, key: string, v: unknown) => setItems((cur) => cur.map((x, k) => (k === i ? { ...x, [key]: v } : x)));
@@ -404,11 +414,13 @@ function ArrayEditor({ f, value, label, onCommit, siteId }: { f: FieldInfo; valu
           <span className="acts2" onClick={(e) => e.preventDefault()}>
             <button disabled={i === 0} title="Move up" onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; structural(n); }}>↑</button>
             <button disabled={i === items.length - 1} title="Move down" onClick={() => { const n = [...items]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; structural(n); }}>↓</button>
+            <button title="Copy this item (paste it into another list, section or theme)" onClick={() => { saveItemClip({ keys: Object.keys(it.blank), item: Object.fromEntries(Object.keys(it.blank).map((k) => [k, x[k]])) }); bump((n) => n + 1); }}>⎘</button>
             <button disabled={!canAdd} title="Duplicate" onClick={() => { const n = [...items]; n.splice(i + 1, 0, structuredClone(x)); structural(n); }}>⧉</button>
             <button disabled={!canRemove} title="Remove" onClick={() => structural(items.filter((_, k) => k !== i))}>✕</button></span></summary>
           {it.fields.map((sf) => <ItemField key={sf.key} f={sf} value={x[sf.key]} siteId={siteId} item={x} hasAlt={it.fields.some((q) => q.key === "alt")} onChange={(v) => edit(i, sf.key, v)} onBlur={() => onCommit(items)} onNow={(v) => structural(items.map((y, k) => (k === i ? { ...y, [sf.key]: v } : y)))} onNowMany={(patch) => structural(items.map((y, k) => (k === i ? { ...y, ...patch } : y)))} />)}
         </details>))}
       <button disabled={!canAdd} onClick={() => structural([...items, structuredClone(it.blank)])}>+ Add item</button>
+      {(() => { const ic = loadItemClip(); return ic && sameKeys(ic.keys, Object.keys(it.blank)) ? <button disabled={!canAdd} title="Paste the copied item at the end of this list" onClick={() => structural([...items, structuredClone({ ...it.blank, ...ic.item })])}>Paste item</button> : null; })()}
     </div>);
 }
 
