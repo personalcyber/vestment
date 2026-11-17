@@ -84,6 +84,8 @@ Select a section to edit it. Content comes first; layout settings (width, backgr
 
 **Heroes.** The *Hero* section has a **Layout** setting: *stacked* (picture under the text), *background* (picture fills the hero behind the text, with a light/medium/strong darkening so the words stay readable), *image-left* or *image-right* (picture beside the text; on phones it stacks under the text). **Hero · featured posts carousel** shows a rotating slideshow of your Featured posts (or the latest posts, or one tag) with arrows, dots and optional autoplay. It pauses on hover and focus, never autoplays for visitors who prefer reduced motion, has a pause button, and can be swiped or scrolled without JavaScript. If no post is marked Featured it shows the latest posts instead.
 
+**Card pictures.** Post cards (Post feed, Related posts, Posts by tag) can show their picture at the **top**, **left**, **right**, or as a **cover** (picture behind the text, darkened for readability). Set it for the whole theme under *Design system → Shape & spacing → Card image*, or per section with that section's own *Card image* setting (“theme” follows the Design system). Left and right stack to top on phones.
+
 ![Adding a section](img/07-add-section.png)
 
 Buttons in most sections can carry an icon, before the label, after it, or on its own (the label stays for screen readers):

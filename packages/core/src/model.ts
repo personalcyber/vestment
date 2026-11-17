@@ -34,6 +34,8 @@ export const DesignSystem = z.object({
   radius: z.number().min(0).max(48).default(10),
   spacing: z.enum(["compact", "normal", "relaxed"]).default("normal"),
   shadow: z.enum(["none", "soft", "strong"]).default("soft"),
+  /** Where the picture sits on post cards (feed, related, tagged): above the text, beside it, or filling the card behind the text. Sections can override it. */
+  cardImage: z.enum(["top", "left", "right", "cover"]).default("top"),
   button: z.object({
     size: z.enum(["sm", "md", "lg"]).default("md"),
     weight: z.number().min(400).max(800).default(600),

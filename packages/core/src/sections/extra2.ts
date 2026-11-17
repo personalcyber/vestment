@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
+import { CardImg, ciClass } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
@@ -11,11 +12,11 @@ const pcard = `<li class="gb-pc gb-card"><a class="gb-pc-link" href="{{url}}">{{
 const PC_CSS = `.gb-pc-grid{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-pc{padding:0;overflow:hidden}.gb-pc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-pc-link:hover .gb-pc-title{color:var(--gb-link)}.gb-pc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-pc-ph{background:var(--gb-surface)}.gb-pc-body{display:flex;flex-direction:column;gap:.3rem;padding:1rem 1.2rem}`;
 
 // ---- Related posts (post page) ----
-const RelatedSchema = Common.extend({ title: z.string().default("Keep reading"), titleLevel: lvl.default(2), limit: z.number().int().min(2).max(6).default(3) });
+const RelatedSchema = Common.extend({ title: z.string().default("Keep reading"), titleLevel: lvl.default(2), limit: z.number().int().min(2).max(6).default(3), cardImage: CardImg });
 export const relatedPosts: SectionDef<typeof RelatedSchema> = {
   type: "related-posts", label: "Related posts", category: "Post", pages: ["post"], schema: RelatedSchema,
   render(s, ctx, id) {
-    const list = (filter: string) => `{{#get "posts" limit="${s.limit}" filter="${filter}"}}<ul class="gb-pc-grid">{{#foreach posts}}${pcard}{{/foreach}}</ul>{{/get}}`;
+    const list = (filter: string) => `{{#get "posts" limit="${s.limit}" filter="${filter}"}}<ul class="gb-pc-grid ${ciClass(s, ctx)}">{{#foreach posts}}${pcard}{{/foreach}}</ul>{{/get}}`;
     return wrap("related-posts", s, ctx, `${head(s, ctx)}{{#post}}{{#if primary_tag}}${list("primary_tag:{{primary_tag.slug}}+id:-{{id}}")}{{else}}${list("id:-{{id}}")}{{/if}}{{/post}}`, id);
   },
   css: PC_CSS,
@@ -61,11 +62,11 @@ export const authorsGrid: SectionDef<typeof AuthorsSchema> = {
 };
 
 // ---- Posts with a given tag ----
-const TaggedSchema = Common.extend({ title: z.string().default("From the archive"), titleLevel: lvl.default(2), tag: z.string().regex(/^[a-z0-9-]*$/, "A tag slug: lowercase letters, numbers and dashes").max(80).default(""), limit: z.number().int().min(1).max(12).default(3) });
+const TaggedSchema = Common.extend({ title: z.string().default("From the archive"), titleLevel: lvl.default(2), tag: z.string().regex(/^[a-z0-9-]*$/, "A tag slug: lowercase letters, numbers and dashes").max(80).default(""), limit: z.number().int().min(1).max(12).default(3), cardImage: CardImg });
 export const taggedPosts: SectionDef<typeof TaggedSchema> = {
   type: "tagged-posts", label: "Posts by tag", category: "Blog", pages: ["*"], schema: TaggedSchema,
   render(s, ctx, id) {
-    return wrap("tagged-posts", s, ctx, `${head(s, ctx)}{{#get "posts" limit="${s.limit}"${s.tag ? ` filter="tag:${s.tag}"` : ""}}}<ul class="gb-pc-grid">{{#foreach posts}}${pcard}{{/foreach}}</ul>{{/get}}`, id);
+    return wrap("tagged-posts", s, ctx, `${head(s, ctx)}{{#get "posts" limit="${s.limit}"${s.tag ? ` filter="tag:${s.tag}"` : ""}}}<ul class="gb-pc-grid ${ciClass(s, ctx)}">{{#foreach posts}}${pcard}{{/foreach}}</ul>{{/get}}`, id);
   },
   css: PC_CSS,
 };
