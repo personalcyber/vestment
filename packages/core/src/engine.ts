@@ -190,7 +190,8 @@ ${design.footCode}
   // Ghost's {{ghost_head}} already adds the favicon <link>; add the Apple touch icon and the browser UI colour from the brand.
   const ic = design.icons;
   const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
-  files.set("default.hbs", def.replace("{{ghost_head}}", `${design.consent.enabled && !opts.preview ? CONSENT_DEFAULT + "\n" : ""}<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n{{ghost_head}}`));
+  const missingMeta = !opts.preview && ctx.formEndpoint ? `<meta name="gb-missing" content="${ctx.formEndpoint.replace(/[^\w:/.\-]/g, "")}/e/missing">\n` : "";
+  files.set("default.hbs", def.replace("{{ghost_head}}", `${design.consent.enabled && !opts.preview ? CONSENT_DEFAULT + "\n" : ""}<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n${missingMeta}{{ghost_head}}`));
 
   // Images travel with the theme (FR-IMG-06 / NFR-02).
   for (const file of usedAssets) {
@@ -317,6 +318,15 @@ const MAIN_JS = `(function(){
   // expandable features: optionally only one open at a time
   [].forEach.call(d.querySelectorAll("[data-gb-single]"),function(box){[].forEach.call(box.querySelectorAll("details"),function(x){on(x,"toggle",function(){if(x.open)[].forEach.call(box.querySelectorAll("details"),function(y){if(y!==x)y.open=false})})})});
 
+  // pictures and files on the page that come back 404 (Ghost serves those without the theme's 404 page): tell the editor once each
+  (function(){var m=d.querySelector('meta[name="gb-missing"]');if(!m||!navigator.sendBeacon)return;var url=m.getAttribute("content"),seen={},n=0;
+    function send(p){if(seen[p]||n>=5)return;seen[p]=1;n++;navigator.sendBeacon(url,new Blob([JSON.stringify({path:p,kind:"asset",page:location.pathname,ref:location.href})],{type:"text/plain"}))}
+    function same(u){try{var a=new URL(u,location.href);return a.origin===location.origin&&a.pathname!=="/"?a:null}catch(x){return null}}
+    function scan(){[].forEach.call(performance.getEntriesByType("resource"),function(e){if(e.responseStatus===404){var a=same(e.name);if(a&&a.pathname.indexOf("/ghost/")!==0)send(a.pathname)}})}
+    if(d.readyState==="complete")setTimeout(scan,300);else window.addEventListener("load",function(){setTimeout(scan,300)});
+    // browsers that do not report the status (Safari): a failed element is checked with a HEAD request first
+    if(window.fetch&&!("responseStatus" in PerformanceResourceTiming.prototype))d.addEventListener("error",function(e){var t=e.target;if(!t||!t.tagName||!/^(IMG|SOURCE|VIDEO|AUDIO|SCRIPT|LINK)$/.test(t.tagName))return;var a=same(t.currentSrc||t.src||t.href);if(!a||seen[a.pathname]||a.pathname.indexOf("/ghost/")===0)return;
+      fetch(a.pathname+a.search,{method:"HEAD",cache:"no-store"}).then(function(r){if(r.status===404)send(a.pathname)}).catch(function(){})},true)})();
   // third-party embeds wait for consent: no src until cookies are accepted (or the visitor presses Load content)
   function loadGate(g){var f=g.querySelector("iframe[data-src]");if(f){f.src=f.getAttribute("data-src");f.removeAttribute("data-src")}g.className+=" gb-gate-on"}
   window.gbLoadGates=function(){[].forEach.call(d.querySelectorAll("[data-gb-gate]"),loadGate)};
