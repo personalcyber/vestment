@@ -90,4 +90,9 @@ describe("site icons pass Ghost's validator", () => {
     add("home", "hero-carousel", { source: "featured", tag: "news", author: "alex" }); add("post", "related-posts", { relatedBy: "author", featuredOnly: true });
     expect((await validateTheme(buildTheme(t).files)).errors).toEqual([]);
   });
+  it("a header with every option on passes gscan", async () => {
+    let t = createTheme("S", "s");
+    t = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { bg: "glass", border: "shadow", shape: "floating", contentWidth: "full", overlay: true, lightText: true, menuAlign: "center", menuStyle: "pill", menuSize: "large", menuUppercase: true, tagline: true, subscribeStyle: "outline", showSignIn: true, announcement: "Hello", announcementUrl: "/x/" } });
+    expect((await validateTheme(buildTheme(t).files)).errors).toEqual([]);
+  });
 });
