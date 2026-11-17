@@ -5,7 +5,7 @@ const out = process.argv[2]; mkdirSync(out, { recursive: true }); const manifest
 for (const def of registry.values()) {
   if (def.global) continue; const page = PAGE_TYPES.find((p) => def.pages.includes("*") || def.pages.includes(p as any)); if (!page) continue;
   const hasBg = "background" in (def.schema as any).shape;
-  for (const bg of hasBg ? ["none", "surface", "brand", "gradient"] : ["none"]) {
+  for (const bg of hasBg ? ["none", "surface", "brand", "gradient", "gradient-custom"] : ["none"]) {
     let t = createFromTemplate("blank", "S", "s"); for (const s of [...t.pages[page]]) t = applyCommand(t, { op: "removeSection", page, id: s.id });
     t = applyCommand(t, { op: "addSection", page, type: def.type, settings: bg === "none" ? {} : { background: bg } }); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
     const f = buildTheme(t).files; const name = bg === "none" ? def.type : `${def.type}@${bg}`; // the real build, as deployed

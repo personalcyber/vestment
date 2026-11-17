@@ -5,13 +5,13 @@ import { ImageInput, ImagesModal } from "./Images.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
 
-const IMAGE_KEYS = new Set(["image", "photo", "avatar"]);
+const IMAGE_KEYS = new Set(["image", "photo", "avatar", "bgImage", "bgPoster"]);
 
 const PAGE_INFO: Record<string, { label: string; addr: string }> = {
   home: { label: "Home", addr: "/" }, posts: { label: "Blog", addr: "/blog/" }, post: { label: "Post", addr: "/{slug}/" }, page: { label: "Page", addr: "/{slug}/" },
   tag: { label: "Tag", addr: "/tag/{slug}/" }, author: { label: "Author", addr: "/author/{slug}/" }, error: { label: "404", addr: "Not found page" },
 };
-const STYLE_KEYS = ["width", "background", "paddingTop", "paddingBottom", "reveal", "hideOn"];
+const STYLE_KEYS = ["width", "background", "bgFrom", "bgTo", "bgAngle", "bgImage", "bgVideo", "bgPoster", "bgOverlay", "bgPosition", "paddingTop", "paddingBottom", "reveal", "hideOn"];
 /** Library groups in roughly the order a page is built top to bottom; anything not listed goes last. Sections are alphabetical within a group. */
 const LIBRARY_ORDER = ["Hero", "Features", "Content", "Media", "Blog", "Post", "Portfolio", "Events", "Community", "Pricing", "Commerce", "Conversion", "Info", "Docs", "Error"];
 function libraryGroups(items: SectionMeta[]): [string, SectionMeta[]][] {
@@ -408,8 +408,11 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
   const groups: Record<string, FieldInfo[]> = { Content: [], Style: [], Layout: [], Motion: [], Advanced: [] };
-  const styleKeys = new Set(["background", "align", "columns", "layout"]); const layoutKeys = new Set(["width", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
-  for (const f of meta.fields) (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
+  const styleKeys = new Set(["background", "bgFrom", "bgTo", "bgAngle", "bgImage", "bgVideo", "bgPoster", "bgOverlay", "bgPosition", "align", "columns", "layout"]);
+  // The background controls that matter for the chosen background; the rest stay out of the way.
+  const bg = String(section.settings.background ?? "none");
+  const bgShown = (k: string) => k === "bgFrom" || k === "bgTo" || k === "bgAngle" ? bg === "gradient-custom" : k === "bgImage" ? bg === "image" : k === "bgVideo" ? bg === "video" : k === "bgPoster" ? bg === "video" : k === "bgOverlay" || k === "bgPosition" ? bg === "image" || bg === "video" : true; const layoutKeys = new Set(["width", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
+  for (const f of meta.fields.filter((x) => bgShown(x.key))) (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
       <p className="crumb muted small">{crumb} › {meta.label}</p>
@@ -435,6 +438,7 @@ function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo;
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onCommit(v)} />;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onCommit(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}</select></label>;
+  if (f.kind === "string" && (f.key === "bgFrom" || f.key === "bgTo")) return <label className="color">{f.key === "bgFrom" ? "Gradient from" : "Gradient to"}<input type="color" value={/^#[0-9a-fA-F]{6}$/.test(String(value ?? f.value)) ? String(value ?? f.value) : "#4f46e5"} onChange={(e) => onCommit(e.target.value)} /></label>;
   if (f.kind === "number") return <label>{label}<input type="number" min={f.min} max={f.max} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft === "" ? undefined : Number(draft))} /></label>;
   if (f.item) return <ArrayEditor f={f} value={value} label={label} siteId={siteId} onCommit={(v) => onCommit(v)} />;
   if (f.kind === "lines") return <label>{label} <span className="muted small">(one per line)</span><textarea rows={4} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft.split("\n").filter((x) => x.trim()))} /></label>;

@@ -310,7 +310,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (!PAGE_TYPES.includes(page)) return fail(404, "Unknown page type");
     // Thumbnails are static pictures: drop executable scripts (JSON-LD data blocks are kept).
     const html = renderPage(doc, page, { files, assetBase: `/api/templates/${c.req.param("id")}/preview-assets/` }).replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, "");
-    return c.html(html, 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:" });
+    return c.html(html, 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:" });
   });
   app.get("/api/templates/:id/preview-assets/*", (c) => {
     const f = tpl(c.req.param("id")).files.get(`assets/${c.req.path.split("/preview-assets/")[1] ?? ""}`);
@@ -636,9 +636,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const html = renderPage(doc, page, { files, assetBase: base, data });
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
     if (c.req.query("thumb") === "1") { // dashboard thumbnail: a picture, so no executable scripts at all
-      return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:" });
+      return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:" });
     }
-    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org https://calendly.com https://cal.com; script-src 'self'; connect-src 'self'; form-action 'self'` });
+    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org https://calendly.com https://cal.com; script-src 'self'; connect-src 'self'; form-action 'self'` });
   });
   app.get("/api/themes/:id/preview-assets/*", (c) => {
     const { doc } = loadTheme(c.req.param("id"));
