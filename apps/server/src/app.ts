@@ -177,7 +177,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const siteView = (r: Row) => ({ id: r.id, name: r.name, ghostUrl: r.ghost_url, hasAdminKey: !!r.admin_key_enc, hasStaffToken: !!r.staff_token_enc, created: r.created });
   const conn = (siteId: string): GhostConn => {
     const r = one("SELECT * FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
-    return { url: r.ghost_url, adminKey: decrypt(kek, r.admin_key_enc, `site:${r.id}:admin`) };
+    return { url: r.ghost_url, adminKey: decrypt(kek, r.admin_key_enc, `site:${r.id}:admin`), staffToken: r.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${r.id}:staff`) : undefined };
   };
   const SiteIn = z.object({ name: z.string().min(1).max(80), ghostUrl: z.string().min(1), adminKey: z.string().regex(/^[0-9a-f]+:[0-9a-f]+$/i, "Admin API key looks like <id>:<secret>"), staffToken: z.string().max(512).optional() });
   app.get("/api/sites", (c) => c.json(q("SELECT * FROM sites ORDER BY created").map(siteView)));
