@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+A self-hosted visual editor for Ghost themes. npm workspaces, ESM, Node ≥ 22.17 (uses the experimental `node:sqlite`). The spec is `docs/SPEC.md`, the plan and per-milestone status `docs/ROADMAP.md`, the honest list of what is and isn't proven `docs/NFR-AUDIT.md`. Everything has only ever been tested against mock Ghost / LLM / Google servers.
+
+## Commands
+
+```bash
+npm install && npm run build:web        # web build is served by the server from apps/web/dist
+npm run dev:server                      # tsx apps/server/src/main.ts → http://127.0.0.1:4747, data in ./data
+npm run dev:web                         # Vite, proxies /api
+npm test                                # vitest: packages/*/test + apps/server/test (includes the gscan validator gate)
+npx vitest run apps/server/test/api.test.ts -t "public API v2"     # one file / one test
+npm run typecheck                       # = npx tsc --noEmit (one root tsconfig covers core, server, web)
+node scripts/sweep.cjs [type-or-prefix…]   # ~10 min: every section × 3 widths × light/dark; exit 1 on any finding
+npx tsx scripts/missing-classes.ts      # gb- classes used in markup with no CSS rule
+npx tsx scripts/css-collisions.ts       # CSS classes defined by more than one section
+```
+
+Browser scripts (`scripts/e2e-*.cjs`) need Playwright, which is **not** a repo dependency: run with `NODE_PATH=/opt/node-tools/node_modules node scripts/<name>.cjs`. Two kinds:
+- **Fresh-server** scripts (`e2e`, `m1`, `m1b`, `m2`, `m2b`, `m3`, `m4`, `m9`, `m16`, `m18`, `m25`, `m26`) expect an empty server already running on :4747 and create the owner account themselves. Start one per script: `rm -rf /tmp/x; GHOSTBUILDER_DATA=/tmp/x PORT=4747 npx tsx apps/server/src/main.ts &`, run the script, kill it.
+- **Self-contained** scripts (`m5`–`m8`, `m10`–`m15`, `m17`, `m19`–`m24`, `m27`) spawn their own server/mocks or render generated theme output directly.
+Run them from the repo root. Rebuild the web app (`npm run build:web`) before UI scripts.
+
+## Architecture
+
+**One model, many surfaces.** A theme is a JSON document (`packages/core/src/model.ts`) edited only through pure commands (`commands.ts` → `applyCommand`; atomic, validated by re-parsing the whole `Theme`, one undo step per batch). The editor UI, the in-app AI assistant, the MCP server (`POST /mcp`) and the REST API (`/api/v1/tools/<name>`, OpenAPI generated from it) all drive the same `Command` union through one tool registry (`apps/server/src/tools.ts`). Adding a capability usually means: a command in core, a tool in `tools.ts` (+ an entry in `TOOL_EXAMPLES` in `app.ts`, which a test checks), and a UI control.
+
+**Sections are data-driven.** `packages/core/src/registry.ts` collects `SectionDef`s (`sections/*.ts`): zod schema (extending `Common`), `render(settings, ctx)` returning Handlebars-ready HTML, and `css`. The engine (`engine.ts`, `buildTheme`) turns a `Theme` into a Ghost theme file map (templates, CSS, `MAIN_JS`, routes.yaml, robots.txt, llms.txt, custom-*.hbs). `preview.ts` renders those same Handlebars templates in-process with emulated Ghost helpers (`foreach`, `get`, `prev_post`, …) for the editor preview. Settings forms in the editor are generated from the zod schemas (`introspect.ts`); keys ending in `Icon` get the icon picker, `image`/`photo`/`avatar` get the image picker.
+
+Rules that bite when adding or changing sections:
+- Section CSS is only emitted when the section is on a page, so anything shared between sections must live in `css.ts` (`SHARED_CSS`, `MEMBERS_FORM_CSS`, base). `library.test.ts` fails if any `gb-*` class in generated markup lacks a CSS rule (JS-only hooks are allow-listed in its `HOOKS` regex). Use a unique class prefix per section.
+- CSS must use logical properties only (lint test) so RTL works. Text colours come from tokens (`--gb-text/--gb-muted/--gb-link/--gb-ok…`), never `--gb-brand` for text (`--gb-link` adapts to light/dark/pale brands); status colours via tokens.
+- Every section must pass Ghost's real validator (`gscan`) on every page it allows (`library.test.ts`); post-only data (`{{#post}}`, `prev_post`, comments) must be wrapped in `{{#post}}`.
+- Escape all user text with `esc()`; `url()` for hrefs (rejects `javascript:` etc.). Visitor-facing words go through `ctx.t()` and `DEFAULT_STRINGS`.
+- Template literals in `engine.ts` (`MAIN_JS`) eat backslashes: regexes there need doubled `\\s`.
+- `Common` settings (width, background, sizing, phone-only padding, reveal, hide-on) apply to every page section via `helpers.ts::wrap()`.
+- Buttons: use `button()`/`btnParts()` from `sections/helpers.ts` (icons before/after/only); icon set is generated (`scripts/gen-icons.mjs`, Lucide).
+
+**Custom page templates.** `theme.pages` has the fixed page types plus `custom-<slug>` keys (zod `catchall`), with names/accent colour in `theme.customTemplates`; a `superRefine` keeps them in sync. Anything iterating pages should use `Object.keys/values(theme.pages)`, not `PAGE_TYPES`; section-fit checks map `custom-*` to the `page` kind.
+
+**Server (`apps/server/src/app.ts` is one large file with all routes).** Hono + `node:sqlite` (`db.ts` migrations are additive `CREATE IF NOT EXISTS`). Auth is session cookie + `x-gb-csrf` header, or the bearer API token (sha256 stored). Credentials are AES-256-GCM encrypted with a KEK (`crypto.ts`). `ghost.ts` is a hand-rolled Admin API client (JWT HS256). Deploy is a background 9-step pipeline with soft-failing optional steps and a 409 `live_theme` confirmation before replacing the live theme. Public (unauthenticated) endpoints are only `/f/:formId` (forms/waitlist/RSVP), `/e/missing` (404 beacon) and `/api/health`; they are origin-checked against connected sites, size-capped and rate-limited. Content-addressed uploads are validated by magic bytes (`imageInfo` in core; SVG deliberately refused). `build()` in `app.ts` minifies for deploy/export; previews are unminified and served with a restrictive CSP and iframe sandbox (no inline scripts).
+
+**Audit / SEO.** `audit.ts` crawls a live site and emits issues; fixes are suggested then applied only after approval (text via LLM, redirects/headings applied to the linked theme, og_image/settings to Ghost). Findings that live in the theme use `focus.ts` (`findSectionFor`, `missingAlts`, `headingCommands`) to select the offending section in the editor.
+
+**Web app (`apps/web`).** Vite + React, no router/state library; `Editor.tsx` and `App.tsx` are large single files. It talks to `/api` only and imports just two dependency-free files from core by relative path (`contrast.ts`, `pagecheck.ts`) — don't import `@ghost-editor/core` itself into the browser bundle.
+
+**Phone check / sweep share one definition** of page checks (`packages/core/src/pagecheck.ts`, shipped as source text and run via `new Function`). Screenshots (`screenshots.ts`) need an optional Playwright + Chromium and block every request except the page's own theme files.
+
+## Conventions and gotchas
+
+- zod is pinned to v3 everywhere (a v4 install once shadowed it); keep one copy.
+- Tests build real theme output and assert on it; browser scripts use generated fixtures (`scripts/fixtures-*.ts`) rather than mocks of the engine.
+- Env vars are listed in `docs/DEPLOY.md` (`GHOSTBUILDER_PUBLIC_URL` is required for forms/RSVP/404 reports to work on deployed themes).
+- Commit trailers used in this repo: `Co-Authored-By` and `Claude-Session`; develop on the branch given by the environment and push it directly.
