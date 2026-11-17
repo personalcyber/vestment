@@ -525,7 +525,7 @@ describe("colour contrast warnings", () => {
     expect(contrastWarnings(createTheme("C", "c").design)).toEqual([]);
     for (const tpl of TEMPLATES) expect(contrastWarnings(createFromTemplate(tpl.id, "C", "c").design), tpl.id).toEqual([]);
     const bad = contrastWarnings({ ...createTheme("C", "c").design, muted: "#bbbbbb", brand: "#ffee00", text: "#cccccc" }); const ids = bad.map((w) => w.id);
-    expect(ids).toEqual(expect.arrayContaining(["text-bg", "muted-bg", "muted-surface", "brand-bg"])); expect(bad.find((w) => w.id === "muted-bg")!.message).toMatch(/Muted text on background: 1\.\d+:1 \(needs 4\.5:1\)/);
+    expect(ids).toEqual(expect.arrayContaining(["text-bg", "muted-bg", "muted-surface"])); expect(ids).not.toContain("brand-bg"); // a pale brand is darkened for links by the theme itself expect(bad.find((w) => w.id === "muted-bg")!.message).toMatch(/Muted text on background: 1\.\d+:1 \(needs 4\.5:1\)/);
     expect(contrastWarnings({ ...createTheme("C", "c").design, brand: "#808080" }).map((w) => w.id)).not.toContain("button-text"); // white or black always reads on it
     const dark = contrastWarnings({ ...createTheme("C", "c").design, dark: { bg: "#0f1115", text: "#e5e7eb", muted: "#2a2a2a", surface: "#181b21" } }); expect(dark.map((w) => w.id)).toContain("dark-muted");
     expect(contrastWarnings({ ...createTheme("C", "c").design, darkMode: "off", dark: { bg: "#000000", text: "#010101", muted: "#020202", surface: "#030303" } }).some((w) => w.id.startsWith("dark"))).toBe(false); // dark colours don't matter when dark mode is off
@@ -544,5 +544,47 @@ describe("header and footer layouts (M5)", () => {
   it("the newsletter footer uses Ghost's own members form (no editor needed) with a labelled input, and escapes its text", () => {
     const html = home({}, { layout: "newsletter", newsletterTitle: "<b>Join</b>", newsletterText: "{{x}}" }).get("default.hbs") as string;
     expect(html).toContain('data-members-form="subscribe"'); expect(html).toMatch(/<label class="gb-sr" for="gb-fe-[^"]+">Email<\/label>/); expect(html).not.toContain("<b>Join</b>"); expect(html).not.toContain("{{x}}");
+  });
+});
+
+describe("custom page templates (Ghost custom-*.hbs, FR-DS-04)", () => {
+  const add = (t: ReturnType<typeof createTheme>, name: string) => applyCommand(t, { op: "addTemplate", name });
+  it("adds named templates with unique slugs, each starting with a heading and the page body, and keeps names and pages in sync", () => {
+    let t = createTheme("T", "t"); t = add(t, "Landing page"); t = add(t, "Landing page"); t = add(t, "Über uns!");
+    expect(Object.keys(t.customTemplates)).toEqual(["landing-page", "landing-page-2", "uber-uns"]); expect(t.customTemplates["uber-uns"].name).toBe("Über uns!");
+    expect(t.pages["custom-landing-page" as "home"].map((s) => s.type)).toEqual(["post-header", "post-content"]);
+    t = applyCommand(t, { op: "renameTemplate", slug: "uber-uns", name: "About" }); expect(t.customTemplates["uber-uns"].name).toBe("About");
+    t = applyCommand(t, { op: "removeTemplate", slug: "landing-page-2" }); expect(Object.keys(t.customTemplates)).toEqual(["landing-page", "uber-uns"]); expect("custom-landing-page-2" in t.pages).toBe(false);
+    expect(() => applyCommand(t, { op: "removeTemplate", slug: "nope" })).toThrow(/not found/); expect(() => applyCommand(t, { op: "addTemplate", name: "   " })).toThrow();
+    let many = createTheme("T", "t"); for (let i = 0; i < 12; i++) many = add(many, `T${i}`); expect(() => add(many, "One too many")).toThrow(/At most 12/);
+  });
+  it("sections are added to, moved on and removed from a template like any page, and only sections that fit a page are allowed", () => {
+    let t = add(createTheme("T", "t"), "Landing"); const key = "custom-landing" as const;
+    t = applyCommand(t, { op: "addSection", page: key, type: "hero", settings: { title: "Hi" } }); expect(t.pages[key as "home"].at(-1)!.type).toBe("hero");
+    expect(() => applyCommand(t, { op: "addSection", page: key, type: "post-feed" })).toThrow(/cannot be placed/); // a blog list is not a page section
+    const id = t.pages[key as "home"].at(-1)!.id; t = applyCommand(t, { op: "moveSection", page: key, id, index: 0 }); expect(t.pages[key as "home"][0].id).toBe(id);
+    t = applyCommand(t, { op: "updateSection", id, settings: { title: "Changed" } }); expect(t.pages[key as "home"][0].settings.title).toBe("Changed");
+    t = applyCommand(t, { op: "removeSection", page: key, id }); expect(t.pages[key as "home"].some((s) => s.id === id)).toBe(false);
+    expect(() => applyCommand(t, { op: "addSection", page: "custom-missing", type: "hero" })).toThrow(/no "custom-missing" page/);
+  });
+  it("builds custom-<slug>.hbs with the layout hook, a post block and no brand override unless set; a brand gives white or black button text", () => {
+    let t = add(createTheme("T", "t"), "Landing"); let f = buildTheme(t).files; const tpl = f.get("custom-landing.hbs") as string;
+    expect(tpl.startsWith("{{!< default}}")).toBe(true); expect(tpl).toContain("{{#post}}"); expect(tpl).not.toContain("--gb-brand:");
+    t = applyCommand(t, { op: "setTemplateBrand", slug: "landing", brand: "#fde047" }); expect(buildTheme(t).files.get("custom-landing.hbs") as string).toContain("<style>:root{--gb-brand:#fde047;--gb-on-brand:#000000}</style>");
+    t = applyCommand(t, { op: "setTemplateBrand", slug: "landing", brand: "#1e3a8a" }); expect(buildTheme(t).files.get("custom-landing.hbs") as string).toContain("--gb-on-brand:#ffffff");
+    expect(() => applyCommand(t, { op: "setTemplateBrand", slug: "landing", brand: "red" })).toThrow(); t = applyCommand(t, { op: "setTemplateBrand", slug: "landing", brand: "" }); expect(buildTheme(t).files.get("custom-landing.hbs") as string).not.toContain("--gb-brand:");
+    expect(buildTheme(t).files.has("custom-landing.hbs")).toBe(true); expect(buildTheme(applyCommand(t, { op: "removeTemplate", slug: "landing" })).files.has("custom-landing.hbs")).toBe(false);
+  });
+  it("adds the page body if every section was removed, with a warning, so Ghost always accepts the template", () => {
+    let t = add(createTheme("T", "t"), "Empty"); for (const s of [...t.pages["custom-empty" as "home"]]) t = applyCommand(t, { op: "removeSection", page: "custom-empty", id: s.id });
+    const b = buildTheme(t); expect(b.files.get("custom-empty.hbs") as string).toContain("{{#post}}"); expect(b.warnings.join(" ")).toMatch(/Template “Empty”: no section renders the page body/);
+  });
+  it("previews a template with real helpers, and a theme without templates is unchanged", () => {
+    let t = add(createTheme("T", "t"), "Landing"); t = applyCommand(t, { op: "addSection", page: "custom-landing", type: "hero", settings: { title: "Custom landing hero" } });
+    expect(renderPage(t, "custom-landing")).toContain("Custom landing hero"); const plain = buildTheme(createTheme("T", "t")).files; expect([...plain.keys()].some((k) => k.startsWith("custom-"))).toBe(false);
+  });
+  it("rejects a hand-edited theme whose templates and pages disagree", async () => {
+    const { Theme } = await import("../src/index.ts"); const t = add(createTheme("T", "t"), "Landing"); const bad1 = structuredClone(t) as any; delete bad1.customTemplates.landing; expect(Theme.safeParse(bad1).success).toBe(false);
+    const bad2 = structuredClone(t) as any; delete bad2.pages["custom-landing"]; expect(Theme.safeParse(bad2).success).toBe(false); const bad3 = structuredClone(t) as any; bad3.pages["evil/../x"] = []; expect(Theme.safeParse(bad3).success).toBe(false);
   });
 });

@@ -26,4 +26,11 @@ for (const [h, f] of [["left", "simple"], ["center", "centered"], ["stacked", "c
   const files = buildTheme(t).files; const name = `chrome:${h}:${f}`; const fn = name.replace(/:/g, "__");
   writeFileSync(`${out}/${fn}.html`, renderPage(t, "home", { assetBase: "/assets/", files })); writeFileSync(`${out}/${fn}.css`, files.get("assets/css/screen.css") as string); manifest.push({ type: name, page: "home", scope: "body" });
 }
+// custom page templates with their own accent colour (light brand -> dark button text, dark brand -> white)
+for (const brand of ["#fde047", "#1e3a8a", "#0f766e"]) {
+  let t = createFromTemplate("starter", "S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } }); t = applyCommand(t, { op: "addTemplate", name: "Landing" });
+  for (const type of ["hero", "cta", "features", "newsletter"]) t = applyCommand(t, { op: "addSection", page: "custom-landing", type, settings: {} }); t = applyCommand(t, { op: "setTemplateBrand", slug: "landing", brand });
+  const files = buildTheme(t).files; const name = `template:${brand}`; const fn = name.replace(/:/g, "__");
+  writeFileSync(`${out}/${fn}.html`, renderPage(t, "custom-landing", { assetBase: "/assets/", files })); writeFileSync(`${out}/${fn}.css`, files.get("assets/css/screen.css") as string); manifest.push({ type: name, page: "page", scope: "body" });
+}
 writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest)); console.log(manifest.length, "pages");

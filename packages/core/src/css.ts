@@ -1,5 +1,6 @@
 import type { DesignSystem } from "./model.ts";
 import { safeCss } from "./util.ts";
+import { luminance } from "./contrast.ts";
 
 const SPACING = { compact: "3rem", normal: "5rem", relaxed: "7rem" } as const;
 const SHADOW = { none: "none", soft: "0 1px 3px rgba(0,0,0,.08),0 4px 16px rgba(0,0,0,.06)", strong: "0 8px 30px rgba(0,0,0,.18)" } as const;
@@ -7,11 +8,14 @@ const BTN = { sm: ".4rem .9rem;font-size:.85rem", md: ".65rem 1.3rem;font-size:1
 
 /** CSS custom-property tokens. `brandExpr` is the brand value (a Handlebars expr for the Ghost custom setting). */
 export function tokensCss(d: DesignSystem, brandExpr: string): string {
+  const darkBase = luminance(d.bg) < 0.3; // a theme whose own background is dark lightens brand text instead of darkening it
   const dark = `--gb-bg:${d.dark.bg};--gb-text:${d.dark.text};--gb-muted:${d.dark.muted};--gb-surface:${d.dark.surface};--gb-line:rgba(255,255,255,.12);--gb-link:var(--gb-brand-lift);--gb-ok:#4ade80;--gb-warn:#fbbf24;--gb-bad:#f87171;--gb-info:#60a5fa`;
   return `:root{--gb-brand:${brandExpr};--gb-bg:${d.bg};--gb-text:${d.text};--gb-muted:${d.muted};--gb-surface:${d.surface};--gb-line:rgba(0,0,0,.1);
 --gb-font-h:var(--gh-font-heading,${d.fontHeading});--gb-font-b:var(--gh-font-body,${d.fontBody});--gb-radius:${d.radius}px;--gb-shadow:${SHADOW[d.shadow]};--gb-space:${SPACING[d.spacing]};--gb-page:72rem;--gb-wide:64rem;--gb-narrow:44rem;
---gb-on-brand:#fff;--gb-brand-lift:var(--gb-brand);--gb-link:var(--gb-brand);--gb-ok:#15803d;--gb-warn:#b45309;--gb-bad:#b91c1c;--gb-info:#1d4ed8;color-scheme:light dark}
+--gb-on-brand:#fff;--gb-brand-lift:var(--gb-brand);--gb-link:${darkBase ? "var(--gb-brand-lift)" : "var(--gb-brand)"};--gb-ok:#15803d;--gb-warn:#b45309;--gb-bad:#b91c1c;--gb-info:#1d4ed8;color-scheme:light dark}
 @supports (color:color-mix(in srgb,red,blue)){:root{--gb-brand-lift:color-mix(in srgb,var(--gb-brand) 60%,#fff)}}
+/* Brand-coloured TEXT always stays readable: a pale brand is darkened for links on light pages, a dark brand is lightened on dark pages (buttons keep the exact brand). */
+@supports (color:oklch(from red l c h)){:root{--gb-link:${darkBase ? "oklch(from var(--gb-brand) max(l,.78) c h)" : "oklch(from var(--gb-brand) min(l,.52) c h)"};--gb-brand-lift:oklch(from var(--gb-brand) max(l,.78) c h)}}
 @supports (color:oklch(from red l c h)){:root{--gb-on-brand:oklch(from var(--gb-brand) clamp(0,(0.68 - l) * 1000,1) 0 0)}}
 ${d.darkMode === "off" ? "" : `:root[data-theme=dark]{${dark}}${d.darkMode === "auto" || d.darkMode === "toggle" ? `@media(prefers-color-scheme:dark){:root:not([data-theme=light]){${dark}}}` : ""}`}`;
 }

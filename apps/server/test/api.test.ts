@@ -466,4 +466,15 @@ describe("dashboard thumbnails", () => {
     const fid = "f_" + "a".repeat(20); expect(((await (await req("GET", `/api/v1/forms/${fid}/submissions`, undefined, h)).json()) as any).items).toEqual([]);
     expect((await req("GET", "/api/v1/forms/not-a-form/submissions", undefined, h)).status).toBe(404); expect((await req("GET", `/api/v1/forms/${fid}/submissions`)).status).toBe(401);
   });
+  it("custom page templates: created by command, previewed, exported as custom-*.hbs, and unknown ones are 404", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "Tpl", template: "blank" })).json() as any;
+    const r = await (await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addTemplate", name: "Landing page" }, { op: "addSection", page: "custom-landing-page", type: "hero", settings: { title: "Landing hero" } }, { op: "setTemplateBrand", slug: "landing-page", brand: "#b91c1c" }] })).json() as any;
+    expect(r.theme.customTemplates["landing-page"]).toEqual({ name: "Landing page", brand: "#b91c1c" }); expect(r.theme.pages["custom-landing-page"].some((s: any) => s.type === "hero")).toBe(true);
+    const html = await (await req("GET", `/api/themes/${t.id}/preview/custom-landing-page`)).text(); expect(html).toContain("Landing hero"); expect(html).toContain("--gb-brand:#b91c1c");
+    expect((await req("GET", `/api/themes/${t.id}/preview/custom-missing`)).status).toBe(404); expect((await req("GET", `/api/themes/${t.id}/preview/nope`)).status).toBe(404);
+    const { unzipSync } = await import("fflate"); const zip = unzipSync(new Uint8Array(await (await req("GET", `/api/themes/${t.id}/export.zip`)).arrayBuffer())); expect(Object.keys(zip)).toContain("custom-landing-page.hbs");
+    const bad = await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addSection", page: "custom-nope", type: "hero" }] }); expect(bad.status).toBe(400);
+    const undo = await (await req("POST", `/api/themes/${t.id}/undo`, {})).json() as any; expect(Object.keys(undo.theme.customTemplates)).toEqual([]); // one undo step removes the whole batch
+  });
 });

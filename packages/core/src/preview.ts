@@ -1,6 +1,6 @@
 import Handlebars from "handlebars";
 import type { PageType, Theme } from "./model.ts";
-import { PAGE_TEMPLATE } from "./model.ts";
+import { PAGE_TEMPLATE, isCustomPage } from "./model.ts";
 import { flattenMenu } from "./util.ts";
 import { buildTheme, type BuildOptions, type Files } from "./engine.ts";
 
@@ -64,7 +64,7 @@ function ghostEnv(assetBase: string, d: PreviewData) {
   return hb;
 }
 
-export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { assetBase?: string; files?: Files; data?: Partial<PreviewData> } = {}): string {
+export function renderPage(theme: Theme, page: PageType | `custom-${string}`, opts: BuildOptions & { assetBase?: string; files?: Files; data?: Partial<PreviewData> } = {}): string {
   const files = opts.files ?? buildTheme(theme, { ...opts, preview: true }).files;
   const sample = sampleData();
   const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
@@ -74,11 +74,11 @@ export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { 
     d.navigation = m(theme.menu.navigation); d.secondary_navigation = m(theme.menu.secondary);
   }
   if (!d.posts.length) d.posts = [];
-  const tpl = (files.get(PAGE_TEMPLATE[page]) as string).replace(/^\{\{!< default\}\}\s*/, "");
+  const tpl = (files.get(isCustomPage(page) ? `${page}.hbs` : PAGE_TEMPLATE[page]) as string).replace(/^\{\{!< default\}\}\s*/, "");
   const ctx: any = { __page: page, posts: d.posts, navigation: d.navigation, secondary_navigation: d.secondary_navigation ?? d.navigation.slice(1),
     pagination: { page: 1, pages: 2, total: 12, next: 2, prev: null }, meta_title: `${theme.name} — preview`, statusCode: 404 };
   const first = d.posts[0] ?? sample.posts[0];
-  if (page === "post" || page === "page") ctx.post = first;
+  if (page === "post" || page === "page" || isCustomPage(page)) ctx.post = first;
   if (page === "tag") ctx.tag = first.primary_tag ?? sample.posts[0].primary_tag;
   if (page === "author") ctx.author = first.primary_author ?? sample.posts[0].primary_author;
   const data = { site: d.site, custom: { brand_color: theme.design.brand }, member: null };

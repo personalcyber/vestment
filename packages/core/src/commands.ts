@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { DesignSystem, MenuLink, PAGE_TYPES, Redirect, Theme, type PageType, type Section } from "./model.ts";
+import { CUSTOM_KEY, DesignSystem, MenuLink, PAGE_TYPES, isCustomPage, slugifyTemplate, Redirect, Theme, type PageType, type Section } from "./model.ts";
 import { defaultsFor, getDef } from "./registry.ts";
 import { menuUrl, newFormKey, uid } from "./util.ts";
 
-const Page = z.enum(PAGE_TYPES);
+const Page = z.union([z.enum(PAGE_TYPES), z.string().regex(CUSTOM_KEY)]);
 export const Command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("addSection"), page: Page, type: z.string(), index: z.number().int().min(0).optional(), settings: z.record(z.unknown()).optional(), id: z.string().optional() }),
   z.object({ op: z.literal("removeSection"), page: Page, id: z.string() }),
@@ -17,14 +17,22 @@ export const Command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("setArchive"), mode: z.enum(["own", "shared"]) }),
   z.object({ op: z.literal("setRedirects"), redirects: z.array(Redirect).max(500) }),
   z.object({ op: z.literal("rename"), name: z.string().min(1).max(80) }),
+  z.object({ op: z.literal("addTemplate"), name: z.string().trim().min(1).max(40) }),
+  z.object({ op: z.literal("renameTemplate"), slug: z.string(), name: z.string().trim().min(1).max(40) }),
+  z.object({ op: z.literal("removeTemplate"), slug: z.string() }),
+  z.object({ op: z.literal("setTemplateBrand"), slug: z.string(), brand: z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/), z.literal("")]) }),
 ]);
 export type Command = z.infer<typeof Command>;
 
 function findSection(t: Theme, id: string): Section | undefined {
   if (t.header.id === id) return t.header;
   if (t.footer.id === id) return t.footer;
-  for (const p of PAGE_TYPES) { const s = t.pages[p].find((x) => x.id === id); if (s) return s; }
+  for (const p of Object.keys(t.pages)) { const s = t.pages[p as "home"].find((x) => x.id === id); if (s) return s; }
 }
+
+function listFor(t: Theme, page: string): Section[] { const l = (t.pages as Record<string, Section[]>)[page]; if (!l) throw new Error(`There is no "${page}" page`); return l; }
+/** Custom templates behave like Ghost pages for deciding which sections fit. */
+const kindOf = (page: string): string => (isCustomPage(page) ? "page" : page);
 
 /** Pure: returns a new, fully validated theme or throws. */
 export function applyCommand(theme: Theme, raw: unknown): Theme {
@@ -34,24 +42,24 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
     case "addSection": {
       const def = getDef(cmd.type);
       if (def.global) throw new Error(`"${cmd.type}" is a global section`);
-      if (!def.pages.includes("*") && !def.pages.includes(cmd.page)) throw new Error(`"${cmd.type}" cannot be placed on "${cmd.page}" pages`);
+      if (!def.pages.includes("*") && !def.pages.includes(kindOf(cmd.page) as "home")) throw new Error(`"${cmd.type}" cannot be placed on "${cmd.page}" pages`);
       const settings = withFormKey(cmd.type, def.schema.parse({ ...(cmd.settings ?? {}) }));
-      const list = t.pages[cmd.page];
+      const list = listFor(t, cmd.page);
       list.splice(Math.min(cmd.index ?? list.length, list.length), 0, { id: cmd.id ?? uid(), type: cmd.type, settings });
       break;
     }
     case "removeSection": {
-      const list = t.pages[cmd.page]; const i = list.findIndex((s) => s.id === cmd.id);
+      const list = listFor(t, cmd.page); const i = list.findIndex((s) => s.id === cmd.id);
       if (i < 0) throw new Error("Section not found");
       list.splice(i, 1); break;
     }
     case "moveSection": {
-      const list = t.pages[cmd.page]; const i = list.findIndex((s) => s.id === cmd.id);
+      const list = listFor(t, cmd.page); const i = list.findIndex((s) => s.id === cmd.id);
       if (i < 0) throw new Error("Section not found");
       const [s] = list.splice(i, 1); list.splice(Math.min(cmd.index, list.length), 0, s); break;
     }
     case "duplicateSection": {
-      const list = t.pages[cmd.page]; const i = list.findIndex((s) => s.id === cmd.id);
+      const list = listFor(t, cmd.page); const i = list.findIndex((s) => s.id === cmd.id);
       if (i < 0) throw new Error("Section not found");
       list.splice(i + 1, 0, { ...structuredClone(list[i]), id: uid(), settings: withFormKey(list[i].type, structuredClone(list[i].settings)) }); break;
     }
@@ -73,6 +81,14 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
       for (const r of cmd.redirects) { if (seen.has(r.from)) throw new Error(`Duplicate redirect for ${r.from}`); seen.add(r.from); if (r.from === r.to) throw new Error(`Redirect ${r.from} points to itself`); }
       t.redirects = cmd.redirects; break;
     }
+    case "addTemplate": {
+      const taken = new Set(Object.keys(t.customTemplates)); let slug = slugifyTemplate(cmd.name), n = 2; const base = slug; while (taken.has(slug)) slug = `${base}-${n++}`.slice(0, 39);
+      if (taken.size >= 12) throw new Error("At most 12 custom templates");
+      (t.pages as Record<string, Section[]>)[`custom-${slug}`] = [mk("post-header", { showTags: false, showAuthor: false }), mk("post-content", { showShare: false })]; t.customTemplates[slug] = { name: cmd.name, brand: "" }; break;
+    }
+    case "renameTemplate": { const m = t.customTemplates[cmd.slug]; if (!m) throw new Error("Template not found"); m.name = cmd.name; break; }
+    case "removeTemplate": { if (!t.customTemplates[cmd.slug]) throw new Error("Template not found"); delete t.customTemplates[cmd.slug]; delete (t.pages as Record<string, Section[]>)[`custom-${cmd.slug}`]; break; }
+    case "setTemplateBrand": { const m = t.customTemplates[cmd.slug]; if (!m) throw new Error("Template not found"); m.brand = cmd.brand; break; }
     case "rename": t.name = cmd.name; break;
   }
   return Theme.parse(t);

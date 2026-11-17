@@ -68,3 +68,11 @@ describe("theme validator gate", () => {
     expect((await validateTheme(files)).errors).toEqual([]);
   });
 });
+
+describe("custom page templates pass Ghost's validator", () => {
+  it("custom-*.hbs files with and without their own accent colour are valid", async () => {
+    let t = applyCommand(createTheme("S", "s"), { op: "addTemplate", name: "Landing page" }); t = applyCommand(t, { op: "addTemplate", name: "Press kit" });
+    t = applyCommand(t, { op: "addSection", page: "custom-landing-page", type: "hero", settings: {} }); t = applyCommand(t, { op: "setTemplateBrand", slug: "press-kit", brand: "#b91c1c" });
+    const { files } = buildTheme(t); expect(files.has("custom-landing-page.hbs") && files.has("custom-press-kit.hbs")).toBe(true); expect((await validateTheme(files)).errors).toEqual([]);
+  });
+});

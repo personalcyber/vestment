@@ -13,7 +13,7 @@ import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
-import { imageInfo, flattenMenu, parseMenu, menuUrl, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
@@ -626,7 +626,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));
     const page = c.req.param("page") as PageType;
-    if (!PAGE_TYPES.includes(page)) return fail(404, "Unknown page type");
+    if (!PAGE_TYPES.includes(page) && !(isCustomPage(page) && (doc.pages as Record<string, unknown>)[page])) return fail(404, "Unknown page type");
     const base = `/api/themes/${c.req.param("id")}/preview-assets/`;
     const files = buildTheme(doc, { assets: readAsset, preview: true }).files;
     let data; // ?data=site renders with the linked Ghost site's real posts/menu; falls back to samples on any failure

@@ -18,7 +18,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [view, setView] = useState<ThemeView | null>(null);
   const [meta, setMeta] = useState<SectionMeta[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
-  const [page, setPage] = useState<(typeof PAGES)[number]>("home");
+  const [page, setPage] = useState<string>("home");
   const [sel, setSel] = useState<Selection>({ kind: "design" });
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [report, setReport] = useState<Report | null>(null);
@@ -49,7 +49,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
       setView(v); setMeta(m); setSites(s); setDeploy((d) => ({ ...d, siteId: v.siteId ?? s[0]?.id ?? "" }));
       // Coming from an SEO audit issue: show the page, and select the element that causes it (FR-SEO-05).
       if (focus && (PAGES as readonly string[]).includes(focus.page)) {
-        setPage(focus.page as (typeof PAGES)[number]);
+        setPage(focus.page);
         if (focus.find) { const r = await api.post<{ id: string | null; note: string }>(`/api/themes/${themeId}/focus`, { page: focus.page, find: focus.find }); if (r.id) { setSel({ kind: "section", id: r.id }); toast.ok(r.note); } else toast.ok("Couldn't pinpoint it in this theme, so the page is shown instead."); }
       }
     } catch (e) { toast.err(e); }
@@ -111,13 +111,14 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
 
   if (!view) return <div className="center">Loading…</div>;
   const t = view.theme;
-  const list: Section[] = t.pages[page];
+  const customs = Object.entries((t as any).customTemplates ?? {}) as [string, { name: string; brand: string }][]; const isCustom = page.startsWith("custom-"); const tplSlug = isCustom ? page.slice(7) : ""; const tplMeta = isCustom ? (t as any).customTemplates?.[tplSlug] as { name: string; brand: string } | undefined : undefined;
+  const list: Section[] = (t.pages as Record<string, Section[]>)[page] ?? [];
   const allSections = [t.header, t.footer, ...Object.values(t.pages).flat()];
   const selected = sel?.kind === "section" ? allSections.find((s) => s.id === sel.id) : undefined;
   const sharedHere = t.archive === "shared" && (page === "tag" || page === "author");
-  const addable = meta.filter((m) => !m.global && (m.pages.includes("*") || m.pages.includes(page)));
+  const addable = meta.filter((m) => !m.global && (m.pages.includes("*") || m.pages.includes(isCustom ? "page" : page)));
 
-  const pageOf = (id: string) => (Object.keys(t.pages) as (keyof typeof t.pages)[]).find((p) => t.pages[p].some((x) => x.id === id));
+  const pageOf = (id: string) => Object.keys(t.pages).find((p) => (t.pages as Record<string, Section[]>)[p].some((x) => x.id === id));
   const newId = () => "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
   const insertAt = async (type: string, settings: Record<string, unknown> | undefined, index?: number) => {
     const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) setSel({ kind: "section", id });
@@ -204,6 +205,15 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           <h3>Pages</h3>
           <ul className="pages">{PAGES.map((p) => (
             <li key={p}><button aria-current={p === page} className={p === page ? "on" : ""} onClick={() => { setPage(p); setSel(null); }}><span>{PAGE_INFO[p].label}</span><span className="muted small">{PAGE_INFO[p].addr}</span></button></li>))}</ul>
+          <h3>Templates</h3>
+          <ul className="pages">{customs.map(([slug, m]) => (
+            <li key={slug}><button aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span>{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
+            <li><button className="link" onClick={async () => { const name = prompt("Name this page template (for example “Landing page”)"); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li></ul>
+          {tplMeta && <div className="tplbar"><label className="color">Own accent colour<input type="color" value={tplMeta.brand || t.design.brand} onChange={(e) => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: e.target.value }])} /></label>
+            {tplMeta.brand && <button className="link small" onClick={() => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: "" }])}>Use the theme colour</button>}
+            <button className="link small" onClick={async () => { const n = prompt("Rename template", tplMeta.name); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</button>
+            <button className="link small danger" onClick={async () => { if (confirm(`Delete the template “${tplMeta.name}” and its sections? (Undo with Ctrl+Z.)`)) { if (await send([{ op: "removeTemplate", slug: tplSlug }])) { setPage("home"); setSel(null); } } }}>Delete</button>
+            <p className="hint small">Choose it for a page or post in Ghost Admin: <i>Page settings → Template</i>. After you deploy, Ghost lists it as “{tplSlug.split("-").map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ")}” (named from its file, custom-{tplSlug}.hbs).</p></div>}
           <label className="check small" title="Blog, tag and author pages use one layout so it never jumps between them"><input type="checkbox" checked={t.archive === "shared"} onChange={(e) => void send([{ op: "setArchive", mode: e.target.checked ? "shared" : "own" }])} /> Tag &amp; author pages share the Blog layout</label>
           <h3>Global</h3>
           <ul className="sections">

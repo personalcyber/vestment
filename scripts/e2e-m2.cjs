@@ -25,7 +25,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
 
   // page menu shows addresses and navigates
-  assert((await p.locator(".pages").innerText()).includes("/blog/") && (await p.locator(".pages").innerText()).includes("/tag/{slug}/"), "page menu shows each page's address");
+  assert((await p.locator(".pages").first().innerText()).includes("/blog/") && (await p.locator(".pages").first().innerText()).includes("/tag/{slug}/"), "page menu shows each page's address");
   await p.click(".pages button:has-text('Post')"); await fr.locator(".gb-post-header").waitFor(); assert(true, "clicking a page in the menu loads it in the preview");
   await p.click(".pages button:has-text('Home')"); await fr.locator(".gb-hero-title").waitFor();
 

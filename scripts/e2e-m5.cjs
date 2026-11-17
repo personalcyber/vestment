@@ -39,7 +39,7 @@ const PAGES = { "/": html("Garden Notes Home", "Short", "Garden Notes", "Notes a
     await p.click(".tabs button:has-text('To fix')"); assert((await p.locator(".issue.improve").count()) === 0, "the 'To fix' tab hides improvements");
     await p.click(".tabs button:has-text('All')");
     await p.click("button:has-text('Select all text fixes')"); const n = await p.locator('.issue input[type=checkbox]:checked').count(); assert(n >= 3, `selected ${n} text fixes`);
-    await p.click("button:has-text('with AI')"); await p.waitForSelector(".issue label input");
+    await p.click("button:has-text('suggestion')"); await p.waitForSelector(".issue label input");
     const first = p.locator(".issue", { hasText: "No meta description" }).first().locator("label input"); const v1 = await first.inputValue();
     assert(/tomatoes|herbs/.test(v1) && !v1.startsWith('"'), "AI draft is based on the page and has its quotes stripped: " + v1);
     assert((await p.locator(".issue label input").count()) >= 3, "a draft appears for every selected issue");

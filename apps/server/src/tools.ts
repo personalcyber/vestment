@@ -53,7 +53,7 @@ export function buildTools(svc: Services): Tool[] {
     t({ name: "get_theme", description: "Get a theme: design system, header, footer and the ordered sections of each page (id, type, settings).", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.getTheme(a.themeId) }),
     t({
       name: "edit_theme",
-      description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens), setString, rename, setMenu, clearMenu, setRedirects. Section settings are validated; an invalid command rejects the whole batch with the reason.",
+      description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens), setString, rename, setMenu, clearMenu, setRedirects, setArchive, and custom page templates: addTemplate (name) creates a page called custom-<slug> that the section commands accept as `page`; renameTemplate, removeTemplate, setTemplateBrand (own accent colour). Section settings are validated; an invalid command rejects the whole batch with the reason.",
       schema: z.object({ themeId, commands: z.array(Command).min(1).max(50) }), readOnly: false, destructive: false,
       run: (a, by) => svc.applyCommands(a.themeId, a.commands, by),
     }),

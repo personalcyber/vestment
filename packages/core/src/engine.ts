@@ -1,7 +1,8 @@
-import { PAGE_TEMPLATE, PAGE_TYPES, DEFAULT_STRINGS, type PageType, type Theme, type Section, type DesignSystem } from "./model.ts";
+import { PAGE_TEMPLATE, PAGE_TYPES, DEFAULT_STRINGS, isCustomPage, type PageType, type Theme, type Section, type DesignSystem } from "./model.ts";
 import { getDef, defaultsFor } from "./registry.ts";
 import type { RenderCtx } from "./sections/types.ts";
 import { baseCss, tokensCss } from "./css.ts";
+import { onBrandColor } from "./contrast.ts";
 import { esc, url } from "./util.ts";
 import { imageInfo } from "./imgsize.ts";
 import { transformSync } from "esbuild";
@@ -125,6 +126,17 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
     const dead = (html.match(/<a\b[^>]*\bhref="#"[^>]*>/g) ?? []).length;
     if (dead) warnings.push(`${p}: ${dead} link${dead === 1 ? " still points" : "s still point"} at "#" (a placeholder). Give ${dead === 1 ? "it" : "each"} an address before deploying.`);
     void bodyClass;
+  }
+  // Custom page templates (custom-<slug>.hbs): pickable per page or post in Ghost's editor, each with its own sections and optionally its own accent colour.
+  for (const key of Object.keys(theme.pages).filter(isCustomPage)) {
+    const slug = key.slice(7); const meta = theme.customTemplates[slug]; const pctx: RenderCtx = { ...ctx, page: "page" };
+    let { html, css, usesPost } = renderSections(theme, theme.pages[key as "home"], pctx);
+    if (!usesPost) { const fb = getDef("post-content"); html += fb.render(fb.schema.parse({}), pctx, undefined); css.add(fb.css ?? ""); warnings.push(`Template “${meta?.name ?? slug}”: no section renders the page body; a Post content section was added automatically.`); }
+    addCss(css);
+    // An accent of its own: re-point the colour tokens for this page only (the white/black button text is chosen the same way the theme does).
+    const brandStyle = meta?.brand ? `<style>:root{--gb-brand:${meta.brand};--gb-on-brand:${onBrandColor(meta.brand)}}</style>\n` : "";
+    files.set(`custom-${slug}.hbs`, `{{!< default}}\n${brandStyle}${html}${theme.design.seo.breadcrumbs ? breadcrumbLd("page") : ""}`);
+    const dead = (html.match(/<a\b[^>]*\bhref="#"[^>]*>/g) ?? []).length; if (dead) warnings.push(`Template “${meta?.name ?? slug}”: ${dead} link${dead === 1 ? " still points" : "s still point"} at "#" (a placeholder).`);
   }
 
   const design = theme.design;
