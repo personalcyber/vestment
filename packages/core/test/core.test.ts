@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyCommand, buildTheme, createTheme, PAGE_TYPES, renderPage, esc } from "../src/index.ts";
+import { applyCommand, buildTheme, createTheme, PAGE_TYPES, renderPage, esc, flattenMenu, parseMenu } from "../src/index.ts";
 import { url } from "../src/util.ts";
 
 describe("injection safety", () => {
@@ -93,6 +93,13 @@ describe("menu + redirects", () => {
     expect(() => applyCommand(t, { op: "setMenu", navigation: [{ label: "Bad link", url: "javascript:x" }], secondary: [] })).toThrow(/Menu link “Bad link”/);
     expect(renderPage(t2, "home")).toContain('href="https://docs.example.com"');
     expect(applyCommand(t2, { op: "clearMenu" }).menu).toBeNull();
+    // dropdown children: flat "- " labels for Ghost, never on the first link, and round-trips from Ghost
+    const nested = applyCommand(t, { op: "setMenu", navigation: [{ label: "First", url: "/", dropdown: true }, { label: "Products", url: "/p/" }, { label: "- Sneaky", url: "/a/", dropdown: true }, { label: "Plans", url: "/plans/", dropdown: true }], secondary: [] });
+    expect(nested.menu!.navigation.map((l) => l.dropdown)).toEqual([false, false, true, true]);
+    expect(nested.menu!.navigation[2].label).toBe("Sneaky");
+    const flat = flattenMenu(nested.menu!.navigation); expect(flat.map((l) => l.label)).toEqual(["First", "Products", "- Sneaky", "- Plans"]);
+    expect(parseMenu(flat)).toEqual(nested.menu!.navigation.map((l) => ({ label: l.label, url: l.url, dropdown: l.dropdown })));
+    expect(renderPage(nested, "home")).toContain("- Plans");
   });
   it("validates redirects and builds safe anchored regexes", () => {
     const t = createTheme("T", "t");

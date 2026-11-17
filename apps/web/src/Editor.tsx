@@ -447,7 +447,7 @@ function DesignPanel({ design, onChange }: { design: Record<string, any>; onChan
   );
 }
 
-const LINK_FIELD = (key: string): FieldInfo => ({ key, kind: "json", value: [], item: { fields: [{ key: "label", kind: "string", value: "" }, { key: "url", kind: "string", value: "" }], blank: { label: "", url: "" }, max: 30 } });
+const LINK_FIELD = (key: string): FieldInfo => ({ key, kind: "json", value: [], item: { fields: [{ key: "label", kind: "string", value: "" }, { key: "url", kind: "string", value: "" }, { key: "dropdown", kind: "boolean", value: false }], blank: { label: "", url: "", dropdown: false }, max: 30 } });
 const REDIRECT_FIELD: FieldInfo = { key: "redirects", kind: "json", value: [], item: { fields: [{ key: "from", kind: "string", value: "" }, { key: "to", kind: "string", value: "" }, { key: "permanent", kind: "boolean", value: true }], blank: { from: "/", to: "/", permanent: true }, max: 500 } };
 
 function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme"]; siteId: string | null; onClose: () => void; onSave: (cmds: unknown[]) => Promise<void> }) {

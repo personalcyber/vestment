@@ -1,6 +1,7 @@
 import Handlebars from "handlebars";
 import type { PageType, Theme } from "./model.ts";
 import { PAGE_TEMPLATE } from "./model.ts";
+import { flattenMenu } from "./util.ts";
 import { buildTheme, type BuildOptions, type Files } from "./engine.ts";
 
 const svg = (c: string, t: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="338"><rect width="100%" height="100%" fill="${c}"/><text x="50%" y="50%" fill="#fff" font-size="28" font-family="sans-serif" text-anchor="middle">${t}</text></svg>`)}`;
@@ -64,7 +65,7 @@ export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { 
   const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
   const hb = ghostEnv(opts.assetBase ?? "/assets/", d);
   if (theme.menu && !opts.data?.navigation) { // the theme's own menu is what deploy will push, so preview it
-    const m = (l: { label: string; url: string }[]) => l.map((n, i) => ({ label: n.label, url: n.url, slug: n.label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
+    const m = (l: { label: string; url: string; dropdown?: boolean }[]) => flattenMenu(l).map((n, i) => ({ label: n.label, url: n.url, slug: n.label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
     d.navigation = m(theme.menu.navigation); d.secondary_navigation = m(theme.menu.secondary);
   }
   if (!d.posts.length) d.posts = [];

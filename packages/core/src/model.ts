@@ -56,7 +56,8 @@ export const Section = z.object({
 });
 export type Section = z.infer<typeof Section>;
 
-export const MenuLink = z.object({ label: z.string().trim().min(1).max(60), url: z.string().trim().min(1).max(500) });
+/** `dropdown` puts the link in a dropdown under the link above it. Ghost menus are flat, so it is stored as a "- " label prefix (see flattenMenu). */
+export const MenuLink = z.object({ label: z.string().trim().min(1).max(58), url: z.string().trim().min(1).max(500), dropdown: z.boolean().default(false) });
 export const Redirect = z.object({
   from: z.string().trim().regex(/^\/[^\s?#]*$/, "must be a path starting with /").max(300),
   to: z.string().trim().regex(/^(\/|https?:\/\/)\S*$/, "must be a path or http(s) URL").max(500),
@@ -92,5 +93,5 @@ export const DEFAULT_STRINGS: Record<string, string> = {
   "Page not found": "Page not found", "Back to home": "Back to home",
   "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By",
   "Load more": "Load more", "Copy": "Copy", "Copied": "Copied", "Share": "Share",
-  "Close": "Close", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer", "On this page": "On this page",
+  "Close": "Close", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer", "On this page": "On this page", "Show submenu": "Show submenu",
 };

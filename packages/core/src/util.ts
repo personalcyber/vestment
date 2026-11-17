@@ -31,3 +31,12 @@ export function redirectRegex(from: string): string {
 }
 /** Unguessable public key for a form (it appears in the deployed site's HTML, so it is an address, not a secret). */
 export const newFormKey = () => "f_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+
+/** Ghost navigation is a flat list; a dropdown child is a link whose label starts with "- " (the theme's script nests it under the link above). */
+export function flattenMenu(links: { label: string; url: string; dropdown?: boolean }[]): { label: string; url: string }[] {
+  return links.map((l, i) => ({ label: l.dropdown && i > 0 ? `- ${l.label}` : l.label, url: l.url }));
+}
+/** Reverse of flattenMenu, for a menu read back from Ghost. */
+export function parseMenu(flat: { label: string; url: string }[]): { label: string; url: string; dropdown: boolean }[] {
+  return flat.map((l, i) => { const m = /^[-–]\s+(.+)$/.exec(l.label); return m && i > 0 ? { label: m[1].slice(0, 58), url: l.url, dropdown: true } : { label: l.label.slice(0, 58), url: l.url, dropdown: false }; });
+}

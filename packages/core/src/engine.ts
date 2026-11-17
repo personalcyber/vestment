@@ -102,7 +102,7 @@ ${boot}
 {{ghost_head}}
 ${design.headCode}
 </head>
-<body class="{{body_class}}" data-s-copy="${esc(ctx.t("Copy"))}" data-s-copied="${esc(ctx.t("Copied"))}" data-s-more="${esc(ctx.t("Load more"))}" data-s-close="${esc(ctx.t("Close"))}" data-s-prev="${esc(ctx.t("Previous"))}" data-s-next="${esc(ctx.t("Next"))}" data-s-viewer="${esc(ctx.t("Image viewer"))}">
+<body class="{{body_class}}" data-s-copy="${esc(ctx.t("Copy"))}" data-s-copied="${esc(ctx.t("Copied"))}" data-s-more="${esc(ctx.t("Load more"))}" data-s-close="${esc(ctx.t("Close"))}" data-s-prev="${esc(ctx.t("Previous"))}" data-s-next="${esc(ctx.t("Next"))}" data-s-viewer="${esc(ctx.t("Image viewer"))}" data-s-submenu="${esc(ctx.t("Show submenu"))}">
 ${headerHtml}
 <main class="gb-main">
 {{{body}}}
@@ -165,6 +165,23 @@ const MAIN_JS = `(function(){
   // phone menu
   var m=d.querySelector("[data-gb-menu]"),nav=d.getElementById("gb-nav");
   if(m&&nav)on(m,"click",function(){var o=nav.classList.toggle("open");m.setAttribute("aria-expanded",o)});
+  // dropdowns: Ghost menus are flat, so a link labelled "- Name" becomes a child of the link above it
+  var navUl=nav&&nav.querySelector("ul");
+  if(navUl){var last=null,n=0;[].slice.call(navUl.children).forEach(function(li){
+    var a=li.querySelector("a"),t=a?a.textContent:"";
+    if(a&&last&&/^[-\u2013]\\s+\\S/.test(t)){
+      a.textContent=t.replace(/^[-\u2013]\\s+/,"");
+      var sub=last.querySelector("ul.gb-sub");
+      if(!sub){sub=d.createElement("ul");sub.className="gb-sub";sub.id="gb-sub-"+(n++);last.classList.add("gb-has-sub");
+        var b=d.createElement("button");b.type="button";b.className="gb-sub-btn";b.setAttribute("aria-expanded","false");b.setAttribute("aria-controls",sub.id);
+        b.innerHTML='<span aria-hidden="true">\u25BE</span><span class="gb-sr"></span>';b.lastChild.textContent=S("sSubmenu","Show submenu");
+        on(b,"click",function(e){e.stopPropagation();var p=b.parentNode,o=!p.classList.contains("open");[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");x.querySelector(".gb-sub-btn").setAttribute("aria-expanded","false")});if(o){p.classList.add("open");b.setAttribute("aria-expanded","true")}});
+        last.appendChild(b);last.appendChild(sub)}
+      sub.appendChild(li)}
+    else last=li});
+    on(d,"click",function(){[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");x.querySelector(".gb-sub-btn").setAttribute("aria-expanded","false")})});
+    on(navUl,"mouseleave",function(){navUl.classList.remove("gb-nohover")});
+    on(d,"keydown",function(e){if(e.key==="Escape"){navUl.classList.add("gb-nohover");[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");var b=x.querySelector(".gb-sub-btn");b.setAttribute("aria-expanded","false");b.focus()})}})}
 
   // search: Ctrl/Cmd+K or "/" opens Ghost's own search window
   on(d,"keydown",function(e){

@@ -63,7 +63,7 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
     case "updateDesign": t.design = DesignSystem.parse({ ...t.design, ...cmd.patch }); break;
     case "setString": if (cmd.value.trim() === "") delete t.strings[cmd.key]; else t.strings[cmd.key] = cmd.value; break; // empty = back to the default wording
     case "setMenu": {
-      const fix = (l: { label: string; url: string }[], which: string) => l.map((x, i) => { try { return { label: x.label, url: menuUrl(x.url) }; } catch (e) { throw new Error(`${which} link “${x.label || i + 1}”: ${(e as Error).message}`); } });
+      const fix = (l: { label: string; url: string; dropdown?: boolean }[], which: string) => l.map((x, i) => { try { return { label: x.label.replace(/^[-–]\s+/, "") || x.label, url: menuUrl(x.url), dropdown: !!x.dropdown && i > 0 }; } catch (e) { throw new Error(`${which} link “${x.label || i + 1}”: ${(e as Error).message}`); } });
       t.menu = { navigation: fix(cmd.navigation, "Menu"), secondary: fix(cmd.secondary, "Footer") }; break;
     }
     case "clearMenu": t.menu = null; break;
