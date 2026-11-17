@@ -3,6 +3,7 @@ const { chromium } = require("playwright");
 const base = process.argv[2] || "http://127.0.0.1:4747";
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok -", m); };
 (async () => {
+  const setColor = (label, hex) => p.evaluate(([label, hex]) => { const i = [...document.querySelectorAll("label.color")].find((l) => l.textContent.includes(label)).querySelector("input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, hex); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); }, [label, hex]);
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery");
@@ -17,6 +18,9 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.locator("label:has-text('Breadcrumb data') input").click(); await p.waitForFunction(async () => { const l = await (await fetch("/api/themes")).json(); const t = await (await fetch(`/api/themes/${l[0].id}`)).json(); return t.theme.design.seo.breadcrumbs === false; });
   assert(true, "breadcrumb toggle persists");
   await p.locator("label:has-text('Serve /llms.txt') input").click(); await p.waitForFunction(async () => { const l = await (await fetch("/api/themes")).json(); const t = await (await fetch(`/api/themes/${l[0].id}`)).json(); return t.theme.design.seo.llms === true; }); assert(true, "llms.txt toggle persists");
+  assert((await p.locator(".contrast-warn").count()) === 0, "the starting palette raises no contrast warning");
+  await setColor("Muted", "#cccccc"); await p.waitForSelector(".contrast-warn"); assert((await p.locator(".contrast-warn").innerText()).includes("Muted text on background"), "a pale muted colour is flagged, naming the pair and the ratio");
+  await setColor("Muted", "#586070"); await p.waitForFunction(() => !document.querySelector(".contrast-warn")); assert(true, "the warning clears once it is readable");
   await p.locator("summary:has-text('Cookie consent')").click(); await p.locator("label:has-text('Ask visitors before analytics') input").click();
   await p.frameLocator('iframe[title="Preview"]').locator(".gb-consent").waitFor({ state: "attached" }); assert(true, "the cookie banner appears in the preview once switched on");
   await p.locator("label:has-text('Accept button') input").fill("Allow all"); await p.locator("label:has-text('Accept button') input").blur(); await p.waitForFunction(() => document.querySelector('iframe[title="Preview"]').contentDocument.querySelector("[data-gb-consent-accept]")?.textContent === "Allow all"); assert(true, "button text edits reach the banner");

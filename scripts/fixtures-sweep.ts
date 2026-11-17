@@ -18,4 +18,12 @@ for (const tpl of TEMPLATES) for (const page of PAGE_TYPES) {
   const f = buildTheme(t).files; const name = `starter:${tpl.id}:${page}`; const fn = name.replace(/:/g, "__");
   writeFileSync(`${out}/${fn}.html`, renderPage(t, page, { assetBase: "/assets/", files: f })); writeFileSync(`${out}/${fn}.css`, f.get("assets/css/screen.css") as string); manifest.push({ type: name, page, scope: "body" });
 }
+
+// header and footer layouts
+for (const [h, f] of [["left", "simple"], ["center", "centered"], ["stacked", "columns"], ["center", "newsletter"], ["stacked", "newsletter"], ["left", "columns"]] as const) {
+  let t = createFromTemplate("starter", "S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
+  t = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { layout: h } }); t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: { layout: f } });
+  const files = buildTheme(t).files; const name = `chrome:${h}:${f}`; const fn = name.replace(/:/g, "__");
+  writeFileSync(`${out}/${fn}.html`, renderPage(t, "home", { assetBase: "/assets/", files })); writeFileSync(`${out}/${fn}.css`, files.get("assets/css/screen.css") as string); manifest.push({ type: name, page: "home", scope: "body" });
+}
 writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest)); console.log(manifest.length, "pages");

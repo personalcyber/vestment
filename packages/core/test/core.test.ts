@@ -518,3 +518,31 @@ describe("backgrounds, tabs and expandable features (M5)", () => {
     expect(page("feature-accordion", { openFirst: false }).get("home.hbs") as string).not.toContain(" open>"); expect(page("feature-accordion", { single: true }).get("home.hbs") as string).toContain("data-gb-single");
   });
 });
+
+describe("colour contrast warnings", () => {
+  it("passes the default palette and every starter, and explains which pair fails when a colour is too pale", async () => {
+    const { contrastWarnings, TEMPLATES, createFromTemplate } = await import("../src/index.ts");
+    expect(contrastWarnings(createTheme("C", "c").design)).toEqual([]);
+    for (const tpl of TEMPLATES) expect(contrastWarnings(createFromTemplate(tpl.id, "C", "c").design), tpl.id).toEqual([]);
+    const bad = contrastWarnings({ ...createTheme("C", "c").design, muted: "#bbbbbb", brand: "#ffee00", text: "#cccccc" }); const ids = bad.map((w) => w.id);
+    expect(ids).toEqual(expect.arrayContaining(["text-bg", "muted-bg", "muted-surface", "brand-bg"])); expect(bad.find((w) => w.id === "muted-bg")!.message).toMatch(/Muted text on background: 1\.\d+:1 \(needs 4\.5:1\)/);
+    expect(contrastWarnings({ ...createTheme("C", "c").design, brand: "#808080" }).map((w) => w.id)).not.toContain("button-text"); // white or black always reads on it
+    const dark = contrastWarnings({ ...createTheme("C", "c").design, dark: { bg: "#0f1115", text: "#e5e7eb", muted: "#2a2a2a", surface: "#181b21" } }); expect(dark.map((w) => w.id)).toContain("dark-muted");
+    expect(contrastWarnings({ ...createTheme("C", "c").design, darkMode: "off", dark: { bg: "#000000", text: "#010101", muted: "#020202", surface: "#030303" } }).some((w) => w.id.startsWith("dark"))).toBe(false); // dark colours don't matter when dark mode is off
+    expect(contrastWarnings({ ...createTheme("C", "c").design, brand: "not a colour" })).toEqual([]); // never throws on bad input
+  });
+});
+
+describe("header and footer layouts (M5)", () => {
+  const home = (hs: object, fs: object) => { let t = createTheme("L", "l"); t = applyCommand(t, { op: "updateSection", id: t.header.id, settings: hs }); t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: fs }); return buildTheme(t).files; };
+  it("defaults keep the current look; each layout adds its class and CSS; unknown layouts are refused", () => {
+    const d = home({}, {}); const def = d.get("default.hbs") as string; expect(def).toContain("gb-hl-left"); expect(def).toContain("gb-fl-simple"); expect(def).not.toContain("gb-fnews");
+    for (const h of ["center", "stacked"]) { const f = home({ layout: h }, {}); expect(f.get("default.hbs") as string).toContain(`gb-hl-${h}`); expect(f.get("assets/css/screen.css") as string).toContain(`.gb-hl-${h} `); }
+    for (const l of ["centered", "columns", "newsletter"]) { const f = home({}, { layout: l }); expect(f.get("default.hbs") as string).toContain(`gb-fl-${l}`); expect(f.get("assets/css/screen.css") as string).toMatch(new RegExp(`\\.gb-fl-${l}[ ,]`)); }
+    expect(() => home({ layout: "diagonal" }, {})).toThrow(); expect(() => home({}, { layout: "huge" })).toThrow();
+  });
+  it("the newsletter footer uses Ghost's own members form (no editor needed) with a labelled input, and escapes its text", () => {
+    const html = home({}, { layout: "newsletter", newsletterTitle: "<b>Join</b>", newsletterText: "{{x}}" }).get("default.hbs") as string;
+    expect(html).toContain('data-members-form="subscribe"'); expect(html).toMatch(/<label class="gb-sr" for="gb-fe-[^"]+">Email<\/label>/); expect(html).not.toContain("<b>Join</b>"); expect(html).not.toContain("{{x}}");
+  });
+});

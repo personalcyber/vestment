@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
+import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 
 const IMAGE_KEYS = new Set(["image", "photo", "avatar"]);
 
@@ -441,7 +442,8 @@ function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<
   return (
     <div className="panel">
       <h2>Design system</h2>
-      <details open><summary>Colors</summary>{color("brand", "Brand")}{color("bg", "Background")}{color("text", "Text")}{color("muted", "Muted")}{color("surface", "Surface")}</details>
+      <details open><summary>Colors</summary>{color("brand", "Brand")}{color("bg", "Background")}{color("text", "Text")}{color("muted", "Muted")}{color("surface", "Surface")}
+        {(() => { const w = contrastWarnings(design as any); return w.length ? <div className="contrast-warn" role="status"><b>Hard to read for some visitors</b><ul>{w.map((x) => <li key={x.id}>{x.message}</li>)}</ul><p className="hint">Darken the text or muted colour, or lighten the background. 4.5:1 is the WCAG AA minimum for normal text.</p></div> : null; })()}</details>
       <details open><summary>Shape & spacing</summary>
         <label>Corner radius ({design.radius}px)<input type="range" min={0} max={32} value={design.radius} onChange={(e) => onChange({ radius: Number(e.target.value) })} /></label>
         <label>Spacing {sel("spacing", ["compact", "normal", "relaxed"])}</label><label>Shadow {sel("shadow", ["none", "soft", "strong"])}</label></details>

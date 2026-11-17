@@ -7,6 +7,7 @@ export { registry, getDef, defaultsFor } from "./registry.ts";
 export { uid, esc, menuUrl, redirectRegex, flattenMenu, parseMenu } from "./util.ts";
 export { describeFields, type FieldInfo } from "./introspect.ts";
 export { TEMPLATES, templateInfos, createFromTemplate, type TemplateInfo } from "./templates.ts";
+export { contrastWarnings, ratio as contrastRatio, type ContrastWarning } from "./contrast.ts";
 export { findSectionFor, missingAlts, altCommands, headingCommands, type AltTarget, type FocusFind, type FocusHit } from "./focus.ts";
 export { fieldNames, type FormField } from "./forms.ts";
 export { imageInfo, type ImgInfo, type ImgKind } from "./imgsize.ts";
