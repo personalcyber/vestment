@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { DateStr, fmt, head, lvl } from "./kit.ts";
+import { DateStr, faqLd, fmt, head, lvl } from "./kit.ts";
 import { PROSE_CSS } from "./blog.ts";
 
 // ---- Doc index ----
@@ -89,7 +89,7 @@ export const faqGroups: SectionDef<typeof FaqGroupsSchema> = {
   type: "faq-groups", label: "FAQ (grouped)", category: "Docs", pages: ["*"], schema: FaqGroupsSchema,
   render(s, ctx, id) {
     const out = s.groups.map((g) => `<section class="gb-fqg"><h3 class="gb-fqg-h">${esc(g.title)}</h3>${g.items.map((i) => `<details class="gb-fqd"><summary>${esc(i.q)}</summary><p>${esc(i.a)}</p></details>`).join("")}</section>`).join("");
-    return wrap("faq-groups", s, ctx, `${head(s, ctx)}<div class="gb-fqgs">${out}</div>`, id);
+    return wrap("faq-groups", s, ctx, `${head(s, ctx)}<div class="gb-fqgs">${out}</div>${ctx.design.seo.faqSchema ? faqLd(s.groups.flatMap((g) => g.items)) : ""}`, id);
   },
   css: `.gb-fqg{min-width:0}.gb-fqgs{max-width:44rem;margin:0 auto;display:grid;gap:2rem}.gb-fqg-h{margin:0 0 .5rem;color:var(--gb-brand)}.gb-fqd{border-bottom:1px solid var(--gb-line);padding:.8rem 0}.gb-fqd summary{cursor:pointer;font-weight:600}.gb-fqd p{margin:.6rem 0 0;color:var(--gb-muted)}`,
 };

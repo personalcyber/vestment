@@ -46,6 +46,13 @@ export const DesignSystem = z.object({
   /** Show the credit line stored with a library image (photographer / source) wherever it is used. */
   showCredits: z.boolean().default(true),
   customCss: z.string().max(50000).default(""),
+  /** Search-engine helpers (FR-SEO-08/10). */
+  seo: z.object({
+    breadcrumbs: z.boolean().default(true),
+    faqSchema: z.boolean().default(true),
+    /** Shipped as robots.txt in the theme when not empty. %SITE_URL% becomes the linked Ghost site's address. */
+    robots: z.string().max(4000).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/, "Plain text only").default(""),
+  }).default({}),
   headCode: z.string().max(20000).default(""),
   footCode: z.string().max(20000).default(""),
 });

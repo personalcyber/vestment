@@ -156,6 +156,16 @@ describe("AI assistant", () => {
     expect((await (await call("GET", `/api/themes/${other.id}`)).json()).theme.name).toBe("Other"); // a smuggled themeId is ignored
     expect((await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.name).toBe("Hijacked"); // the rename landed on the bound theme
   });
+  it("offers the read-only site audit only when the theme is linked to a site, bound to that site", async () => {
+    const { call, theme } = await withLlm(); llmBehave = () => ({ content: "ok" });
+    await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("hi")); expect(llmSeen[0].body.tools.map((t: any) => t.function.name)).not.toContain("run_site_audit");
+    const site = await (await call("POST", "/api/sites", { name: "Blog", ghostUrl, adminKey: ADMIN_KEY })).json(); const linked = await (await call("POST", "/api/themes", { name: "Linked", siteId: site.id })).json();
+    llmSeen.length = 0; llmBehave = (_r, n) => n === 1 ? toolCall("run_site_audit", { siteId: "smuggled-other-site" }) : { content: "audited" };
+    const r = await (await call("POST", `/api/themes/${linked.id}/ai/chat`, messages("check seo"))).json() as any;
+    const audit = llmSeen[0].body.tools.find((t: any) => t.function.name === "run_site_audit"); expect(audit).toBeTruthy(); expect(Object.keys(audit.function.parameters.properties ?? {})).not.toContain("siteId");
+    expect(r.steps.map((x: any) => x.tool)).toContain("run_site_audit"); expect(ghostSeen.some((g) => g.m === "GET")).toBe(true);
+    expect(llmSeen[0].body.tools.map((t: any) => t.function.name)).not.toContain("deploy_theme");
+  });
   it("feeds tool errors back so the model can correct itself; failed batches change nothing", async () => {
     const { call, theme } = await withLlm();
     llmBehave = (r, n) => n === 1 ? toolCall("get_theme", {}) : n === 2 ? toolCall("edit_theme", { commands: [{ op: "updateSection", id: heroIdFrom(r), settings: { titleLevel: 7, title: "SHOULD NOT LAND" } }] }, "c2")

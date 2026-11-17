@@ -13,3 +13,10 @@ export const initials = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w)
 /** The "date tile" (month over day) used by event lists. */
 export const tile = (d: string) => `<time class="gb-tile" datetime="${esc(d)}"><span class="gb-tile-m">${esc(fmt(d, { month: "short" }))}</span><span class="gb-tile-d">${esc(fmt(d, { day: "numeric" }))}</span></time>`;
 export const TILE_CSS = `.gb-tile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:4rem;padding:.5rem .6rem;border-radius:var(--gb-radius);background:var(--gb-brand);color:var(--gb-on-brand);line-height:1.1;flex:none}.gb-tile-m{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}.gb-tile-d{font-size:1.6rem;font-weight:700;font-family:var(--gb-font-h)}`;
+
+/** FAQPage structured data (FR-SEO-08). Built with JSON.stringify so it is always valid JSON; "<" and Handlebars "{{" are neutralised so text can never close the script tag or inject a template expression. */
+export const faqLd = (items: { q: string; a: string }[]): string => {
+  const json = JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: items.filter((i) => i.q.trim() && i.a.trim()).map((i) => ({ "@type": "Question", name: i.q, acceptedAnswer: { "@type": "Answer", text: i.a } })) })
+    .replace(/</g, "\\u003c").replace(/\{\{/g, "{\\u007b").replace(new RegExp(String.fromCharCode(0x2028), "g"), "\\u2028").replace(new RegExp(String.fromCharCode(0x2029), "g"), "\\u2029");
+  return items.length ? `<script type="application/ld+json">${json}</script>` : "";
+};

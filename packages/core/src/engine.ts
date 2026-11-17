@@ -15,8 +15,22 @@ export interface BuildOptions {
   formEndpoint?: string;
   /** Author email for package.json (required by Ghost's validator). */
   authorEmail?: string;
+  /** Address of the linked Ghost site (fills %SITE_URL% in robots.txt). */
+  siteUrl?: string;
 }
 export interface BuildResult { files: Files; warnings: string[] }
+
+/** BreadcrumbList structured data for posts, pages and tag/author pages (FR-SEO-08). Text is HTML-escaped by Handlebars, which is safe inside a script tag. */
+function breadcrumbLd(p: PageType): string {
+  const item = (pos: string, name: string, href: string) => `{"@type":"ListItem","position":${pos},"name":"${name}","item":"${href}"}`;
+  const home = item("1", "{{@site.title}}", "{{@site.url}}"); const abs = `{{url absolute="true"}}`;
+  const wrap = (inner: string) => `\n<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[${inner}]}</script>`;
+  if (p === "post") return `{{#post}}${wrap(`${home}{{#if primary_tag}}{{#primary_tag}},${item("2", "{{name}}", abs)}{{/primary_tag}}{{/if}},${item("{{#if primary_tag}}3{{else}}2{{/if}}", "{{title}}", abs)}`)}{{/post}}`;
+  if (p === "page") return `{{#post}}${wrap(`${home},${item("2", "{{title}}", abs)}`)}{{/post}}`;
+  if (p === "tag") return `{{#tag}}${wrap(`${home},${item("2", "{{name}}", abs)}`)}{{/tag}}`;
+  if (p === "author") return `{{#author}}${wrap(`${home},${item("2", "{{name}}", abs)}`)}{{/author}}`;
+  return "";
+}
 
 const ASSET_RE = /^asset:([a-f0-9]{8,64}\.[a-z0-9]{2,5})$/;
 
@@ -84,7 +98,9 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
       warnings.push(`${p}: no section renders the post body; a Post content section was added automatically.`);
     }
     addCss(css);
-    files.set(PAGE_TEMPLATE[p], `{{!< default}}\n${html}`);
+    files.set(PAGE_TEMPLATE[p], `{{!< default}}\n${html}${theme.design.seo.breadcrumbs ? breadcrumbLd(p) : ""}`);
+    const dead = (html.match(/<a\b[^>]*\bhref="#"[^>]*>/g) ?? []).length;
+    if (dead) warnings.push(`${p}: ${dead} link${dead === 1 ? " still points" : "s still point"} at "#" (a placeholder). Give ${dead === 1 ? "it" : "each"} an address before deploying.`);
     void bodyClass;
   }
 
@@ -126,6 +142,11 @@ ${design.footCode}
   }
   files.set("assets/css/screen.css", `${faces.join("\n")}${faces.length ? "\n" : ""}${baseCss(design)}\n${[...cssParts].join("\n")}\n`);
   files.set("assets/js/main.js", MAIN_JS);
+  // robots.txt (FR-SEO-10): a theme-level file Ghost serves instead of its default.
+  if (design.seo.robots.trim()) {
+    const lines = design.seo.robots.replace(/\r\n?/g, "\n").split("\n").filter((l) => !l.includes("%SITE_URL%") || opts.siteUrl);
+    files.set("robots.txt", lines.join("\n").replace(/%SITE_URL%/g, (opts.siteUrl ?? "").replace(/\/+$/, "")).trimEnd() + "\n");
+  }
   // Brand colour is a Ghost custom setting so it can be changed later in Ghost Admin without the editor (FR-GH-09).
   // It is applied via a tiny inline override so the static CSS file stays cacheable.
   const brandVar = `{{#if @custom.brand_color}}{{@custom.brand_color}}{{else}}${design.brand}{{/if}}`;

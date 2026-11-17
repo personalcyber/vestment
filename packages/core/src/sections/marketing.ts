@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
+import { faqLd } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const Align = z.enum(["left", "center"]).default("center");
@@ -83,8 +84,8 @@ export const faq: SectionDef<typeof FaqSchema> = {
   type: "faq", label: "FAQ", category: "Info", pages: ["*"], schema: FaqSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<details class="gb-faq-item"><summary>${esc(i.q)}</summary><p>${esc(i.a)}</p></details>`).join("");
-    const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: s.items.map((i) => ({ "@type": "Question", name: i.q, acceptedAnswer: { "@type": "Answer", text: i.a } })) }).replace(/</g, "\\u003c").replace(/\{\{/g, "{\\u007b");
-    return wrap("faq", s, ctx, `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${items}<script type="application/ld+json">${ld}</script>`, id);
+    const ld = ctx.design.seo.faqSchema ? faqLd(s.items) : "";
+    return wrap("faq", s, ctx, `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${items}${ld}`, id);
   },
   css: `.gb-faq-item{border-bottom:1px solid var(--gb-line);padding:1rem 0}.gb-faq-item summary{cursor:pointer;font-weight:600}.gb-faq-item p{color:var(--gb-muted);margin:.75rem 0 0}`,
 };

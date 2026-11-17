@@ -45,6 +45,12 @@ describe("form ingest", () => {
     const r = await post(a.settings.formId, { name: "Ada", email: "ada@example.com", guests: "2" }); expect(r.status).toBe(200); expect(await r.json()).toMatchObject({ ok: true, message: expect.stringContaining("on the list") });
     expect(JSON.parse(rows(a.settings.formId)[0].data)).toMatchObject({ guests: "2" }); expect((await post(a.settings.formId, { name: "Ada", email: "not-an-email" })).status).toBe(400);
   });
+  it("exposes entries and waitlist signups through the API, newest-since and typed", async () => {
+    const { add, post, api } = await boot(); const f = await add("waitlist"); const id = f.settings.formId;
+    await post(id, { email: "a@example.com" }); await new Promise((r) => setTimeout(r, 5)); const mid = Date.now(); await new Promise((r) => setTimeout(r, 5)); await post(id, { email: "b@example.com" });
+    const all = await (await api("GET", `/api/v1/forms/${id}/submissions`)).json() as any; expect(all.type).toBe("waitlist"); expect(all.items.map((i: any) => i.data.email)).toEqual(["a@example.com", "b@example.com"]); expect(all.items[0].position).toBe(1);
+    const some = await (await api("GET", `/api/v1/forms/${id}/submissions?since=${mid}`)).json() as any; expect(some.items.map((i: any) => i.data.email)).toEqual(["b@example.com"]);
+  });
   it("accepts JSON, urlencoded and multipart, and answers a plain browser post with a page or a redirect", async () => {
     const { add, post, rows } = await boot(); const id = (await add("form")).settings.formId;
     expect((await post(id, new URLSearchParams(GOOD).toString(), { accept: "text/html" }, "application/x-www-form-urlencoded")).headers.get("content-type")).toContain("text/html");

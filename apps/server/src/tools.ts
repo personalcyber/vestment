@@ -74,11 +74,19 @@ export function buildTools(svc: Services): Tool[] {
 
 /** Tools the in-app assistant may use. It edits ONE theme (id bound by the server) and can never deploy or publish. */
 export const ASSISTANT_TOOLS = ["get_theme", "list_section_types", "edit_theme", "undo_theme", "validate_theme"];
+/** Read-only extras offered only when the theme is linked to a site. */
+export const ASSISTANT_SITE_TOOLS = ["run_site_audit"];
 
 /** Same tool, but with the themeId argument removed and forced to `id`, so a model cannot touch another theme. */
 export function bindTheme(tool: Tool, id: string): Tool {
   if (!("themeId" in tool.schema.shape)) return tool;
   return { ...tool, schema: tool.schema.omit({ themeId: true } as any), run: (a, by) => tool.run({ ...a, themeId: id }, by) };
+}
+
+/** Same idea for the site: the assistant can only look at the site its theme is linked to. */
+export function bindSite(tool: Tool, id: string): Tool {
+  if (!("siteId" in tool.schema.shape)) return tool;
+  return { ...tool, schema: tool.schema.omit({ siteId: true } as any), run: (a, by) => tool.run({ ...a, siteId: id }, by) };
 }
 
 /** JSON Schema for an LLM / MCP client. */

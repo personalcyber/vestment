@@ -378,3 +378,37 @@ describe("embeds and media in the newer sections", () => {
     expect(home("price-list", { items: [{ group: "<b>g</b>", name: "<img src=x onerror=1>", text: "", price: "$1" }] })).not.toContain("<img src=x");
   });
 });
+
+describe("SEO helpers (FR-SEO-08/10)", () => {
+  const ld = (html: string) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  it("adds BreadcrumbList structured data to posts, pages, tag and author pages only, and can be turned off", () => {
+    const t = createTheme("S", "s");
+    for (const [page, names] of [["post", ["My Publication", "Updates", "Welcome to the new site"]], ["page", ["My Publication", "Welcome to the new site"]], ["tag", ["My Publication", "Updates"]], ["author", ["My Publication", "Alex Rivera"]]] as const) {
+      const b = ld(renderPage(t, page)).find((x) => x["@type"] === "BreadcrumbList"); expect(b, page).toBeTruthy(); expect(b.itemListElement.map((i: any) => i.name), page).toEqual(names); expect(b.itemListElement.map((i: any) => i.position)).toEqual(names.map((_, i) => i + 1));
+    }
+    for (const page of ["home", "posts", "error"] as const) expect(ld(renderPage(t, page)).some((x) => x["@type"] === "BreadcrumbList"), page).toBe(false);
+    const off = applyCommand(t, { op: "updateDesign", patch: { seo: { breadcrumbs: false } } }); expect(ld(renderPage(off, "post")).some((x) => x["@type"] === "BreadcrumbList")).toBe(false);
+  });
+  it("FAQ sections emit valid FAQPage data that text cannot break out of, unless switched off", () => {
+    let t = createTheme("S", "s");
+    t = applyCommand(t, { op: "addSection", page: "home", type: "faq", settings: { items: [{ q: "Is </script><b>x</b> ok?", a: 'Yes, "quoted" {{lookup}} text' }] } });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "faq-groups", settings: { groups: [{ title: "G", items: [{ q: "Q2", a: "A2" }] }] } });
+    const html = (buildTheme(t).files.get("home.hbs") as string); expect(html).not.toContain("</script><b>"); expect(html).not.toContain("{{lookup}}");
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1])); expect(blocks).toHaveLength(2);
+    expect(blocks[0].mainEntity[0]).toMatchObject({ name: "Is </script><b>x</b> ok?", acceptedAnswer: { text: 'Yes, "quoted" {{lookup}} text' } }); expect(blocks[1].mainEntity[0].name).toBe("Q2");
+    const off = applyCommand(t, { op: "updateDesign", patch: { seo: { faqSchema: false } } }); expect(buildTheme(off).files.get("home.hbs") as string).not.toContain("FAQPage");
+  });
+  it("ships robots.txt only when set, fills the site address, and drops the sitemap line when there is no site", () => {
+    const robots = "User-agent: *\nSitemap: %SITE_URL%/sitemap.xml\nDisallow: /ghost/";
+    const t = applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { seo: { robots } } });
+    expect(buildTheme(createTheme("S", "s")).files.has("robots.txt")).toBe(false);
+    expect(buildTheme(t, { siteUrl: "https://blog.example.com/" }).files.get("robots.txt")).toBe("User-agent: *\nSitemap: https://blog.example.com/sitemap.xml\nDisallow: /ghost/\n");
+    expect(buildTheme(t).files.get("robots.txt")).toBe("User-agent: *\nDisallow: /ghost/\n");
+    expect(() => applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { seo: { robots: "bad\u0000text" } } })).toThrow();
+  });
+  it("warns about links that still point at a placeholder #", () => {
+    let t = createTheme("S", "s"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero", settings: { primaryLabel: "Go", primaryUrl: "" } });
+    expect(buildTheme(t).warnings.join(" ")).toMatch(/home: 1 link still points at "#"/);
+    t = applyCommand(t, { op: "updateSection", id: t.pages.home.filter((x) => x.type === "hero").pop()!.id, settings: { primaryUrl: "/real/" } }); expect(buildTheme(t).warnings.join(" ")).not.toMatch(/still point/);
+  });
+});

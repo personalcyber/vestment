@@ -31,6 +31,12 @@ describe("theme validator gate", () => {
     expect(() => applyCommand(t, { op: "updateDesign", patch: { fonts: [{ family: "x", file: "asset:../../etc.woff2" }] } })).toThrow();
     expect(() => applyCommand(t, { op: "updateDesign", patch: { fontBody: "x}</style><script>" } })).toThrow();
   });
+  it("passes Ghost's validator with robots.txt, breadcrumbs and FAQ data in place", async () => {
+    let t = applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { seo: { robots: "User-agent: *\nSitemap: %SITE_URL%/sitemap.xml" } } });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "faq-groups", settings: {} });
+    const { files } = buildTheme(t, { siteUrl: "https://blog.example.com" }); expect(files.has("robots.txt")).toBe(true);
+    expect((await validateTheme(files)).errors).toEqual([]);
+  });
   it("stays valid when sections are removed (post body guaranteed)", async () => {
     let t = createTheme("X", "x");
     for (const s of [...t.pages.post]) t = applyCommand(t, { op: "removeSection", page: "post", id: s.id });

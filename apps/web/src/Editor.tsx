@@ -436,6 +436,12 @@ function DesignPanel({ design, onChange }: { design: Record<string, any>; onChan
         <label>Body<input defaultValue={design.fontBody} onBlur={(e) => onChange({ fontBody: e.target.value })} /></label>
         <FontUploads design={design} onChange={onChange} />
         <p className="hint">Ghost Admin's own font pickers (Design → Brand) override these when the site owner chooses a font there.</p></details>
+      <details><summary>SEO</summary>
+        <label className="check"><input type="checkbox" checked={design.seo?.breadcrumbs ?? true} onChange={(e) => onChange({ seo: { ...design.seo, breadcrumbs: e.target.checked } })} /> Breadcrumb data on posts, pages and tag pages</label>
+        <label className="check"><input type="checkbox" checked={design.seo?.faqSchema ?? true} onChange={(e) => onChange({ seo: { ...design.seo, faqSchema: e.target.checked } })} /> FAQ data from FAQ sections</label>
+        <label>robots.txt<textarea key={design.seo?.robots ?? ""} rows={6} spellCheck={false} placeholder="Leave empty to keep Ghost's own robots.txt" defaultValue={design.seo?.robots ?? ""} onBlur={(e) => e.target.value !== (design.seo?.robots ?? "") && onChange({ seo: { ...design.seo, robots: e.target.value } })} /></label>
+        <button className="link" onClick={() => onChange({ seo: { ...design.seo, robots: "User-agent: *\nSitemap: %SITE_URL%/sitemap.xml\nDisallow: /ghost/\nDisallow: /email/\nDisallow: /r/" } })}>Insert Ghost's usual rules</button>
+        <p className="hint">A robots.txt here replaces Ghost's own. <code>%SITE_URL%</code> becomes your site's address when the theme is built.</p></details>
       <details><summary>Buttons</summary>
         <label>Size<select value={design.button.size} onChange={(e) => btn({ size: e.target.value })}>{["sm", "md", "lg"].map((o) => <option key={o}>{o}</option>)}</select></label>
         <label>Hover<select value={design.button.hover} onChange={(e) => btn({ hover: e.target.value })}>{["none", "lift", "zoom", "invert"].map((o) => <option key={o}>{o}</option>)}</select></label>

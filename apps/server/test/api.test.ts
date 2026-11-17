@@ -425,4 +425,32 @@ describe("dashboard thumbnails", () => {
     expect(thumb.status).toBe(200); expect(th).not.toMatch(/<script\b(?![^>]*ld\+json)/); expect(thumb.headers.get("content-security-policy")).not.toContain("script-src"); expect(th).toContain("gb-hero-title");
     const full = await req("GET", `/api/themes/${t.id}/preview/home`); expect(await full.text()).toMatch(/<script/); expect(full.headers.get("content-security-policy")).toContain("script-src 'self'");
   });
+  it("public API v2: every tool is a REST call, OpenAPI is generated from the registry, menu links and signups are fetchable", async () => {
+    const { req, setCookie } = setup();
+    const { apiToken } = await (await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" })).json();
+    const site = await (await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    setCookie(""); const h = { authorization: `Bearer ${apiToken}` };
+    // tools over REST: authenticated, validated, and unknown tools are 404
+    expect((await req("POST", "/api/v1/tools/list_templates", {})).status).toBe(401);
+    const tpl = await (await req("POST", "/api/v1/tools/list_templates", {}, h)).json() as any; expect(tpl.result.map((t: any) => t.id)).toContain("blank");
+    const made = await (await req("POST", "/api/v1/tools/create_theme", { name: "Via REST", template: "blank" }, h)).json() as any; expect(made.result.id).toBeTruthy();
+    const bad = await req("POST", "/api/v1/tools/edit_theme", { themeId: made.result.id, commands: [{ op: "addSection", page: "home", type: "hero", settings: { primaryIcon: "<script>" } }] }, h); expect(bad.status).toBe(400);
+    const missing = await req("POST", "/api/v1/tools/get_theme", {}, h); expect(missing.status).toBe(400); expect(((await missing.json()) as any).error).toMatch(/themeId/);
+    expect((await req("POST", "/api/v1/tools/nope", {}, h)).status).toBe(404);
+    // OpenAPI lists every tool with its JSON schema, plus the REST-only endpoints
+    const oa = await (await req("GET", "/api/v1/openapi.json", undefined, h)).json() as any;
+    expect(oa.paths["/api/v1/tools/edit_theme"].post.requestBody.content["application/json"].schema.properties).toHaveProperty("commands"); expect(oa.paths["/api/v1/tools/deploy_theme"].post["x-destructive"]).toBe(true);
+    expect(oa.paths).toHaveProperty("/api/v1/sites/{id}/menu-links"); expect(oa.paths).toHaveProperty("/api/v1/forms/{formId}/submissions");
+    // add a menu link: appended to the live menu, dropdowns use the "- " convention, duplicates and unsafe URLs refused
+    received.length = 0;
+    const add = await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Docs", url: "docs.example.com" }, h); expect(add.status).toBe(201);
+    const put = received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))!; const nav = JSON.parse(put.body.settings[0].value); expect(put.body.settings[0].key).toBe("navigation");
+    expect(nav).toEqual([{ label: "Real Nav", url: "http://x/real/" }, { label: "Docs", url: "https://docs.example.com" }]);
+    await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Sub", url: "/sub/", dropdown: true }, h); expect(JSON.parse(received.filter((r) => r.method === "PUT" && r.path?.includes("/settings/")).pop()!.body.settings[0].value).pop().label).toBe("- Sub");
+    expect(((await (await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Real Nav", url: "http://x/real/" }, h)).json()) as any).added).toBe(false);
+    expect((await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Bad", url: "javascript:alert(1)" }, h)).status).toBe(400);
+    // fetch entries
+    const fid = "f_" + "a".repeat(20); expect(((await (await req("GET", `/api/v1/forms/${fid}/submissions`, undefined, h)).json()) as any).items).toEqual([]);
+    expect((await req("GET", "/api/v1/forms/not-a-form/submissions", undefined, h)).status).toBe(404); expect((await req("GET", `/api/v1/forms/${fid}/submissions`)).status).toBe(401);
+  });
 });
