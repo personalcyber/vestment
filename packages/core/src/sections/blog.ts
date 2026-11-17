@@ -8,6 +8,8 @@ const FeedSchema = Common.extend({
   title: z.string().default(""),
   layout: z.enum(["grid", "list"]).default("grid"),
   columns: z.union([z.literal(2), z.literal(3)]).default(3), cardImage: CardImg,
+  /** How many posts to show on the home page (there Ghost gives the template no post list, so the section fetches the latest itself, and has no page links). */
+  limit: z.number().int().min(1).max(24).default(6),
   showImage: z.boolean().default(true), showExcerpt: z.boolean().default(true),
   showAuthor: z.boolean().default(true), showDate: z.boolean().default(true),
   /** The post's main tag as a pill painted with the tag's own colour in Ghost, and the tag's image as a small round icon on the post picture (FR-GH-05). */
@@ -25,7 +27,10 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
     const pag = s.pagination === "pages" ? `<nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav>`
       : s.pagination === "none" ? ""
       : `{{#if pagination.next}}<div class="gb-more-wrap"><button type="button" class="gb-btn gb-loadmore" data-gb-more data-next="{{page_url pagination.next}}"${s.pagination === "infinite" ? " data-infinite" : ""} hidden>${esc(ctx.t("Load more"))}</button><noscript><nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav></noscript></div>{{/if}}`;
-    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"} ${ciClass(s, ctx)}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>${pag}`, id);
+    // On the home page Ghost's static "/" route gives the template no `posts` (only the /blog/ collection and tag/author pages have them), so fetch the latest posts directly.
+    const list = `<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"} ${ciClass(s, ctx)}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>`;
+    const body = ctx.page === "home" ? `{{#get "posts" limit="${s.limit}" include="authors,tags"}}${list}{{/get}}` : `${list}${pag}`;
+    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}${body}`, id);
   },
   css: `.gb-post-media{position:relative;display:block}.gb-tagicon{position:absolute;top:.6rem;inset-inline-start:.6rem;width:2rem;height:2rem;border-radius:50%;overflow:hidden;background:var(--gb-bg);border:2px solid var(--gb-bg);box-shadow:0 1px 4px rgba(0,0,0,.3)}.gb-tagicon img{display:block;width:100%;height:100%;object-fit:cover}.gb-post .gb-post-tag{margin:.9rem 1.25rem 0}.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
 .gb-post .gb-post-title,.gb-post .gb-post-excerpt,.gb-post .gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
