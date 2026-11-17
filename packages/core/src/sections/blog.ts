@@ -45,6 +45,10 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
 const PostHeaderSchema = Common.extend({
   showTags: z.boolean().default(true), showAuthor: z.boolean().default(true), showImage: z.boolean().default(true),
   align: z.enum(["left", "center"]).default("left"),
+  layout: z.enum(["classic", "image-top", "split", "cover", "card", "minimal"]).default("classic").describe("classic: text, then the picture. image-top: the picture first. split: text beside the picture. cover: the picture behind the title. card: the title on a card over the picture's lower edge. minimal: title only, no picture."),
+  imageShape: z.enum(["wide", "cinema", "standard"]).default("wide").describe("Picture proportions (classic, image-top, card): wide 16:9, cinema 21:9, standard 3:2."),
+  coverHeight: z.enum(["medium", "large", "full"]).default("large").describe("Cover layout: how tall the picture area is."),
+  overlay: z.number().int().min(0).max(90).default(60).describe("Cover layout: darkening over the picture so the title stays readable."),
   breadcrumbs: z.boolean().default(true),
   tagStyle: z.enum(["eyebrow", "pill"]).default("eyebrow").describe("eyebrow: small coloured text. pill: a rounded label painted in the tag's own colour from Ghost's tag settings."),
   tagIcon: z.boolean().default(false).describe("Show the tag's picture (set in Ghost) as a small round icon beside its name."),
@@ -52,18 +56,29 @@ const PostHeaderSchema = Common.extend({
 export const postHeader: SectionDef<typeof PostHeaderSchema> = {
   type: "post-header", label: "Post header", category: "Post", pages: ["post", "page"], schema: PostHeaderSchema,
   render(s, ctx, id) {
-    const inner = `<header class="gb-post-header gb-align-${s.align}">
-${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></nav>` : ""}
-${s.showTags ? (s.tagStyle === "pill" ? `<p class="gb-ph-tag">${tagPill(s.tagIcon)}</p>` : `{{#primary_tag}}<a class="gb-eyebrow gb-ph-eb${s.tagIcon ? " gb-ph-eb-i" : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagIcon ? `{{#if feature_image}}<img class="gb-ph-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/primary_tag}}`) : ""}
-<h1 class="gb-hero-title">{{title}}</h1>
-<p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} <a href="{{url}}">{{name}}</a>{{/primary_author}} · ` : ""}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>{{#if reading_time}} · {{reading_time}}{{/if}}</p>
-${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" ${responsiveSrc("feature_image", "(min-width:1240px) 1200px, 100vw", "l")} alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" width="1200" height="675" fetchpriority="high">{{/if}}` : ""}
-</header>`;
+    const L = s.layout; const showImg = s.showImage && L !== "minimal";
+    const tag = s.showTags ? (s.tagStyle === "pill" ? `<p class="gb-ph-tag">${tagPill(s.tagIcon)}</p>` : `{{#primary_tag}}<a class="gb-eyebrow gb-ph-eb${s.tagIcon ? " gb-ph-eb-i" : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagIcon ? `{{#if feature_image}}<img class="gb-ph-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/primary_tag}}`) : "";
+    const text = `<div class="gb-ph-text">${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></nav>` : ""}${tag}<h1 class="gb-hero-title">{{title}}</h1><p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} <a href="{{url}}">{{name}}</a>{{/primary_author}} · ` : ""}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>{{#if reading_time}} · {{reading_time}}{{/if}}</p></div>`;
+    const alt = `alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}"`;
+    const img = showImg ? `{{#if feature_image}}<img class="gb-hero-img gb-phs-${s.imageShape}" ${responsiveSrc("feature_image", L === "split" ? "(min-width:720px) 50vw, 100vw" : "(min-width:1240px) 1200px, 100vw", "l")} ${alt} width="1200" height="675" fetchpriority="high">{{/if}}` : "";
+    const cls = `gb-post-header gb-align-${s.align} gb-phl-${L}`;
+    let inner: string;
+    if (L === "image-top") inner = `<header class="${cls}">${img}${text}</header>`;
+    else if (L === "split") inner = `<header class="${cls}"><div class="gb-ph-grid">${text}<div class="gb-ph-media">${img}</div></div></header>`;
+    else if (L === "card") inner = `<header class="${cls}"><div class="gb-ph-media">${img}</div><div class="gb-ph-cardbox">${text}</div></header>`;
+    else if (L === "cover") inner = `<header class="${cls} gb-ph-ch-${s.coverHeight} {{#if feature_image}}gb-bg-image gb-has-bgm{{else}}gb-bg-brand{{/if}}" style="--gb-brand:#111111;--gb-on-brand:#ffffff;--gb-ov:${s.overlay / 100}">${showImg ? `{{#if feature_image}}<div class="gb-bgm" aria-hidden="true"><img class="gb-bgm-img" ${responsiveSrc("feature_image", "100vw", "xl")} alt="" width="1600" height="900" fetchpriority="high"><div class="gb-bgm-shade"></div></div>{{/if}}` : ""}<div class="gb-ph-cover-in">${text}</div></header>`;
+    else inner = `<header class="${cls}">${text}${img}</header>`;
     // On Ghost pages, honour the editor's "show title and feature image" setting (gscan GS110).
     const body = ctx.page === "page" ? `{{#if @page.show_title_and_feature_image}}${inner}{{/if}}` : inner;
     return wrap("post-header", s, ctx, `{{#post}}${body}{{/post}}`, id);
   },
-  css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-left .gb-eyebrow{display:block}.gb-ph-tag{margin:0 0 .75rem}.gb-align-left .gb-eyebrow.gb-ph-eb,.gb-ph-eb{display:inline-flex;align-items:center;gap:.4rem;color:var(--gb-link)}.gb-ph-eb::before{content:"";flex:none;width:.55rem;height:.55rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand))}.gb-ph-eb-i::before{display:none}.gb-ph-ico{width:20px;height:20px;border-radius:50%;object-fit:cover}`,
+  css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-left .gb-eyebrow{display:block}.gb-ph-tag{margin:0 0 .75rem}.gb-align-left .gb-eyebrow.gb-ph-eb,.gb-ph-eb{display:inline-flex;align-items:center;gap:.4rem;color:var(--gb-link)}.gb-ph-eb::before{content:"";flex:none;width:.55rem;height:.55rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand))}.gb-ph-eb-i::before{display:none}.gb-ph-ico{width:20px;height:20px;border-radius:50%;object-fit:cover}
+.gb-phl-classic{padding-block:2rem}.gb-post-header .gb-hero-img{display:block;width:100%;object-fit:cover}.gb-phs-wide{aspect-ratio:16/9}.gb-phs-cinema{aspect-ratio:21/9}.gb-phs-standard{aspect-ratio:3/2}
+.gb-phl-image-top{padding-block-start:0}.gb-phl-image-top .gb-hero-img{margin-block-end:1.5rem}
+.gb-ph-grid{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:center}.gb-ph-text{min-width:0}.gb-phl-split .gb-hero-img{aspect-ratio:4/3}@media(max-width:720px){.gb-ph-grid{grid-template-columns:1fr;gap:1.25rem}}
+.gb-phl-card .gb-ph-cardbox{position:relative;margin-block-start:-4.5rem;margin-inline:auto;max-width:44rem;padding:1.5rem 1.75rem;background:var(--gb-bg);border:1px solid var(--gb-line);border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-phl-card .gb-ph-cardbox .gb-meta{margin-block-end:0}.gb-phl-card .gb-hero-img{border-radius:var(--gb-radius)}
+.gb-phl-cover{display:grid;align-items:end;padding:0;border-radius:var(--gb-radius);overflow:hidden}.gb-ph-ch-medium{min-height:22rem}.gb-ph-ch-large{min-height:34rem}.gb-ph-ch-full{min-height:min(100vh,56rem)}.gb-ph-cover-in{width:100%;padding:4rem 1.5rem 2.25rem}.gb-phl-cover .gb-crumbs a{color:inherit}.gb-phl-cover .gb-meta{color:inherit;margin-block-end:0}.gb-phl-cover.gb-align-center .gb-ph-cover-in{text-align:center}
+.gb-phl-minimal{padding-block:1rem}.gb-phl-minimal .gb-hero-title{font-size:clamp(1.8rem,4vw,2.6rem)}`,
 };
 
 /** Prose + code-block styles, shared by every section that renders a post body (identical text is emitted once). */
