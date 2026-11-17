@@ -188,7 +188,8 @@ ${design.footCode}
   const brandVar = `{{#if @custom.brand_color}}{{@custom.brand_color}}{{else}}${design.brand}{{/if}}`;
   const def = files.get("default.hbs") as string;
   // Ghost's {{ghost_head}} already adds the favicon <link>; add the Apple touch icon and the browser UI colour from the brand.
-  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}`;
+  const ic = design.icons;
+  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
   files.set("default.hbs", def.replace("{{ghost_head}}", `${design.consent.enabled && !opts.preview ? CONSENT_DEFAULT + "\n" : ""}<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n{{ghost_head}}`));
 
   // Images travel with the theme (FR-IMG-06 / NFR-02).
@@ -209,7 +210,13 @@ ${design.footCode}
   // llms.txt (FR-SEO-09): a plain-text map of the site, with each page's own words, for AI search engines. Served by a custom route.
   const llms = design.seo.llms;
   if (llms) files.set("llms.hbs", `# {{@site.title}}\n\n{{#if @site.description}}> {{{@site.description}}}\n\n{{/if}}## Pages\n\n{{#get "pages" limit="all" fields="title,url,excerpt"}}{{#foreach pages}}### {{{title}}}\n{{url absolute="true"}}\n\n{{{excerpt words="80"}}}\n\n{{/foreach}}{{/get}}## Posts\n\n{{#get "posts" limit="100" fields="title,url,excerpt"}}{{#foreach posts}}- [{{{title}}}]({{url absolute="true"}}){{#if excerpt}}: {{{excerpt words="30"}}}{{/if}}\n{{/foreach}}{{/get}}`);
-  files.set("routes.yaml", `routes:\n  /:\n    template: home\n${llms ? "  /llms.txt/:\n    template: llms\n    content_type: text/plain\n" : ""}\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
+  if (design.icons.svg === "monogram") {
+    const letter = (design.icons.letter.trim() || theme.name.trim().slice(0, 1) || "G").toUpperCase().replace(/[<>&"']/g, ""); const fill = design.brand, ink = onBrandColor(design.brand);
+    files.set("assets/icon.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="14" fill="${fill}"/><text x="32" y="32" text-anchor="middle" dominant-baseline="central" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="${letter.length > 1 ? 28 : 36}" font-weight="700" fill="${ink}">${letter}</text></svg>\n`);
+  }
+  // Web app manifest (FR-GH-08): served by a custom route so it can use the site's own title, description and icon. Values are HTML-escaped by Handlebars, which keeps the JSON valid.
+  if (design.icons.webManifest) files.set("manifest.hbs", `{"name":"{{@site.title}}","short_name":"{{@site.title}}","description":"{{@site.description}}","start_url":"/","display":"browser","background_color":"${design.bg}","theme_color":"{{#if @custom.brand_color}}{{@custom.brand_color}}{{else}}${design.brand}{{/if}}"{{#if @site.icon}},"icons":[{"src":"{{@site.icon}}","sizes":"512x512","type":"image/png","purpose":"any"}]{{/if}} }`);
+  files.set("routes.yaml", `routes:\n  /:\n    template: home\n${llms ? "  /llms.txt/:\n    template: llms\n    content_type: text/plain\n" : ""}${design.icons.webManifest ? "  /site.webmanifest/:\n    template: manifest\n    content_type: application/manifest+json\n" : ""}\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
   return { files, warnings };
 }
 

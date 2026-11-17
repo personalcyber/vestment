@@ -686,7 +686,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const staffToken = (siteId: string) => { const r = one("SELECT staff_token_enc FROM sites WHERE id=?", siteId); return r?.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${siteId}:staff`) : undefined; };
 
   /** Validates preconditions synchronously (so the caller gets a clear error), then runs the pipeline in the background. */
-  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string, applyRoutes = false) => {
+  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string, applyRoutes = false, createPages = false) => {
     const { row, doc } = loadTheme(themeId); const slug = doc.slug;
     const sid = siteId ?? row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
     const c = conn(sid);
@@ -698,7 +698,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       if (live && live.name !== slug) throw new HttpError(409, JSON.stringify({ code: "live_theme", liveTheme: live.name, message: `“${live.name}” is live on this site. Deploying will replace it.` }));
     }
     const did = uid();
-    const names = ["saving", "building", "validating", "uploading", "activating", "menu", "redirects", "routes", "settings"];
+    const names = ["saving", "building", "validating", "uploading", "activating", "menu", "redirects", "routes", "pages", "settings"];
     const steps: Step[] = names.map((name) => ({ name, status: "pending" as const }));
     const save = (status: string, error?: string) => run("INSERT OR REPLACE INTO deploys(id,theme_id,site_id,status,steps,error,created) VALUES(?,?,?,?,?,?,?)", did, themeId, sid, status, JSON.stringify(steps), error ?? null, now());
     const stepOf = (n: string) => steps.find((x) => x.name === n)!;
@@ -733,7 +733,25 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
           const prev = await ghost.getRoutes(c); if (prev !== undefined) kvSet(`routes_backup:${sid}`, JSON.stringify({ yaml: prev, at: now() }));
           await ghost.uploadRoutes(c, String(built!.files.get("routes.yaml")));
           stepOf("routes").note = prev !== undefined ? "Previous routes saved as a backup" : undefined;
+          // First time the /blog/ collection goes live and this theme doesn't manage the menu: add a "Blog" link so the posts list is reachable (FR-GH-07). Once per site.
+          if (!doc.menu && !kvGet(`blog_link:${sid}`)) {
+            const nav = await readMenu(sid, "navigation");
+            if (!nav.some((n) => /^\/?blog\/?$/i.test(n.url.replace(/^https?:\/\/[^/]+/i, "")))) { nav.push({ label: "Blog", url: "/blog/" }); await ghost.putSettings(c, { navigation: JSON.stringify(nav) }, staffToken(sid)); stepOf("routes").note = (stepOf("routes").note ? stepOf("routes").note + ". " : "") + "Added a Blog link to the menu"; }
+            kvSet(`blog_link:${sid}`, "1");
+          }
         }, false); else skip("routes", "Not requested (it replaces the site's routing settings)");
+        // A Ghost page for each custom template, so the design is reachable straight away (FR-GH-07/08). An existing page (for example Ghost's sample About page) keeps its content and just takes the template when it has none.
+        const tpls = Object.entries(doc.customTemplates);
+        if (createPages && tpls.length) await stepRun("pages", async () => {
+          let created = 0, applied = 0, left = 0;
+          for (const [tslug, meta] of tpls) {
+            const existing = await ghost.findBySlug(c, "pages", tslug);
+            if (!existing) { await ghost.createPage(c, { title: meta.name, slug: tslug, html: "<p>Edit this page in Ghost to add your content.</p>", custom_template: `custom-${tslug}` }); created++; }
+            else if (!existing.custom_template) { await ghost.updateEntity(c, "pages", existing, { custom_template: `custom-${tslug}` }); applied++; }
+            else left++;
+          }
+          stepOf("pages").note = `${created} created, ${applied} existing page${applied === 1 ? "" : "s"} switched to the template${left ? `, ${left} already had a template (left alone)` : ""}`;
+        }, false); else skip("pages", tpls.length ? "Not requested" : "No custom templates");
         // Brand colour → Ghost accent colour. Best effort: failure never fails the deploy.
         await stepRun("settings", async () => { await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid)); }, false);
         const failedSoft = steps.some((s) => s.status === "failed");
@@ -744,11 +762,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     };
     return { id: did, done: pipeline() };
   };
-  const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), applyRoutes: z.boolean().default(false), wait: z.boolean().default(true) });
+  const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), applyRoutes: z.boolean().default(false), createPages: z.boolean().default(false), wait: z.boolean().default(true) });
   const deployView = (r: Row) => ({ id: r.id, themeId: r.theme_id, siteId: r.site_id, status: r.status, steps: JSON.parse(r.steps), error: r.error, created: r.created });
   const handleDeploy = async (c: Context) => {
     const b = DeployIn.parse(await c.req.json().catch(() => ({})));
-    const d = await startDeploy(c.req.param("id")!, b.siteId, b.activate, b.confirmReplace, actor(c), b.applyRoutes);
+    const d = await startDeploy(c.req.param("id")!, b.siteId, b.activate, b.confirmReplace, actor(c), b.applyRoutes, b.createPages);
     if (!b.wait) { d.done.catch(() => {}); return c.json(deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!), 202); }
     await d.done;
     const v = deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!);
@@ -791,7 +809,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     applyCommands: (id, cmds, by) => applyCommands(id, cmds, by),
     undo: undoTheme,
     validate: validateById,
-    deploy: async (id, o, by) => { try { const d = await startDeploy(id, o.siteId, o.activate, o.confirmReplace, by); await d.done; return deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!); } catch (e) { throw readable(e); } },
+    deploy: async (id, o, by) => { try { const d = await startDeploy(id, o.siteId, o.activate, o.confirmReplace, by, false, !!o.createPages); await d.done; return deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!); } catch (e) { throw readable(e); } },
     runSpeedTest: async (sid, strategy) => speedFor(sid, strategy),
     getSiteSettings: async (sid) => {
       const st = await ghost.settings(conn(sid)); const get = (k: string) => { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; return typeof v === "string" ? v : ""; };

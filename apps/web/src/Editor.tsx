@@ -23,7 +23,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [sel, setSel] = useState<Selection>({ kind: "design" });
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [report, setReport] = useState<Report | null>(null);
-  const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
+  const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; createPages?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
   const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
   const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
   const [help, setHelp] = useState(false);
@@ -152,7 +152,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const runDeploy = async (confirmReplace = false) => {
     setDeploy((d) => ({ ...d, running: true, steps: [], error: undefined, liveTheme: undefined, warn: false, done: false }));
     try {
-      let v = await api.post<{ id: string; steps: Step[]; status: string; error?: string }>(`/api/themes/${themeId}/deploy`, { siteId: deploy.siteId || undefined, activate: deploy.activate, applyRoutes: !!deploy.applyRoutes, confirmReplace, wait: false });
+      let v = await api.post<{ id: string; steps: Step[]; status: string; error?: string }>(`/api/themes/${themeId}/deploy`, { siteId: deploy.siteId || undefined, activate: deploy.activate, applyRoutes: !!deploy.applyRoutes, createPages: !!deploy.createPages, confirmReplace, wait: false });
       // The deploy runs in the background: keep editing while we poll its steps.
       while (v.status === "running") {
         setDeploy((d) => ({ ...d, steps: v.steps }));
@@ -303,6 +303,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             <h2>Deploy to Ghost</h2>
             <label>Site<select value={deploy.siteId} onChange={(e) => setDeploy((d) => ({ ...d, siteId: e.target.value }))}><option value="">—</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.ghostUrl})</option>)}</select></label>
             <label className="check"><input type="checkbox" checked={deploy.activate} onChange={(e) => setDeploy((d) => ({ ...d, activate: e.target.checked }))} /> Activate after upload (replaces the live theme)</label>
+            {customs.length > 0 && <label className="check"><input type="checkbox" checked={!!deploy.createPages} onChange={(e) => setDeploy((d) => ({ ...d, createPages: e.target.checked }))} /> Create a published Ghost page for each custom template ({customs.map(([, m]) => m.name).join(", ")}). An existing page with the same address (like Ghost's sample About page) keeps its content and takes the template if it has none.</label>}
             <label className="check"><input type="checkbox" checked={!!deploy.applyRoutes} onChange={(e) => setDeploy((d) => ({ ...d, applyRoutes: e.target.checked }))} /> Also apply this theme's routes (adds /blog/). Replaces the site's routing settings; the old file is backed up.</label>
             {deploy.liveTheme !== undefined && <p className="error">“{deploy.liveTheme}” is the live theme on this site. Deploying will replace it.</p>}
             <ol className="steps">{deploy.steps.map((s) => <li key={s.name} className={s.status}>{s.status === "done" ? "✓" : s.status === "failed" ? "✗" : s.status === "skipped" ? "–" : s.status === "running" ? "…" : "•"} {s.name}{s.ms !== undefined ? ` (${s.ms} ms)` : ""}{s.note ? ` — ${s.note}` : ""}</li>)}</ol>
@@ -475,6 +476,12 @@ function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<
         <label>robots.txt<textarea key={design.seo?.robots ?? ""} rows={6} spellCheck={false} placeholder="Leave empty to keep Ghost's own robots.txt" defaultValue={design.seo?.robots ?? ""} onBlur={(e) => e.target.value !== (design.seo?.robots ?? "") && onChange({ seo: { ...design.seo, robots: e.target.value } })} /></label>
         <button className="link" onClick={() => onChange({ seo: { ...design.seo, robots: "User-agent: *\nSitemap: %SITE_URL%/sitemap.xml\nDisallow: /ghost/\nDisallow: /email/\nDisallow: /r/" } })}>Insert Ghost's usual rules</button>
         <p className="hint">A robots.txt here replaces Ghost's own. <code>%SITE_URL%</code> becomes your site's address when the theme is built.</p></details>
+      <details><summary>Site icons</summary>
+        <p className="hint">Ghost already makes the favicon and Apple touch icon from your publication icon (upload at least 512×512 in <i>Ghost settings</i>) and the theme sets the browser colour from the brand.</p>
+        <label className="check"><input type="checkbox" checked={!!design.icons?.webManifest} onChange={(e) => onChange({ icons: { ...design.icons, webManifest: e.target.checked } })} /> Web app manifest (/site.webmanifest: name, colours and icon)</label>
+        {design.icons?.webManifest && <p className="hint">Needs the routes file: tick “Also apply this theme’s routes” when you deploy.</p>}
+        <label className="check"><input type="checkbox" checked={design.icons?.svg === "monogram"} onChange={(e) => onChange({ icons: { ...design.icons, svg: e.target.checked ? "monogram" : "off" } })} /> SVG icon: letters on the brand colour (replaces your publication icon in browsers that prefer SVG)</label>
+        {design.icons?.svg === "monogram" && <label>Letters (1–2, blank = first letter of the theme name)<input maxLength={2} defaultValue={design.icons?.letter ?? ""} onBlur={(e) => onChange({ icons: { ...design.icons, letter: e.target.value.replace(/[<>&"'\\]/g, "") } })} /></label>}</details>
       <details><summary>Cookie consent</summary>
         <label className="check"><input type="checkbox" checked={!!design.consent?.enabled} onChange={(e) => onChange({ consent: { ...design.consent, enabled: e.target.checked } })} /> Ask visitors before analytics or ad cookies (Google Consent Mode v2)</label>
         {design.consent?.enabled && <>

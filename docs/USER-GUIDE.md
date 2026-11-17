@@ -171,6 +171,9 @@ It needs a model: the default is a local [Ollama](https://ollama.com); OpenRoute
 - **Activate after upload** replaces the live theme. If a different theme is live you are asked to confirm.
 - **Also apply routes** uploads the theme's routes file (needed for `/llms.txt` and the `/blog/` collection); the old file is backed up first.
 - If the theme manages a menu or redirects, those are pushed too; optional steps that fail are reported without failing the deploy.
+- **Create the pages for my templates** (shown when you have custom page templates) creates a Ghost page for each one that doesn't exist yet. A page that already exists and has no template yet is switched to the template named after its slug (so an existing About page picks up a `custom-about` template); pages that already use another template are left alone.
+- *Design → Site icons* can add a web manifest (`/site.webmanifest`, needs *Also apply routes*) and an SVG monogram favicon.
+- In the Post feed section, *Show tag* adds a pill painted with the tag's own colour from Ghost, and *Tag icon* overlays the tag's image on the card.
 - *Download ZIP* gives you the same theme to upload by hand.
 
 *Ghost settings* edits the site's title, description, accent colour, social handles and announcement bar straight from the editor, and uploads the logo, icon and cover.

@@ -94,6 +94,9 @@ export const ghost = {
     fd.append("redirects", new Blob([json], { type: "application/json" }), "redirects.json");
     return call(c, "/redirects/upload/", { method: "POST", body: fd });
   },
+  /** Create and publish a page from HTML (used for custom-template pages on deploy). Nobody is emailed: pages never are. */
+  createPage: (c: GhostConn, p: { title: string; slug: string; html: string; custom_template: string }) =>
+    call(c, "/pages/?source=html", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pages: [{ ...p, status: "published" }] }) }),
   /** Look up a post, page or tag by slug (returns the entity or undefined). */
   async findBySlug(c: GhostConn, kind: "posts" | "pages" | "tags", slug: string): Promise<any | undefined> {
     try { const r = await call(c, `/${kind}/slug/${encodeURIComponent(slug)}/`); return r?.[kind]?.[0]; } catch (e) { if (e instanceof GhostError && e.status === 404) return undefined; throw e; }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap } from "./helpers.ts";
+import { tagPill } from "./kit.ts";
 import { esc } from "../util.ts";
 
 const FeedSchema = Common.extend({
@@ -9,13 +10,15 @@ const FeedSchema = Common.extend({
   columns: z.union([z.literal(2), z.literal(3)]).default(3),
   showImage: z.boolean().default(true), showExcerpt: z.boolean().default(true),
   showAuthor: z.boolean().default(true), showDate: z.boolean().default(true),
+  /** The post's main tag as a pill painted with the tag's own colour in Ghost, and the tag's image as a small round icon on the post picture (FR-GH-05). */
+  showTag: z.boolean().default(false), tagIcon: z.boolean().default(false),
   pagination: z.enum(["pages", "loadmore", "infinite", "none"]).default("pages"),
 });
 export const postFeed: SectionDef<typeof FeedSchema> = {
   type: "post-feed", label: "Post feed", category: "Blog", pages: ["home", "posts", "tag", "author"], schema: FeedSchema,
   render(s, ctx, id) {
-    const card = `<li class="gb-post gb-card {{post_class}}">{{#if feature_image}}${s.showImage ? `<a href="{{url}}"><img class="gb-post-img" src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" loading="lazy" width="600" height="338"></a>` : ""}{{else}}<div class="gb-post-img gb-placeholder" ${"style=\"background:{{#if primary_tag.accent_color}}{{primary_tag.accent_color}}{{else}}var(--gb-surface){{/if}}\""}></div>{{/if}}
-<h3 class="gb-post-title"><a href="{{url}}">{{title}}</a></h3>
+    const card = `<li class="gb-post gb-card {{post_class}}">{{#if feature_image}}${s.showImage ? `<a class="gb-post-media" href="{{url}}"><img class="gb-post-img" src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" loading="lazy" width="600" height="338">${s.tagIcon ? `{{#primary_tag}}{{#if feature_image}}<span class="gb-tagicon"><img src="{{feature_image}}" alt="" width="28" height="28" loading="lazy"></span>{{/if}}{{/primary_tag}}` : ""}</a>` : ""}{{else}}<div class="gb-post-img gb-placeholder" ${"style=\"background:{{#if primary_tag.accent_color}}{{primary_tag.accent_color}}{{else}}var(--gb-surface){{/if}}\""}></div>{{/if}}
+${s.showTag ? `<p class="gb-post-tag">${tagPill(s.tagIcon || false)}</p>` : ""}<h3 class="gb-post-title"><a href="{{url}}">{{title}}</a></h3>
 ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
 <p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} {{name}}{{/primary_author}} ` : ""}${s.showDate ? `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>` : ""} · {{reading_time}}</p></li>`;
     // "Load more" / infinite scroll are enhancements: without JavaScript the plain page links inside <noscript> still work.
@@ -24,7 +27,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
       : `{{#if pagination.next}}<div class="gb-more-wrap"><button type="button" class="gb-btn gb-loadmore" data-gb-more data-next="{{page_url pagination.next}}"${s.pagination === "infinite" ? " data-infinite" : ""} hidden>${esc(ctx.t("Load more"))}</button><noscript><nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav></noscript></div>{{/if}}`;
     return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>${pag}`, id);
   },
-  css: `.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
+  css: `.gb-post-media{position:relative;display:block}.gb-tagicon{position:absolute;top:.6rem;inset-inline-start:.6rem;width:2rem;height:2rem;border-radius:50%;overflow:hidden;background:var(--gb-bg);border:2px solid var(--gb-bg);box-shadow:0 1px 4px rgba(0,0,0,.3)}.gb-tagicon img{display:block;width:100%;height:100%;object-fit:cover}.gb-post .gb-post-tag{margin:.9rem 1.25rem 0}.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
 .gb-post .gb-post-title,.gb-post .gb-post-excerpt,.gb-post .gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
 .gb-list{grid-template-columns:1fr}.gb-more-wrap{text-align:center;margin:2rem 0}.gb-loadmore[hidden]{display:none}.gb-loadmore:disabled{opacity:.6;cursor:wait}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-link)}`,
 };

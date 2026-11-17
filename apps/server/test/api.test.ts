@@ -10,7 +10,7 @@ import { openDb } from "../src/db.ts";
 
 // ---- a mock Ghost Admin API that records what it receives ----
 const received: { path: string; method: string; auth?: string; zipNames?: string[]; body?: any; raw?: string }[] = [];
-let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false;
+let pagesOnSite: Record<string, { id: string; custom_template: string }> = {}; let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false;
 beforeAll(async () => {
   mock = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
@@ -32,6 +32,9 @@ beforeAll(async () => {
       if (req.method === "GET") { if (routesOnSite === undefined) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "not found" }] })); } res.setHeader("content-type", "text/yaml"); return res.end(routesOnSite); }
       rec.raw = body.toString(); if (failRoutes) { res.statusCode = 422; return res.end(JSON.stringify({ errors: [{ message: "Invalid routes file", context: "line 3" }] })); } return res.end("{}");
     }
+    const pg = /\/pages\/slug\/([^/]+)\//.exec(req.url ?? ""); if (pg) { const p = pagesOnSite[decodeURIComponent(pg[1])]; if (!p) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "Page not found" }] })); } return res.end(JSON.stringify({ pages: [{ id: p.id, slug: pg[1], updated_at: "2026-01-01T00:00:00.000Z", custom_template: p.custom_template }] })); }
+    if (req.method === "POST" && req.url?.includes("/pages/")) return res.end(JSON.stringify({ pages: [{ id: "newpage", slug: rec.body?.pages?.[0]?.slug }] }));
+    if (req.method === "PUT" && /\/pages\/[^/]+\//.test(req.url ?? "")) return res.end(JSON.stringify({ pages: [{ id: "x" }] }));
     if (req.method === "PUT" && req.url?.includes("/settings/")) { if (failSettings) { res.statusCode = 403; return res.end(JSON.stringify({ errors: [{ message: "Not permitted" }] })); } return res.end(JSON.stringify({ settings: [] })); }
     if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
     if (req.url?.includes("/images/upload")) { rec.raw = body.toString("latin1"); return res.end(JSON.stringify({ images: [{ url: `${mockUrl}/content/images/uploaded.png` }] })); }
@@ -323,7 +326,7 @@ describe("routes.yaml deploy step", () => {
     const { req, site, t } = await boot2(); routesOnSite = "routes:\n  /legacy/: home\n"; received.length = 0;
     expect((await (await req("GET", `/api/sites/${site.id}/routes-backup`)).json()).error).toMatch(/No routes backup/);
     const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, applyRoutes: true })).json();
-    expect(d.status).toBe("done"); const step = d.steps.find((s: any) => s.name === "routes"); expect(step).toMatchObject({ status: "done", note: "Previous routes saved as a backup" });
+    expect(d.status).toBe("done"); const step = d.steps.find((s: any) => s.name === "routes"); expect(step).toMatchObject({ status: "done" }); expect(step.note).toMatch(/^Previous routes saved as a backup/);
     const up = received.find((r) => r.method === "POST" && r.path?.includes("/settings/routes/yaml"))!; expect(up.raw).toContain("/blog/"); expect(up.raw).toContain("template: home");
     const backup = await (await req("GET", `/api/sites/${site.id}/routes-backup`)).json(); expect(backup.yaml).toBe("routes:\n  /legacy/: home\n"); expect(typeof backup.at).toBe("number");
     received.length = 0; const again = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
@@ -385,7 +388,7 @@ describe("assets + export + deploy", () => {
     const t = await (await req("POST", "/api/themes", { name: "Deployable", siteId: site.id })).json();
     received.length = 0;
     const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
-    expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "skipped", "done"]);
+    expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "skipped", "skipped", "done"]);
     expect(received.some((r) => r.path?.includes("/settings/routes"))).toBe(false); // routes are never touched unless asked
     expect(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))?.body.settings[0]).toMatchObject({ key: "accent_color", value: "#4f46e5" });
     expect(received.some((r) => r.path?.includes("/redirects/upload"))).toBe(false); // nothing to upload: step skipped
@@ -476,5 +479,24 @@ describe("dashboard thumbnails", () => {
     const { unzipSync } = await import("fflate"); const zip = unzipSync(new Uint8Array(await (await req("GET", `/api/themes/${t.id}/export.zip`)).arrayBuffer())); expect(Object.keys(zip)).toContain("custom-landing-page.hbs");
     const bad = await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addSection", page: "custom-nope", type: "hero" }] }); expect(bad.status).toBe(400);
     const undo = await (await req("POST", `/api/themes/${t.id}/undo`, {})).json() as any; expect(Object.keys(undo.theme.customTemplates)).toEqual([]); // one undo step removes the whole batch
+  });
+  it("deploy can create a published page per custom template, switch an existing About page to its template, and add a Blog menu link once", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json() as any;
+    const t = await (await req("POST", "/api/themes", { name: "Pages", template: "blank", siteId: site.id })).json() as any;
+    await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addTemplate", name: "About" }, { op: "addTemplate", name: "Landing page" }, { op: "addTemplate", name: "Press kit" }] });
+    pagesOnSite = { about: { id: "about1", custom_template: "" }, "press-kit": { id: "pk1", custom_template: "custom-something-else" } };
+    const deploy = async (o: object) => (await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, ...o })).json()) as any; const step = (d: any, n: string) => d.steps.find((s: any) => s.name === n);
+    // not requested: nothing touches pages
+    received.length = 0; const off = await deploy({}); expect(step(off, "pages")).toMatchObject({ status: "skipped", note: "Not requested" }); expect(received.filter((r) => r.path?.includes("/admin/pages/")).map((r) => r.method + " " + r.path)).toEqual([]);
+    // requested: one created and published, About switched, a page with another template left alone
+    received.length = 0; const on = await deploy({ createPages: true }); expect(step(on, "pages").status).toBe("done"); expect(step(on, "pages").note).toBe("1 created, 1 existing page switched to the template, 1 already had a template (left alone)");
+    const created = received.find((r) => r.method === "POST" && r.path?.includes("/pages/"))!.body.pages[0]; expect(created).toMatchObject({ title: "Landing page", slug: "landing-page", custom_template: "custom-landing-page", status: "published" });
+    const switched = received.find((r) => r.method === "PUT" && r.path?.includes("/pages/about1/"))!; expect(switched.body.pages[0]).toMatchObject({ custom_template: "custom-about" }); expect(received.some((r) => r.path?.includes("/pages/pk1/") && r.method === "PUT")).toBe(false);
+    // the Blog link is added the first time routes are applied (and only then), keeping the existing links
+    received.length = 0; const first = await deploy({ applyRoutes: true }); expect(step(first, "routes").note).toMatch(/Added a Blog link to the menu/);
+    const nav = JSON.parse(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/") && r.body?.settings?.some((s: any) => s.key === "navigation"))!.body.settings.find((s: any) => s.key === "navigation").value); expect(nav).toEqual([{ label: "Real Nav", url: "http://x/real/" }, { label: "Blog", url: "/blog/" }]);
+    received.length = 0; const again = await deploy({ applyRoutes: true }); expect(step(again, "routes").note ?? "").not.toMatch(/Blog link/); expect(received.some((r) => r.method === "PUT" && r.body?.settings?.some((s: any) => s.key === "navigation"))).toBe(false);
+    pagesOnSite = {};
   });
 });

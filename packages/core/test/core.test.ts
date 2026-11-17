@@ -588,3 +588,30 @@ describe("custom page templates (Ghost custom-*.hbs, FR-DS-04)", () => {
     const bad2 = structuredClone(t) as any; delete bad2.pages["custom-landing"]; expect(Theme.safeParse(bad2).success).toBe(false); const bad3 = structuredClone(t) as any; bad3.pages["evil/../x"] = []; expect(Theme.safeParse(bad3).success).toBe(false);
   });
 });
+
+describe("site icons: web manifest and SVG monogram (FR-GH-08)", () => {
+  const files = (icons: object) => buildTheme(applyCommand(createTheme("Garden Notes", "g"), { op: "updateDesign", patch: { icons } })).files;
+  it("adds nothing by default", () => {
+    const f = files({}); expect(f.has("manifest.hbs") || f.has("assets/icon.svg")).toBe(false); expect(f.get("default.hbs") as string).not.toMatch(/rel="manifest"|image\/svg\+xml/); expect(f.get("routes.yaml") as string).not.toContain("webmanifest");
+  });
+  it("the manifest is a custom route with the right type, linked from every page, built from the site's own values", () => {
+    const f = files({ webManifest: true }); expect(f.get("routes.yaml") as string).toContain("/site.webmanifest/:\n    template: manifest\n    content_type: application/manifest+json");
+    expect(f.get("default.hbs") as string).toContain('<link rel="manifest" href="/site.webmanifest/">'); const m = f.get("manifest.hbs") as string; expect(m).toContain('"name":"{{@site.title}}"'); expect(m).toContain("{{#if @site.icon}}"); expect(m).not.toContain("{{{"); // escaped, never raw
+    const filled = JSON.parse(m.replace(/\{\{@site\.title\}\}/g, "Garden Notes").replace(/\{\{@site\.description\}\}/g, "Notes").replace(/\{\{#if @custom\.brand_color\}\}\{\{@custom\.brand_color\}\}\{\{else\}\}(#[0-9a-f]{6})\{\{\/if\}\}/i, "$1").replace(/\{\{#if @site\.icon\}\}/, "").replace(/\{\{@site\.icon\}\}/, "/icon.png").replace(/\{\{\/if\}\}/, ""));
+    expect(filled).toMatchObject({ name: "Garden Notes", start_url: "/", icons: [{ src: "/icon.png", sizes: "512x512" }] });
+  });
+  it("the SVG monogram uses the brand and a readable letter colour, defaults to the theme's first letter, and cannot carry markup", () => {
+    const f = files({ svg: "monogram" }); const svg = f.get("assets/icon.svg") as string; expect(svg).toContain('fill="#4f46e5"'); expect(svg).toContain(">G<"); expect(svg).toContain('fill="#ffffff"'); expect(f.get("default.hbs") as string).toContain('<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">');
+    expect(files({ svg: "monogram", letter: "ab" }).get("assets/icon.svg") as string).toContain(">AB<"); expect(() => files({ svg: "monogram", letter: "<s" })).toThrow();
+    const yellow = buildTheme(applyCommand(applyCommand(createTheme("Zed", "z"), { op: "updateDesign", patch: { brand: "#fde047", icons: { svg: "monogram" } } }), { op: "rename", name: "Zed" })).files.get("assets/icon.svg") as string; expect(yellow).toContain('fill="#000000"'); // dark letter on a pale brand
+  });
+});
+
+describe("tag colours and icons on post cards (FR-GH-05)", () => {
+  const home = (settings: object) => buildTheme(applyCommand(createTheme("T", "t"), { op: "addSection", page: "home", type: "post-feed", index: 0, settings })).files.get("home.hbs") as string;
+  it("is off by default", () => { expect(home({})).not.toContain("gb-tagpill"); });
+  it("shows the tag pill painted with the tag's own colour, and the tag image as an icon", () => {
+    const h = home({ showTag: true, tagIcon: true });
+    expect(h).toContain('class="gb-tagpill"'); expect(h).toContain("--gb-tag:{{accent_color}}"); expect(h).toContain("gb-tagicon");
+  });
+});

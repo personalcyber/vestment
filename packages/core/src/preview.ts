@@ -9,13 +9,19 @@ const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#0ea5e9", "#8b5cf6"
 export interface PreviewData { posts: any[]; site: any; navigation: any[]; secondary_navigation?: any[] }
 
 export function sampleData(): PreviewData {
-  const author = { name: "Alex Rivera", slug: "alex", url: "/author/alex/", bio: "Writer and editor.", profile_image: svg("#64748b", "AR") };
-  const tag = { name: "Updates", slug: "updates", url: "/tag/updates/", description: "News and product updates.", accent_color: "#6366f1" };
+  const author = { name: "Alex Rivera", slug: "alex", url: "/author/alex/", bio: "Writer and editor.", profile_image: svg("#64748b", "AR"), cover_image: svg("#0ea5e9", "Cover"),
+    location: "Lisbon, Portugal", website: "https://example.com", twitter: "@alexrivera", twitter_url: "https://twitter.com/alexrivera", facebook: "alexrivera", facebook_url: "https://www.facebook.com/alexrivera", count: { posts: 6 } };
+  const TAGS = [
+    { name: "Updates", slug: "updates", url: "/tag/updates/", description: "News and product updates.", accent_color: "#6366f1", feature_image: svg("#6366f1", "U") },
+    { name: "Guides", slug: "guides", url: "/tag/guides/", description: "How-tos and walkthroughs.", accent_color: "#059669", feature_image: svg("#059669", "G") },
+    { name: "Notes", slug: "notes", url: "/tag/notes/", description: "Short thoughts.", accent_color: "#d97706", feature_image: svg("#d97706", "N") },
+  ];
+  const tag = TAGS[0];
   const posts = Array.from({ length: 6 }, (_, i) => ({
     title: ["Welcome to the new site", "How we ship every week", "A guide to calm email", "Designing for dark mode", "Notes on reading time", "What's next"][i],
     slug: `post-${i + 1}`, url: `/post-${i + 1}/`, excerpt: "A short summary of the post that explains what readers will find inside.",
     feature_image: i === 4 ? null : svg(COLORS[i], `Post ${i + 1}`), feature_image_alt: "", published_at: new Date(Date.UTC(2026, 9, 20 - i * 3)).toISOString(),
-    reading_time: `${i + 2} min read`, primary_author: author, primary_tag: tag,
+    reading_time: `${i + 2} min read`, primary_author: author, primary_tag: TAGS[i % 3],
     html: `<p>This is sample content for the preview.</p><h2>A heading</h2><p>More text with a <a href="#">link</a>.</p><pre><code>const x = 1;</code></pre><blockquote>A quote.</blockquote>`,
   }));
   return { posts, site: { title: "My Publication", description: "Notes and essays", url: "/", logo: null, locale: "en" },

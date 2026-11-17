@@ -76,3 +76,10 @@ describe("custom page templates pass Ghost's validator", () => {
     const { files } = buildTheme(t); expect(files.has("custom-landing-page.hbs") && files.has("custom-press-kit.hbs")).toBe(true); expect((await validateTheme(files)).errors).toEqual([]);
   });
 });
+
+describe("site icons pass Ghost's validator", () => {
+  it("web manifest template and SVG icon asset are accepted", async () => {
+    const { files } = buildTheme(applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { icons: { webManifest: true, svg: "monogram", letter: "S" } } }));
+    expect(files.has("manifest.hbs") && files.has("assets/icon.svg")).toBe(true); expect((await validateTheme(files)).errors).toEqual([]);
+  });
+});

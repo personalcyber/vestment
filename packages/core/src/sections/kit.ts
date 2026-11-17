@@ -20,3 +20,6 @@ export const faqLd = (items: { q: string; a: string }[]): string => {
     .replace(/</g, "\\u003c").replace(/\{\{/g, "{\\u007b").replace(new RegExp(String.fromCharCode(0x2028), "g"), "\\u2028").replace(new RegExp(String.fromCharCode(0x2029), "g"), "\\u2029");
   return items.length ? `<script type="application/ld+json">${json}</script>` : "";
 };
+
+/** The main tag as a pill painted with the colour set for that tag in Ghost (and, optionally, its image as a small icon). Use inside a post context. */
+export const tagPill = (icon: boolean, cls = ""): string => `{{#primary_tag}}<a class="gb-tagpill${icon ? "" : ""}${cls ? " " + cls : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${icon ? `{{#if feature_image}}<img src="{{feature_image}}" alt="" width="18" height="18" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/primary_tag}}`;

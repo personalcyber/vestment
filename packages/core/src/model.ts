@@ -54,6 +54,14 @@ export const DesignSystem = z.object({
     settingsLabel: z.string().max(40).default("Cookie settings"),
     policyLabel: z.string().max(40).default(""), policyUrl: z.string().max(300).default(""),
   }).default({}),
+  /** Site icons beyond what Ghost makes from the publication icon (FR-GH-08). */
+  icons: z.object({
+    /** Serve /site.webmanifest (name, colours and the publication icon) so the site can be installed to a home screen. Needs the routes file applied on deploy. */
+    webManifest: z.boolean().default(false),
+    /** "monogram": an SVG icon (one or two letters on the brand colour) for browsers that prefer SVG favicons; it replaces the publication icon in those browsers. */
+    svg: z.enum(["off", "monogram"]).default("off"),
+    letter: z.string().max(2).regex(/^[^<>&"'\\]*$/, "Letters or numbers only").default(""),
+  }).default({}),
   /** Search-engine helpers (FR-SEO-08/10). */
   seo: z.object({
     breadcrumbs: z.boolean().default(true),
