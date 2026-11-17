@@ -37,6 +37,10 @@ describe("theme validator gate", () => {
     const { files } = buildTheme(t, { siteUrl: "https://blog.example.com" }); expect(files.has("robots.txt")).toBe(true);
     expect((await validateTheme(files)).errors).toEqual([]);
   });
+  it("passes Ghost's validator with the 404 beacon in the error template", async () => {
+    const { files } = buildTheme(createTheme("S", "s"), { formEndpoint: "https://editor.example.com" }); expect(files.get("error.hbs") as string).toContain("e/missing");
+    expect((await validateTheme(files)).errors).toEqual([]);
+  });
   it("stays valid when sections are removed (post body guaranteed)", async () => {
     let t = createTheme("X", "x");
     for (const s of [...t.pages.post]) t = applyCommand(t, { op: "removeSection", page: "post", id: s.id });

@@ -8,7 +8,7 @@ export interface Issue {
   id: string; severity: Severity; code: string; url: string; type: PageType | "site"; slug?: string;
   message: string; detail?: string;
   /** Text we can draft with AI and write back to Ghost. The server (not the client) decides what a fix touches. */
-  fixable?: "title" | "meta_description" | "site_description";
+  fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect";
   resolved?: boolean;
 }
 export interface Report { siteUrl: string; started: number; finished: number; pages: AuditPage[]; issues: Issue[]; summary: { pages: number; fix: number; improve: number }; notes: string[] }
@@ -106,7 +106,7 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
     if (h1s.length === 0) at("h1_missing", "fix", "This page has no main heading (H1).");
     else if (h1s.length > 1) at("h1_multiple", "improve", `This page has ${h1s.length} main headings (H1); there should be one.`, { detail: h1s.slice(0, 3).join(" | ") });
     // sharing image + indexing
-    if (!$('meta[property="og:image"]').attr("content")) at("og_image_missing", "improve", "No sharing image: links to this page will show no picture on social networks.");
+    if (!$('meta[property="og:image"]').attr("content")) at("og_image_missing", "improve", "No sharing image: links to this page will show no picture on social networks.", m.type === "home" ? { fixable: "og_image" } : {});
     if (/noindex/i.test($('meta[name="robots"]').attr("content") ?? "")) at("page_noindex", "improve", "This page is set to 'noindex' but is listed in your sitemap.");
     // images and links (use the original DOM again: re-parse since we removed nav/header for the excerpt)
     const $d = load(r.text);
@@ -137,7 +137,7 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
       if (r && (r.status === 405 || r.status === 501)) r = await safe(get(f, url, base.origin, "GET"));
       if (r && r.status < 400) continue;
       const from = [...(links.get(k) ?? [])]; const detail = r ? `HTTP ${r.status}` : "unreachable";
-      add({ severity: "fix", code: "broken_link", url, type: "other", message: `Broken link (${detail}), used on ${from.length} page${from.length > 1 ? "s" : ""}: ${from.slice(0, 3).map((u) => new URL(u).pathname).join(", ")}${from.length > 3 ? "…" : ""}`, detail }, k);
+      add({ severity: "fix", code: "broken_link", url, type: "other", fixable: "redirect", message: `Broken link (${detail}), used on ${from.length} page${from.length > 1 ? "s" : ""}: ${from.slice(0, 3).map((u) => new URL(u).pathname).join(", ")}${from.length > 3 ? "…" : ""}`, detail }, k);
     }
   }));
 
@@ -174,4 +174,29 @@ export function cleanSuggestion(raw: string, kind: "title" | "meta_description" 
   const max = kind === "title" ? LIMITS.titleMax : LIMITS.descMax;
   if (s.length > max) { s = s.slice(0, max + 1); s = s.slice(0, Math.max(s.lastIndexOf(" "), Math.floor(max * 0.6))).replace(/[\s,;:–-]+$/, ""); }
   return s;
+}
+
+const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const bigrams = (s: string) => { const t = s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); const out = new Map<string, number>(); for (let i = 0; i < t.length - 1; i++) { const g = t.slice(i, i + 2); out.set(g, (out.get(g) ?? 0) + 1); } return out; };
+/** Sørensen–Dice similarity of two strings (0..1). */
+export function dice(a: string, b: string): number {
+  const A = bigrams(a), B = bigrams(b); let inter = 0, total = 0; for (const [g, n] of A) { inter += Math.min(n, B.get(g) ?? 0); total += n; } for (const n of B.values()) total += n;
+  return total ? (2 * inter) / total : 0;
+}
+/**
+ * Where did a broken address most likely move to? Compares the last part of its path with the pages the site really serves,
+ * and returns that page's path only when the match is convincing (never a guess for the sake of an answer).
+ */
+export function suggestRedirect(brokenUrl: string, pages: AuditPage[], min = 0.5): { to: string; score: number } | null {
+  let path: string; try { path = new URL(brokenUrl).pathname; } catch { return null; }
+  const slug = path.split("/").filter(Boolean).pop() ?? ""; if (!slug) return null;
+  const words = tokens(slug); let best: { to: string; score: number } | null = null;
+  for (const p of pages) {
+    if (p.status >= 400 || p.path === path || p.type === "home") continue;
+    const cand = p.path.split("/").filter(Boolean).pop() ?? ""; if (!cand) continue;
+    const shared = tokens(cand).filter((w) => words.includes(w)).length / Math.max(words.length, tokens(cand).length, 1);
+    const score = Math.max(dice(slug, cand), shared * 0.9, dice(slug, p.title) * 0.8);
+    if (!best || score > best.score) best = { to: p.path, score };
+  }
+  return best && best.score >= min ? best : null;
 }

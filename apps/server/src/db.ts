@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS audits(id TEXT PRIMARY KEY, site_id TEXT NOT NULL REF
 CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, form_id TEXT NOT NULL, theme_id TEXT NOT NULL, data TEXT NOT NULL, email TEXT, position INTEGER, member_status TEXT, ip_hash TEXT, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS submissions_form ON submissions(form_id, created);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS missing(site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, path TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, first INTEGER NOT NULL, last INTEGER NOT NULL, referrer TEXT NOT NULL DEFAULT '', PRIMARY KEY(site_id, path));
 CREATE TABLE IF NOT EXISTS my_sections(id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, settings TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);`);
   // Lightweight migrations for columns added after the first release.

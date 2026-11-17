@@ -16,6 +16,7 @@ const PAGES: Record<string, string> = {
   "/tag/news/": html("News Archive Page", null, "News", "All of our news posts."),
 };
 const adminSeen: { m?: string; u?: string; body?: any; auth?: string }[] = []; let srv: Server; let base = "";
+let brokenLink = false; let homeNoOg = false; let siteImages: Record<string, string> = {};
 let llm: Server; let llmUrl = ""; const llmSeen: any[] = []; let llmReply = '"Grow juicy tomatoes at home with sun, water and a sturdy stake"'; let llmDown = false;
 
 beforeAll(async () => {
@@ -26,6 +27,7 @@ beforeAll(async () => {
       let body: any; try { body = raw ? JSON.parse(raw) : undefined; } catch { /* multipart etc */ }
       adminSeen.push({ m: req.method, u: url, body, auth: req.headers.authorization });
       res.setHeader("content-type", "application/json");
+      if (req.method === "GET" && url.includes("/settings/")) return res.end(JSON.stringify({ settings: Object.entries(siteImages).map(([key, value]) => ({ key, value })) }));
       if (url.includes("/posts/slug/p1/")) return res.end(JSON.stringify({ posts: [{ id: "post1", slug: "p1", updated_at: "2026-10-01T00:00:00.000Z" }] }));
       if (url.includes("/tags/slug/news/")) return res.end(JSON.stringify({ tags: [{ id: "tag1", slug: "news" }] }));
       if (url.includes("/slug/")) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "Not found" }] })); }
@@ -35,6 +37,8 @@ beforeAll(async () => {
     if (url === "/sitemap-posts.xml") return send(200, `<urlset><url><loc>${base}/p1/</loc></url><url><loc>${base}/p2/</loc></url></urlset>`, "application/xml");
     if (url === "/sitemap-tags.xml") return send(200, `<urlset><url><loc>${base}/tag/news/</loc></url></urlset>`, "application/xml");
     if (url === "/robots.txt") return send(200, "Sitemap: x", "text/plain");
+    if (url === "/p1/" && brokenLink) return send(200, PAGES["/p1/"].replace("</p>", `<a href="/growing-tomatos-at-home/">old</a> <a href="/zzz-unrelated/">gone</a></p>`));
+    if (url === "/" && homeNoOg) return send(200, PAGES["/"].replace(/<meta property="og:image"[^>]*>/, ""));
     if (PAGES[url]) return send(200, PAGES[url]);
     send(404, "nf");
   });
@@ -81,6 +85,41 @@ describe("audit API", () => {
     const again = await runAuditNow(); expect(again.status).toBe("done");
     const list = await (await call("GET", `/api/sites/${site.id}/audits`)).json(); expect(list.length).toBe(2); expect(list[0].report).toBeUndefined(); expect(list[0].summary.fix).toBeGreaterThan(0);
     expect((await call("POST", "/api/sites/nope/audit", {})).status).toBe(404); expect((await call("GET", "/api/audits/nope")).status).toBe(404);
+  });
+  it("fixes a missing sharing image with a picture the site already has, only after approval and only for http(s) addresses", async () => {
+    const { call, runAuditNow } = await boot(); homeNoOg = true; siteImages = { cover_image: "https://cdn.example/cover.jpg", logo: "https://cdn.example/logo.png" };
+    try {
+      const v = await runAuditNow(); const og = issue(v, "og_image_missing", "home") ?? v.report.issues.find((i: any) => i.code === "og_image_missing" && i.type === "home"); expect(og.fixable).toBe("og_image");
+      expect(v.report.issues.filter((i: any) => i.code === "og_image_missing" && i.type !== "home").every((i: any) => !i.fixable)).toBe(true); // posts and tags get theirs from the post
+      adminSeen.length = 0; const sug = await (await call("POST", `/api/audits/${v.id}/suggest`, { issueIds: [og.id] })).json(); expect(sug.suggestions[0].value).toBe("https://cdn.example/cover.jpg");
+      expect(adminSeen.some((a) => a.m === "PUT")).toBe(false); // suggesting never writes
+      siteImages = { logo: "https://cdn.example/logo.png" }; expect((await (await call("POST", `/api/audits/${v.id}/suggest`, { issueIds: [og.id] })).json()).suggestions[0].value).toBe("https://cdn.example/logo.png");
+      siteImages = {}; expect((await (await call("POST", `/api/audits/${v.id}/suggest`, { issueIds: [og.id] })).json()).suggestions[0].error).toMatch(/no cover image, logo or icon/);
+      const bad = await (await call("POST", `/api/audits/${v.id}/apply`, { fixes: [{ issueId: og.id, value: "javascript:alert(1)" }] })).json(); expect(bad.results[0]).toMatchObject({ ok: false }); expect(adminSeen.some((a) => a.m === "PUT")).toBe(false);
+      const ok = await (await call("POST", `/api/audits/${v.id}/apply`, { fixes: [{ issueId: og.id, value: "https://cdn.example/cover.jpg" }] })).json(); expect(ok.results[0].ok).toBe(true);
+      expect(adminSeen.find((a) => a.m === "PUT" && a.u?.includes("/settings/"))!.body.settings[0]).toEqual({ key: "og_image", value: "https://cdn.example/cover.jpg" });
+    } finally { homeNoOg = false; siteImages = {}; }
+  });
+  it("turns a broken link into a redirect to the page it most likely moved to, kept in the linked theme and only after approval", async () => {
+    const { call, site, runAuditNow } = await boot(); const theme = await (await call("POST", "/api/themes", { name: "Site theme", siteId: site.id })).json(); brokenLink = true;
+    try {
+      const v = await runAuditNow(); const broken = v.report.issues.filter((i: any) => i.code === "broken_link"); expect(broken.map((i: any) => new URL(i.url).pathname).sort()).toEqual(["/growing-tomatos-at-home/", "/zzz-unrelated/"]);
+      const near = broken.find((i: any) => i.url.includes("tomatos")), far = broken.find((i: any) => i.url.includes("zzz")); expect(near.fixable).toBe("redirect");
+      const sug = (await (await call("POST", `/api/audits/${v.id}/suggest`, { issueIds: [near.id, far.id] })).json()).suggestions; expect(sug[0].value).toBe("/p1/"); expect(sug[1].error).toMatch(/No page on the site looks like a match/);
+      expect((await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.redirects).toEqual([]); // suggesting changes nothing
+      const bad = await (await call("POST", `/api/audits/${v.id}/apply`, { fixes: [{ issueId: near.id, value: "javascript:alert(1)" }] })).json(); expect(bad.results[0].ok).toBe(false);
+      const ok = await (await call("POST", `/api/audits/${v.id}/apply`, { fixes: [{ issueId: near.id, value: "/p1/" }] })).json(); expect(ok.results[0].ok).toBe(true);
+      expect((await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.redirects).toEqual([{ from: "/growing-tomatos-at-home/", to: "/p1/", permanent: true }]);
+      expect(adminSeen.some((x) => x.m === "PUT")).toBe(false); // a redirect lives in the theme; nothing was written to Ghost
+    } finally { brokenLink = false; }
+  });
+  it("suggestRedirect only answers when the match is convincing", async () => {
+    const { suggestRedirect, dice } = await import("../src/audit.ts"); const pg = (path: string, title = "") => ({ url: "https://x" + path, path, type: "post" as const, status: 200, title, h1: "", description: "", excerpt: "" });
+    const pages = [pg("/growing-tomatoes-at-home/", "Growing Tomatoes At Home"), pg("/composting-basics/", "Composting basics"), pg("/", "Home")];
+    expect(suggestRedirect("https://x/growing-tomatos-at-home/", pages)?.to).toBe("/growing-tomatoes-at-home/"); expect(suggestRedirect("https://x/compost-basics/", pages)?.to).toBe("/composting-basics/");
+    expect(suggestRedirect("https://x/zzz-unrelated/", pages)).toBeNull(); expect(suggestRedirect("https://x/", pages)).toBeNull(); expect(suggestRedirect("not a url", pages)).toBeNull();
+    expect(suggestRedirect("https://x/composting-basics/", [pg("/composting-basics/")])).toBeNull(); // never redirect a page to itself
+    expect(dice("night", "nacht")).toBeCloseTo(0.25, 2); expect(dice("same", "same")).toBe(1);
   });
   it("drafts text with the model from the page's own content and cleans it", async () => {
     const { call, runAuditNow } = await boot(); const v = await runAuditNow();

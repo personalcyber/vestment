@@ -449,6 +449,10 @@ describe("dashboard thumbnails", () => {
     await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Sub", url: "/sub/", dropdown: true }, h); expect(JSON.parse(received.filter((r) => r.method === "PUT" && r.path?.includes("/settings/")).pop()!.body.settings[0].value).pop().label).toBe("- Sub");
     expect(((await (await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Real Nav", url: "http://x/real/" }, h)).json()) as any).added).toBe(false);
     expect((await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Bad", url: "javascript:alert(1)" }, h)).status).toBe(400);
+    // the same two operations as tools (MCP / assistant / REST)
+    const menu = await (await req("POST", "/api/v1/tools/get_site_menu", { siteId: site.id }, h)).json() as any; expect(menu.result.navigation[0]).toEqual({ label: "Real Nav", url: "http://x/real/", dropdown: false });
+    const viaTool = await (await req("POST", "/api/v1/tools/add_menu_link", { siteId: site.id, label: "Tool link", url: "/tool/" }, h)).json() as any; expect(viaTool.result.added).toBe(true);
+    expect((await req("POST", "/api/v1/tools/add_menu_link", { siteId: site.id, label: "Bad", url: "data:text/html,x" }, h)).status).toBe(400);
     // fetch entries
     const fid = "f_" + "a".repeat(20); expect(((await (await req("GET", `/api/v1/forms/${fid}/submissions`, undefined, h)).json()) as any).items).toEqual([]);
     expect((await req("GET", "/api/v1/forms/not-a-form/submissions", undefined, h)).status).toBe(404); expect((await req("GET", `/api/v1/forms/${fid}/submissions`)).status).toBe(401);

@@ -98,7 +98,8 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
       warnings.push(`${p}: no section renders the post body; a Post content section was added automatically.`);
     }
     addCss(css);
-    files.set(PAGE_TEMPLATE[p], `{{!< default}}\n${html}${theme.design.seo.breadcrumbs ? breadcrumbLd(p) : ""}`);
+    const beacon = p === "error" && !opts.preview && ctx.formEndpoint ? `\n<script>try{if({{statusCode}}===404&&navigator.sendBeacon)navigator.sendBeacon("${ctx.formEndpoint.replace(/[^\w:/.\-]/g, "")}/e/missing",new Blob([JSON.stringify({path:location.pathname,ref:document.referrer})],{type:"text/plain"}))}catch(e){}</script>` : "";
+    files.set(PAGE_TEMPLATE[p], `{{!< default}}\n${html}${theme.design.seo.breadcrumbs ? breadcrumbLd(p) : ""}${beacon}`);
     const dead = (html.match(/<a\b[^>]*\bhref="#"[^>]*>/g) ?? []).length;
     if (dead) warnings.push(`${p}: ${dead} link${dead === 1 ? " still points" : "s still point"} at "#" (a placeholder). Give ${dead === 1 ? "it" : "each"} an address before deploying.`);
     void bodyClass;

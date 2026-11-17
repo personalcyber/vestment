@@ -7,6 +7,7 @@ export { registry, getDef, defaultsFor } from "./registry.ts";
 export { uid, esc, menuUrl, redirectRegex, flattenMenu, parseMenu } from "./util.ts";
 export { describeFields, type FieldInfo } from "./introspect.ts";
 export { TEMPLATES, templateInfos, createFromTemplate, type TemplateInfo } from "./templates.ts";
+export { findSectionFor, type FocusFind, type FocusHit } from "./focus.ts";
 export { fieldNames, type FormField } from "./forms.ts";
 export { imageInfo, type ImgInfo, type ImgKind } from "./imgsize.ts";
 export { ICONS, ICON_GROUPS } from "./icons.ts";

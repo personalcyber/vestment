@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type Site } from "./api.ts";
 import { Editor } from "./Editor.tsx";
 
+export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" };
 type Theme = { id: string; siteId: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
 type Template = { id: string; name: string; description: string; tags: string[] };
 export const useToast = () => {
@@ -15,7 +16,8 @@ export function App() {
   // The open theme lives in the URL hash so reload and back/forward work.
   const fromHash = () => /^#\/theme\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
   const [openTheme, setOpenThemeState] = useState<string | null>(fromHash);
-  const setOpenTheme = (id: string | null) => { location.hash = id ? `/theme/${id}` : ""; setOpenThemeState(id); };
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const setOpenTheme = (id: string | null, f?: Focus) => { setFocus(f ?? null); location.hash = id ? `/theme/${id}` : ""; setOpenThemeState(id); };
   useEffect(() => { const h = () => setOpenThemeState(fromHash()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
 
   const check = useCallback(async () => {
@@ -29,7 +31,7 @@ export function App() {
 
   if (state === "loading") return <div className="center">Loading…</div>;
   if (state === "setup" || state === "login") return <Auth mode={state} onDone={check} />;
-  if (openTheme) return <Editor themeId={openTheme} onBack={() => setOpenTheme(null)} />;
+  if (openTheme) return <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />;
   return <Dashboard onOpen={setOpenTheme} onLogout={async () => { await api.post("/api/auth/logout"); setState("login"); }} />;
 }
 
@@ -63,9 +65,9 @@ function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void })
   );
 }
 
-function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
+function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) => void; onLogout: () => void }) {
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -87,7 +89,8 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
       {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
       {integOpen && <IntegrationsModal onClose={() => setIntegOpen(false)} />}
       {acctOpen && <AccountModal onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
-      {auditSite && <AuditModal site={auditSite} onClose={() => setAuditSite(null)} />}
+      {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
+      {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       <div className="cols">
         <section className="card">
@@ -110,6 +113,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogou
             <li key={s.id}><b>{s.name}</b><span className="muted">{s.ghostUrl}</span>
               <button onClick={() => test(s.id)}>Test</button>
               <button onClick={() => setAuditSite(s)}>SEO audit</button>
+              <button onClick={() => setSpeedSite(s)}>Speed test</button>
               <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button></li>))}
             {!sites.length && <li className="muted">Connect a Ghost site to deploy to it.</li>}
           </ul>
@@ -186,17 +190,59 @@ function AiModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-type AIssue = { id: string; severity: "fix" | "improve"; code: string; url: string; type: string; slug?: string; message: string; detail?: string; fixable?: "title" | "meta_description" | "site_description"; resolved?: boolean };
+type AIssue = { id: string; severity: "fix" | "improve"; code: string; url: string; type: string; slug?: string; message: string; detail?: string; fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect"; resolved?: boolean };
 type AReport = { summary: { pages: number; fix: number; improve: number }; issues: AIssue[]; notes: string[] };
 type AView = { id: string; status: string; progress: { done: number; total: number }; error?: string; created: number; report?: AReport };
-const FIX_LIMIT = { title: 60, meta_description: 160, site_description: 160 } as const;
+const FIX_LIMIT = { title: 60, meta_description: 160, site_description: 160, og_image: 500, redirect: 300 } as const;
 const CODE_LABEL: Record<string, string> = {
   title_missing: "No title", title_long: "Title too long", title_short: "Title too short", meta_description_missing: "No meta description", meta_description_long: "Description too long", meta_description_short: "Description too short",
   h1_missing: "No main heading", h1_multiple: "Several main headings", og_image_missing: "No sharing image", page_noindex: "Set to noindex", img_alt_missing: "Images without alt text", placeholder_link: "Links that go nowhere",
   broken_link: "Broken link", page_error: "Page won't load", duplicate_title: "Duplicate title", duplicate_description: "Duplicate description", sitemap_missing: "Sitemap problem", sitemap_invalid: "Sitemap invalid",
   robots_missing: "No robots.txt", robots_no_sitemap: "robots.txt lacks sitemap", site_description_short: "Site description", www_variant: "www / non-www", http_no_redirect: "http not redirected",
 };
-function AuditModal({ site, onClose }: { site: Site; onClose: () => void }) {
+type SpeedMetric = { id: string; label: string; display: string; rating: string };
+type SpeedView = { url: string; strategy: string; at: number; score: number | null; metrics: SpeedMetric[]; field: Record<string, string> | null; fixes: { id: string; title: string; plain: string }[] };
+const RATING_TEXT: Record<string, string> = { good: "Good", "needs-work": "Needs work", poor: "Poor", unknown: "No data" };
+function SpeedModal({ site, onClose }: { site: Site; onClose: () => void }) {
+  const [strategy, setStrategy] = useState<"mobile" | "desktop">("mobile"); const [saved, setSaved] = useState<Record<string, SpeedView>>({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  useEffect(() => { api.get<Record<string, SpeedView>>(`/api/sites/${site.id}/speed`).then(setSaved).catch(() => {}); }, [site.id]);
+  const run = async () => { setBusy(true); setErr(""); try { const r = await api.post<SpeedView>(`/api/sites/${site.id}/speed?strategy=${strategy}`); setSaved((s) => ({ ...s, [strategy]: r })); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const r = saved[strategy];
+  return (
+    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Speed test for ${site.name}`}>
+      <h2>Speed test — {site.name}</h2>
+      <p className="muted small">Uses Google PageSpeed Insights on {site.ghostUrl}. It takes up to a minute. Nothing is changed.</p>
+      <div className="row wrap"><label>Device <select value={strategy} onChange={(e) => setStrategy(e.target.value as "mobile" | "desktop")}><option value="mobile">Phone</option><option value="desktop">Computer</option></select></label>
+        <button className="primary" onClick={run} disabled={busy}>{busy ? "Testing…" : r ? "Test again" : "Run speed test"}</button>
+        {r && <span className="muted small">{new Date(r.at).toLocaleString()}</span>}</div>
+      {err && <p className="err" role="alert">{err}</p>}
+      {r && <div className="speed">
+        <p className={"speed-score s-" + (r.score === null ? "unknown" : r.score >= 90 ? "good" : r.score >= 50 ? "needs-work" : "poor")} aria-label={`Score ${r.score ?? "unknown"} out of 100`}><b>{r.score ?? "–"}</b><span className="muted"> / 100</span></p>
+        <ul className="speed-metrics">{r.metrics.map((m) => <li key={m.id} className={"s-" + m.rating}><span>{m.label}</span><b>{m.display || "–"}</b><span className="speed-pill">{RATING_TEXT[m.rating]}</span></li>)}</ul>
+        {r.field && <p className="muted small">What real visitors experience (Google's data): {(["lcp", "cls", "inp"] as const).filter((k) => r.field![k] && r.field![k] !== "unknown").map((k) => `${k.toUpperCase()} ${RATING_TEXT[r.field![k]].toLowerCase()}`).join(" · ") || "not enough visits yet"}</p>}
+        <h3>What to fix first</h3>
+        {r.fixes.length ? <ol className="speed-fixes">{r.fixes.map((f) => <li key={f.id}><b>{f.title}</b><br /><span className="muted">{f.plain}</span></li>)}</ol> : <p className="muted">Nothing on our short list needs attention.</p>}
+      </div>}
+      <div className="row"><button onClick={onClose}>Close</button></div>
+    </div></div>
+  );
+}
+
+function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: Theme[]; onOpen: (id: string, focus?: Focus) => void; onClose: () => void }) {
+  // The theme this site runs (or, failing that, any theme linked to it) is the one the issue belongs to.
+  const themeFor = themes.find((t) => t.liveOn.some((x) => x.id === site.id)) ?? themes.find((t) => t.siteId === site.id);
+  const EDITOR_PAGES = ["home", "posts", "post", "page", "tag", "author", "error"];
+  // Addresses visitors asked for that don't exist (reported by the 404 page of a theme deployed from here).
+  const [missing, setMissing] = useState<{ path: string; count: number; last: number; referrer: string }[]>([]); const [mmsg, setMmsg] = useState("");
+  useEffect(() => { api.get<typeof missing>(`/api/sites/${site.id}/missing`).then(setMissing).catch(() => {}); }, [site.id]);
+  const redirectMissing = async (path: string) => {
+    if (!themeFor) return; const to = prompt(`Send visitors who ask for ${path} to which address? (for example /new-page/)`); if (!to) return;
+    try {
+      const v = await api.get<{ theme: { redirects: { from: string; to: string; permanent: boolean }[] } }>(`/api/themes/${themeFor.id}`);
+      await api.post(`/api/themes/${themeFor.id}/commands`, { commands: [{ op: "setRedirects", redirects: [...(v.theme.redirects ?? []).filter((r) => r.from !== path), { from: path, to: to.trim(), permanent: true }] }] });
+      setMmsg(`Redirect from ${path} added to “${themeFor.name}”. It goes live the next time you deploy.`);
+    } catch (e) { setMmsg((e as Error).message); }
+  };
   const [audit, setAudit] = useState<AView | null>(null); const [tab, setTab] = useState<"all" | "fix" | "improve">("all");
   const [sel, setSel] = useState<Set<string>>(new Set()); const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -244,7 +290,7 @@ function AuditModal({ site, onClose }: { site: Site; onClose: () => void }) {
         {!rep.issues.length && <p className="okmsg">No problems found. 🎉</p>}
         <div className="row wrap">
           <button disabled={!fixableOpen.length} onClick={() => setSel(new Set(fixableOpen.map((i) => i.id)))}>Select all text fixes ({fixableOpen.length})</button>
-          <button disabled={!sel.size || busy !== ""} onClick={suggest}>{busy === "suggest" ? "Drafting…" : `Draft ${sel.size || ""} with AI`}</button>
+          <button disabled={!sel.size || busy !== ""} onClick={suggest}>{busy === "suggest" ? "Drafting…" : `Draft ${sel.size || ""} suggestion${sel.size === 1 ? "" : "s"}`}</button>
           <button className="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to Ghost`}</button></div>
         {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
         <ul className="issues">{shown.map((i) => {
@@ -255,13 +301,19 @@ function AuditModal({ site, onClose }: { site: Site; onClose: () => void }) {
                 {i.fixable && !i.resolved && <input type="checkbox" aria-label={`Select ${CODE_LABEL[i.code] ?? i.code}`} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />}
                 <span className={"sev " + i.severity}>{i.resolved ? "Fixed" : i.severity === "fix" ? "To fix" : "To improve"}</span>
                 <b>{CODE_LABEL[i.code] ?? i.code}</b>
+                {themeFor && !i.resolved && EDITOR_PAGES.includes(i.type) && <button className="link small" onClick={() => onOpen(themeFor.id, { page: i.type, find: i.code === "placeholder_link" || i.code === "img_alt_missing" ? i.code : undefined })}>Show in editor</button>}
                 <a className="muted small" href={link(i.url)} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(i.url).pathname; } catch { return i.url; } })()}</a>
               </div>
               <p className="small">{i.message}</p>
               {i.detail && i.fixable && <p className="muted small">Now: “{i.detail}”</p>}
-              {d !== undefined && !i.resolved && <label className="small">Suggested text<input value={d} onChange={(e) => setDrafts({ ...drafts, [i.id]: e.target.value })} /><span className={d.length > lim ? "error" : "muted"}>{d.length}/{lim}</span></label>}
+              {d !== undefined && !i.resolved && <label className="small">{i.fixable === "og_image" ? "Sharing image address" : i.fixable === "redirect" ? "Send visitors to (kept in your theme, live on the next deploy)" : "Suggested text"}{i.fixable === "og_image" && /^https?:\/\//.test(d) && <img className="ogprev" src={d} alt="" />}<input value={d} onChange={(e) => setDrafts({ ...drafts, [i.id]: e.target.value })} /><span className={d.length > lim ? "error" : "muted"}>{d.length}/{lim}</span></label>}
             </li>); })}
         </ul></>}
+      {missing.length > 0 && <><h3>Pages visitors couldn't find</h3><p className="muted small">Reported by your theme's 404 page. Most-requested first.</p>
+        <ul className="missing">{missing.slice(0, 15).map((m) => <li key={m.path}><code>{m.path}</code><span className="muted small">{m.count}× {m.referrer ? `· from ${m.referrer}` : ""}</span>
+          {themeFor && <button className="link small" onClick={() => redirectMissing(m.path)}>Redirect…</button>}
+          <button className="link small" onClick={async () => { await api.del(`/api/sites/${site.id}/missing?path=${encodeURIComponent(m.path)}`); setMissing((l) => l.filter((x) => x.path !== m.path)); }}>Dismiss</button></li>)}</ul>
+        {mmsg && <p className="small" role="status">{mmsg}</p>}</>}
       <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
     </div></div>
   );

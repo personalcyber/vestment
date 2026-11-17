@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyCommand, buildTheme, createTheme, PAGE_TYPES, renderPage, esc, flattenMenu, parseMenu } from "../src/index.ts";
+import { applyCommand, buildTheme, createTheme, PAGE_TYPES, renderPage, esc, flattenMenu, parseMenu, findSectionFor } from "../src/index.ts";
 import { url } from "../src/util.ts";
 
 describe("injection safety", () => {
@@ -410,5 +410,36 @@ describe("SEO helpers (FR-SEO-08/10)", () => {
     let t = createTheme("S", "s"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero", settings: { primaryLabel: "Go", primaryUrl: "" } });
     expect(buildTheme(t).warnings.join(" ")).toMatch(/home: 1 link still points at "#"/);
     t = applyCommand(t, { op: "updateSection", id: t.pages.home.filter((x) => x.type === "hero").pop()!.id, settings: { primaryUrl: "/real/" } }); expect(buildTheme(t).warnings.join(" ")).not.toMatch(/still point/);
+  });
+});
+
+describe("show-in-editor targeting (FR-SEO-05)", () => {
+  const add = (t: ReturnType<typeof createTheme>, type: string, settings: object) => applyCommand(t, { op: "addSection", page: "home", type, settings });
+  it("finds the section whose button has text but no address, and ignores buttons that are fine or hidden", () => {
+    let t = createTheme("F", "f"); expect(findSectionFor(t, "home", "placeholder_link")).toBeNull();
+    t = add(t, "hero", { primaryLabel: "Go", primaryUrl: "/ok/", secondaryLabel: "", secondaryUrl: "" }); expect(findSectionFor(t, "home", "placeholder_link")).toBeNull(); // empty label = not rendered
+    t = add(t, "cta", { buttonLabel: "Join", buttonUrl: "" }); const hit = findSectionFor(t, "home", "placeholder_link"); expect(hit?.id).toBe(t.pages.home.filter((s) => s.type === "cta").pop()!.id);
+    t = add(t, "split", { buttonLabel: "More", buttonUrl: "#" }); expect(findSectionFor(t, "home", "placeholder_link")!.id).toBe(hit!.id); // first one wins
+  });
+  it("finds placeholder links inside list items, and images without a description", () => {
+    let t = createTheme("F", "f"); t = add(t, "pricing", { plans: [{ name: "P", price: "$1", period: "", features: [], buttonLabel: "Buy", tierSlug: "", url: "", badge: "" }] });
+    expect(findSectionFor(t, "home", "placeholder_link")?.id).toBe(t.pages.home.filter((s) => s.type === "pricing").pop()!.id);
+    t = add(t, "image", { image: "https://example.com/a.png", alt: "" }); expect(findSectionFor(t, "home", "img_alt_missing")?.id).toBe(t.pages.home.filter((s) => s.type === "image").pop()!.id);
+    t = applyCommand(t, { op: "updateSection", id: t.pages.home.filter((s) => s.type === "image").pop()!.id, settings: { alt: "A chart" } }); expect(findSectionFor(t, "home", "img_alt_missing")).toBeNull();
+  });
+  it("looks at the page's own sections first, then the header and footer", () => {
+    let t = createTheme("F", "f"); t = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { subscribeLabel: "Join", logoImage: "" } });
+    expect(findSectionFor(t, "post", "placeholder_link")).toBeNull(); // header's subscribe button has its own fixed address
+    expect(findSectionFor(t, "posts", "img_alt_missing")).toBeNull();
+  });
+});
+
+describe("404 page reports missing addresses", () => {
+  it("only deployed themes with a public editor URL send the beacon, and only for real 404s", () => {
+    const t = createTheme("M", "m"); const f = (o: object) => buildTheme(t, o).files.get("error.hbs") as string;
+    expect(f({})).not.toContain("sendBeacon"); expect(f({ preview: true, formEndpoint: "" })).not.toContain("sendBeacon");
+    const live = f({ formEndpoint: "https://editor.example.com" }); expect(live).toContain('sendBeacon("https://editor.example.com/e/missing"'); expect(live).toContain("{{statusCode}}===404");
+    expect(f({ formEndpoint: 'https://x.example/"><script>' })).not.toContain("<script>alert"); expect(buildTheme(t, { formEndpoint: 'https://a.example/x"y' }).files.get("error.hbs")).not.toContain('x"y');
+    for (const other of ["home.hbs", "post.hbs"]) expect(buildTheme(t, { formEndpoint: "https://editor.example.com" }).files.get(other) as string).not.toContain("e/missing");
   });
 });

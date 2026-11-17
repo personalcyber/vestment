@@ -13,15 +13,16 @@ import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
-import { imageInfo, flattenMenu, parseMenu, menuUrl, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { imageInfo, flattenMenu, parseMenu, menuUrl, findSectionFor, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type LlmConfig } from "./llm.ts";
 import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
-import { cleanSuggestion, LIMITS, runAudit, type Issue, type Report } from "./audit.ts";
+import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Report } from "./audit.ts";
+import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders> }
+export interface AppDeps { /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders> }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -40,7 +41,8 @@ const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders, speed }: AppDeps) {
+  const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
   const publicBase = publicUrl ? publicUrl.replace(/\/+$/, "") : undefined;
   const app = new Hono();
@@ -364,6 +366,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.post("/api/themes", async (c) => {
     const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional(), template: z.string().default("starter") }).parse(await c.req.json());
     return c.json(createThemeRecord(b.name, b.siteId, b.template, actor(c)), 201);
+  });
+  // Which section of this theme causes an audit issue (FR-SEO-05)? The editor selects it.
+  app.post("/api/themes/:id/focus", async (c) => {
+    const b = z.object({ page: z.enum(PAGE_TYPES as unknown as [string, ...string[]]), find: z.enum(["placeholder_link", "img_alt_missing"]) }).parse(await c.req.json());
+    const hit = findSectionFor(loadTheme(c.req.param("id")).doc, b.page as any, b.find); return c.json(hit ?? { id: null, note: "" });
   });
   app.get("/api/themes/:id", (c) => { const l = loadTheme(c.req.param("id")); return c.json(themeView(l.row, l.doc)); });
   app.delete("/api/themes/:id", (c) => { run("DELETE FROM deploys WHERE theme_id=?", c.req.param("id")); run("DELETE FROM themes WHERE id=?", c.req.param("id")); audit(actor(c), "theme.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
@@ -749,6 +756,10 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     undo: undoTheme,
     validate: validateById,
     deploy: async (id, o, by) => { try { const d = await startDeploy(id, o.siteId, o.activate, o.confirmReplace, by); await d.done; return deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!); } catch (e) { throw readable(e); } },
+    runSpeedTest: async (sid, strategy) => speedFor(sid, strategy),
+    getSiteMenu: async (sid) => ({ navigation: parseMenu(await readMenu(sid, "navigation")), secondary: parseMenu(await readMenu(sid, "secondary_navigation")) }),
+    addMenuLink: (sid, link, by) => addMenuLink(sid, MenuLinkIn.parse(link), by),
+    listMissingPages: (sid) => { one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return missingFor(sid); },
     runAudit: async (sid, by) => { const a = startAudit(sid, by); await a.done; const r = loadAudit(a.id).report; if (!r) throw new Error(loadAudit(a.id).error ?? "Audit failed"); return { auditId: a.id, summary: r.summary, notes: r.notes, issues: r.issues.slice(0, 60).map((i) => ({ severity: i.severity, code: i.code, url: i.url, message: i.message })), truncated: r.issues.length > 60 }; },
     createPost: async (sid, p, by) => { const r = await ghost.createPost(conn(sid), { title: p.title, html: p.html, status: p.publish ? "published" : "draft", tags: p.tags }); audit(by, "post.created", { siteId: sid, published: p.publish }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
   };
@@ -785,7 +796,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/sites/:id/audits", (c) => c.json(q("SELECT id FROM audits WHERE site_id=? ORDER BY created DESC LIMIT 10", c.req.param("id")).map((r) => auditView(r.id, false))));
   app.get("/api/audits/:id", (c) => c.json(auditView(c.req.param("id"))));
 
-  const FIX_MAX = { title: LIMITS.titleMax, meta_description: LIMITS.descMax, site_description: LIMITS.descMax } as const;
+  const FIX_MAX = { title: LIMITS.titleMax, meta_description: LIMITS.descMax, site_description: LIMITS.descMax, og_image: 500, redirect: 300 } as const;
+  const httpImage = (v: string) => { try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
   const issueOf = (report: Report, id: string) => report.issues.find((i) => i.id === id);
   /** AI drafts text for fixable issues. Nothing is written anywhere until the owner approves and applies it. */
   app.post("/api/audits/:id/suggest", async (c) => {
@@ -797,6 +809,15 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       const issue = issueOf(report, id); if (!issue || !issue.fixable) { out.push({ issueId: id, error: "This issue can't be fixed with AI text" }); continue; }
       const pg = report.pages.find((p) => p.url === issue.url);
       const kind = issue.fixable; const max = FIX_MAX[kind];
+      if (kind === "redirect") { // no AI: the closest page the site really serves, only when the match is convincing
+        const m = suggestRedirect(issue.url, report.pages); out.push(m ? { issueId: id, value: m.to, current: "" } : { issueId: id, error: "No page on the site looks like a match. You can type where it should go." }); continue;
+      }
+      if (kind === "og_image") { // no AI: use a picture the site already has (its cover, then logo, then icon), for the owner to approve
+        try { const st = await ghost.settings(conn(row.site_id)); const get = (k: string) => httpImage(String((st?.settings ?? []).find((x: any) => x.key === k)?.value ?? "")); const pick = get("cover_image") || get("logo") || get("icon");
+          out.push(pick ? { issueId: id, value: pick, current: "" } : { issueId: id, error: "The site has no cover image, logo or icon to use. Upload one in Ghost's settings first." }); }
+        catch (e) { out.push({ issueId: id, error: e instanceof HttpError ? e.message : "Could not read the site's settings" }); }
+        continue;
+      }
       const system = "You write concise SEO metadata for web pages. Reply with ONLY the requested text: no quotes, no label, no explanation. Use only facts that appear in the page content provided. Never invent features, prices, statistics, names or claims. Write in the same language as the page.";
       const user = `Write a ${kind === "title" ? "page title" : kind === "site_description" ? "site description (what the site is and who it is for)" : "meta description"} of at most ${max} characters${kind === "title" ? "" : " (aim for " + LIMITS.descMin + "–" + max + ")"}.\n\nSite description: ${home?.description || "(none)"}\nPage URL path: ${pg?.path ?? new URL(issue.url).pathname}\nPage heading: ${pg?.h1 || "(none)"}\nCurrent ${kind === "title" ? "title" : "description"}: ${issue.detail || "(none)"}\nPage content:\n${pg?.excerpt || home?.excerpt || "(not available)"}`;
       try { const raw = await simpleCompletion(cfg, system, user); const value = cleanSuggestion(raw, kind); out.push(value ? { issueId: id, value, current: issue.detail } : { issueId: id, error: "The model returned nothing usable" }); }
@@ -816,7 +837,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
         if (!issue || !issue.fixable) throw new Error("This issue can't be fixed automatically");
         const max = FIX_MAX[issue.fixable]; if (f.value.length > max) throw new Error(`Too long: ${f.value.length}/${max} characters`);
         const field = issue.fixable === "title" ? "meta_title" : "meta_description";
-        if (issue.fixable === "site_description") await ghost.putSettings(gc, { description: f.value }, staffToken(sid));
+        if (issue.fixable === "redirect") {
+          const theme = one("SELECT id FROM themes WHERE site_id=? ORDER BY updated DESC LIMIT 1", sid); if (!theme) throw new Error("No theme is linked to this site, so there is nowhere to keep the redirect.");
+          let from: string; try { from = new URL(issue.url).pathname; } catch { throw new Error("This address can't be redirected"); }
+          if (!/^(\/|https?:\/\/)\S*$/.test(f.value)) throw new Error("Send visitors to a path like /new-page/ or a full http(s) address");
+          const cur = loadTheme(theme.id as string).doc.redirects ?? [];
+          applyCommands(theme.id as string, [{ op: "setRedirects", redirects: [...cur.filter((r) => r.from !== from), { from, to: f.value, permanent: true }] }], actor(c));
+        } else if (issue.fixable === "og_image") { const img = httpImage(f.value); if (!img) throw new Error("The sharing image must be an http(s) address"); await ghost.putSettings(gc, { og_image: img }, staffToken(sid)); }
+        else if (issue.fixable === "site_description") await ghost.putSettings(gc, { description: f.value }, staffToken(sid));
         else if (issue.type === "home") await ghost.putSettings(gc, { [field]: f.value }, staffToken(sid));
         else if ((issue.type === "post" || issue.type === "page" || issue.type === "tag") && issue.slug) {
           const kind = issue.type === "post" ? "posts" : issue.type === "page" ? "pages" : "tags";
@@ -839,6 +867,16 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return r.json === undefined ? c.body(null, r.status as any) : c.json(r.json as any, r.status as any);
   });
   app.get("/mcp", (c) => c.json({ error: "This MCP server uses POST (stateless Streamable HTTP)" }, 405));
+
+  // ---------- speed test (FR-SEO-13 / FR-PERF-02): Core Web Vitals from Google, with plain-words fixes ----------
+  const speedFor = async (sid: string, strategy: "mobile" | "desktop") => {
+    const site = one("SELECT ghost_url FROM sites WHERE id=?", sid) ?? fail(404, "Site not found");
+    try { const r = await runSpeed(speedCfg, site.ghost_url as string, strategy); kvSet(`speed:${sid}:${strategy}`, JSON.stringify(r)); return r; }
+    catch (e) { if (e instanceof SpeedError) return fail(e.status, e.message); throw e; }
+  };
+  const Strategy = z.enum(["mobile", "desktop"]).default("mobile");
+  app.post("/api/sites/:id/speed", async (c) => { const r = await speedFor(c.req.param("id"), Strategy.parse(c.req.query("strategy") ?? undefined)); audit(actor(c), "speed.run", { siteId: c.req.param("id"), strategy: r.strategy }); return c.json(r); });
+  app.get("/api/sites/:id/speed", (c) => { const out: Record<string, unknown> = {}; for (const s of ["mobile", "desktop"]) { const v = kvGet(`speed:${c.req.param("id")}:${s}`); if (v) { try { out[s] = JSON.parse(v); } catch { /* ignore */ } } } return c.json(out); });
 
   // ---------- AI assistant (FR-AI-01): pluggable model, default Ollama ----------
   const llmConfig = (): LlmConfig & { provider: string; hasKey: boolean } => {
@@ -924,6 +962,27 @@ Rules:
   const originOk = (c: Context) => { const o = c.req.header("origin"); if (!o || o === "null") return true; let host: string; try { host = new URL(o).host; } catch { return false; } return allowedOrigins().has(o) || host === c.req.header("host"); };
   const cors = (c: Context) => { const o = c.req.header("origin"); if (o && originOk(c)) { c.header("Access-Control-Allow-Origin", o); c.header("Vary", "Origin"); c.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS"); c.header("Access-Control-Allow-Headers", "Content-Type, Accept"); c.header("Access-Control-Max-Age", "600"); } };
   app.options("/f/:formId", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
+  // ---------- missing pages (FR-API-02): the theme's 404 page tells us which addresses visitors could not find ----------
+  const MAX_MISSING = 2000;
+  const siteByOrigin = (o: string) => q("SELECT id, ghost_url FROM sites").find((r) => { try { return new URL(r.ghost_url as string).origin === o; } catch { return false; } });
+  app.options("/e/missing", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
+  app.post("/e/missing", async (c) => {
+    // Always answer 204: a visitor's browser never learns whether anything was recorded.
+    const o = c.req.header("origin"); const site = o ? siteByOrigin(o) : undefined; if (!site) return c.body(null, 204);
+    cors(c); if (limited(`m:${clientIp(c)}`, 30)) return c.body(null, 204);
+    if (Number(c.req.header("content-length") ?? 0) > 2048) return c.body(null, 204);
+    let b: any; try { b = JSON.parse(new TextDecoder().decode(new Uint8Array(await c.req.raw.arrayBuffer()).slice(0, 2048))); } catch { return c.body(null, 204); }
+    const path = typeof b?.path === "string" ? b.path.split(/[?#]/)[0].slice(0, 300) : ""; if (!/^\/[^\s\u0000-\u001f]*$/.test(path) || path.startsWith("/ghost/") || path === "/") return c.body(null, 204);
+    let ref = ""; try { const u = new URL(String(b?.ref ?? "")); if (/^https?:$/.test(u.protocol)) ref = u.origin.slice(0, 200); } catch { /* none */ }
+    const t = now(); const have = one("SELECT 1 FROM missing WHERE site_id=? AND path=?", site.id, path);
+    if (have) run("UPDATE missing SET count=count+1, last=?, referrer=CASE WHEN ?<>'' THEN ? ELSE referrer END WHERE site_id=? AND path=?", t, ref, ref, site.id, path);
+    else if (((one("SELECT COUNT(*) AS n FROM missing WHERE site_id=?", site.id)?.n as number) ?? 0) < MAX_MISSING) run("INSERT INTO missing(site_id,path,count,first,last,referrer) VALUES(?,?,?,?,?,?)", site.id, path, 1, t, t, ref);
+    return c.body(null, 204);
+  });
+  const missingFor = (sid: string, since = 0, limit = 100) => q("SELECT path,count,first,last,referrer FROM missing WHERE site_id=? AND last>? ORDER BY count DESC, last DESC LIMIT ?", sid, since, Math.min(Math.max(limit, 1), 500));
+  app.get("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json(missingFor(sid, 0, Number(c.req.query("limit") ?? 50) || 50)); });
+  app.delete("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); const path = c.req.query("path"); if (path) run("DELETE FROM missing WHERE site_id=? AND path=?", sid, path); else run("DELETE FROM missing WHERE site_id=?", sid); audit(actor(c), "missing.cleared", { siteId: sid, one: !!path }); return c.json({ ok: true }); });
+  app.get("/api/v1/missing-pages", (c) => { const sid = c.req.query("siteId") ?? ""; one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json({ items: missingFor(sid, Number(c.req.query("since") ?? 0) || 0, Number(c.req.query("limit") ?? 100) || 100) }); });
   app.options("/f/:formId/count", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
 
   const readFormBody = async (c: Context): Promise<Record<string, string> | { error: string; status: number }> => {
@@ -1045,18 +1104,22 @@ Rules:
     catch (e) { audit(by, "api.tool", { tool: t.name, ok: false }); if (e instanceof HttpError) throw e; return fail(400, e instanceof Error ? e.message : "Tool failed"); }
   });
   // v2: add a link to the Ghost menu (FR-API-03). Dropdown links are stored the way the theme expects ("- Label").
-  app.post("/api/v1/sites/:id/menu-links", async (c) => {
-    const b = z.object({ label: z.string().trim().min(1).max(58), url: z.string().trim().min(1).max(500), secondary: z.boolean().default(false), dropdown: z.boolean().default(false) }).parse(await c.req.json());
-    const sid = c.req.param("id"); const cn = conn(sid); let href: string; try { href = menuUrl(b.url); } catch (e) { return fail(400, (e as Error).message); }
-    const key = b.secondary ? "secondary_navigation" : "navigation";
-    const st = await ghost.settings(cn); const raw = (st?.settings ?? []).find((x: any) => x.key === key)?.value; let list: { label: string; url: string }[] = [];
+  const MenuLinkIn = z.object({ label: z.string().trim().min(1).max(58), url: z.string().trim().min(1).max(500), secondary: z.boolean().default(false), dropdown: z.boolean().default(false) });
+  const readMenu = async (sid: string, key: "navigation" | "secondary_navigation") => {
+    const st = await ghost.settings(conn(sid)); const raw = (st?.settings ?? []).find((x: any) => x.key === key)?.value; let list: { label: string; url: string }[] = [];
     try { const a = typeof raw === "string" ? JSON.parse(raw) : raw; if (Array.isArray(a)) list = a.map((n: any) => ({ label: String(n.label ?? "").slice(0, 60), url: String(n.url ?? "").slice(0, 500) })).filter((n) => n.label && n.url); } catch { /* start empty */ }
+    return list;
+  };
+  const addMenuLink = async (sid: string, b: z.infer<typeof MenuLinkIn>, by: string) => {
+    let href: string; try { href = menuUrl(b.url); } catch (e) { return fail(400, (e as Error).message); }
+    const key = b.secondary ? "secondary_navigation" : "navigation"; const list = await readMenu(sid, key);
     const label = b.dropdown && list.length ? `- ${b.label}` : b.label;
-    if (list.some((n) => n.url === href && n.label === label)) return c.json({ added: false, count: list.length });
+    if (list.some((n) => n.url === href && n.label === label)) return { added: false, count: list.length };
     if (list.length >= 30) return fail(400, "The menu already has 30 links");
-    list.push({ label, url: href }); await ghost.putSettings(cn, { [key]: JSON.stringify(list) }, staffToken(sid));
-    audit(actor(c), "menu.link.added", { siteId: sid, key }); return c.json({ added: true, count: list.length }, 201);
-  });
+    list.push({ label, url: href }); await ghost.putSettings(conn(sid), { [key]: JSON.stringify(list) }, staffToken(sid));
+    audit(by, "menu.link.added", { siteId: sid, key }); return { added: true, count: list.length };
+  };
+  app.post("/api/v1/sites/:id/menu-links", async (c) => { const r = await addMenuLink(c.req.param("id"), MenuLinkIn.parse(await c.req.json()), actor(c)); return c.json(r, r.added ? 201 : 200); });
   // Fetch form entries and waitlist signups (FR-API-02, FR-WL-06).
   app.get("/api/v1/forms/:formId/submissions", (c) => {
     const f = formParam(c); const since = Number(c.req.query("since") ?? 0) || 0; const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 200) || 200, 1), 1000);

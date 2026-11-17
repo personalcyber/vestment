@@ -51,6 +51,23 @@ describe("form ingest", () => {
     const all = await (await api("GET", `/api/v1/forms/${id}/submissions`)).json() as any; expect(all.type).toBe("waitlist"); expect(all.items.map((i: any) => i.data.email)).toEqual(["a@example.com", "b@example.com"]); expect(all.items[0].position).toBe(1);
     const some = await (await api("GET", `/api/v1/forms/${id}/submissions?since=${mid}`)).json() as any; expect(some.items.map((i: any) => i.data.email)).toEqual(["b@example.com"]);
   });
+  it("records missing pages beaconed from a connected site's 404 page, privately and with caps, and serves them over the API", async () => {
+    const { app, api, site, db } = await boot(); const origin = new URL(siteUrl).origin;
+    const beacon = (body: unknown, h: Record<string, string> = { origin }, raw = false) => app.request("/e/missing", { method: "POST", headers: { "content-type": "text/plain", "x-forwarded-for": "10.9.9.9", ...h }, body: raw ? (body as string) : JSON.stringify(body) });
+    for (const path of ["/old-post/?utm=x#top", "/old-post/", "/old-post/"]) expect((await beacon({ path, ref: "https://news.example/some/article?id=1" })).status).toBe(204);
+    await beacon({ path: "/other/" });
+    // ignored, and never revealed to the browser: no/foreign origin, the Ghost admin, the home page, junk and oversized bodies
+    for (const bad of [[{ path: "/x/" }, {}], [{ path: "/x/" }, { origin: "https://evil.example" }], [{ path: "/ghost/api" }, { origin }], [{ path: "/" }, { origin }], [{ path: "no-slash" }, { origin }], [{ path: "/a b/" }, { origin }], [{ nope: 1 }, { origin }]] as const) expect((await beacon(bad[0], bad[1] as any)).status).toBe(204);
+    expect((await beacon("not json", { origin }, true)).status).toBe(204); expect((await beacon("x".repeat(5000), { origin, "content-length": "5000" }, true)).status).toBe(204);
+    const list = await (await api("GET", `/api/sites/${site.id}/missing`)).json() as any[]; expect(list.map((r) => [r.path, r.count])).toEqual([["/old-post/", 3], ["/other/", 1]]); expect(list[0].referrer).toBe("https://news.example"); // origin only, never the full address
+    expect(((await (await api("GET", `/api/v1/missing-pages?siteId=${site.id}`)).json()) as any).items).toHaveLength(2);
+    const tool = await (await api("POST", "/api/v1/tools/list_missing_pages", { siteId: site.id })).json() as any; expect(tool.result[0].path).toBe("/old-post/");
+    // a visitor can't flood it: 30 a minute per address, and a cap on distinct paths
+    for (let i = 0; i < 40; i++) await beacon({ path: `/flood-${i}/` }, { origin, "x-forwarded-for": "10.7.7.7" }); expect(((await (await api("GET", `/api/sites/${site.id}/missing?limit=500`)).json()) as any[]).length).toBe(2 + 30);
+    expect((await app.request("/e/missing", { method: "OPTIONS", headers: { origin: "https://evil.example" } })).status).toBe(403);
+    await api("DELETE", `/api/sites/${site.id}/missing?path=${encodeURIComponent("/other/")}`); expect(db.prepare("SELECT COUNT(*) AS n FROM missing WHERE path='/other/'").get()).toMatchObject({ n: 0 });
+    await api("DELETE", `/api/sites/${site.id}/missing`); expect(db.prepare("SELECT COUNT(*) AS n FROM missing").get()).toMatchObject({ n: 0 });
+  });
   it("accepts JSON, urlencoded and multipart, and answers a plain browser post with a page or a redirect", async () => {
     const { add, post, rows } = await boot(); const id = (await add("form")).settings.formId;
     expect((await post(id, new URLSearchParams(GOOD).toString(), { accept: "text/html" }, "application/x-www-form-urlencoded")).headers.get("content-type")).toContain("text/html");

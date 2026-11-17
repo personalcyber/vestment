@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
-import { useToast } from "./App.tsx";
+import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
 
 const IMAGE_KEYS = new Set(["image", "photo", "avatar"]);
@@ -13,7 +13,7 @@ const STYLE_KEYS = ["width", "background", "paddingTop", "paddingBottom", "revea
 type Selection = { kind: "section"; id: string } | { kind: "design" } | null;
 type Report = { ok: boolean; errors: { rule: string }[]; warnings: { rule: string }[]; buildWarnings: string[] };
 
-export function Editor({ themeId, onBack }: { themeId: string; onBack: () => void }) {
+export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: () => void; focus?: Focus | null }) {
   const [view, setView] = useState<ThemeView | null>(null);
   const [meta, setMeta] = useState<SectionMeta[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
@@ -46,6 +46,11 @@ export function Editor({ themeId, onBack }: { themeId: string; onBack: () => voi
       const [v, m, s] = await Promise.all([api.get<ThemeView>(`/api/themes/${themeId}`), api.get<SectionMeta[]>("/api/sections"), api.get<Site[]>("/api/sites")]);
       setMine(await api.get("/api/my-sections"));
       setView(v); setMeta(m); setSites(s); setDeploy((d) => ({ ...d, siteId: v.siteId ?? s[0]?.id ?? "" }));
+      // Coming from an SEO audit issue: show the page, and select the element that causes it (FR-SEO-05).
+      if (focus && (PAGES as readonly string[]).includes(focus.page)) {
+        setPage(focus.page as (typeof PAGES)[number]);
+        if (focus.find) { const r = await api.post<{ id: string | null; note: string }>(`/api/themes/${themeId}/focus`, { page: focus.page, find: focus.find }); if (r.id) { setSel({ kind: "section", id: r.id }); toast.ok(r.note); } else toast.ok("Couldn't pinpoint it in this theme, so the page is shown instead."); }
+      }
     } catch (e) { toast.err(e); }
   })(); }, [themeId]);
 

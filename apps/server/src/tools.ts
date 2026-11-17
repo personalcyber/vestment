@@ -15,6 +15,10 @@ export interface Services {
   validate(id: string): Promise<unknown>;
   deploy(id: string, o: { siteId?: string; activate: boolean; confirmReplace: boolean }, by: string): Promise<unknown>;
   runAudit(siteId: string, by: string): Promise<unknown>;
+  runSpeedTest(siteId: string, strategy: "mobile" | "desktop"): Promise<unknown>;
+  listMissingPages(siteId: string): unknown;
+  getSiteMenu(siteId: string): Promise<unknown>;
+  addMenuLink(siteId: string, link: { label: string; url: string; secondary?: boolean; dropdown?: boolean }, by: string): Promise<unknown>;
   createPost(siteId: string, p: { title: string; html: string; publish: boolean; tags?: string[] }, by: string): Promise<unknown>;
 }
 
@@ -65,6 +69,27 @@ export function buildTools(svc: Services): Tool[] {
       schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a, by) => svc.runAudit(a.siteId, by),
     }),
     t({
+      name: "run_speed_test",
+      description: "Measure a connected Ghost site's speed with Google PageSpeed Insights (Core Web Vitals: LCP, CLS, TBT, FCP, plus real-visitor data when Google has it) and get the few fixes worth doing, in plain words. Takes up to a minute. Read-only.",
+      schema: z.object({ siteId, strategy: z.enum(["mobile", "desktop"]).default("mobile") }), readOnly: true, destructive: false, run: (a) => svc.runSpeedTest(a.siteId, a.strategy),
+    }),
+    t({
+      name: "list_missing_pages",
+      description: "List addresses visitors asked a connected site for that don't exist (404s), most requested first, with how often and from which site they came. Only recorded once the site runs a theme deployed from this editor. Good candidates for redirects. Read-only.",
+      schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.listMissingPages(a.siteId),
+    }),
+    t({
+      name: "get_site_menu",
+      description: "Read a Ghost site's live menus (main and footer). Dropdown links come back with dropdown: true (Ghost stores them as \"- Label\"). Read-only.",
+      schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.getSiteMenu(a.siteId),
+    }),
+    t({
+      name: "add_menu_link",
+      description: "Add one link to a Ghost site's live menu right now (not via a theme deploy). Set dropdown: true to nest it under the link above. Refuses unsafe addresses and duplicates. To change a theme's own managed menu use edit_theme with setMenu instead.",
+      schema: z.object({ siteId, label: z.string().min(1).max(58), url: z.string().min(1).max(500), secondary: z.boolean().default(false), dropdown: z.boolean().default(false) }), readOnly: false, destructive: true,
+      run: (a, by) => svc.addMenuLink(a.siteId, { label: a.label, url: a.url, secondary: a.secondary, dropdown: a.dropdown }, by),
+    }),
+    t({
       name: "create_post", description: "Create a post on a Ghost site from HTML, as a draft unless publish is true.",
       schema: z.object({ siteId, title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.boolean().default(false), tags: z.array(z.string().max(80)).max(20).optional() }), readOnly: false, destructive: true,
       run: (a, by) => svc.createPost(a.siteId, { title: a.title, html: a.html, publish: a.publish, tags: a.tags }, by),
@@ -75,7 +100,7 @@ export function buildTools(svc: Services): Tool[] {
 /** Tools the in-app assistant may use. It edits ONE theme (id bound by the server) and can never deploy or publish. */
 export const ASSISTANT_TOOLS = ["get_theme", "list_section_types", "edit_theme", "undo_theme", "validate_theme"];
 /** Read-only extras offered only when the theme is linked to a site. */
-export const ASSISTANT_SITE_TOOLS = ["run_site_audit"];
+export const ASSISTANT_SITE_TOOLS = ["run_site_audit", "run_speed_test", "list_missing_pages", "get_site_menu"];
 
 /** Same tool, but with the themeId argument removed and forced to `id`, so a model cannot touch another theme. */
 export function bindTheme(tool: Tool, id: string): Tool {
