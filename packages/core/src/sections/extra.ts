@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -70,13 +70,13 @@ div.gb-div{display:flex;align-items:center;gap:1rem;font-size:.85rem;text-transf
 };
 
 // ---- Profile / bio ----
-const ProfileSchema = Common.extend({ photo: z.string().default(""), name: z.string().default("Your name"), role: z.string().default("Writer & maker"), bio: z.string().default("A few sentences about who you are and what this site is about."), linkLabel: z.string().default(""), linkUrl: z.string().default(""), side: z.enum(["start", "end"]).default("start") });
+const ProfileSchema = Common.extend({ photo: z.string().default(""), name: z.string().default("Your name"), role: z.string().default("Writer & maker"), bio: z.string().default("A few sentences about who you are and what this site is about."), linkLabel: z.string().default(""), linkUrl: z.string().default(""), linkIcon: IconField, linkIconPos: IconPosField, side: z.enum(["start", "end"]).default("start") });
 export const profile: SectionDef<typeof ProfileSchema> = {
   type: "profile", label: "Profile / bio", category: "Content", pages: ["*"], schema: ProfileSchema,
   render(s, ctx, id) {
     const d = ctx.dims(s.photo);
     const ph = s.photo ? `<img class="gb-pf-photo" src="${ctx.img(s.photo)}" alt="${esc(s.name)}"${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : "";
-    return wrap("profile", s, ctx, `<div class="gb-pf gb-pf-${s.side}">${ph}<div class="gb-pf-text"><h2 class="gb-pf-name"${F(ctx, "name")}>${esc(s.name)}</h2>${s.role ? `<p class="gb-eyebrow"${F(ctx, "role")}>${esc(s.role)}</p>` : ""}<p${F(ctx, "bio")}>${esc(s.bio)}</p>${s.linkLabel ? `<p><a class="gb-btn" href="${url(s.linkUrl)}">${esc(s.linkLabel)}</a></p>` : ""}</div></div>`, id);
+    return wrap("profile", s, ctx, `<div class="gb-pf gb-pf-${s.side}">${ph}<div class="gb-pf-text"><h2 class="gb-pf-name"${F(ctx, "name")}>${esc(s.name)}</h2>${s.role ? `<p class="gb-eyebrow"${F(ctx, "role")}>${esc(s.role)}</p>` : ""}<p${F(ctx, "bio")}>${esc(s.bio)}</p>${s.linkLabel ? `<p>${button({ label: s.linkLabel, url: s.linkUrl, icon: s.linkIcon, pos: s.linkIconPos })}</p>` : ""}</div></div>`, id);
   },
   css: `.gb-pf{display:flex;gap:2rem;align-items:center}.gb-pf-start{flex-direction:row}.gb-pf-end{flex-direction:row-reverse}.gb-pf-photo{width:min(14rem,38%);aspect-ratio:1;object-fit:cover;border-radius:50%;flex:none}.gb-pf-name{margin:0 0 .25rem}.gb-pf-text p{margin:.5rem 0}@media(max-width:720px){.gb-pf,.gb-pf-end{flex-direction:column;text-align:center}.gb-pf-photo{width:9rem}}`,
 };

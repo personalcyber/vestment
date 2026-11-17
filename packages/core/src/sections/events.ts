@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { DateStr, fmt, head, initials, lvl, tile, TILE_CSS, validDate } from "./kit.ts";
 import { formMarkup, FormFields } from "./forms.ts";
@@ -27,14 +27,14 @@ export const eventList: SectionDef<typeof EventListSchema> = {
 // ---- Event spotlight ----
 const SpotSchema = Common.extend({
   eyebrow: z.string().default("Next event"), title: z.string().default("Annual community gathering"), titleLevel: lvl.default(2), date: DateStr.default("2027-05-21"), endDate: z.union([DateStr, z.literal("")]).default(""), time: z.string().default("6:30 pm"),
-  place: z.string().default("The Old Mill, Main Street"), text: z.string().default("An evening of talks, food and conversation. Everyone is welcome."), buttonLabel: z.string().default("Reserve a seat"), buttonUrl: z.string().default(""), image: z.string().default(""),
+  place: z.string().default("The Old Mill, Main Street"), text: z.string().default("An evening of talks, food and conversation. Everyone is welcome."), buttonLabel: z.string().default("Reserve a seat"), buttonUrl: z.string().default(""), buttonIcon: IconField, buttonIconPos: IconPosField, image: z.string().default(""),
 });
 export const eventSpotlight: SectionDef<typeof SpotSchema> = {
   type: "event-spotlight", label: "Event spotlight", category: "Events", pages: ["*"], schema: SpotSchema,
   render(s, ctx, id) {
     const range = s.endDate && validDate(s.endDate) && s.endDate > s.date ? `${fmt(s.date, { month: "long", day: "numeric" })} – ${fmt(s.endDate, { month: "long", day: "numeric", year: "numeric" })}` : fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     const d = ctx.dims(s.image); const img = s.image ? `<img class="gb-sp-img" src="${ctx.img(s.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : "";
-    return wrap("event-spotlight", s, ctx, `<div class="gb-spot${img ? " gb-spot-img" : ""}"><div class="gb-spot-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-spot-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-spot-when">${tile(s.date)}<span>${esc(range)}${s.time ? `<br>${esc(s.time)}` : ""}${s.place ? `<br><span class="gb-muted">${esc(s.place)}</span>` : ""}</span></p>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${s.buttonLabel ? `<p><a class="gb-btn" href="${url(s.buttonUrl)}">${esc(s.buttonLabel)}</a></p>` : ""}</div>${img}</div>`, id);
+    return wrap("event-spotlight", s, ctx, `<div class="gb-spot${img ? " gb-spot-img" : ""}"><div class="gb-spot-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-spot-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-spot-when">${tile(s.date)}<span>${esc(range)}${s.time ? `<br>${esc(s.time)}` : ""}${s.place ? `<br><span class="gb-muted">${esc(s.place)}</span>` : ""}</span></p>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${s.buttonLabel ? `<p>${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}</p>` : ""}</div>${img}</div>`, id);
   },
   css: `${TILE_CSS}.gb-spot{display:grid;gap:2rem;align-items:center}.gb-spot-copy{min-width:0}.gb-spot-img{grid-template-columns:1.1fr 1fr}.gb-spot-title{margin:.25rem 0 1rem;font-size:calc(2rem*var(--gb-ts,1))}.gb-spot-when{display:flex;gap:1rem;align-items:center;margin:0 0 1rem}.gb-sp-img{display:block;width:100%;height:auto;border-radius:var(--gb-radius)}@media(max-width:720px){.gb-spot-img{grid-template-columns:1fr}}`,
 };
@@ -85,13 +85,13 @@ export const schedule: SectionDef<typeof ScheduleSchema> = {
 // ---- Countdown ----
 const CountdownSchema = Common.extend({
   title: z.string().default("Doors open in"), titleLevel: lvl.default(2), date: DateStr.default("2027-05-21"), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM, 24-hour").default("18:30"),
-  doneText: z.string().default("We're live!"), buttonLabel: z.string().default(""), buttonUrl: z.string().default(""),
+  doneText: z.string().default("We're live!"), buttonLabel: z.string().default(""), buttonUrl: z.string().default(""), buttonIcon: IconField, buttonIconPos: IconPosField,
 });
 export const countdown: SectionDef<typeof CountdownSchema> = {
   type: "countdown", label: "Countdown", category: "Events", pages: ["*"], schema: CountdownSchema,
   render(s, ctx, id) {
     const cell = (k: string) => `<div class="gb-cd-cell"><span class="gb-cd-n" data-gb-cd="${k}">–</span><span class="gb-cd-l">${esc(ctx.t(k))}</span></div>`;
-    return wrap("countdown", s, ctx, `${head(s, ctx)}<div class="gb-cd" data-gb-countdown="${esc(s.date)}T${esc(s.time)}:00" data-done="${esc(s.doneText)}" role="timer" aria-label="${esc(s.title)}">${cell("Days")}${cell("Hours")}${cell("Minutes")}${cell("Seconds")}</div><p class="gb-meta gb-align-center"><time datetime="${esc(s.date)}T${esc(s.time)}">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))}, ${esc(s.time)}</time></p>${s.buttonLabel ? `<p class="gb-align-center"><a class="gb-btn" href="${url(s.buttonUrl)}">${esc(s.buttonLabel)}</a></p>` : ""}`, id);
+    return wrap("countdown", s, ctx, `${head(s, ctx)}<div class="gb-cd" data-gb-countdown="${esc(s.date)}T${esc(s.time)}:00" data-done="${esc(s.doneText)}" role="timer" aria-label="${esc(s.title)}">${cell("Days")}${cell("Hours")}${cell("Minutes")}${cell("Seconds")}</div><p class="gb-meta gb-align-center"><time datetime="${esc(s.date)}T${esc(s.time)}">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))}, ${esc(s.time)}</time></p>${s.buttonLabel ? `<p class="gb-align-center">${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}</p>` : ""}`, id);
   },
   css: `.gb-cd{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}.gb-cd-cell{display:flex;flex-direction:column;align-items:center;min-width:5rem;padding:.9rem 1rem;border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-cd-n{font-family:var(--gb-font-h);font-size:calc(2.4rem*var(--gb-ts,1));font-weight:700;font-variant-numeric:tabular-nums;line-height:1}.gb-cd-l{font-size:.8rem;color:var(--gb-muted);text-transform:uppercase;letter-spacing:.08em;margin-top:.3rem}.gb-cd-done{font-family:var(--gb-font-h);font-size:2rem;font-weight:700}`,
 };
@@ -113,14 +113,14 @@ export const speakers: SectionDef<typeof SpeakersSchema> = {
 
 // ---- Venue ----
 const VenueSchema = Common.extend({
-  title: z.string().default("Venue"), titleLevel: lvl.default(2), name: z.string().default("The Old Mill"), address: z.string().default("1 Mill Lane\nSpringfield"), directionsLabel: z.string().default("Get directions"), directionsUrl: z.string().default(""),
+  title: z.string().default("Venue"), titleLevel: lvl.default(2), name: z.string().default("The Old Mill"), address: z.string().default("1 Mill Lane\nSpringfield"), directionsLabel: z.string().default("Get directions"), directionsUrl: z.string().default(""), directionsIcon: IconField.default("map-pin"), directionsIconPos: IconPosField,
   notes: z.array(z.string().max(200)).max(8).default(["Parking: free on site", "Transit: bus 12 stops outside", "Step-free access throughout"]), image: z.string().default(""),
 });
 export const venue: SectionDef<typeof VenueSchema> = {
   type: "venue", label: "Venue & directions", category: "Events", pages: ["*"], schema: VenueSchema,
   render(s, ctx, id) {
     const d = ctx.dims(s.image); const img = s.image ? `<img class="gb-ven-img" src="${ctx.img(s.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : "";
-    return wrap("venue", s, ctx, `<div class="gb-ven${img ? " gb-ven-has-img" : ""}"><div><h${s.titleLevel} class="gb-ven-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-ven-name"><b>${esc(s.name)}</b></p><address>${esc(s.address).replace(/\r?\n/g, "<br>")}</address>${s.notes.length ? `<ul class="gb-ven-notes">${s.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}${s.directionsUrl ? `<p><a class="gb-btn" href="${url(s.directionsUrl)}">${esc(s.directionsLabel)}</a></p>` : ""}</div>${img}</div>`, id);
+    return wrap("venue", s, ctx, `<div class="gb-ven${img ? " gb-ven-has-img" : ""}"><div><h${s.titleLevel} class="gb-ven-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-ven-name"><b>${esc(s.name)}</b></p><address>${esc(s.address).replace(/\r?\n/g, "<br>")}</address>${s.notes.length ? `<ul class="gb-ven-notes">${s.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}${s.directionsUrl ? `<p>${button({ label: s.directionsLabel, url: s.directionsUrl, icon: s.directionsIcon, pos: s.directionsIconPos })}</p>` : ""}</div>${img}</div>`, id);
   },
   css: `.gb-ven{display:grid;gap:2rem;align-items:center}.gb-ven:not(.gb-ven-has-img){max-width:36rem;margin-inline:auto}.gb-ven-has-img{grid-template-columns:1fr 1fr}.gb-ven-title{margin:0 0 .75rem;font-size:calc(1.8rem*var(--gb-ts,1))}.gb-ven-name{margin:0}.gb-ven address{font-style:normal;color:var(--gb-muted)}.gb-ven-notes{margin:1rem 0;padding-inline-start:1.2rem}.gb-ven-img{display:block;width:100%;height:auto;border-radius:var(--gb-radius)}@media(max-width:720px){.gb-ven-has-img{grid-template-columns:1fr}}`,
 };

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -9,14 +9,14 @@ const head = (s: any, ctx: any, align = "center") => (s.title ? `<h${s.titleLeve
 const SplitSchema = Common.extend({
   eyebrow: z.string().default(""), title: z.string().default("A story told well"), titleLevel: lvl.default(2),
   text: z.string().default("Explain what you do and who it is for in a couple of sentences."),
-  buttonLabel: z.string().default(""), buttonUrl: z.string().default(""),
+  buttonLabel: z.string().default(""), buttonUrl: z.string().default(""), buttonIcon: IconField, buttonIconPos: IconPosField,
   image: z.string().default(""), imageAlt: z.string().default(""), imageSide: z.enum(["left", "right"]).default("right"),
 });
 export const split: SectionDef<typeof SplitSchema> = {
   type: "split", label: "Text + image", category: "Features", pages: ["*"], schema: SplitSchema,
   render(s, ctx, id) {
     const dm = ctx.dims(s.image); const img = s.image ? `<img src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="${dm?.w ?? 800}" height="${dm?.h ?? 600}" loading="lazy" decoding="async">${ctx.credit(s.image) ? `<p class="gb-credit">${esc(ctx.credit(s.image))}</p>` : ""}` : `<div class="gb-split-ph" aria-hidden="true"></div>`;
-    return wrap("split", s, ctx, `<div class="gb-split gb-img-${s.imageSide}"><div class="gb-split-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>${s.buttonLabel ? `<a class="gb-btn" href="${url(s.buttonUrl)}">${esc(s.buttonLabel)}</a>` : ""}</div><div class="gb-split-media">${img}</div></div>`, id);
+    return wrap("split", s, ctx, `<div class="gb-split gb-img-${s.imageSide}"><div class="gb-split-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>${s.buttonLabel ? `${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}` : ""}</div><div class="gb-split-media">${img}</div></div>`, id);
   },
   css: `.gb-split{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:center}.gb-img-left .gb-split-media{order:-1}.gb-split .gb-title{margin-top:0}.gb-split .gb-lead{margin-inline:0}
 .gb-split-media img{width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-split-ph{aspect-ratio:4/3;background:var(--gb-surface);border-radius:var(--gb-radius)}@media(max-width:720px){.gb-split{grid-template-columns:1fr;gap:1.5rem}.gb-img-left .gb-split-media{order:0}}`,

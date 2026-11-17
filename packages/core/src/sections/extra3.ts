@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl } from "./kit.ts";
 
 const Align = z.enum(["start", "center"]).default("center");
-const btns = (a: { label: string; url: string }, b: { label: string; url: string }) => [a.label && `<a class="gb-btn" href="${url(a.url)}">${esc(a.label)}</a>`, b.label && `<a class="gb-btn gb-btn-ghost" href="${url(b.url)}">${esc(b.label)}</a>`].filter(Boolean).join("");
+type B = { label: string; url: string; icon?: string; pos?: string };
+const btns = (a: B, b: B) => [a.label && button(a), b.label && button({ ...b, ghost: true })].filter(Boolean).join("");
 
 // ---- Hero: minimal page title ----
 const HeroMinSchema = Common.extend({ eyebrow: z.string().default(""), title: z.string().default("About us"), titleLevel: lvl.default(1), subtitle: z.string().default("Who we are and what we do."), align: Align });
@@ -22,12 +23,13 @@ const HeroImgSchema = Common.extend({
   eyebrow: z.string().default(""), title: z.string().default("A place to belong"), titleLevel: lvl.default(1), subtitle: z.string().default("Join a friendly community built around shared interests."),
   image: z.string().default(""), overlay: z.enum(["light", "medium", "strong"]).default("medium"), align: Align,
   primaryLabel: z.string().default("Join us"), primaryUrl: z.string().default("#/portal/signup"), secondaryLabel: z.string().default(""), secondaryUrl: z.string().default(""),
+  primaryIcon: IconField, primaryIconPos: IconPosField, secondaryIcon: IconField, secondaryIconPos: IconPosField,
 });
 export const heroImage: SectionDef<typeof HeroImgSchema> = {
   type: "hero-image", label: "Hero · full-bleed image", category: "Hero", pages: ["home", "posts", "page"], schema: HeroImgSchema,
   render(s, ctx, id) {
     const d = ctx.dims(s.image); const img = s.image ? `<img class="gb-hi-img" src="${ctx.img(s.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} fetchpriority="high" decoding="async">` : "";
-    return wrap("hero-image", { ...s, width: "full", background: "none", paddingTop: 0, paddingBottom: 0 }, ctx, `<div class="gb-hi gb-hi-${s.overlay}">${img}<div class="gb-hi-shade"></div><div class="gb-hi-copy gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<div class="gb-btn-row">${btns({ label: s.primaryLabel, url: s.primaryUrl }, { label: s.secondaryLabel, url: s.secondaryUrl })}</div></div></div>`, id);
+    return wrap("hero-image", { ...s, width: "full", background: "none", paddingTop: 0, paddingBottom: 0 }, ctx, `<div class="gb-hi gb-hi-${s.overlay}">${img}<div class="gb-hi-shade"></div><div class="gb-hi-copy gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<div class="gb-btn-row">${btns({ label: s.primaryLabel, url: s.primaryUrl, icon: s.primaryIcon, pos: s.primaryIconPos }, { label: s.secondaryLabel, url: s.secondaryUrl, icon: s.secondaryIcon, pos: s.secondaryIconPos })}</div></div></div>`, id);
   },
   css: `.gb-hi{position:relative;display:grid;min-height:28rem;color:#fff;background:var(--gb-brand);overflow:hidden}.gb-hi-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.gb-hi-shade{position:absolute;inset:0;background:rgba(0,0,0,.4)}.gb-hi-medium{--gb-shade:.4}.gb-hi-light .gb-hi-shade{background:rgba(0,0,0,.25)}.gb-hi-strong .gb-hi-shade{background:rgba(0,0,0,.6)}.gb-hi-copy{position:relative;align-self:center;max-width:var(--gb-page);margin:0 auto;padding:4rem 1.25rem;display:flex;flex-direction:column;gap:.75rem;width:100%}.gb-hi-copy .gb-lead,.gb-hi-copy .gb-eyebrow{color:#fff}.gb-hi-copy .gb-lead{opacity:.9}.gb-hi-copy .gb-hero-title{margin:.25rem 0}.gb-hi .gb-btn{background:#fff;color:#111;border-color:#fff}.gb-hi .gb-btn-ghost{background:transparent;color:#fff}.gb-hi-copy.gb-align-center .gb-btn-row{justify-content:center}`,
 };

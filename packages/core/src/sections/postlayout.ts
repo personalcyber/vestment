@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap } from "./helpers.ts";
+import { wrap, button, IconField, IconPosField } from "./helpers.ts";
 import { PROSE_CSS, articleClasses, shareLinks } from "./blog.ts";
 import { esc, url } from "../util.ts";
 
 const Widget = z.object({
   type: z.enum(["about", "recent", "topics", "subscribe", "share", "toc", "note", "button"]).default("note"),
-  title: z.string().max(80).default(""), text: z.string().max(400).default(""), label: z.string().max(60).default(""), url: z.string().max(500).default(""),
+  title: z.string().max(80).default(""), text: z.string().max(400).default(""), label: z.string().max(60).default(""), url: z.string().max(500).default(""), icon: IconField, iconPos: IconPosField,
 });
 const SidebarSchema = Common.extend({
   side: z.enum(["right", "left"]).default("right"),
@@ -33,7 +33,7 @@ export const postSidebar: SectionDef<typeof SidebarSchema> = {
         case "share": body = shareLinks(ctx, false); break;
         case "toc": body = `<details class="gb-toc-box" open data-gb-toc-box data-phone="${s.tocPhone}"><summary>${esc(w.title || ctx.t("On this page"))}</summary><ol class="gb-toc-list" data-gb-toc-list></ol></details>`; break;
         case "note": body = `<p class="gb-muted">${esc(w.text)}</p>`; break;
-        case "button": body = `<a class="gb-btn" href="${url(w.url)}">${esc(w.label || "Learn more")}</a>`; break;
+        case "button": body = `${button({ label: w.label || "Learn more", url: w.url, icon: w.icon, pos: w.iconPos })}`; break;
       }
       return `<section class="gb-widget gb-widget-${w.type}">${w.type === "toc" ? "" : title}${body}</section>`;
     };

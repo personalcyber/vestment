@@ -342,6 +342,7 @@ function ItemField({ f, value, onChange, onBlur, onNow, onNowMany, siteId, item,
   const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
   if (IMAGE_KEYS.has(f.key) && f.kind === "string") return <ImageInput label={label} value={String(value ?? "")} siteId={siteId ?? null} onChange={(v, alt) => { const patch: Record<string, unknown> = { [f.key]: v }; if (alt && hasAlt && !String(item?.alt ?? "").trim()) patch.alt = alt; if (onNowMany) onNowMany(patch); else onNow(v); }} />;
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onNow(e.target.checked)} /> {label}</label>;
+  if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onNow(v)} />;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onNow(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)}>{String(o)}</option>)}</select></label>;
   if (f.kind === "number") return <label>{label}<input type="number" value={value ?? 0} min={f.min} max={f.max} onChange={(e) => onChange(Number(e.target.value))} onBlur={onBlur} /></label>;
   if (f.kind === "lines") return <label>{label} <span className="muted small">(one per line)</span><textarea rows={3} value={(value ?? []).join("\n")} onChange={(e) => onChange(e.target.value.split("\n"))} onBlur={() => { onChange((value ?? []).filter((x: string) => x.trim())); onBlur(); }} /></label>;
@@ -379,6 +380,7 @@ function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo;
   const [draft, setDraft] = useState<string>(f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? ""));
   const [bad, setBad] = useState("");
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} /> {label}</label>;
+  if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onCommit(v)} />;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onCommit(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}</select></label>;
   if (f.kind === "number") return <label>{label}<input type="number" min={f.min} max={f.max} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft === "" ? undefined : Number(draft))} /></label>;
   if (f.item) return <ArrayEditor f={f} value={value} label={label} siteId={siteId} onCommit={(v) => onCommit(v)} />;
@@ -639,4 +641,23 @@ function StringsModal({ strings, onClose, onSave }: { strings: Record<string, st
       <div className="row"><button className="primary" disabled={!changed.length} onClick={() => onSave(changed.map((k) => ({ op: "setString", key: k, value: vals[k] ?? "" })))}>Save{changed.length ? ` (${changed.length})` : ""}</button><button onClick={onClose}>Cancel</button></div>
     </div></div>
   );
+}
+
+// ---- button icon picker (FR-DS-02 / FR-DS-11) ----
+type IconSet = { groups: Record<string, string[]>; icons: Record<string, string> };
+let iconSet: Promise<IconSet> | null = null;
+const loadIcons = () => (iconSet ??= api.get<IconSet>("/api/icons").catch((e) => { iconSet = null; throw e; }));
+const Svg = ({ set, name }: { set: IconSet; name: string }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: set.icons[name] ?? "" }} />;
+function IconPicker({ label, value, onPick }: { label: string; value: string; onPick: (v: string) => void }) {
+  const [set, setSet] = useState<IconSet | null>(null); const [open, setOpen] = useState(false); const [q, setQ] = useState("");
+  useEffect(() => { loadIcons().then(setSet).catch(() => setSet(null)); }, []);
+  const names = (g: string[]) => g.filter((n) => !q.trim() || n.includes(q.trim().toLowerCase()));
+  return <div className="iconpick"><span className="lbl">{label}</span>
+    <button type="button" className="iconpick-btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{value && set ? <Svg set={set} name={value} /> : null}<span>{value || "None"}</span></button>
+    {open && set && <div className="iconpick-pop" role="dialog" aria-label="Choose an icon">
+      <input type="search" placeholder="Search icons" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search icons" autoFocus />
+      <button type="button" className="link" onClick={() => { onPick(""); setOpen(false); }}>No icon</button>
+      {Object.entries(set.groups).map(([g, list]) => names(list).length > 0 && <div key={g}><h5 className="muted small">{g}</h5><div className="iconpick-grid">{names(list).map((n) => <button type="button" key={n} title={n} aria-label={n} aria-pressed={n === value} className={n === value ? "on" : ""} onClick={() => { onPick(n); setOpen(false); }}><Svg set={set} name={n} /></button>)}</div></div>)}
+    </div>}
+  </div>;
 }

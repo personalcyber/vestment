@@ -13,7 +13,7 @@ import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
-import { imageInfo, flattenMenu, parseMenu } from "@ghost-editor/core";
+import { imageInfo, flattenMenu, parseMenu, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_TOOLS, bindTheme, buildTools, type Services } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
@@ -330,6 +330,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   };
 
   app.get("/api/strings", (c) => c.json(DEFAULT_STRINGS));
+  app.get("/api/icons", (c) => c.json({ groups: ICON_GROUPS, icons: ICONS }, 200, { "Cache-Control": "private, max-age=86400" }));
   app.get("/api/sections", (c) => c.json([...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, defaults: d.schema.parse({}), fields: describeFields(d.schema) }))));
   /** Which theme is live where: for each site, the most recent deploy that activated a theme. */
   const liveMap = () => {

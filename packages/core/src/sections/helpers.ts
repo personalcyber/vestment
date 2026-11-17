@@ -1,5 +1,7 @@
 import type { RenderCtx } from "./types.ts";
-import { esc } from "../util.ts";
+import { z } from "zod";
+import { esc, url } from "../util.ts";
+import { ICONS } from "../icons.ts";
 
 export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: string): string {
   const style: string[] = [];
@@ -19,3 +21,17 @@ export const heading = (level: number, cls: string, text: string) => `<h${level}
 
 /** Preview-only marker that makes a text setting editable in place (FR-ED-01). */
 export const F = (ctx: RenderCtx, key: string) => (ctx.preview ? ` data-gb-f="${key}"` : "");
+
+/** Per-button icon settings: pick an icon name (or none) and where it sits. */
+export const IconField = z.enum(["", ...Object.keys(ICONS)] as [string, ...string[]]).default("");
+export const IconPosField = z.enum(["before", "after", "only"]).default("before");
+/** Icons that point somewhere; mirrored in right-to-left themes. */
+const DIRECTIONAL = new Set(["arrow-right", "arrow-left", "chevron-right", "chevron-left", "arrow-up-right", "external-link", "log-in", "send"]);
+export const iconSvg = (name: string) => (ICONS[name] ? `<svg class="gb-ico${DIRECTIONAL.has(name) ? " gb-ico-dir" : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>` : "");
+/** One button, with an optional icon before/after the label or on its own (the label then becomes the accessible name). */
+export function button(o: { label: string; url: string; ghost?: boolean; icon?: string; pos?: string; extra?: string }): string {
+  const ic = o.icon ? iconSvg(o.icon) : ""; const only = !!ic && o.pos === "only";
+  const label = only ? `<span class="gb-sr">${esc(o.label)}</span>` : esc(o.label);
+  const inner = !ic ? label : o.pos === "after" ? `${label}${ic}` : only ? `${ic}${label}` : `${ic}${label}`;
+  return `<a class="gb-btn${o.ghost ? " gb-btn-ghost" : ""}${ic ? " gb-has-ico" : ""}${only ? " gb-btn-only" : ""}" href="${url(o.url)}"${o.extra ? ` ${o.extra}` : ""}>${inner}</a>`;
+}

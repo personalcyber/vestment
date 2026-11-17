@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -14,6 +14,7 @@ const HeroSchema = Common.extend({
   subtitle: z.string().default("A fast, beautiful publication powered by Ghost."),
   primaryLabel: z.string().default("Get started"), primaryUrl: z.string().default("#/portal/signup"),
   secondaryLabel: z.string().default(""), secondaryUrl: z.string().default(""),
+  primaryIcon: IconField, primaryIconPos: IconPosField, secondaryIcon: IconField, secondaryIconPos: IconPosField,
   image: z.string().default(""), imageAlt: z.string().default(""),
   align: Align,
   height: z.enum(["small", "medium", "large", "full"]).default("medium"),
@@ -22,8 +23,8 @@ export const hero: SectionDef<typeof HeroSchema> = {
   type: "hero", label: "Hero", category: "Hero", pages: ["home", "posts", "page"], schema: HeroSchema,
   render(s, ctx, id) {
     const eb = s.eyebrow ? (s.eyebrowLevel ? `<h${s.eyebrowLevel} class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</h${s.eyebrowLevel}>` : `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>`) : "";
-    const btns = [s.primaryLabel && `<a class="gb-btn" href="${url(s.primaryUrl)}">${esc(s.primaryLabel)}</a>`,
-      s.secondaryLabel && `<a class="gb-btn gb-btn-ghost" href="${url(s.secondaryUrl)}">${esc(s.secondaryLabel)}</a>`].filter(Boolean).join("");
+    const btns = [s.primaryLabel && button({ label: s.primaryLabel, url: s.primaryUrl, icon: s.primaryIcon, pos: s.primaryIconPos }),
+      s.secondaryLabel && button({ label: s.secondaryLabel, url: s.secondaryUrl, ghost: true, icon: s.secondaryIcon, pos: s.secondaryIconPos })].filter(Boolean).join("");
     const dm = ctx.dims(s.image); const img = s.image ? `<img class="gb-hero-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="${dm?.w ?? 1200}" height="${dm?.h ?? 675}" fetchpriority="high" decoding="async">${ctx.credit(s.image) ? `<p class="gb-credit">${esc(ctx.credit(s.image))}</p>` : ""}` : "";
     return wrap("hero", s, ctx, `<div class="gb-hero gb-align-${s.align} gb-ht-${s.height}"><div class="gb-hero-copy">${eb}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div></div>${img}</div>`, id);
   },
@@ -90,12 +91,12 @@ export const faq: SectionDef<typeof FaqSchema> = {
 
 const CtaSchema = Common.extend({
   title: z.string().default("Join the newsletter"), titleLevel: lvl.default(2), text: z.string().default("New posts, straight to your inbox."),
-  buttonLabel: z.string().default("Subscribe"), buttonUrl: z.string().default("#/portal/signup"),
+  buttonLabel: z.string().default("Subscribe"), buttonUrl: z.string().default("#/portal/signup"), buttonIcon: IconField, buttonIconPos: IconPosField,
 });
 export const cta: SectionDef<typeof CtaSchema> = {
   type: "cta", label: "Call to action", category: "Conversion", pages: ["*"], schema: CtaSchema,
   render(s, ctx, id) {
-    return wrap("cta", s, ctx, `<div class="gb-cta"><h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p${F(ctx, "text")}>${esc(s.text)}</p><a class="gb-btn" href="${url(s.buttonUrl)}" data-portal="signup">${esc(s.buttonLabel)}</a></div>`, id);
+    return wrap("cta", s, ctx, `<div class="gb-cta"><h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p${F(ctx, "text")}>${esc(s.text)}</p>${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos, extra: 'data-portal="signup"' })}</div>`, id);
   },
   css: "",
 };

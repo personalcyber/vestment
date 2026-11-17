@@ -325,3 +325,27 @@ describe("button system options", () => {
     expect(() => applyCommand(createTheme("B", "b"), { op: "updateDesign", patch: { button: { corners: "blob" } } })).toThrow();
   });
 });
+
+describe("per-button icons", () => {
+  const hero = (settings: object, design: object = {}) => {
+    let t = createTheme("I", "i"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero", settings });
+    if (Object.keys(design).length) t = applyCommand(t, { op: "updateDesign", patch: design });
+    return buildTheme(t).files;
+  };
+  const home = (f: Map<string, string | Uint8Array>) => f.get("home.hbs") as string;
+  it("places the icon before, after or alone, and an icon-only button keeps its label for screen readers", () => {
+    const before = home(hero({ primaryLabel: "Go", primaryIcon: "arrow-right", primaryIconPos: "before" })); expect(before).toMatch(/<a class="gb-btn gb-has-ico"[^>]*><svg class="gb-ico gb-ico-dir"[^>]*aria-hidden="true"[^>]*>.*<\/svg>Go<\/a>/);
+    const after = home(hero({ primaryLabel: "Go", primaryIcon: "download", primaryIconPos: "after" })); expect(after).toMatch(/Go<svg class="gb-ico"/);
+    const only = home(hero({ primaryLabel: "Open in app", primaryIcon: "smartphone", primaryIconPos: "only" })); expect(only).toContain('gb-btn-only'); expect(only).toContain('<span class="gb-sr">Open in app</span>');
+    expect(home(hero({ primaryLabel: "Plain" }))).not.toContain("<svg");
+  });
+  it("rejects unknown icons, ships icon CSS (RTL mirrors directional icons) and drops the global arrow on buttons that have their own icon", () => {
+    expect(() => applyCommand(applyCommand(createTheme("I", "i"), { op: "addSection", page: "home", type: "hero", settings: {} }), { op: "addSection", page: "home", type: "hero", settings: { primaryIcon: "<script>" } })).toThrow();
+    const f = hero({ primaryLabel: "Go", primaryIcon: "star" }, { button: { arrow: true } }); const css = f.get("assets/css/screen.css") as string;
+    expect(css).toContain("[dir=rtl] .gb-ico-dir{transform:scaleX(-1)}"); expect(css).toContain(".gb-has-ico::after{content:none}");
+  });
+  it("every shipped icon is plain SVG shapes (no script, handlers or external references)", async () => {
+    const { ICONS } = await import("../src/icons.ts"); expect(Object.keys(ICONS).length).toBeGreaterThan(60);
+    for (const [n, svg] of Object.entries(ICONS)) { expect(svg, n).toMatch(/^(<(path|circle|rect|line|polyline|polygon|ellipse)\b[^<>]*\/>)+$/); expect(svg, n).not.toMatch(/on\w+=|script|href|javascript:/i); }
+  });
+});

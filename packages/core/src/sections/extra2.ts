@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -97,12 +97,12 @@ export const rating: SectionDef<typeof RatingSchema> = {
 // ---- Single offer card ----
 const OfferSchema = Common.extend({
   badge: z.string().default("Most popular"), name: z.string().default("Membership"), price: z.string().default("$8"), period: z.string().default("per month"),
-  features: z.array(z.string()).max(10).default(["Every post, in your inbox", "Members-only archive", "Cancel any time"]), buttonLabel: z.string().default("Join now"), buttonUrl: z.string().default("#/portal/signup"),
+  features: z.array(z.string()).max(10).default(["Every post, in your inbox", "Members-only archive", "Cancel any time"]), buttonLabel: z.string().default("Join now"), buttonUrl: z.string().default("#/portal/signup"), buttonIcon: IconField, buttonIconPos: IconPosField,
 });
 export const offer: SectionDef<typeof OfferSchema> = {
   type: "offer", label: "Single offer", category: "Pricing", pages: ["*"], schema: OfferSchema,
   render(s, ctx, id) {
-    return wrap("offer", s, ctx, `<div class="gb-offer gb-card">${s.badge ? `<span class="gb-badge">${esc(s.badge)}</span>` : ""}<h2 class="gb-offer-name"${F(ctx, "name")}>${esc(s.name)}</h2><p class="gb-offer-price"><b${F(ctx, "price")}>${esc(s.price)}</b> <span class="gb-muted">${esc(s.period)}</span></p><ul class="gb-offer-list">${s.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${s.buttonLabel ? `<a class="gb-btn" href="${url(s.buttonUrl)}">${esc(s.buttonLabel)}</a>` : ""}</div>`, id);
+    return wrap("offer", s, ctx, `<div class="gb-offer gb-card">${s.badge ? `<span class="gb-badge">${esc(s.badge)}</span>` : ""}<h2 class="gb-offer-name"${F(ctx, "name")}>${esc(s.name)}</h2><p class="gb-offer-price"><b${F(ctx, "price")}>${esc(s.price)}</b> <span class="gb-muted">${esc(s.period)}</span></p><ul class="gb-offer-list">${s.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${s.buttonLabel ? `${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}` : ""}</div>`, id);
   },
   css: `.gb-offer{max-width:26rem;margin:0 auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.5rem}.gb-offer-name{margin:.5rem 0 0}.gb-offer-price b{font-size:2.5rem;font-family:var(--gb-font-h)}.gb-offer-list{list-style:none;margin:.75rem 0 1rem;padding:0;display:grid;gap:.5rem}.gb-offer-list li::before{content:"✓ ";color:var(--gb-brand);font-weight:700}`,
 };

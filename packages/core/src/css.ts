@@ -34,7 +34,7 @@ const SHARED_CSS = `.gb-form-box{display:flex;flex-direction:column;gap:1rem}.gb
 export function baseCss(d: DesignSystem): string {
   const b = d.button;
   const hover = b.hover === "lift" ? ".gb-btn:hover{transform:translateY(-2px);box-shadow:var(--gb-shadow)}" : b.hover === "zoom" ? ".gb-btn:hover{transform:scale(1.04)}" : b.hover === "invert" ? ".gb-btn:hover{filter:none;background:transparent;color:var(--gb-brand)}.gb-btn-ghost:hover{background:var(--gb-brand);color:var(--gb-on-brand)}.gb-bg-brand .gb-btn:hover,.gb-bg-gradient .gb-btn:hover{background:transparent;color:var(--gb-on-brand)}" : "";
-  const btnExtra = `${b.corners === "pill" ? ".gb-btn{border-radius:999px}" : b.corners === "square" ? ".gb-btn{border-radius:0}" : ""}${b.arrow ? ".gb-btn::after{content:\" →\"}[dir=rtl] .gb-btn::after{content:\" ←\"}.gb-loadmore::after,.gb-form-box .gb-btn::after{content:none}" : ""}`;
+  const btnExtra = `.gb-has-ico{display:inline-flex;align-items:center;justify-content:center;gap:.5em}.gb-ico{width:1.15em;height:1.15em;flex:none}.gb-btn-only{padding-inline:.8em}[dir=rtl] .gb-ico-dir{transform:scaleX(-1)}${b.corners === "pill" ? ".gb-btn{border-radius:999px}" : b.corners === "square" ? ".gb-btn{border-radius:0}" : ""}${b.arrow ? ".gb-btn::after{content:\" →\"}[dir=rtl] .gb-btn::after{content:\" ←\"}.gb-loadmore::after,.gb-form-box .gb-btn::after,.gb-has-ico::after{content:none}" : ""}`;
   return `*,*::before,*::after{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--gb-bg);color:var(--gb-text);font-family:var(--gb-font-b);line-height:1.6}
 h1,h2,h3,h4{font-family:var(--gb-font-h);line-height:1.2}img{max-width:100%;height:auto}a{color:var(--gb-brand)}
