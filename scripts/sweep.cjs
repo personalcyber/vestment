@@ -17,7 +17,9 @@ const MAIN = fs.existsSync(`${dir}/../gb-m8/main.js`) ? "" : "";
         const out = { overflow: [], contrast: [], tap: [], empty: false, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
         const sec = scope === "body" ? document.body : document.querySelector(".gb-section"); if (!sec) { out.empty = true; return out; }
         const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
-        const parse = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+        const cv = document.createElement("canvas"); cv.width = cv.height = 1; const cx = cv.getContext("2d", { willReadFrequently: true });
+        const parse = (s) => { if (!s || s === "transparent") return null; const m = /^rgba?\(([^)]+)\)$/.exec(s); if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+          cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; }; // modern colour spaces (oklch, color-mix) come out as rgb
         const bgOf = (el) => { let a = [0, 0, 0, 0]; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== "none") return null; const c = parse(cs.backgroundColor); if (c && c[3] > 0) { if (c[3] >= 0.99) return c; } } return parse(getComputedStyle(document.body).backgroundColor) || [255, 255, 255, 1]; };
         for (const el of sec.querySelectorAll("*")) {
           const cs = getComputedStyle(el); if (cs.display === "none" || cs.visibility === "hidden" || el.closest("[hidden],.gb-sr")) continue; const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
