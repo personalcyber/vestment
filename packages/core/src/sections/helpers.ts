@@ -30,7 +30,7 @@ export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: s
   if (c.phonePaddingTop !== undefined) style.push(`--gb-ppt:${c.phonePaddingTop}px`);
   if (c.phonePaddingBottom !== undefined) style.push(`--gb-ppb:${c.phonePaddingBottom}px`);
   const attrs = [
-    `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"} gb-bg-${bgKind}${media ? " gb-has-bgm" : ""}${c.reveal && c.reveal !== "none" ? ` gb-reveal-${c.reveal}` : ""}${c.hideOn && c.hideOn !== "none" ? ` gb-hide-${c.hideOn}` : ""}${c.minHeight && c.minHeight !== "auto" ? ` gb-minh-${c.minHeight}` : ""}${c.valign && c.valign !== "top" ? ` gb-va-${c.valign}` : ""}${c.phoneText && c.phoneText !== "normal" ? ` gb-pt-${c.phoneText}` : ""}"`,
+    `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"}${c.frame === "contained" ? " gb-fr-contained" : ""} gb-bg-${bgKind}${media ? " gb-has-bgm" : ""}${c.reveal && c.reveal !== "none" ? ` gb-reveal-${c.reveal}` : ""}${c.hideOn && c.hideOn !== "none" ? ` gb-hide-${c.hideOn}` : ""}${c.minHeight && c.minHeight !== "auto" ? ` gb-minh-${c.minHeight}` : ""}${c.valign && c.valign !== "top" ? ` gb-va-${c.valign}` : ""}${c.phoneText && c.phoneText !== "normal" ? ` gb-pt-${c.phoneText}` : ""}"`,
     c.anchor ? `id="${esc(c.anchor)}"` : "",
     style.length ? `style="${style.join(";")}"` : "",
     ctx.preview && id ? `data-gb-id="${esc(id)}" data-gb-type="${type}"` : "",

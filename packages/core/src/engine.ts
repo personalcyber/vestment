@@ -273,6 +273,17 @@ const MAIN_JS = `(function(){
     if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.pause();v.hidden=true;return}
     if(window.IntersectionObserver)new window.IntersectionObserver(function(en){var p=v.play&&en[0].isIntersecting?v.play():null;if(p&&p.catch)p.catch(function(){});if(!en[0].isIntersecting)v.pause()}).observe(v)});
   // announcement bar: closable, and the browser remembers it was closed
+  [].forEach.call(d.querySelectorAll("[data-gb-cal]"),function(r){var n=+r.getAttribute("data-gb-n")||1,st=r.getAttribute("data-gb-start").split("-"),now=new Date(),ty=now.getFullYear(),tm=now.getMonth()+1,p2=function(x){return(x<10?"0":"")+x},c=r.querySelector('[data-gb-d="'+ty+"-"+p2(tm)+"-"+p2(now.getDate())+'"]');
+    if(c){c.className+=" gb-cal-today";c.setAttribute("aria-current","date")}
+    var tr=r.querySelector(".gb-calc-track");if(!tr)return;var sl=[].slice.call(tr.children);
+    if(r.hasAttribute("data-gb-follow")){var i0=(ty-(+st[0]))*12+tm-(+st[1]);i0=Math.max(0,Math.min(i0,sl.length-n));sl.forEach(function(s,i){s.hidden=!(i>=i0&&i<i0+n)})}
+    var vis=sl.filter(function(s){return!s.hidden}),bar=r.querySelector(".gb-calc-bar"),dots=r.querySelector(".gb-calc-dots"),lab=bar.querySelector(".gb-calc-label"),pv=bar.querySelector("[data-gb-cprev]"),nx=bar.querySelector("[data-gb-cnext]"),ix=0,rm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(vis.length<2)return;bar.hidden=false;dots.hidden=false;
+    var db=vis.map(function(s,i){var b=d.createElement("button");b.type="button";b.className="gb-calc-dot";b.setAttribute("aria-label",s.getAttribute("aria-label"));on(b,"click",function(){go(i)});dots.appendChild(b);return b});
+    function ui(){lab.textContent=vis[ix].getAttribute("aria-label");pv.disabled=ix===0;nx.disabled=ix===vis.length-1;db.forEach(function(b,i){b.setAttribute("aria-current",i===ix?"true":"false")})}
+    function go(i){ix=Math.max(0,Math.min(vis.length-1,i));var w=tr.clientWidth*ix*(getComputedStyle(tr).direction==="rtl"?-1:1);tr.scrollTo({left:w,behavior:rm?"auto":"smooth"});ui()}
+    on(pv,"click",function(){go(ix-1)});on(nx,"click",function(){go(ix+1)});
+    on(tr,"scroll",function(){var k=Math.round(Math.abs(tr.scrollLeft)/(tr.clientWidth||1));if(k!==ix&&k>=0&&k<vis.length){ix=k;ui()}});ui()});
   [].forEach.call(d.querySelectorAll("[data-gb-announce]"),function(el){var k="gb-ann-"+el.getAttribute("data-gb-announce"),st=null;try{st=localStorage.getItem(k)}catch(e){}
     if(st){el.hidden=true;return}var b=el.querySelector("[data-gb-ann-close]");if(b){b.hidden=false;on(b,"click",function(){el.hidden=true;try{localStorage.setItem(k,"1")}catch(e){}})}});
   // hero carousel: a scroll-snap track that works (swipe, scroll, keyboard) without JS; JS adds buttons, dots and optional autoplay

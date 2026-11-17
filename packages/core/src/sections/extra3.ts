@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Common, type SectionDef } from "./types.ts";
+import { Common, HeroCommon, type SectionDef } from "./types.ts";
 import { wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, FeaturedOnly, AuthorFilter, postFilter } from "./kit.ts";
@@ -9,7 +9,7 @@ type B = { label: string; url: string; icon?: string; pos?: string };
 const btns = (a: B, b: B) => [a.label && button(a), b.label && button({ ...b, ghost: true })].filter(Boolean).join("");
 
 // ---- Hero: minimal page title ----
-const HeroMinSchema = Common.extend({ eyebrow: z.string().default(""), title: z.string().default("About us"), titleLevel: lvl.default(1), subtitle: z.string().default("Who we are and what we do."), align: Align });
+const HeroMinSchema = HeroCommon.extend({ eyebrow: z.string().default(""), title: z.string().default("About us"), titleLevel: lvl.default(1), subtitle: z.string().default("Who we are and what we do."), align: Align });
 export const heroMinimal: SectionDef<typeof HeroMinSchema> = {
   type: "hero-minimal", label: "Hero · page title", category: "Hero", pages: ["home", "posts", "page", "tag", "author"], schema: HeroMinSchema,
   render(s, ctx, id) {
@@ -19,7 +19,7 @@ export const heroMinimal: SectionDef<typeof HeroMinSchema> = {
 };
 
 // ---- Hero: full-bleed image ----
-const HeroImgSchema = Common.extend({
+const HeroImgSchema = HeroCommon.extend({
   eyebrow: z.string().default(""), title: z.string().default("A place to belong"), titleLevel: lvl.default(1), subtitle: z.string().default("Join a friendly community built around shared interests."),
   image: z.string().default(""), overlay: z.enum(["light", "medium", "strong"]).default("medium"), align: Align,
   primaryLabel: z.string().default("Join us"), primaryUrl: z.string().default("#/portal/signup"), secondaryLabel: z.string().default(""), secondaryUrl: z.string().default(""),
@@ -35,7 +35,7 @@ export const heroImage: SectionDef<typeof HeroImgSchema> = {
 };
 
 // ---- Hero: search ----
-const HeroSearchSchema = Common.extend({ title: z.string().default("How can we help?"), titleLevel: lvl.default(1), subtitle: z.string().default("Search our guides, stories and answers."), hint: z.string().default("") });
+const HeroSearchSchema = HeroCommon.extend({ title: z.string().default("How can we help?"), titleLevel: lvl.default(1), subtitle: z.string().default("Search our guides, stories and answers."), hint: z.string().default("") });
 export const heroSearch: SectionDef<typeof HeroSearchSchema> = {
   type: "hero-search", label: "Hero · search", category: "Hero", pages: ["home", "posts", "page", "error"], schema: HeroSearchSchema,
   render(s, ctx, id) {
@@ -145,7 +145,7 @@ export const lostHelp: SectionDef<typeof LostSchema> = {
 };
 
 // ---- Hero: carousel of featured posts ----
-const HeroCarSchema = Common.extend({
+const HeroCarSchema = HeroCommon.extend({
   source: z.enum(["featured", "latest", "tag"]).default("featured").describe("featured: posts marked Featured in Ghost (falls back to the latest posts if there are none). latest: newest posts. tag: same as latest; set Tag to choose the tag. Tag and Author narrow any source."),
   tag: z.string().regex(/^[a-z0-9-]*$/, "Tag slug: lowercase letters, numbers and dashes").default("").describe("Only posts with this tag (its slug). Works with any source."),
   author: AuthorFilter,
