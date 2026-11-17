@@ -65,3 +65,10 @@ export function button(o: { label: string; url: string; ghost?: boolean; icon?: 
   const p = btnParts(o.label, o.icon, o.pos);
   return `<a class="gb-btn${o.ghost ? " gb-btn-ghost" : ""}${p.cls}" href="${o.rawHref ?? url(o.url)}"${o.extra ? ` ${o.extra}` : ""}>${p.inner}</a>`;
 }
+
+/** A third-party iframe. When the cookie banner is on, it carries no `src` (so nothing contacts the provider) until the visitor accepts cookies or presses Load content (FR-FORM-03). */
+export function embedFrame(ctx: RenderCtx, o: { src: string; title: string; allow?: string; fullscreen?: boolean }): string {
+  const common = `title="${esc(o.title)}" loading="lazy"${o.allow ? ` allow="${o.allow}"` : ""} referrerpolicy="strict-origin-when-cross-origin"${o.fullscreen ? " allowfullscreen" : ""}`;
+  if (!ctx.design.consent.enabled) return `<iframe src="${esc(o.src)}" ${common}></iframe>`;
+  return `<div class="gb-gate" data-gb-gate><iframe data-src="${esc(o.src)}" ${common}></iframe><div class="gb-gate-box"><p>${esc(ctx.t("This content comes from another site. It loads after you accept cookies, or when you choose."))}</p><button class="gb-btn" type="button" data-gb-gate-load>${esc(ctx.t("Load content"))}</button><noscript><a href="${esc(o.src)}" rel="noopener">${esc(o.title)}</a></noscript></div></div>`;
+}

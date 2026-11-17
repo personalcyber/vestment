@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl } from "./kit.ts";
 
@@ -92,7 +92,7 @@ export const map: SectionDef<typeof MapSchema> = {
     const lonSpan = (360 / 2 ** s.zoom) * 2.3, latSpan = lonSpan * 0.55; const bbox = [s.lon - lonSpan / 2, s.lat - latSpan / 2, s.lon + lonSpan / 2, s.lat + latSpan / 2].map((n) => n.toFixed(5)).join("%2C");
     const embed = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${s.lat.toFixed(5)}%2C${s.lon.toFixed(5)}`;
     const big = `https://www.openstreetmap.org/?mlat=${s.lat.toFixed(5)}&mlon=${s.lon.toFixed(5)}#map=${s.zoom}/${s.lat.toFixed(5)}/${s.lon.toFixed(5)}`;
-    return wrap("map", s, ctx, `${head(s, ctx)}<div class="gb-map gb-map-${s.height}"><iframe src="${esc(embed)}" title="${esc(s.title || "Map")}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${s.linkLabel ? `<p class="gb-align-center"><a href="${esc(big)}" rel="noopener">${esc(s.linkLabel)}</a></p>` : ""}`, id);
+    return wrap("map", s, ctx, `${head(s, ctx)}<div class="gb-map gb-map-${s.height}">${embedFrame(ctx, { src: embed, title: s.title || "Map" })}</div>${s.linkLabel ? `<p class="gb-align-center"><a href="${esc(big)}" rel="noopener">${esc(s.linkLabel)}</a></p>` : ""}`, id);
   },
   css: `.gb-map{border-radius:var(--gb-radius);overflow:hidden;border:1px solid var(--gb-line)}.gb-map iframe{display:block;width:100%;height:100%;border:0}.gb-map-small{height:16rem}.gb-map-medium{height:24rem}.gb-map-large{height:34rem}`,
 };

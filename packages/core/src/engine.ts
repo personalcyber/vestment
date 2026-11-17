@@ -317,12 +317,16 @@ const MAIN_JS = `(function(){
   // expandable features: optionally only one open at a time
   [].forEach.call(d.querySelectorAll("[data-gb-single]"),function(box){[].forEach.call(box.querySelectorAll("details"),function(x){on(x,"toggle",function(){if(x.open)[].forEach.call(box.querySelectorAll("details"),function(y){if(y!==x)y.open=false})})})});
 
+  // third-party embeds wait for consent: no src until cookies are accepted (or the visitor presses Load content)
+  function loadGate(g){var f=g.querySelector("iframe[data-src]");if(f){f.src=f.getAttribute("data-src");f.removeAttribute("data-src")}g.className+=" gb-gate-on"}
+  window.gbLoadGates=function(){[].forEach.call(d.querySelectorAll("[data-gb-gate]"),loadGate)};
+  [].forEach.call(d.querySelectorAll("[data-gb-gate]"),function(g){on(g.querySelector("[data-gb-gate-load]"),"click",function(){loadGate(g)})});
   // cookie consent (Google Consent Mode v2). Scripts written as <script type="text/plain" data-gb-consent="analytics"> only run once consent is granted.
   var cb=d.querySelector(".gb-consent[data-gb-consent]"),co=d.querySelector("[data-gb-consent-open]");
   if(cb&&co){
     var CK="gb-consent",cs=null;try{cs=localStorage.getItem(CK)}catch(e){}
     function applyConsent(v){var g=v==="granted"?"granted":"denied";if(window.gtag)window.gtag("consent","update",{ad_storage:g,analytics_storage:g,ad_user_data:g,ad_personalization:g});
-      if(v==="granted")[].forEach.call(d.querySelectorAll('script[type="text/plain"][data-gb-consent="analytics"]'),function(o){var s=d.createElement("script");[].forEach.call(o.attributes,function(a){if(a.name!=="type"&&a.name!=="data-gb-consent")s.setAttribute(a.name,a.value)});s.text=o.text;o.parentNode.replaceChild(s,o)})}
+      if(v==="granted"&&window.gbLoadGates)window.gbLoadGates();if(v==="granted")[].forEach.call(d.querySelectorAll('script[type="text/plain"][data-gb-consent="analytics"]'),function(o){var s=d.createElement("script");[].forEach.call(o.attributes,function(a){if(a.name!=="type"&&a.name!=="data-gb-consent")s.setAttribute(a.name,a.value)});s.text=o.text;o.parentNode.replaceChild(s,o)})}
     function choose(v){try{localStorage.setItem(CK,v)}catch(e){}applyConsent(v);cb.hidden=true;co.hidden=false}
     if(cs==="granted"||cs==="denied"){applyConsent(cs);co.hidden=false}else cb.hidden=false;
     on(cb.querySelector("[data-gb-consent-accept]"),"click",function(){choose("granted")});

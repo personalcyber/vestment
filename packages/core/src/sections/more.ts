@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { CardImg, ciClass } from "./kit.ts";
 
@@ -66,7 +66,7 @@ export const video: SectionDef<typeof VideoSchema> = {
   type: "video", label: "Video", category: "Content", pages: ["*"], schema: VideoSchema,
   render(s, ctx, id) {
     const src = embedSrc(s.url);
-    const body = src ? `<div class="gb-video"><iframe src="${esc(src)}" title="${esc(s.caption || s.title || "Video")}" loading="lazy" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
+    const body = src ? `<div class="gb-video">${embedFrame(ctx, { src, title: s.caption || s.title || "Video", allow: "fullscreen; picture-in-picture", fullscreen: true })}</div>`
       : `<div class="gb-video gb-video-ph">${s.url ? "Unsupported video URL. Use a YouTube or Vimeo link." : "Paste a YouTube or Vimeo link in the settings panel."}</div>`;
     return wrap("video", s, ctx, `${head(s, ctx)}${body}${s.caption ? `<p class="gb-muted gb-align-center">${esc(s.caption)}</p>` : ""}`, id);
   },
