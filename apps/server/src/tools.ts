@@ -7,7 +7,7 @@ export interface Services {
   listSites(): unknown[];
   listThemes(): unknown[];
   listTemplates(): unknown[];
-  listSectionTypes(): unknown[];
+  listSectionTypes(type?: string): unknown;
   createTheme(name: string, siteId: string | undefined, template: string, by: string): { id: string; theme: unknown };
   getTheme(id: string): unknown;
   applyCommands(id: string, commands: unknown[], by: string): unknown;
@@ -38,7 +38,7 @@ export function buildTools(svc: Services): Tool[] {
     t({ name: "list_sites", description: "List the connected Ghost sites (no credentials are ever returned).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listSites() }),
     t({ name: "list_themes", description: "List the themes being edited, with the site each is linked to and where it is live.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listThemes() }),
     t({ name: "list_templates", description: "List starter templates usable with create_theme (id, name, description).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listTemplates() }),
-    t({ name: "list_section_types", description: "List every section type with the pages it can be placed on and its editable settings (name, kind, allowed options). Call this before adding or editing sections.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listSectionTypes() }),
+    t({ name: "list_section_types", description: "Without arguments: list every section type (type, label, category, pages, and the names of its own settings). With `type`: the full definition of that one section — every setting with its kind, allowed options and list-item fields, including the layout settings shared by all page sections. Call it with `type` before adding or editing a section.", schema: z.object({ type: z.string().max(40).optional().describe("A section type, e.g. \"hero\"") }), readOnly: true, destructive: false, run: (a) => svc.listSectionTypes(a.type) }),
     t({
       name: "create_theme", description: "Create a new theme from a starter template (use template \"blank\" to start from scratch).",
       schema: z.object({ name: z.string().min(1).max(80), template: z.string().default("starter"), siteId: siteId.optional() }), readOnly: false, destructive: false,

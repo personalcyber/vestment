@@ -61,6 +61,7 @@ node scripts/e2e-m7.cjs  # forms + waitlist in the preview, Forms panel, CSV, sp
 node scripts/e2e-m8.cjs  # the theme's own JS in a real browser: search keys, code blocks, load more / infinite scroll, no-JS fallback
 node scripts/e2e-m9.cjs  # Words dialog + RTL toggle; fresh server
 node scripts/e2e-m10.cjs # image library end to end: keys, photos, logos, Ghost, alt text, picking, gallery lightbox (spawns its own server + mock providers + mock vision model)
+node scripts/e2e-m14.cjs # new content sections: no overflow on desktop/phone
 node scripts/e2e-m13.cjs # dropdown menus: nesting, hover/click/Escape, phone layout
 node scripts/e2e-m12.cjs # custom fonts: uploaded font is shipped in the theme and renders in a browser
 node scripts/e2e-m11.cjs # post sidebar + TOC, section height, phone-only settings (real generated output in a browser)
@@ -82,7 +83,8 @@ node scripts/e2e-m11.cjs # post sidebar + TOC, section height, phone-only settin
 - Not done from FR-GH-08/10: SVG and web-manifest favicons (needs a route with a custom content type), the sample About page (needs custom page templates), and a deploy-time check that the icon is ≥512px. The previous routes backup is available at `GET /api/sites/:id/routes-backup` but has no UI yet.
 - **Forms/waitlist:** submissions are stored locally; there is no email notification yet, and the waitlist's invite links / move-up-when-friends-join (FR-WL-03) and CSV-of-members-in-Ghost flows are not built. The deployed site must be able to reach the editor over HTTPS (`GHOSTBUILDER_PUBLIC_URL`); if the editor is offline, forms on the live site show an error. Forms posted from the editor's own preview are real submissions. Ghost's `POST /members/` was verified against a mock only.
 - **Code highlighting** is a small built-in tokenizer (colours keywords, strings, comments, numbers, calls), not a full grammar; unusual syntax may be partly uncoloured. Search opens Ghost's built-in search window (it needs a Ghost Content API key configured in Ghost); highlighting the matching sentence is Ghost's, not ours.
-- Not yet in M3: the remaining library growth (30 of ~250 sections).
+- **Section library: 42 sections** (target ~220 for M3, ~250 overall). New this round: pull quote, callout, image, link cards, divider, profile, social links, checklist, contact details, featured post, topics, table. Still to come: button-system extras and ~180 more sections.
+- `list_section_types` (MCP/assistant) now returns a compact list; pass `type` for one section's full settings.
 - **Dropdown menus:** Ghost menus are flat, so a link ticked "Dropdown" is pushed to Ghost as `- Label` and the theme's script nests it under the link above (one level; the first link can't be a dropdown). Without JavaScript the items show as a flat list with the `- ` prefix. Loading a menu from Ghost reads `- ` labels back as dropdown items.
 - **Fonts:** headings/body use Ghost's own font variables when the site owner picks fonts in Ghost Admin (clears the validator's custom-fonts warning); uploaded woff2/woff/ttf/otf files are shipped inside the theme (3 MB each, max 8, magic-byte checked). Check a font's licence allows web embedding.
 - **Photo credits** show only for library images that have a stored credit (Unsplash/Pexels); toggle in Design → Images.

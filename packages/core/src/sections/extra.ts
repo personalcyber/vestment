@@ -1,0 +1,162 @@
+import { z } from "zod";
+import { Common, type SectionDef } from "./types.ts";
+import { wrap, F } from "./helpers.ts";
+import { esc, url } from "../util.ts";
+
+const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
+
+// ---- Pull quote ----
+const QuoteSchema = Common.extend({ quote: z.string().default("Design is not just what it looks like. Design is how it works."), by: z.string().default("Someone wise"), role: z.string().default(""), align: z.enum(["start", "center"]).default("center") });
+export const quote: SectionDef<typeof QuoteSchema> = {
+  type: "quote", label: "Pull quote", category: "Content", pages: ["*"], schema: QuoteSchema,
+  render(s, ctx, id) {
+    return wrap("quote", s, ctx, `<figure class="gb-pq gb-pq-${s.align}"><blockquote${F(ctx, "quote")}>${esc(s.quote)}</blockquote>${s.by ? `<figcaption><b${F(ctx, "by")}>${esc(s.by)}</b>${s.role ? ` <span class="gb-muted">· ${esc(s.role)}</span>` : ""}</figcaption>` : ""}</figure>`, id);
+  },
+  css: `.gb-pq{margin:0}.gb-pq blockquote{margin:0;font-family:var(--gb-font-h);font-size:calc(clamp(1.4rem,3vw,2.1rem)*var(--gb-ts,1));line-height:1.3}.gb-pq blockquote::before{content:"“";display:block;color:var(--gb-brand);font-size:3rem;line-height:1}.gb-pq figcaption{margin-top:1rem}.gb-pq-center{text-align:center}.gb-pq-start{border-inline-start:4px solid var(--gb-brand);padding-inline-start:1.25rem}`,
+};
+
+// ---- Callout ----
+const CalloutSchema = Common.extend({ kind: z.enum(["info", "tip", "warning", "danger"]).default("info"), title: z.string().default("Good to know"), text: z.string().default("A short note that deserves attention.") });
+export const callout: SectionDef<typeof CalloutSchema> = {
+  type: "callout", label: "Callout box", category: "Content", pages: ["*"], schema: CalloutSchema,
+  render(s, ctx, id) {
+    const icon = { info: "ℹ", tip: "💡", warning: "⚠", danger: "⛔" }[s.kind];
+    return wrap("callout", s, ctx, `<aside class="gb-callout gb-callout-${s.kind}" role="note"><span class="gb-callout-icon" aria-hidden="true">${icon}</span><div>${s.title ? `<p class="gb-callout-title"${F(ctx, "title")}>${esc(s.title)}</p>` : ""}<p${F(ctx, "text")}>${esc(s.text)}</p></div></aside>`, id);
+  },
+  css: `.gb-callout{display:flex;gap:.9rem;padding:1rem 1.25rem;border-radius:var(--gb-radius);border:1px solid var(--gb-line);border-inline-start:4px solid var(--gb-c,var(--gb-brand));background:var(--gb-surface)}.gb-callout p{margin:0}.gb-callout-title{font-weight:700;margin-bottom:.2rem!important}.gb-callout-icon{font-size:1.3rem;line-height:1.4}
+.gb-callout-info{--gb-c:var(--gb-brand)}.gb-callout-tip{--gb-c:#16a34a}.gb-callout-warning{--gb-c:#d97706}.gb-callout-danger{--gb-c:#dc2626}`,
+};
+
+// ---- Single image ----
+const ImageSchema = Common.extend({ image: z.string().default(""), alt: z.string().default(""), caption: z.string().default(""), link: z.string().default(""), rounded: z.boolean().default(true) });
+export const image: SectionDef<typeof ImageSchema> = {
+  type: "image", label: "Image", category: "Content", pages: ["*"], schema: ImageSchema,
+  render(s, ctx, id) {
+    if (!s.image) return wrap("image", s, ctx, `<p class="gb-muted gb-align-center">Choose an image in the settings.</p>`, id);
+    const d = ctx.dims(s.image); const credit = ctx.credit(s.image);
+    const img = `<img class="gb-fig-img${s.rounded ? " gb-round" : ""}" src="${ctx.img(s.image)}" alt="${esc(s.alt)}"${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">`;
+    return wrap("image", s, ctx, `<figure class="gb-fig">${s.link ? `<a href="${url(s.link)}">${img}</a>` : img}${s.caption || credit ? `<figcaption>${esc(s.caption)}${credit ? `${s.caption ? " · " : ""}<span class="gb-credit-inline">${esc(credit)}</span>` : ""}</figcaption>` : ""}</figure>`, id);
+  },
+  css: `.gb-fig{margin:0}.gb-fig-img{display:block;width:100%;height:auto}.gb-fig-img.gb-round{border-radius:var(--gb-radius)}.gb-fig figcaption{margin-top:.6rem;color:var(--gb-muted);font-size:.9rem;text-align:center}`,
+};
+
+// ---- Link cards ----
+const CardsSchema = Common.extend({
+  title: z.string().default("Start here"), titleLevel: lvl.default(2), columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
+  items: z.array(z.object({ image: z.string().default(""), title: z.string(), text: z.string().default(""), link: z.string().default("") })).min(1).max(12)
+    .default([{ image: "", title: "Guides", text: "Step-by-step help.", link: "/guides/" }, { image: "", title: "Stories", text: "Longer reads.", link: "/stories/" }, { image: "", title: "Notes", text: "Quick thoughts.", link: "/notes/" }]),
+});
+export const cards: SectionDef<typeof CardsSchema> = {
+  type: "cards", label: "Link cards", category: "Content", pages: ["*"], schema: CardsSchema,
+  render(s, ctx, id) {
+    const li = s.items.map((i) => { const inner = `${i.image ? `<img class="gb-lc-img" src="${ctx.img(i.image)}" alt="" loading="lazy">` : ""}<span class="gb-lc-body"><b class="gb-lc-title">${esc(i.title)}</b>${i.text ? `<span class="gb-muted">${esc(i.text)}</span>` : ""}</span>`; return `<li class="gb-card gb-lc">${i.link ? `<a class="gb-lc-link" href="${url(i.link)}">${inner}</a>` : inner}</li>`; }).join("");
+    return wrap("cards", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-lc-grid gb-lc-${s.columns}">${li}</ul>`, id);
+  },
+  css: `.gb-lc-grid{list-style:none;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-lc-3{grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-lc-2{grid-template-columns:repeat(auto-fit,minmax(20rem,1fr))}.gb-lc-4{grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
+.gb-lc{padding:0;overflow:hidden}.gb-lc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-lc-link:hover .gb-lc-title{color:var(--gb-brand)}.gb-lc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-lc-body{display:flex;flex-direction:column;gap:.3rem;padding:1.1rem 1.25rem}`,
+};
+
+// ---- Divider ----
+const DividerSchema = Common.extend({ style: z.enum(["line", "dots", "wave"]).default("line"), label: z.string().default("") });
+export const divider: SectionDef<typeof DividerSchema> = {
+  type: "divider", label: "Divider", category: "Content", pages: ["*"], schema: DividerSchema,
+  render(s, ctx, id) {
+    return wrap("divider", { ...s, paddingTop: s.paddingTop ?? 16, paddingBottom: s.paddingBottom ?? 16 }, ctx, s.label ? `<div class="gb-div gb-div-${s.style}" role="separator"><span${F(ctx, "label")}>${esc(s.label)}</span></div>` : `<hr class="gb-div gb-div-${s.style}">`, id);
+  },
+  css: `.gb-div{border:0;margin:0;color:var(--gb-muted)}hr.gb-div-line{border-top:1px solid var(--gb-line)}hr.gb-div-dots{height:1rem;text-align:center;overflow:visible}hr.gb-div-dots::before{content:"• • •";letter-spacing:.6em;color:var(--gb-muted)}
+hr.gb-div-wave{height:12px;background:radial-gradient(circle at 50% 0,transparent 5px,var(--gb-line) 6px,var(--gb-line) 7px,transparent 8px) 0 0/16px 12px repeat-x}
+div.gb-div{display:flex;align-items:center;gap:1rem;font-size:.85rem;text-transform:uppercase;letter-spacing:.08em}div.gb-div::before,div.gb-div::after{content:"";flex:1;border-top:1px solid var(--gb-line)}div.gb-div-dots::before,div.gb-div-dots::after{border-top-style:dotted;border-top-width:3px}div.gb-div-wave::before,div.gb-div-wave::after{border-top-style:double;border-top-width:4px}`,
+};
+
+// ---- Profile / bio ----
+const ProfileSchema = Common.extend({ photo: z.string().default(""), name: z.string().default("Your name"), role: z.string().default("Writer & maker"), bio: z.string().default("A few sentences about who you are and what this site is about."), linkLabel: z.string().default(""), linkUrl: z.string().default(""), side: z.enum(["start", "end"]).default("start") });
+export const profile: SectionDef<typeof ProfileSchema> = {
+  type: "profile", label: "Profile / bio", category: "Content", pages: ["*"], schema: ProfileSchema,
+  render(s, ctx, id) {
+    const d = ctx.dims(s.photo);
+    const ph = s.photo ? `<img class="gb-pf-photo" src="${ctx.img(s.photo)}" alt="${esc(s.name)}"${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : "";
+    return wrap("profile", s, ctx, `<div class="gb-pf gb-pf-${s.side}">${ph}<div class="gb-pf-text"><h2 class="gb-pf-name"${F(ctx, "name")}>${esc(s.name)}</h2>${s.role ? `<p class="gb-eyebrow"${F(ctx, "role")}>${esc(s.role)}</p>` : ""}<p${F(ctx, "bio")}>${esc(s.bio)}</p>${s.linkLabel ? `<p><a class="gb-btn" href="${url(s.linkUrl)}">${esc(s.linkLabel)}</a></p>` : ""}</div></div>`, id);
+  },
+  css: `.gb-pf{display:flex;gap:2rem;align-items:center}.gb-pf-start{flex-direction:row}.gb-pf-end{flex-direction:row-reverse}.gb-pf-photo{width:min(14rem,38%);aspect-ratio:1;object-fit:cover;border-radius:50%;flex:none}.gb-pf-name{margin:0 0 .25rem}.gb-pf-text p{margin:.5rem 0}@media(max-width:720px){.gb-pf,.gb-pf-end{flex-direction:column;text-align:center}.gb-pf-photo{width:9rem}}`,
+};
+
+// ---- Social links ----
+const SOCIALS = ["x", "mastodon", "bluesky", "threads", "instagram", "facebook", "linkedin", "youtube", "tiktok", "github", "twitch", "pinterest", "email", "website"] as const;
+const SocialSchema = Common.extend({
+  title: z.string().default("Follow along"), titleLevel: lvl.default(2),
+  items: z.array(z.object({ network: z.enum(SOCIALS).default("website"), url: z.string().default("") })).max(10).default([{ network: "x", url: "https://x.com/" }, { network: "github", url: "https://github.com/" }]),
+});
+const NETWORK_NAME: Record<string, string> = { x: "X", mastodon: "Mastodon", bluesky: "Bluesky", threads: "Threads", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", youtube: "YouTube", tiktok: "TikTok", github: "GitHub", twitch: "Twitch", pinterest: "Pinterest", email: "Email", website: "Website" };
+export const socialLinks: SectionDef<typeof SocialSchema> = {
+  type: "social-links", label: "Social links", category: "Content", pages: ["*"], schema: SocialSchema,
+  render(s, ctx, id) {
+    const li = s.items.filter((i) => i.url).map((i) => `<li><a class="gb-soc" href="${i.network === "email" && !/^mailto:/i.test(i.url) ? "mailto:" + esc(i.url) : url(i.url)}" rel="me noopener">${NETWORK_NAME[i.network]}</a></li>`).join("");
+    return wrap("social-links", s, ctx, `${head(s, ctx)}<ul class="gb-socs">${li}</ul>`, id);
+  },
+  css: `.gb-socs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-soc{display:inline-block;padding:.45rem 1rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none}.gb-soc:hover{border-color:var(--gb-brand);color:var(--gb-brand)}`,
+};
+
+// ---- Checklist ----
+const ChecklistSchema = Common.extend({ title: z.string().default("What's included"), titleLevel: lvl.default(2), items: z.array(z.string()).min(1).max(20).default(["Weekly essays", "Member-only posts", "Cancel any time"]), columns: z.union([z.literal(1), z.literal(2)]).default(1) });
+export const checklist: SectionDef<typeof ChecklistSchema> = {
+  type: "checklist", label: "Checklist", category: "Content", pages: ["*"], schema: ChecklistSchema,
+  render(s, ctx, id) {
+    return wrap("checklist", s, ctx, `${head(s, ctx)}<ul class="gb-ck gb-ck-${s.columns}">${s.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`, id);
+  },
+  css: `.gb-ck{list-style:none;margin:0 auto;padding:0;max-width:40rem;display:grid;gap:.6rem}.gb-ck-1{max-width:40rem}.gb-ck-2{max-width:none;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-ck li{display:flex;gap:.7rem}.gb-ck li::before{content:"✓";color:var(--gb-brand);font-weight:700}`,
+};
+
+// ---- Contact details ----
+const InfoSchema = Common.extend({
+  title: z.string().default("Visit or get in touch"), titleLevel: lvl.default(2),
+  address: z.string().default("12 Example Street\nSpringfield"), email: z.string().default(""), phone: z.string().default(""), hours: z.string().default("Mon–Fri 9:00–17:00"),
+});
+export const contactInfo: SectionDef<typeof InfoSchema> = {
+  type: "contact-info", label: "Contact details", category: "Content", pages: ["*"], schema: InfoSchema,
+  render(s, ctx, id) {
+    const nl = (t: string) => esc(t).replace(/\r?\n/g, "<br>");
+    const cell = (label: string, inner: string) => (inner ? `<div class="gb-ci-cell"><dt>${label}</dt><dd>${inner}</dd></div>` : "");
+    const tel = s.phone.replace(/[^\d+]/g, "");
+    return wrap("contact-info", s, ctx, `${head(s, ctx)}<dl class="gb-ci">${cell("Address", s.address ? `<address>${nl(s.address)}</address>` : "")}${cell("Email", s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : "")}${cell("Phone", s.phone ? `<a href="tel:${esc(tel)}">${esc(s.phone)}</a>` : "")}${cell("Hours", s.hours ? nl(s.hours) : "")}</dl>`, id);
+  },
+  css: `.gb-ci{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1.5rem;margin:0}.gb-ci-cell{min-width:0}.gb-ci dt{font-weight:700;color:var(--gb-brand);margin-bottom:.3rem}.gb-ci dd{margin:0}.gb-ci address{font-style:normal}`,
+};
+
+// ---- Featured post (home / any page; Ghost fetches it) ----
+const FeaturedSchema = Common.extend({ label: z.string().default("Featured"), showExcerpt: z.boolean().default(true) });
+export const featuredPost: SectionDef<typeof FeaturedSchema> = {
+  type: "featured-post", label: "Featured post", category: "Blog", pages: ["home", "posts", "page", "tag", "author", "error"], schema: FeaturedSchema,
+  render(s, ctx, id) {
+    return wrap("featured-post", s, ctx, `{{#get "posts" filter="featured:true" limit="1"}}{{#foreach posts}}<article class="gb-fp">{{#if feature_image}}<a href="{{url}}" class="gb-fp-img"><img src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" loading="lazy"></a>{{/if}}<div class="gb-fp-body">${s.label ? `<p class="gb-eyebrow"${F(ctx, "label")}>${esc(s.label)}</p>` : ""}<h2 class="gb-fp-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `<p class="gb-lead">{{excerpt words="30"}}</p>` : ""}<p class="gb-meta"><time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p></div></article>{{/foreach}}{{/get}}`, id);
+  },
+  css: `.gb-fp{display:grid;grid-template-columns:1.1fr 1fr;gap:2rem;align-items:center}.gb-fp-body{min-width:0}.gb-fp-img img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:var(--gb-radius)}.gb-fp-title{font-size:calc(2rem*var(--gb-ts,1));margin:.25rem 0 .75rem}.gb-fp-title a{color:var(--gb-text);text-decoration:none}.gb-fp-title a:hover{color:var(--gb-brand)}@media(max-width:720px){.gb-fp{grid-template-columns:1fr}}`,
+};
+
+// ---- Topics (tags) ----
+const TopicsSchema = Common.extend({ title: z.string().default("Browse by topic"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(30).default(12) });
+export const topics: SectionDef<typeof TopicsSchema> = {
+  type: "topics", label: "Topics", category: "Blog", pages: ["*"], schema: TopicsSchema,
+  render(s, ctx, id) {
+    return wrap("topics", s, ctx, `${head(s, ctx)}{{#get "tags" limit="${s.limit}" order="count.posts desc"}}<ul class="gb-tp">{{#foreach tags}}<li><a href="{{url}}">{{name}}{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}</a></li>{{/foreach}}</ul>{{/get}}`, id);
+  },
+  css: `.gb-tp{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-tp a{display:inline-block;padding:.35rem .9rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none;background:var(--gb-surface)}.gb-tp a:hover{border-color:var(--gb-brand);color:var(--gb-brand)}`,
+};
+
+// ---- Table ----
+const TableSchema = Common.extend({
+  title: z.string().default(""), titleLevel: lvl.default(2),
+  header: z.string().default("Item | Detail"), rows: z.array(z.string()).max(40).default(["Delivery | 2 days", "Returns | 30 days"]),
+});
+export const table: SectionDef<typeof TableSchema> = {
+  type: "table", label: "Table", category: "Content", pages: ["*"], schema: TableSchema,
+  render(s, ctx, id) {
+    const cells = (l: string) => l.split("|").slice(0, 8).map((c) => c.trim());
+    const hd = s.header ? `<thead><tr>${cells(s.header).map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead>` : "";
+    const body = s.rows.filter((r) => r.trim()).map((r) => { const c = cells(r); return `<tr>${c.map((x, i) => (i === 0 ? `<th scope="row">${esc(x)}</th>` : `<td>${esc(x)}</td>`)).join("")}</tr>`; }).join("");
+    return wrap("table", s, ctx, `${head(s, ctx)}<div class="gb-tbl-wrap" tabindex="0" role="region" aria-label="${esc(s.title || "Table")}"><table class="gb-tbl">${hd}<tbody>${body}</tbody></table></div>`, id);
+  },
+  css: `.gb-tbl-wrap{overflow-x:auto}.gb-tbl{width:100%;border-collapse:collapse}.gb-tbl th,.gb-tbl td{padding:.7rem .9rem;text-align:start;border-bottom:1px solid var(--gb-line)}.gb-tbl thead th{background:var(--gb-surface);font-weight:700}.gb-tbl tbody th{font-weight:600}`,
+};
+
+export const EXTRA_SECTIONS = [quote, callout, image, cards, divider, profile, socialLinks, checklist, contactInfo, featuredPost, topics, table];

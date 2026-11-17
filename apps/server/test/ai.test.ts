@@ -79,7 +79,9 @@ describe("MCP server", () => {
   });
   it("builds and edits a theme end to end through tools, atomically, with useful errors", async () => {
     const { mcp, tool, call } = await boot();
-    const types = JSON.parse((await tool("list_section_types")).text); expect(types.find((t: any) => t.type === "hero").fields.some((f: any) => f.key === "title")).toBe(true);
+    const all = JSON.parse((await tool("list_section_types")).text); expect(all.length).toBeGreaterThan(30); expect(all.find((t: any) => t.type === "hero").settings).toContain("title"); expect(all.find((t: any) => t.type === "hero").settings).not.toContain("paddingTop");
+    const hero = JSON.parse((await tool("list_section_types", { type: "hero" })).text); expect(hero.fields.some((f: any) => f.key === "title")).toBe(true); expect(hero.fields.some((f: any) => f.key === "minHeight")).toBe(true);
+    expect((await tool("list_section_types", { type: "nope" })).text).toMatch(/Unknown section type/);
     expect(JSON.parse((await tool("list_templates")).text).map((t: any) => t.id)).toContain("blank");
     const made = JSON.parse((await tool("create_theme", { name: "Via MCP", template: "blank" })).text); expect(made.theme.pages.home).toEqual([]);
     const id = made.id;

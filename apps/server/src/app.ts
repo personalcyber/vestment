@@ -735,8 +735,13 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     listSites: () => q("SELECT * FROM sites ORDER BY created").map(siteView),
     listThemes: themeList,
     listTemplates: () => templateInfos(),
-    listSectionTypes: () => [...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global,
-      fields: describeFields(d.schema).map((f) => ({ key: f.key, kind: f.kind, options: f.options, min: f.min, max: f.max, item: f.item ? { max: f.item.max, min: f.item.min, fields: f.item.fields.map((x) => ({ key: x.key, kind: x.kind, options: x.options })) } : undefined })) })),
+    listSectionTypes: (type) => {
+      const full = (d: any) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global,
+        fields: describeFields(d.schema).map((f) => ({ key: f.key, kind: f.kind, options: f.options, min: f.min, max: f.max, item: f.item ? { max: f.item.max, min: f.item.min, fields: f.item.fields.map((x) => ({ key: x.key, kind: x.kind, options: x.options })) } : undefined })) });
+      if (type) { const d = registry.get(type); if (!d) throw new Error(`Unknown section type "${type}". Call list_section_types without arguments to see them.`); return full(d); }
+      const common = new Set(Object.keys((registry.get("text")!.schema as any).shape).filter((k) => ["width", "background", "paddingTop", "paddingBottom", "anchor", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText", "reveal", "hideOn"].includes(k)));
+      return [...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, settings: Object.keys((d.schema as any).shape ?? {}).filter((k) => !common.has(k) || !!d.global) }));
+    },
     createTheme: (name, siteId, template, by) => { const v = createThemeRecord(name, siteId, template, by); return { id: v.id, theme: v.theme }; },
     getTheme: (id) => { const l = loadTheme(id); return themeView(l.row, l.doc); },
     applyCommands: (id, cmds, by) => applyCommands(id, cmds, by),
