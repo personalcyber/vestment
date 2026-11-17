@@ -2,7 +2,10 @@
 const { chromium } = require("playwright");
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok - " + m); };
 (async () => {
-  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  const b = await chromium.launch(); const ctx0 = await b.newContext({ viewport: { width: 1400, height: 900 } });
+  // Plain-http LAN addresses are not secure contexts: crypto.randomUUID does not exist there. Adding a section must still work.
+  await ctx0.addInitScript(() => { Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined, configurable: true }); });
+  const p = await ctx0.newPage();
   try {
     await p.goto("http://127.0.0.1:4747/");
     await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account");

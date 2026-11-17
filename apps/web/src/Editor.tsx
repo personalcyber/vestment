@@ -139,7 +139,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   })();
 
   const pageOf = (id: string) => Object.keys(t.pages).find((p) => (t.pages as Record<string, Section[]>)[p].some((x) => x.id === id));
-  const newId = () => "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  // crypto.randomUUID only exists on https or localhost; the editor is often opened over plain http on a LAN address, so use getRandomValues (available everywhere).
+  const newId = () => "s_" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0")).join("");
   const insertAt = async (type: string, settings: Record<string, unknown> | undefined, index?: number) => {
     const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) { setSel({ kind: "section", id }); toast.ok(`Added ${meta.find((m) => m.type === type)?.label ?? type}`); }
   };
