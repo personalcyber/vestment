@@ -94,6 +94,9 @@ export const ghost = {
       return res.json().catch(() => ({}));
     }
   },
+  /** Set the active theme's custom settings (e.g. brand_color). Ghost keeps the value stored from the first install and ignores a changed theme default, so a redeploy must write it. Staff-only on Ghost 6. */
+  putThemeSettings: (c: GhostConn, settings: Record<string, string>) =>
+    call(c, "/custom_theme_settings/", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ custom_theme_settings: Object.entries(settings).map(([key, value]) => ({ key, value })) }) }),
   uploadRedirects(c: GhostConn, json: string) {
     const fd = new FormData();
     fd.append("redirects", new Blob([json], { type: "application/json" }), "redirects.json");

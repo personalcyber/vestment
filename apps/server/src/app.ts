@@ -752,8 +752,13 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
           }
           stepOf("pages").note = `${created} created, ${applied} existing page${applied === 1 ? "" : "s"} switched to the template${left ? `, ${left} already had a template (left alone)` : ""}`;
         }, false); else skip("pages", tpls.length ? "Not requested" : "No custom templates");
-        // Brand colour → Ghost accent colour. Best effort: failure never fails the deploy.
-        await stepRun("settings", async () => { await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid)); }, false);
+        // Brand colour → Ghost accent colour and the theme's brand colour setting. Best effort: failure never fails the deploy.
+        // The theme's own "brand_color" setting is what the CSS reads; Ghost keeps the value stored by an earlier deploy, so write it too (only the active theme's settings can be written).
+        await stepRun("settings", async () => {
+          await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid));
+          if (activate && doc.ghostSettings.includes("brand_color")) { await ghost.putThemeSettings(c, { brand_color: doc.design.brand }); stepOf("settings").note = "Brand colour set on the site"; }
+          else if (!activate) stepOf("settings").note = "Theme not activated, so the theme's brand colour setting was left as it is";
+        }, false);
         const failedSoft = steps.some((s) => s.status === "failed");
         save(failedSoft ? "done_with_warnings" : "done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did, warnings: failedSoft });
       } catch (e) {
