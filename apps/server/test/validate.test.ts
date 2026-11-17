@@ -10,6 +10,27 @@ describe("theme validator gate", () => {
     console.log("warnings:", r.warnings.map((w) => w.code + " " + w.rule));
     expect(r.errors).toEqual([]);
   });
+  it("supports Ghost's custom font variables (no GS051 warning)", async () => {
+    const { files } = buildTheme(createTheme("Starter", "starter"));
+    const r = await validateTheme(files);
+    expect(r.warnings.map((w) => w.code + " " + w.rule).join()).not.toMatch(/GS051/);
+    const hbs = files.get("default.hbs") as string;
+    expect(hbs).toMatch(/--gb-font-h:var\(--gh-font-heading,/);
+  });
+  it("ships uploaded fonts inside the theme with @font-face and still validates", async () => {
+    const file = "a".repeat(32) + ".woff2";
+    let t = createTheme("F", "starter");
+    t = applyCommand(t, { op: "updateDesign", patch: { fonts: [{ family: "My Face", file: `asset:${file}`, weight: 700, style: "italic" }], fontHeading: '"My Face", serif' } });
+    const b = buildTheme(t, { assets: (f) => (f === file ? { bytes: new Uint8Array([0x77, 0x4f, 0x46, 0x32, 1, 2]), ext: "woff2" } : undefined) });
+    expect(b.files.has(`assets/fonts/${file}`)).toBe(true);
+    const css = b.files.get("assets/css/screen.css") as string;
+    expect(css).toMatch(/@font-face\{font-family:"My Face";src:url\("\.\.\/fonts\/a+\.woff2"\) format\("woff2"\);font-weight:700;font-style:italic/);
+    expect((await validateTheme(b.files)).errors).toEqual([]);
+    const missing = buildTheme(t);
+    expect(missing.warnings.join()).toMatch(/Missing font file/);
+    expect(() => applyCommand(t, { op: "updateDesign", patch: { fonts: [{ family: "x", file: "asset:../../etc.woff2" }] } })).toThrow();
+    expect(() => applyCommand(t, { op: "updateDesign", patch: { fontBody: "x}</style><script>" } })).toThrow();
+  });
   it("stays valid when sections are removed (post body guaranteed)", async () => {
     let t = createTheme("X", "x");
     for (const s of [...t.pages.post]) t = applyCommand(t, { op: "removeSection", page: "post", id: s.id });

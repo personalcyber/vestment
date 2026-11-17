@@ -178,3 +178,22 @@ describe("helpers", () => {
     for (const ok of ["example.com", "a-b.co.uk", "sub.domain.io"]) expect(isDomain(ok), ok).toBe(true); for (const bad of ["example", "a b.com", "-a.com", "a.c", "x/../y.com", "a..com", "http://a.com", ""]) expect(isDomain(bad), bad).toBe(false);
   });
 });
+
+describe("font uploads", () => {
+  const font = (magic: number[]) => new Uint8Array([...magic, ...Array(40).fill(7)]);
+  it("accepts real font files by magic bytes, serves them as fonts, and keeps them out of the image library", async () => {
+    const { api } = await boot();
+    for (const [name, magic, mime] of [["woff2", [0x77, 0x4f, 0x46, 0x32], "font/woff2"], ["woff", [0x77, 0x4f, 0x46, 0x46], "font/woff"], ["ttf", [0, 1, 0, 0], "font/ttf"], ["otf", [0x4f, 0x54, 0x54, 0x4f], "font/otf"]] as const) {
+      const r = await api("POST", "/api/fonts", font([...magic])); expect(r.status, name).toBe(201); const j = await r.json(); expect(j.file).toMatch(new RegExp(`\\.${name}$`)); expect(j.mime).toBe(mime);
+      expect((await api("GET", `/api/assets/${j.file}`)).headers.get("content-type")).toBe(mime);
+    }
+    expect(await (await api("GET", "/api/images")).json()).toEqual([]);
+  });
+  it("rejects non-fonts, SVG/HTML renamed as fonts, empty and oversized uploads", async () => {
+    const { api } = await boot();
+    expect((await api("POST", "/api/fonts", new TextEncoder().encode("<svg onload=alert(1)></svg>"))).status).toBe(415);
+    expect((await api("POST", "/api/fonts", png(10, 10, 3))).status).toBe(415);
+    expect((await api("POST", "/api/fonts", new Uint8Array(0))).status).toBe(400);
+    const big = new Uint8Array(3 * 1024 * 1024 + 1); big.set([0x77, 0x4f, 0x46, 0x32]); expect((await api("POST", "/api/fonts", big)).status).toBe(413);
+  });
+});

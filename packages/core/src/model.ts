@@ -8,6 +8,7 @@ export const PAGE_TEMPLATE: Record<PageType, string> = {
   tag: "tag.hbs", author: "author.hbs", error: "error.hbs",
 };
 
+const fontStack = z.string().max(120).regex(/^[^{};<>\\@]*$/, "Not a valid font list");
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
 
 export const DesignSystem = z.object({
@@ -21,8 +22,15 @@ export const DesignSystem = z.object({
     muted: hex.default("#9ca3af"), surface: hex.default("#181b21"),
   }).default({}),
   darkMode: z.enum(["off", "auto", "toggle"]).default("toggle"),
-  fontHeading: z.string().max(80).default("Inter, system-ui, sans-serif"),
-  fontBody: z.string().max(80).default("Inter, system-ui, sans-serif"),
+  fontHeading: fontStack.default("Inter, system-ui, sans-serif"),
+  fontBody: fontStack.default("Inter, system-ui, sans-serif"),
+  /** Uploaded font files (woff2/woff/ttf/otf), shipped inside the theme. Use a family by naming it in fontHeading/fontBody. */
+  fonts: z.array(z.object({
+    family: z.string().regex(/^[A-Za-z0-9 _-]{1,40}$/, "Letters, numbers, spaces, - and _ only"),
+    file: z.string().regex(/^asset:[a-f0-9]{8,64}\.(woff2|woff|ttf|otf)$/),
+    weight: z.number().int().min(100).max(900).default(400),
+    style: z.enum(["normal", "italic"]).default("normal"),
+  })).max(8).default([]),
   radius: z.number().min(0).max(48).default(10),
   spacing: z.enum(["compact", "normal", "relaxed"]).default("normal"),
   shadow: z.enum(["none", "soft", "strong"]).default("soft"),

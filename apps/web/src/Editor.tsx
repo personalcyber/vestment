@@ -391,6 +391,32 @@ function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo;
   return <label>{label}{long ? <textarea rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} /> : <input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} />}</label>;
 }
 
+function FontUploads({ design, onChange }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void }) {
+  const fonts: { family: string; file: string; weight: number; style: string }[] = design.fonts ?? [];
+  const [err, setErr] = useState("");
+  const add = async (f: File | undefined) => {
+    if (!f) return; setErr("");
+    try {
+      const r = await api.postFile<{ ref: string }>("/api/fonts", f);
+      const family = f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9 _-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || "Custom font";
+      onChange({ fonts: [...fonts, { family, file: r.ref, weight: 400, style: "normal" }] });
+    } catch (e: any) { setErr(e.message); }
+  };
+  const stack = (fam: string) => `"${fam}", system-ui, sans-serif`;
+  const set = (i: number, p: object) => onChange({ fonts: fonts.map((f, j) => (j === i ? { ...f, ...p } : f)) });
+  return <div className="fontups">
+    {fonts.map((f, i) => <div key={f.file + i} className="fontup">
+      <input aria-label="Font family name" defaultValue={f.family} onBlur={(e) => e.target.value.trim() && set(i, { family: e.target.value.trim() })} />
+      <select aria-label="Weight" value={f.weight} onChange={(e) => set(i, { weight: Number(e.target.value) })}>{[300, 400, 500, 600, 700, 800].map((w) => <option key={w}>{w}</option>)}</select>
+      <select aria-label="Style" value={f.style} onChange={(e) => set(i, { style: e.target.value })}><option>normal</option><option>italic</option></select>
+      <button className="link" onClick={() => onChange({ fontHeading: stack(f.family) })}>Use for headings</button>
+      <button className="link" onClick={() => onChange({ fontBody: stack(f.family) })}>Use for body</button>
+      <button className="link" aria-label={`Remove ${f.family}`} onClick={() => onChange({ fonts: fonts.filter((_, j) => j !== i) })}>Remove</button>
+    </div>)}
+    {fonts.length < 8 && <label className="filebtn">Upload font (woff2, woff, ttf, otf)<input type="file" accept=".woff2,.woff,.ttf,.otf" hidden onChange={(e) => { add(e.target.files?.[0]); e.target.value = ""; }} /></label>}
+    {err && <p className="err" role="alert">{err}</p>}
+  </div>;
+}
 function DesignPanel({ design, onChange }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void }) {
   const color = (k: string, label: string) => <label className="color">{label}<input type="color" value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })} /></label>;
   const sel = (k: string, opts: string[]) => <select value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })}>{opts.map((o) => <option key={o}>{o}</option>)}</select>;
@@ -405,7 +431,9 @@ function DesignPanel({ design, onChange }: { design: Record<string, any>; onChan
         <label>Spacing {sel("spacing", ["compact", "normal", "relaxed"])}</label><label>Shadow {sel("shadow", ["none", "soft", "strong"])}</label></details>
       <details><summary>Fonts</summary>
         <label>Heading<input defaultValue={design.fontHeading} onBlur={(e) => onChange({ fontHeading: e.target.value })} /></label>
-        <label>Body<input defaultValue={design.fontBody} onBlur={(e) => onChange({ fontBody: e.target.value })} /></label></details>
+        <label>Body<input defaultValue={design.fontBody} onBlur={(e) => onChange({ fontBody: e.target.value })} /></label>
+        <FontUploads design={design} onChange={onChange} />
+        <p className="hint">Ghost Admin's own font pickers (Design → Brand) override these when the site owner chooses a font there.</p></details>
       <details><summary>Buttons</summary>
         <label>Size<select value={design.button.size} onChange={(e) => btn({ size: e.target.value })}>{["sm", "md", "lg"].map((o) => <option key={o}>{o}</option>)}</select></label>
         <label>Hover<select value={design.button.hover} onChange={(e) => btn({ hover: e.target.value })}>{["none", "lift", "zoom"].map((o) => <option key={o}>{o}</option>)}</select></label>

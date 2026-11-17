@@ -9,7 +9,7 @@ const BTN = { sm: ".4rem .9rem;font-size:.85rem", md: ".65rem 1.3rem;font-size:1
 export function tokensCss(d: DesignSystem, brandExpr: string): string {
   const dark = `--gb-bg:${d.dark.bg};--gb-text:${d.dark.text};--gb-muted:${d.dark.muted};--gb-surface:${d.dark.surface};--gb-line:rgba(255,255,255,.12)`;
   return `:root{--gb-brand:${brandExpr};--gb-bg:${d.bg};--gb-text:${d.text};--gb-muted:${d.muted};--gb-surface:${d.surface};--gb-line:rgba(0,0,0,.1);
---gb-font-h:${d.fontHeading};--gb-font-b:${d.fontBody};--gb-radius:${d.radius}px;--gb-shadow:${SHADOW[d.shadow]};--gb-space:${SPACING[d.spacing]};--gb-page:72rem;--gb-wide:64rem;--gb-narrow:44rem;
+--gb-font-h:var(--gh-font-heading,${d.fontHeading});--gb-font-b:var(--gh-font-body,${d.fontBody});--gb-radius:${d.radius}px;--gb-shadow:${SHADOW[d.shadow]};--gb-space:${SPACING[d.spacing]};--gb-page:72rem;--gb-wide:64rem;--gb-narrow:44rem;
 --gb-on-brand:#fff;color-scheme:light dark}
 @supports (color:oklch(from red l c h)){:root{--gb-on-brand:oklch(from var(--gb-brand) clamp(0,(0.68 - l) * 1000,1) 0 0)}}
 ${d.darkMode === "off" ? "" : `:root[data-theme=dark]{${dark}}${d.darkMode === "auto" || d.darkMode === "toggle" ? `@media(prefers-color-scheme:dark){:root:not([data-theme=light]){${dark}}}` : ""}`}`;

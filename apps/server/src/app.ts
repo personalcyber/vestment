@@ -32,7 +32,13 @@ const MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
   ["gif", "image/gif", (b) => b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38],
   ["webp", "image/webp", (b) => b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50],
 ];
-const MIME_BY_EXT = Object.fromEntries(MAGIC.map(([e, m]) => [e, m]));
+const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
+  ["woff2", "font/woff2", (b) => b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46 && b[3] === 0x32],
+  ["woff", "font/woff", (b) => b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46 && b[3] === 0x46],
+  ["otf", "font/otf", (b) => b[0] === 0x4f && b[1] === 0x54 && b[2] === 0x54 && b[3] === 0x4f],
+  ["ttf", "font/ttf", (b) => (b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0) || (b[0] === 0x74 && b[1] === 0x72 && b[2] === 0x75 && b[3] === 0x65)],
+];
+const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
 export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders }: AppDeps) {
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -448,6 +454,16 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     else { if (meta.alt) run("UPDATE assets SET alt=? WHERE file=? AND (alt IS NULL OR alt='')", meta.alt, file); if (meta.credit) run("UPDATE assets SET credit=? WHERE file=? AND (credit IS NULL OR credit='')", meta.credit, file); }
     return { ...assetView(one("SELECT * FROM assets WHERE file=?", file)!), existing: !!existing };
   };
+  app.post("/api/fonts", async (c) => {
+    const buf = new Uint8Array(await c.req.arrayBuffer());
+    if (!buf.length) return fail(400, "Empty upload");
+    if (buf.length > 3 * 1024 * 1024) return fail(413, "Font too large (3 MB max)");
+    const kind = FONT_MAGIC.find(([, , t]) => t(buf)); if (!kind) return fail(415, "Unsupported font (woff2, woff, ttf or otf)");
+    const file = `${sha256(buf).slice(0, 32)}.${kind[0]}`;
+    if (!existsSync(join(assetDir, file))) writeFileSync(join(assetDir, file), buf);
+    if (!one("SELECT 1 FROM assets WHERE file=?", file)) run("INSERT INTO assets(file,mime,size,created,alt,credit,source,width,height) VALUES(?,?,?,?,?,?,?,?,?)", file, kind[1], buf.length, now(), "", "", "font", 0, 0);
+    return c.json({ file, ref: `asset:${file}`, mime: kind[1], size: buf.length }, 201);
+  });
   const assetView = (r: Row) => ({ file: r.file, ref: `asset:${r.file}`, mime: r.mime, size: r.size, width: r.width ?? 0, height: r.height ?? 0, alt: r.alt ?? "", credit: r.credit ?? "", source: r.source ?? "", created: r.created });
   app.post("/api/assets", async (c) => {
     const alt = (c.req.query("alt") ?? "").slice(0, 300);
@@ -558,9 +574,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   };
   app.get("/api/images", (c) => {
     const use = assetUsage(); const term = (c.req.query("q") ?? "").trim().toLowerCase();
-    return c.json(q("SELECT * FROM assets ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: use.get(r.file) ?? [] })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
+    return c.json(q("SELECT * FROM assets WHERE mime LIKE 'image/%' ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: use.get(r.file) ?? [] })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
   });
-  const fileParam = (c: Context) => { const f = c.req.param("file") ?? ""; if (!/^[a-f0-9]{8,64}\.[a-z0-9]{2,5}$/.test(f) || !one("SELECT 1 FROM assets WHERE file=?", f)) fail(404, "Image not found"); return f; };
+  const fileParam = (c: Context) => { const f = c.req.param("file") ?? ""; if (!/^[a-f0-9]{8,64}\.[a-z0-9]{2,5}$/.test(f) || !one("SELECT 1 FROM assets WHERE file=? AND mime LIKE 'image/%'", f)) fail(404, "Image not found"); return f; };
   app.patch("/api/images/:file", async (c) => { const f = fileParam(c); const b = z.object({ alt: z.string().max(300) }).parse(await c.req.json()); run("UPDATE assets SET alt=? WHERE file=?", b.alt.trim(), f); return c.json(assetView(one("SELECT * FROM assets WHERE file=?", f)!)); });
   app.delete("/api/images/:file", (c) => {
     const f = fileParam(c); const use = assetUsage().get(f) ?? [];

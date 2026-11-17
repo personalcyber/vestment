@@ -115,7 +115,16 @@ ${design.footCode}
 </html>
 `);
 
-  files.set("assets/css/screen.css", `${baseCss(design)}\n${[...cssParts].join("\n")}\n`);
+  // Uploaded fonts ship inside the theme (no third-party requests) and are referenced relative to screen.css.
+  const FMT: Record<string, string> = { woff2: "woff2", woff: "woff", ttf: "truetype", otf: "opentype" };
+  const faces: string[] = [];
+  for (const f of design.fonts) {
+    const file = f.file.slice(6); const a = opts.assets?.(file);
+    if (!a) { warnings.push(`Missing font file for "${f.family}"`); continue; }
+    files.set(`assets/fonts/${file}`, a.bytes);
+    faces.push(`@font-face{font-family:"${f.family}";src:url("../fonts/${file}") format("${FMT[file.split(".")[1]] ?? "woff2"}");font-weight:${f.weight};font-style:${f.style};font-display:swap}`);
+  }
+  files.set("assets/css/screen.css", `${faces.join("\n")}${faces.length ? "\n" : ""}${baseCss(design)}\n${[...cssParts].join("\n")}\n`);
   files.set("assets/js/main.js", MAIN_JS);
   // Brand colour is a Ghost custom setting so it can be changed later in Ghost Admin without the editor (FR-GH-09).
   // It is applied via a tiny inline override so the static CSS file stays cacheable.
