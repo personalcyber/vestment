@@ -92,6 +92,8 @@ Select a section to edit it. Content comes first; layout settings (width, backgr
 
 **Header options.** Select the header to change how it looks. *Background*: solid, surface, brand, glass (see-through with a blur) or transparent. *Border*: line, none or shadow. *Shape*: an edge-to-edge bar or a floating rounded bar. *Content width*: lined up with the page or full width. *Overlay* lays the header over the top of the page (use it with a transparent background and *Light text* on a hero picture; Sticky is ignored then). Menu: *Menu align* (end, start, center), *Menu style* (plain, underline, pill), *Menu size* and *Menu uppercase*. Also *Tagline* (the site description under the logo), *Subscribe style* (filled, outline, link), *Show sign in* (a Sign in link for visitors, Account for members) and an **announcement bar** above the header with a message, a link, a tone (brand, dark, light) and a close button the browser remembers.
 
+**Footer options.** Select the footer. *Layout*: simple (one row), centered, columns, newsletter (a sign-up band above one row), brand (site name, blurb and social links beside the main and secondary menus as columns) or minimal (one small centred line). *Background*: page, surface, brand or dark. Also *Border*, *Content width*, *Spacing* (compact, normal, roomy), *Menu style* (inline or stacked), social links (X, Facebook, Instagram, YouTube, LinkedIn, GitHub, Mastodon, TikTok, RSS), a *Back to top* link and the *Powered by Ghost* credit.
+
 ![Adding a section](img/07-add-section.png)
 
 Buttons in most sections can carry an icon, before the label, after it, or on its own (the label stays for screen readers):
