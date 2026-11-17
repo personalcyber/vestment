@@ -34,11 +34,8 @@ export interface SectionDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
   css?: string;
 }
 
-/** Style settings every page section shares (FR-DS-07/08). */
-export const Common = z.object({
-  width: z.enum(["narrow", "normal", "wide", "full"]).default("normal"),
-  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "glow", "dots", "grid"]).default("none")
-    .describe("gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay."),
+/** Colour, gradient, image and video background controls (shared by every section and the footer). */
+export const BgFields = {
   /** Custom gradient: two colours and an angle. */
   bgFrom: z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour like #4f46e5").default("#4f46e5"),
   bgTo: z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour like #9333ea").default("#9333ea"),
@@ -49,6 +46,15 @@ export const Common = z.object({
   bgPoster: z.string().default("").describe("Picture shown before the video loads, and instead of it when motion is reduced."),
   bgOverlay: z.number().int().min(0).max(90).default(45).describe("Darkening over the image or video, in percent, so the text stays readable."),
   bgPosition: z.enum(["center", "top", "bottom", "left", "right"]).default("center").describe("Which part of the picture stays in view when it is cropped."),
+};
+
+/** Style settings every page section shares (FR-DS-07/08). */
+export const Common = z.object({
+  width: z.enum(["narrow", "normal", "wide", "full"]).default("normal"),
+  frame: z.enum(["full", "contained"]).default("full").describe("full: the section (and its background) reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
+  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "glow", "dots", "grid"]).default("none")
+    .describe("gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay."),
+  ...BgFields,
   paddingTop: z.number().min(0).max(400).optional(),
   paddingBottom: z.number().min(0).max(400).optional(),
   anchor: z.string().regex(/^[a-z0-9-]*$/).default(""),
@@ -64,8 +70,7 @@ export const Common = z.object({
   /** Advanced: hide this section on phones or on larger screens. */
   hideOn: z.enum(["none", "phone", "desktop"]).default("none"),
 });
-/** Heroes also choose whether they run edge to edge or sit inside the page width as a rounded panel. */
-export const HeroCommon = Common.extend({
-  frame: z.enum(["full", "contained"]).default("full").describe("full: the hero reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
-});
+/** Heroes used to carry Frame on their own; every section has it now (see Common). */
+export const HeroCommon = Common;
+
 

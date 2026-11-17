@@ -1,7 +1,8 @@
 import { z } from "zod";
-import type { SectionDef } from "./types.ts";
+import { BgFields, type SectionDef } from "./types.ts";
 import { esc, url } from "../util.ts";
-import { button, iconSvg, IconField, IconPosField } from "./helpers.ts";
+import { button, iconSvg, bgParts, IconField, IconPosField } from "./helpers.ts";
+import { ratio } from "../contrast.ts";
 
 const HeaderSchema = z.object({
   logoText: z.string().default(""),
@@ -103,7 +104,9 @@ const FooterSchema = z.object({
   poweredBy: z.boolean().default(true),
   /** simple: one row; centered: stacked and centred; columns: text, menu and credit in columns; newsletter: a sign-up band above one row; brand: site name, blurb and links beside menu columns; minimal: one small centred line. */
   layout: z.enum(["simple", "centered", "columns", "newsletter", "brand", "minimal"]).default("simple"),
-  bg: z.enum(["page", "surface", "brand", "dark"]).default("page").describe("page: the page colour. surface: the soft panel colour. brand: your brand colour. dark: near-black."),
+  bg: z.enum(["page", "surface", "brand", "dark", "color", "gradient", "gradient-custom", "image", "video"]).default("page").describe("page: the page colour. surface: the soft panel colour. brand: your brand colour. dark: near-black. color: one colour you choose. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the footer, darkened by Overlay."),
+  bgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour like #1f2937").default("#1f2937").describe("The colour (Background: color). Text turns black or white to stay readable."),
+  ...BgFields,
   border: z.enum(["line", "none"]).default("line").describe("A thin line above the footer."),
   contentWidth: z.enum(["contained", "full"]).default("contained").describe("contained: lines up with the page content. full: reaches the screen edges."),
   spacing: z.enum(["compact", "normal", "roomy"]).default("normal").describe("Space above and below the footer content."),
@@ -140,16 +143,23 @@ export const footer: SectionDef<typeof FooterSchema> = {
     const social = links ? `${s.socialTitle && s.layout === "brand" ? `<p class="gb-fcol-title gb-fsoc-title">${esc(s.socialTitle)}</p>` : ""}<ul class="gb-fsocial gb-fss-${s.socialStyle} gb-fsh-${s.socialShape} gb-fsz-${s.socialSize}" aria-label="${esc(ctx.t("Follow"))}">${links}</ul>` : "";
     const top = s.backToTop ? `<a class="gb-ftop" href="#">${esc(ctx.t("Back to top"))}</a>` : "";
     const credit = s.poweredBy ? `<a class="gb-muted" href="https://ghost.org" target="_blank" rel="noopener">Powered by Ghost</a>` : "";
-    const cls = `gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.contentWidth} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}`;
-    const attr = ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : "";
+    const bp = bgParts({ ...s, background: s.bg === "color" || s.bg === "gradient" ? "none" : s.bg }, ctx);
+    const own = ["page", "surface", "brand", "dark"].includes(s.bg);
+    let bgCls = "", bgStyle = bp.style;
+    if (s.bg === "color") { bgCls = "gb-bg-brand"; bgStyle = [`--gb-brand:${s.bgColor}`, `--gb-on-brand:${ratio("#ffffff", s.bgColor) >= ratio("#000000", s.bgColor) ? "#ffffff" : "#000000"}`]; }
+    else if (s.bg === "gradient") bgCls = "gb-bg-gradient";
+    else if (!own) bgCls = `gb-bg-${bp.kind}${bp.media ? " gb-has-bgm" : ""}`;
+    const cls = `${bgCls ? bgCls + " " : ""}gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.contentWidth} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}`;
+    const attr = `${bgStyle.length ? `style="${bgStyle.join(";")}" ` : ""}${ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : ""}`;
+    const media = own || s.bg === "color" || s.bg === "gradient" ? "" : bp.media;
     if (s.layout === "brand") {
       const blurb = s.description ? esc(s.description) : "{{@site.description}}";
       const logo = s.showLogo ? `<a class="gb-fbrand" href="{{@site.url}}">{{#if @site.logo}}<img src="{{@site.logo}}" alt="{{@site.title}}" height="32">{{else}}{{@site.title}}{{/if}}</a>` : "";
       const prim = s.showPrimaryMenu ? `<nav class="gb-fcol" aria-label="${esc(s.primaryTitle)}"><p class="gb-fcol-title">${esc(s.primaryTitle)}</p>{{navigation}}</nav>` : "";
       const sec = s.showMenu ? `<nav class="gb-fcol" aria-label="${esc(s.secondaryTitle)}"><p class="gb-fcol-title">${esc(s.secondaryTitle)}</p>${secondary}</nav>` : "";
-      return `<footer class="${cls}" ${attr}><div class="gb-footer-inner"><div class="gb-fabout">${logo}<p class="gb-fblurb">${blurb}</p>${social}</div>${prim}${sec}</div><div class="gb-footer-inner gb-fbase">${text}${top}${credit}</div></footer>`;
+      return `<footer class="${cls}" ${attr}>${media}<div class="gb-footer-inner"><div class="gb-fabout">${logo}<p class="gb-fblurb">${blurb}</p>${social}</div>${prim}${sec}</div><div class="gb-footer-inner gb-fbase">${text}${top}${credit}</div></footer>`;
     }
-    return `<footer class="${cls}" ${attr}>${band}<div class="gb-footer-inner">
+    return `<footer class="${cls}" ${attr}>${media}${band}<div class="gb-footer-inner">
 ${text}
 ${s.showMenu ? `<nav aria-label="Footer">${secondary}</nav>` : ""}
 ${social}${top}${credit}</div></footer>`;
@@ -165,6 +175,7 @@ ${social}${top}${credit}</div></footer>`;
 .gb-fbg-page{background:transparent}.gb-fbg-surface{background:var(--gb-surface)}
 .gb-fbg-brand{background:var(--gb-brand);color:var(--gb-on-brand);--gb-text:var(--gb-on-brand);--gb-muted:color-mix(in srgb,var(--gb-on-brand) 82%,transparent);--gb-link:var(--gb-on-brand);--gb-line:color-mix(in srgb,var(--gb-on-brand) 35%,transparent);--gb-bg:var(--gb-brand);--gb-surface:color-mix(in srgb,var(--gb-on-brand) 14%,transparent)}.gb-fbg-brand .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}
 .gb-fbg-dark{background:#111827;color:#d1d5db;--gb-text:#fff;--gb-muted:#cbd5e1;--gb-link:#fff;--gb-line:rgba(255,255,255,.22);--gb-bg:#111827;--gb-surface:rgba(255,255,255,.08)}
+.gb-fbg-color,.gb-fbg-gradient,.gb-fbg-gradient-custom,.gb-fbg-image,.gb-fbg-video{color:var(--gb-muted)}.gb-footer.gb-has-bgm{border-top-color:transparent}
 .gb-fms-stacked ul{flex-direction:column;gap:.5rem}.gb-fl-centered.gb-fms-stacked ul{align-items:center}
 .gb-fl-minimal .gb-footer-inner{flex-direction:column;justify-content:center;text-align:center;gap:.5rem;font-size:.9rem}.gb-fl-minimal ul{justify-content:center;flex-wrap:wrap;gap:.5rem 1rem}.gb-fl-minimal.gb-fms-stacked ul{align-items:center}
 .gb-fl-brand .gb-footer-inner:not(.gb-fbase){display:grid;grid-template-columns:2fr 1fr 1fr;align-items:start;gap:2rem}.gb-fl-brand ul{flex-direction:column;gap:.5rem}.gb-fl-brand .gb-fsocial{flex-direction:row;flex-wrap:wrap;gap:.5rem 1rem;margin-block-start:1rem}

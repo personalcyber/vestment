@@ -1,7 +1,7 @@
 // Every section × phone/tablet/desktop × light/dark: horizontal overflow, text contrast (WCAG AA), small tap targets, empty sections.
 // Usage: node scripts/sweep.cjs [section-type …]    Exit 1 on any finding (so it can gate a release).
 const { chromium } = require("playwright"); const { execFileSync } = require("node:child_process"); const fs = require("node:fs");
-const dir = "/tmp/claude-0/gb-sweep"; const PAGE_CHECK_BODY = JSON.parse(execFileSync("npx", ["tsx", "-e", 'import("@ghost-editor/core").then((c)=>process.stdout.write(JSON.stringify(c.PAGE_CHECK_BODY)))']).toString()); const n = execFileSync("npx", ["tsx", "scripts/fixtures-sweep.ts", dir]).toString().trim();
+const dir = process.env.GB_SWEEP_DIR || "/tmp/claude-0/gb-sweep"; const PAGE_CHECK_BODY = JSON.parse(execFileSync("npx", ["tsx", "-e", 'import("@ghost-editor/core").then((c)=>process.stdout.write(JSON.stringify(c.PAGE_CHECK_BODY)))']).toString()); const n = execFileSync("npx", ["tsx", "scripts/fixtures-sweep.ts", dir]).toString().trim();
 const only = process.argv.slice(2); const manifest = JSON.parse(fs.readFileSync(`${dir}/manifest.json`, "utf8")).filter((m) => !only.length || only.some((o) => m.type === o || m.type.startsWith(o)));
 const VIEWS = [["phone", 360, 740], ["tablet", 768, 1024], ["desktop", 1280, 800]]; const SCHEMES = ["light", "dark"];
 const MAIN = fs.existsSync(`${dir}/../gb-m8/main.js`) ? "" : "";
