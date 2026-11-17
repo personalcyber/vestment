@@ -119,6 +119,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     doc.head.appendChild(style);
   };
 
+  const lastAdd = useRef(0);
   const [closedGroups, setClosedGroupsRaw] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("gb-closed-groups") ?? "[]")); } catch { return new Set(); } });
   const setClosedGroups = (v: Set<string> | ((p: Set<string>) => Set<string>)) => setClosedGroupsRaw((p) => { const n = typeof v === "function" ? v(p) : v; try { localStorage.setItem("gb-closed-groups", JSON.stringify([...n])); } catch { /* storage unavailable */ } return n; });
   if (!view) return <div className="center">Loading…</div>;
@@ -141,6 +142,12 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const newId = () => "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
   const insertAt = async (type: string, settings: Record<string, unknown> | undefined, index?: number) => {
     const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) setSel({ kind: "section", id });
+  };
+  // A library entry is added by a double-click, however the browser reports it (a dblclick event, or a second click with detail >= 2), or by Enter/Space (detail 0). Only one add per gesture.
+  const addClick = (e: React.MouseEvent, type: string, settings: Record<string, unknown> | undefined, dbl = false) => {
+    if (!dbl && e.detail === 1) return;
+    const now = Date.now(); if (now - lastAdd.current < 500) return; lastAdd.current = now;
+    void insertAt(type, settings, addAt.index);
   };
   keyRef.current = (e: KeyboardEvent) => {
     const tgt = e.target as HTMLElement;
@@ -257,13 +264,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </ul>
           {!sharedHere && <details className="add"><summary>+ Add section</summary>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
-            {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => { if (e.detail === 0) void insertAt(x.type, x.settings, addAt.index); }} onDoubleClick={() => insertAt(x.type, x.settings, addAt.index)}>★ {x.name}</button>)}
+            {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
             <p className="muted small add-hint">Double-click to add {addAt.label}.</p>
             {(() => { const groups = libraryGroups(addable); return <>
               <p className="small add-all"><button className="link" onClick={() => setClosedGroups(new Set(groups.map(([c]) => c)))}>Collapse all</button> · <button className="link" onClick={() => setClosedGroups(new Set())}>Expand all</button></p>
               {groups.map(([cat, items]) => <details key={cat} className="add-group" open={!closedGroups.has(cat)} onToggle={(e) => { const open = (e.currentTarget as HTMLDetailsElement).open; setClosedGroups((prev) => { if (open !== prev.has(cat)) return prev; const n = new Set(prev); if (open) n.delete(cat); else n.add(cat); return n; }); }}>
                 <summary className="muted small">{cat} <span className="count">{items.length}</span></summary>
-                {items.map((m) => <button key={m.type} title={`Double-click to add ${addAt.label}`} onClick={(e) => { if (e.detail === 0) void insertAt(m.type, undefined, addAt.index); }} onDoubleClick={() => insertAt(m.type, undefined, addAt.index)}>{m.label}</button>)}
+                {items.map((m) => <button key={m.type} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</button>)}
               </details>)}
             </>; })()}
           </details>}
