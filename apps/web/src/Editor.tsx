@@ -141,7 +141,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const pageOf = (id: string) => Object.keys(t.pages).find((p) => (t.pages as Record<string, Section[]>)[p].some((x) => x.id === id));
   const newId = () => "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
   const insertAt = async (type: string, settings: Record<string, unknown> | undefined, index?: number) => {
-    const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) setSel({ kind: "section", id });
+    const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) { setSel({ kind: "section", id }); toast.ok(`Added ${meta.find((m) => m.type === type)?.label ?? type}`); }
   };
   // A library entry is added by a double-click, however the browser reports it (a dblclick event, or a second click with detail >= 2), or by Enter/Space (detail 0). Only one add per gesture.
   const addClick = (e: React.MouseEvent, type: string, settings: Record<string, unknown> | undefined, dbl = false) => {
@@ -265,12 +265,12 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           {!sharedHere && <details className="add"><summary>+ Add section</summary>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
-            <p className="muted small add-hint">Double-click to add {addAt.label}.</p>
+            <p className="muted small add-hint">Double-click (or tap +) to add {addAt.label}.</p>
             {(() => { const groups = libraryGroups(addable); return <>
               <p className="small add-all"><button className="link" onClick={() => setClosedGroups(new Set(groups.map(([c]) => c)))}>Collapse all</button> · <button className="link" onClick={() => setClosedGroups(new Set())}>Expand all</button></p>
               {groups.map(([cat, items]) => <details key={cat} className="add-group" open={!closedGroups.has(cat)} onToggle={(e) => { const open = (e.currentTarget as HTMLDetailsElement).open; setClosedGroups((prev) => { if (open !== prev.has(cat)) return prev; const n = new Set(prev); if (open) n.delete(cat); else n.add(cat); return n; }); }}>
                 <summary className="muted small">{cat} <span className="count">{items.length}</span></summary>
-                {items.map((m) => <button key={m.type} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</button>)}
+                {items.map((m) => <div key={m.type} className="add-row"><button title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</button><button className="add-plus" aria-label={`Add ${m.label} ${addAt.label}`} title={`Add ${addAt.label}`} onClick={() => insertAt(m.type, undefined, addAt.index)}>+</button></div>)}
               </details>)}
             </>; })()}
           </details>}
