@@ -359,3 +359,22 @@ describe("per-button icons", () => {
     expect(buildTheme(t2).files.get("default.hbs") as string).toMatch(/data-portal="signup"[^>]*>Subscribe<svg class="gb-ico"/);
   });
 });
+
+describe("embeds and media in the newer sections", () => {
+  const home = (type: string, settings: object) => buildTheme(applyCommand(createTheme("E", "e"), { op: "addSection", page: "home", type, settings })).files.get("home.hbs") as string;
+  it("booking only embeds Calendly / Cal.com over https; anything else falls back to a plain link", async () => {
+    const { bookingEmbed } = await import("../src/sections/commerce.ts");
+    expect(bookingEmbed("https://calendly.com/me/intro")).toBe("https://calendly.com/me/intro"); expect(bookingEmbed("https://cal.com/me")).toBe("https://cal.com/me");
+    for (const bad of ["http://calendly.com/me", "https://evil.example/calendly.com/me", "https://calendly.com.evil.example/me", "javascript:alert(1)", "https://calendly.com/", "nonsense"]) expect(bookingEmbed(bad), bad).toBeNull();
+    expect(home("booking", { bookingUrl: "https://evil.example/x", embed: true })).not.toContain("<iframe"); expect(home("booking", { bookingUrl: "https://cal.com/me", embed: true })).toContain("<iframe");
+  });
+  it("audio sections accept only http(s) sources and never preload", () => {
+    expect(home("audio-player", { src: "javascript:alert(1)" })).not.toContain("<audio"); expect(home("audio-player", { src: "data:audio/mp3;base64,AAAA" })).not.toContain("<audio");
+    const ok = home("audio-player", { src: "https://example.com/a.mp3" }); expect(ok).toContain('<audio class="gb-au-el" controls preload="none" src="https://example.com/a.mp3">');
+  });
+  it("user text is escaped in the new sections (code, price list, directory-style fields)", () => {
+    expect(home("code-snippet", { code: "<script>alert(1)</script>", language: "html" })).toContain("&lt;script&gt;");
+    expect(() => applyCommand(createTheme("E", "e"), { op: "addSection", page: "home", type: "code-snippet", settings: { language: 'js"><script>' } })).toThrow();
+    expect(home("price-list", { items: [{ group: "<b>g</b>", name: "<img src=x onerror=1>", text: "", price: "$1" }] })).not.toContain("<img src=x");
+  });
+});

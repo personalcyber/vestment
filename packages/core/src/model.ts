@@ -95,5 +95,5 @@ export const DEFAULT_STRINGS: Record<string, string> = {
   "Page not found": "Page not found", "Back to home": "Back to home",
   "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By",
   "Load more": "Load more", "Copy": "Copy", "Copied": "Copied", "Share": "Share",
-  "Close": "Close", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer", "On this page": "On this page", "Show submenu": "Show submenu", "No upcoming events": "No upcoming events", "Days": "Days", "Hours": "Hours", "Minutes": "Minutes", "Seconds": "Seconds", "Filter": "Filter", "No matches": "No matches", "Sold out": "Sold out", "New": "New", "Important": "Important", "Today": "Today",
+  "Close": "Close", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer", "On this page": "On this page", "Show submenu": "Show submenu", "No upcoming events": "No upcoming events", "Days": "Days", "Hours": "Hours", "Minutes": "Minutes", "Seconds": "Seconds", "Filter": "Filter", "No matches": "No matches", "Sold out": "Sold out", "New": "New", "Important": "Important", "Today": "Today", "Operational": "Operational", "Degraded": "Degraded", "Outage": "Outage", "Maintenance": "Maintenance",
 };

@@ -52,7 +52,7 @@ export const timeline: SectionDef<typeof TimelineSchema> = {
 };
 
 /** Only privacy-friendly embeds from an allow-list; the URL is parsed, never interpolated. */
-function embedSrc(raw: string): string | null {
+export function embedSrc(raw: string): string | null {
   let u: URL; try { u = new URL(raw); } catch { return null; }
   const h = u.hostname.replace(/^www\./, "");
   if (h === "youtube.com" || h === "m.youtube.com") { const v = u.searchParams.get("v"); return v && /^[\w-]{6,15}$/.test(v) ? `https://www.youtube-nocookie.com/embed/${v}` : null; }

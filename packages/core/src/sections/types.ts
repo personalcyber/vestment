@@ -22,7 +22,7 @@ export interface RenderCtx {
 export interface SectionDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
   type: string;
   label: string;
-  category: "Header" | "Footer" | "Hero" | "Features" | "Pricing" | "Content" | "Conversion" | "Blog" | "Post" | "Error" | "Events" | "Community" | "Info";
+  category: "Header" | "Footer" | "Hero" | "Features" | "Pricing" | "Content" | "Conversion" | "Blog" | "Post" | "Error" | "Events" | "Community" | "Info" | "Commerce" | "Portfolio" | "Docs" | "Media";
   /** Page types this section may be placed on ("*" = any). */
   pages: ("*" | "home" | "posts" | "post" | "page" | "tag" | "author" | "error")[];
   /** Global sections (header/footer) are not placed in page lists. */
