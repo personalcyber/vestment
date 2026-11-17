@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGE
   // Lightweight migrations for columns added after the first release.
   const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
   for (const [col, ddl] of [["alt", "TEXT"], ["credit", "TEXT"], ["source", "TEXT"], ["width", "INTEGER"], ["height", "INTEGER"]] as const) if (!cols("assets").includes(col)) db.exec(`ALTER TABLE assets ADD COLUMN ${col} ${ddl}`);
+  for (const [col, ddl] of [["kind", "TEXT NOT NULL DEFAULT 'page'"], ["page", "TEXT NOT NULL DEFAULT ''"]] as const) if (!cols("missing").includes(col)) db.exec(`ALTER TABLE missing ADD COLUMN ${col} ${ddl}`);
   if (!cols("themes").includes("favorite")) db.exec("ALTER TABLE themes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0");
   return db;
 }

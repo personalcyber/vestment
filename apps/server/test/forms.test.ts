@@ -51,6 +51,17 @@ describe("form ingest", () => {
     const all = await (await api("GET", `/api/v1/forms/${id}/submissions`)).json() as any; expect(all.type).toBe("waitlist"); expect(all.items.map((i: any) => i.data.email)).toEqual(["a@example.com", "b@example.com"]); expect(all.items[0].position).toBe(1);
     const some = await (await api("GET", `/api/v1/forms/${id}/submissions?since=${mid}`)).json() as any; expect(some.items.map((i: any) => i.data.email)).toEqual(["b@example.com"]);
   });
+  it("records missing pictures and files reported by a page of the connected site, with the page that uses them", async () => {
+    const { app, api, site } = await boot(); const origin = new URL(siteUrl).origin;
+    const beacon = (body: unknown, h: Record<string, string> = { origin }) => app.request("/e/missing", { method: "POST", headers: { "content-type": "text/plain", "x-forwarded-for": "10.8.8.8", ...h }, body: JSON.stringify(body) });
+    for (const page of ["/post-a/?x=1", "/post-b/"]) expect((await beacon({ path: "/content/images/2026/10/gone.jpg", kind: "asset", page, ref: "https://" + "x.example/p?q=1" })).status).toBe(204);
+    await beacon({ path: "/old-page/" }); await beacon({ path: "/x.png", kind: "asset", page: "not a path" }); await beacon({ path: "/y.png", kind: "weird", page: "/p/" });
+    expect((await beacon({ path: "/z.png", kind: "asset", page: "/p/" }, { origin: "https://evil.example" })).status).toBe(204);
+    const list = await (await api("GET", `/api/sites/${site.id}/missing`)).json() as any[]; const by = Object.fromEntries(list.map((r) => [r.path, r]));
+    expect(by["/content/images/2026/10/gone.jpg"]).toMatchObject({ kind: "asset", count: 2, page: "/post-b/" }); // the page is a path only; the latest one wins
+    expect(by["/old-page/"]).toMatchObject({ kind: "page", page: "" }); expect(by["/x.png"]).toMatchObject({ kind: "asset", page: "" }); expect(by["/y.png"].kind).toBe("page"); expect(by["/z.png"]).toBeUndefined();
+    expect(((await (await api("GET", `/api/v1/missing-pages?siteId=${site.id}`)).json()) as any).items.find((i: any) => i.kind === "asset").page).toBeTruthy();
+  });
   it("records missing pages beaconed from a connected site's 404 page, privately and with caps, and serves them over the API", async () => {
     const { app, api, site, db } = await boot(); const origin = new URL(siteUrl).origin;
     const beacon = (body: unknown, h: Record<string, string> = { origin }, raw = false) => app.request("/e/missing", { method: "POST", headers: { "content-type": "text/plain", "x-forwarded-for": "10.9.9.9", ...h }, body: raw ? (body as string) : JSON.stringify(body) });
