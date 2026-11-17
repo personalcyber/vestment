@@ -36,7 +36,7 @@ export function applyCalendars(theme: Theme, events: (source: string, from: stri
       for (const e of feed) { const span = Math.min(30, Math.round((Date.parse(`${e.endDate}T00:00:00Z`) - Date.parse(`${e.date}T00:00:00Z`)) / 86400000)); for (let i = 0; i <= span; i++) lines.push(`${ymd(new Date(Date.parse(`${e.date}T00:00:00Z`) + i * 86400000))} | ${e.title.replace(/\|/g, "/")}${e.url ? ` | ${e.url}` : ""}`); }
       s.settings.events = [...(s.settings.events ?? []), ...lines].slice(0, 400);
     } else {
-      const items = feed.map((e) => ({ date: e.date, time: e.time, title: e.title.slice(0, 200), place: e.place.slice(0, 120), url: /^https?:\/\//i.test(e.url) ? e.url : "", tag: "" }));
+      const items = feed.slice(0, Math.max(1, Math.min(100, Number(s.settings.googleLimit) || 10))).map((e) => ({ date: e.date, time: e.time, title: e.title.slice(0, 200), place: e.place.slice(0, 120), url: /^https?:\/\//i.test(e.url) ? e.url : "", tag: "" }));
       s.settings.items = [...(s.settings.items ?? []), ...items].slice(0, 400);
     }
   }
