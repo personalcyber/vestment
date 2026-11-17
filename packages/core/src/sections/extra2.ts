@@ -1,0 +1,110 @@
+import { z } from "zod";
+import { Common, type SectionDef } from "./types.ts";
+import { wrap, F } from "./helpers.ts";
+import { esc, url } from "../util.ts";
+
+const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
+
+/** A compact post card used by related / tagged lists (inside a Ghost {{#foreach posts}} block). */
+const pcard = `<li class="gb-pc gb-card"><a class="gb-pc-link" href="{{url}}">{{#if feature_image}}<img class="gb-pc-img" src="{{feature_image}}" alt="" loading="lazy">{{else}}<span class="gb-pc-img gb-pc-ph"></span>{{/if}}<span class="gb-pc-body"><b class="gb-pc-title">{{title}}</b><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></span></a></li>`;
+const PC_CSS = `.gb-pc-grid{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-pc{padding:0;overflow:hidden}.gb-pc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-pc-link:hover .gb-pc-title{color:var(--gb-brand)}.gb-pc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-pc-ph{background:var(--gb-surface)}.gb-pc-body{display:flex;flex-direction:column;gap:.3rem;padding:1rem 1.2rem}`;
+
+// ---- Related posts (post page) ----
+const RelatedSchema = Common.extend({ title: z.string().default("Keep reading"), titleLevel: lvl.default(2), limit: z.number().int().min(2).max(6).default(3) });
+export const relatedPosts: SectionDef<typeof RelatedSchema> = {
+  type: "related-posts", label: "Related posts", category: "Post", pages: ["post"], schema: RelatedSchema,
+  render(s, ctx, id) {
+    const list = (filter: string) => `{{#get "posts" limit="${s.limit}" filter="${filter}"}}<ul class="gb-pc-grid">{{#foreach posts}}${pcard}{{/foreach}}</ul>{{/get}}`;
+    return wrap("related-posts", s, ctx, `${head(s, ctx)}{{#post}}{{#if primary_tag}}${list("primary_tag:{{primary_tag.slug}}+id:-{{id}}")}{{else}}${list("id:-{{id}}")}{{/if}}{{/post}}`, id);
+  },
+  css: PC_CSS,
+};
+
+// ---- Previous / next post (post page) ----
+const NavSchema = Common.extend({});
+export const postNav: SectionDef<typeof NavSchema> = {
+  type: "post-nav", label: "Previous / next post", category: "Post", pages: ["post"], schema: NavSchema,
+  render(s, ctx, id) {
+    const one = (helper: string, label: string, cls: string) => `{{#${helper}}}<a class="gb-pn ${cls}" href="{{url}}"><span class="gb-meta">${esc(label)}</span><b>{{title}}</b></a>{{/${helper}}}`;
+    return wrap("post-nav", s, ctx, `{{#post}}<nav class="gb-pn-row" aria-label="${esc(ctx.t("Posts"))}">${one("prev_post", ctx.t("Previous"), "gb-pn-prev")}${one("next_post", ctx.t("Next"), "gb-pn-next")}</nav>{{/post}}`, id);
+  },
+  css: `.gb-pn-row{display:flex;gap:1rem;justify-content:space-between}.gb-pn{flex:1 1 0;display:flex;flex-direction:column;gap:.2rem;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);color:var(--gb-text);text-decoration:none}.gb-pn:hover{border-color:var(--gb-brand)}.gb-pn-prev{margin-inline-end:auto}.gb-pn-next{text-align:end;margin-inline-start:auto}@media(max-width:720px){.gb-pn-row{flex-direction:column}.gb-pn-next{text-align:start}}`,
+};
+
+// ---- Author box (post page) ----
+const AuthorBoxSchema = Common.extend({ showBio: z.boolean().default(true), showLink: z.boolean().default(true) });
+export const authorBox: SectionDef<typeof AuthorBoxSchema> = {
+  type: "author-box", label: "Author box", category: "Post", pages: ["post"], schema: AuthorBoxSchema,
+  render(s, ctx, id) {
+    return wrap("author-box", s, ctx, `{{#post}}{{#primary_author}}<div class="gb-ab">{{#if profile_image}}<img class="gb-ab-img" src="{{img_url profile_image size="s"}}" alt="" width="64" height="64" loading="lazy">{{/if}}<div><p class="gb-ab-name"><b>{{name}}</b></p>${s.showBio ? `{{#if bio}}<p class="gb-muted">{{bio}}</p>{{/if}}` : ""}${s.showLink ? `<a href="{{url}}">${esc(ctx.t("Posts"))} →</a>` : ""}</div></div>{{/primary_author}}{{/post}}`, id);
+  },
+  css: `.gb-ab{display:flex;gap:1rem;align-items:center;padding:1.25rem;background:var(--gb-surface);border-radius:var(--gb-radius)}.gb-ab-img{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none}.gb-ab p{margin:0 0 .3rem}.gb-ab-name{font-size:1.1rem}`,
+};
+
+// ---- Comments (Ghost's native comments) ----
+const CommentsSchema = Common.extend({ title: z.string().default("Discussion"), titleLevel: lvl.default(2) });
+export const comments: SectionDef<typeof CommentsSchema> = {
+  type: "comments", label: "Comments", category: "Post", pages: ["post"], schema: CommentsSchema,
+  render(s, ctx, id) { return wrap("comments", s, ctx, `${head(s, ctx)}{{#post}}{{comments}}{{/post}}`, id); },
+  css: `.gb-s-comments .gb-title{margin-bottom:1rem}`,
+};
+
+// ---- Authors grid ----
+const AuthorsSchema = Common.extend({ title: z.string().default("Our writers"), titleLevel: lvl.default(2), limit: z.number().int().min(1).max(24).default(8) });
+export const authorsGrid: SectionDef<typeof AuthorsSchema> = {
+  type: "authors-grid", label: "Authors", category: "Blog", pages: ["*"], schema: AuthorsSchema,
+  render(s, ctx, id) {
+    return wrap("authors-grid", s, ctx, `${head(s, ctx)}{{#get "authors" limit="${s.limit}" include="count.posts"}}<ul class="gb-au">{{#foreach authors}}<li class="gb-card"><a class="gb-au-link" href="{{url}}">{{#if profile_image}}<img class="gb-au-img" src="{{profile_image}}" alt="" loading="lazy">{{/if}}<b>{{name}}</b>{{#if count.posts}}<span class="gb-muted">{{plural count.posts empty="" singular="% post" plural="% posts"}}</span>{{/if}}</a></li>{{/foreach}}</ul>{{/get}}`, id);
+  },
+  css: `.gb-au{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}.gb-au-link{display:flex;flex-direction:column;align-items:center;gap:.4rem;text-align:center;color:inherit;text-decoration:none}.gb-au-img{width:88px;height:88px;border-radius:50%;object-fit:cover}.gb-au-link:hover b{color:var(--gb-brand)}`,
+};
+
+// ---- Posts with a given tag ----
+const TaggedSchema = Common.extend({ title: z.string().default("From the archive"), titleLevel: lvl.default(2), tag: z.string().regex(/^[a-z0-9-]*$/, "A tag slug: lowercase letters, numbers and dashes").max(80).default(""), limit: z.number().int().min(1).max(12).default(3) });
+export const taggedPosts: SectionDef<typeof TaggedSchema> = {
+  type: "tagged-posts", label: "Posts by tag", category: "Blog", pages: ["*"], schema: TaggedSchema,
+  render(s, ctx, id) {
+    return wrap("tagged-posts", s, ctx, `${head(s, ctx)}{{#get "posts" limit="${s.limit}"${s.tag ? ` filter="tag:${s.tag}"` : ""}}}<ul class="gb-pc-grid">{{#foreach posts}}${pcard}{{/foreach}}</ul>{{/get}}`, id);
+  },
+  css: PC_CSS,
+};
+
+// ---- Text columns ----
+const ColumnsSchema = Common.extend({
+  title: z.string().default(""), titleLevel: lvl.default(2),
+  items: z.array(z.object({ heading: z.string(), text: z.string() })).min(2).max(4).default([{ heading: "Our story", text: "How it started and why it matters." }, { heading: "Our approach", text: "What we do differently, and how." }, { heading: "Our promise", text: "What you can expect from us." }]),
+});
+export const columns: SectionDef<typeof ColumnsSchema> = {
+  type: "columns", label: "Text columns", category: "Content", pages: ["*"], schema: ColumnsSchema,
+  render(s, ctx, id) {
+    return wrap("columns", s, ctx, `${head(s, ctx)}<div class="gb-cols gb-cols-n-${s.items.length}">${s.items.map((i) => `<div><h3>${esc(i.heading)}</h3><p>${esc(i.text)}</p></div>`).join("")}</div>`, id);
+  },
+  css: `.gb-cols{display:grid;gap:2rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-cols h3{margin:0 0 .5rem}.gb-cols p{margin:0;color:var(--gb-muted)}.gb-cols-n-2,.gb-cols-n-3,.gb-cols-n-4{align-items:start}`,
+};
+
+// ---- Rating summary ----
+const RatingSchema = Common.extend({ score: z.number().min(0).max(5).default(4.8), count: z.string().default("from 1,200 reviews"), label: z.string().default("Rated by readers") });
+export const rating: SectionDef<typeof RatingSchema> = {
+  type: "rating", label: "Rating summary", category: "Content", pages: ["*"], schema: RatingSchema,
+  render(s, ctx, id) {
+    const pct = Math.round((s.score / 5) * 100);
+    return wrap("rating", s, ctx, `<div class="gb-rt"><p class="gb-rt-score"><b>${esc(s.score.toFixed(1))}</b><span class="gb-muted"> / 5</span></p><span class="gb-stars" role="img" aria-label="${esc(s.score.toFixed(1))} / 5" style="--gb-fill:${pct}%">★★★★★</span><p class="gb-muted"${F(ctx, "count")}>${esc(s.label)}${s.count ? ` · ${esc(s.count)}` : ""}</p></div>`, id);
+  },
+  css: `.gb-rt{text-align:center}.gb-rt p{margin:.25rem 0}.gb-rt-score b{font-size:2.5rem;font-family:var(--gb-font-h)}.gb-stars{display:inline-block;font-size:1.6rem;letter-spacing:.1em;background:linear-gradient(90deg,#f59e0b var(--gb-fill),var(--gb-line) var(--gb-fill));-webkit-background-clip:text;background-clip:text;color:transparent}`,
+};
+
+// ---- Single offer card ----
+const OfferSchema = Common.extend({
+  badge: z.string().default("Most popular"), name: z.string().default("Membership"), price: z.string().default("$8"), period: z.string().default("per month"),
+  features: z.array(z.string()).max(10).default(["Every post, in your inbox", "Members-only archive", "Cancel any time"]), buttonLabel: z.string().default("Join now"), buttonUrl: z.string().default("#/portal/signup"),
+});
+export const offer: SectionDef<typeof OfferSchema> = {
+  type: "offer", label: "Single offer", category: "Pricing", pages: ["*"], schema: OfferSchema,
+  render(s, ctx, id) {
+    return wrap("offer", s, ctx, `<div class="gb-offer gb-card">${s.badge ? `<span class="gb-badge">${esc(s.badge)}</span>` : ""}<h2 class="gb-offer-name"${F(ctx, "name")}>${esc(s.name)}</h2><p class="gb-offer-price"><b${F(ctx, "price")}>${esc(s.price)}</b> <span class="gb-muted">${esc(s.period)}</span></p><ul class="gb-offer-list">${s.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${s.buttonLabel ? `<a class="gb-btn" href="${url(s.buttonUrl)}">${esc(s.buttonLabel)}</a>` : ""}</div>`, id);
+  },
+  css: `.gb-offer{max-width:26rem;margin:0 auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.5rem}.gb-offer-name{margin:.5rem 0 0}.gb-offer-price b{font-size:2.5rem;font-family:var(--gb-font-h)}.gb-offer-list{list-style:none;margin:.75rem 0 1rem;padding:0;display:grid;gap:.5rem}.gb-offer-list li::before{content:"✓ ";color:var(--gb-brand);font-weight:700}`,
+};
+
+export const EXTRA2_SECTIONS = [relatedPosts, postNav, authorBox, comments, authorsGrid, taggedPosts, columns, rating, offer];

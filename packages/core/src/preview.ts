@@ -52,8 +52,13 @@ function ghostEnv(assetBase: string, d: PreviewData) {
     const limit = Math.min(Math.max(Number(o.hash?.limit ?? 5) || 5, 1), 15);
     if (resource === "tags") { const seen = new Map<string, any>(); for (const p of d.posts) if (p.primary_tag && !seen.has(p.primary_tag.slug)) seen.set(p.primary_tag.slug, p.primary_tag); return o.fn({ tags: [...seen.values()].slice(0, limit) }); }
     if (resource === "posts") return o.fn({ posts: d.posts.slice(0, limit) });
+    if (resource === "authors") { const seen = new Map<string, any>(); for (const p of d.posts) if (p.primary_author && !seen.has(p.primary_author.slug)) seen.set(p.primary_author.slug, { ...p.primary_author, count: { posts: d.posts.filter((x) => x.primary_author?.slug === p.primary_author.slug).length } }); return o.fn({ authors: [...seen.values()].slice(0, limit) }); }
     return o.inverse(this);
   });
+  hb.registerHelper("prev_post", function (this: any, o: any) { return d.posts[1] ? o.fn(d.posts[1]) : o.inverse(this); });
+  hb.registerHelper("next_post", function (this: any, o: any) { return d.posts[2] ? o.fn(d.posts[2]) : o.inverse(this); });
+  hb.registerHelper("comments", () => new hb.SafeString('<div class="gb-muted" style="padding:1rem;border:1px dashed currentColor;border-radius:8px">Ghost comments appear here on your live site.</div>'));
+  hb.registerHelper("img_url", (u: string) => u);
   hb.registerHelper("page_url", (n: number) => `/page/${n}/`);
   hb.registerHelper("pagination", () => new hb.SafeString('<a href="#">Older posts</a>'));
   return hb;
