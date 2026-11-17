@@ -25,7 +25,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
     return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>${pag}`, id);
   },
   css: `.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
-.gb-post-title,.gb-post-excerpt,.gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
+.gb-post .gb-post-title,.gb-post .gb-post-excerpt,.gb-post .gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
 .gb-list{grid-template-columns:1fr}.gb-more-wrap{text-align:center;margin:2rem 0}.gb-loadmore[hidden]{display:none}.gb-loadmore:disabled{opacity:.6;cursor:wait}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-brand)}`,
 };
 
@@ -51,17 +51,8 @@ ${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" src="{{feature_im
   css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-left .gb-eyebrow{display:block}`,
 };
 
-const PostContentSchema = Common.extend({
-  showShare: z.boolean().default(true), progressBar: z.boolean().default(true), toc: z.boolean().default(false),
-  codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false), codeWrap: z.boolean().default(false),
-});
-export const postContent: SectionDef<typeof PostContentSchema> = {
-  type: "post-content", label: "Post content", category: "Post", pages: ["post", "page"], schema: PostContentSchema,
-  render(s, ctx, id) {
-    const share = s.showShare ? `<p class="gb-share">Share: <a href="https://twitter.com/intent/tweet?url={{url absolute="true"}}&text={{encode title}}" rel="noopener" target="_blank">X</a> · <a href="https://www.linkedin.com/shareArticle?mini=true&url={{url absolute="true"}}" rel="noopener" target="_blank">LinkedIn</a> · <a href="https://www.facebook.com/sharer/sharer.php?u={{url absolute="true"}}" rel="noopener" target="_blank">Facebook</a></p>` : "";
-    return wrap("post-content", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<article class="gb-prose gb-code-${s.codeTheme}${s.codeLineNumbers ? " gb-code-ln" : ""}${s.codeWrap ? " gb-code-wrap" : ""}${s.toc ? " gb-has-toc" : ""}" ${s.toc ? "data-gb-toc" : ""}>{{content}}</article>${share}{{/post}}`, id);
-  },
-  css: `.gb-prose{font-size:1.1rem;line-height:1.75}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-brand)}
+/** Prose + code-block styles, shared by every section that renders a post body (identical text is emitted once). */
+export const PROSE_CSS = `.gb-prose{font-size:calc(1.1rem*var(--gb-ts,1));line-height:1.75}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-brand)}
 .gb-prose{--gb-code-bg:#0d1117;--gb-code-fg:#e6edf3;--gb-code-bar:#161b22;--tk-k:#ff7b72;--tk-s:#a5d6ff;--tk-c:#8b949e;--tk-n:#79c0ff;--tk-f:#d2a8ff}
 .gb-code-light{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}
 .gb-code-auto{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}
@@ -74,7 +65,29 @@ export const postContent: SectionDef<typeof PostContentSchema> = {
 .gb-code-wrap pre{white-space:pre-wrap;overflow-wrap:anywhere}.gb-ln{display:block}.gb-code-ln pre code{counter-reset:ln}.gb-code-ln .gb-ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:2.2em;margin-inline-end:1em;text-align:end;opacity:.45;user-select:none}
 .gb-prose :not(pre)>code{background:var(--gb-surface);padding:.1em .35em;border-radius:4px}.gb-prose blockquote{border-inline-start:4px solid var(--gb-brand);margin-inline:0;padding-inline-start:1rem;color:var(--gb-muted)}
 .gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-brand)}
-.gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}`,
+.gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}`;
+
+/** Share links for the current post. Must be used inside {{#post}}. */
+export function shareLinks(ctx: { t(k: string): string }, label = true) {
+  const u = `{{url absolute="true"}}`; const t = `{{encode title}}`;
+  const links: [string, string][] = [["X", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["LinkedIn", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+    ["Threads", `https://www.threads.net/intent/post?text=${t}%20${u}`], ["Bluesky", `https://bsky.app/intent/compose?text=${t}%20${u}`], ["Reddit", `https://www.reddit.com/submit?url=${u}&title=${t}`]];
+  return `<p class="gb-share">${label ? `${esc(ctx.t("Share"))}: ` : ""}${links.map(([n, h]) => `<a href="${h}" rel="noopener" target="_blank">${n}</a>`).join(" · ")}</p>`;
+}
+/** Classes for the <article> that holds a post body. */
+export const articleClasses = (s: { codeTheme: string; codeLineNumbers: boolean; codeWrap: boolean }, extra = "") => `gb-prose gb-code-${s.codeTheme}${s.codeLineNumbers ? " gb-code-ln" : ""}${s.codeWrap ? " gb-code-wrap" : ""}${extra}`;
+
+const PostContentSchema = Common.extend({
+  showShare: z.boolean().default(true), progressBar: z.boolean().default(true), toc: z.boolean().default(false),
+  codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false), codeWrap: z.boolean().default(false),
+});
+export const postContent: SectionDef<typeof PostContentSchema> = {
+  type: "post-content", label: "Post content", category: "Post", pages: ["post", "page"], schema: PostContentSchema,
+  render(s, ctx, id) {
+    const share = s.showShare ? shareLinks(ctx) : "";
+    return wrap("post-content", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<article class="${articleClasses(s, s.toc ? " gb-has-toc" : "")}" ${s.toc ? "data-gb-toc" : ""}>{{content}}</article>${share}{{/post}}`, id);
+  },
+  css: PROSE_CSS,
 };
 
 const ArchiveHeaderSchema = Common.extend({ align: z.enum(["left", "center"]).default("left"), showCount: z.boolean().default(true) });

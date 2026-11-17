@@ -15,7 +15,7 @@ const SplitSchema = Common.extend({
 export const split: SectionDef<typeof SplitSchema> = {
   type: "split", label: "Text + image", category: "Features", pages: ["*"], schema: SplitSchema,
   render(s, ctx, id) {
-    const dm = ctx.dims(s.image); const img = s.image ? `<img src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="${dm?.w ?? 800}" height="${dm?.h ?? 600}" loading="lazy" decoding="async">` : `<div class="gb-split-ph" aria-hidden="true"></div>`;
+    const dm = ctx.dims(s.image); const img = s.image ? `<img src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="${dm?.w ?? 800}" height="${dm?.h ?? 600}" loading="lazy" decoding="async">${ctx.credit(s.image) ? `<p class="gb-credit">${esc(ctx.credit(s.image))}</p>` : ""}` : `<div class="gb-split-ph" aria-hidden="true"></div>`;
     return wrap("split", s, ctx, `<div class="gb-split gb-img-${s.imageSide}"><div class="gb-split-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>${s.buttonLabel ? `<a class="gb-btn" href="${url(s.buttonUrl)}">${esc(s.buttonLabel)}</a>` : ""}</div><div class="gb-split-media">${img}</div></div>`, id);
   },
   css: `.gb-split{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:center}.gb-img-left .gb-split-media{order:-1}.gb-split .gb-title{margin-top:0}.gb-split .gb-lead{margin-inline:0}

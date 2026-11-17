@@ -6,7 +6,7 @@ import { esc } from "./util.ts";
 import { imageInfo } from "./imgsize.ts";
 
 export type Files = Map<string, string | Uint8Array>;
-export interface AssetInfo { bytes: Uint8Array; ext: string }
+export interface AssetInfo { bytes: Uint8Array; ext: string; credit?: string }
 export interface BuildOptions {
   /** Resolve an asset:<hash>.<ext> reference. Return undefined if missing. */
   assets?: (file: string) => AssetInfo | undefined;
@@ -39,6 +39,10 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   const ctx: RenderCtx = {
     design: theme.design, preview: !!opts.preview, page: "home", formEndpoint: opts.formEndpoint ?? (opts.preview ? "" : undefined),
     t: (k) => strings[k] || k,
+    credit(ref) {
+      if (!theme.design.showCredits) return "";
+      const m = ASSET_RE.exec(String(ref ?? "")); return (m && opts.assets?.(m[1])?.credit) || "";
+    },
     dims(ref) {
       const m = ASSET_RE.exec(String(ref ?? "")); if (!m) return undefined;
       const a = opts.assets?.(m[1]); const info = a ? imageInfo(a.bytes) : undefined;
@@ -216,6 +220,29 @@ const MAIN_JS = `(function(){
   var toc=d.querySelector("[data-gb-toc]");
   if(toc){var hs=toc.querySelectorAll("h2,h3");if(hs.length){var ul=d.createElement("ul");ul.className="gb-toc";hs.forEach(function(h){if(!h.id)h.id=h.textContent.toLowerCase().replace(/[^a-z0-9]+/g,"-");var li=d.createElement("li"),a=d.createElement("a");a.href="#"+h.id;a.textContent=h.textContent;li.appendChild(a);ul.appendChild(li)});toc.parentNode.insertBefore(ul,toc)}}
 
+  // table-of-contents box (post sidebar): built from the article's headings, highlights the one being read, scrolls on its own
+  d.querySelectorAll("[data-gb-toc-box]").forEach(function(box){
+    var lay=box.closest(".gb-post-layout"),art=lay&&lay.querySelector("article"),list=box.querySelector("[data-gb-toc-list]");
+    var hs=art?[].slice.call(art.querySelectorAll("h2,h3")):[];
+    if(!hs.length){box.hidden=true;return}
+    var used={},links=[];
+    hs.forEach(function(h){var base=h.id||h.textContent.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"section",id=base,n=2;while(used[id]){id=base+"-"+n++}used[id]=1;h.id=id;
+      var li=d.createElement("li"),a=d.createElement("a");if(h.tagName==="H3")li.className="gb-toc-sub";a.href="#"+id;a.textContent=h.textContent;li.appendChild(a);list.appendChild(li);links.push(a)});
+    var mode=box.dataset.phone||"fold",mq=matchMedia("(max-width:720px)");
+    function layout(){if(mq.matches){if(mode==="hide"){box.hidden=true}else{box.hidden=false;box.open=(mode==="open")}}else{box.hidden=false;box.open=true}}
+    layout();if(mq.addEventListener)mq.addEventListener("change",layout);
+    var tick=false,cur=-1;
+    function spy(){tick=false;var i=0;for(var k=0;k<hs.length;k++){if(hs[k].getBoundingClientRect().top<=140)i=k;else break}
+      if(i===cur)return;if(cur>=0)links[cur].removeAttribute("aria-current");cur=i;links[i].setAttribute("aria-current","true");
+      var a=links[i];if(a.offsetTop<list.scrollTop||a.offsetTop+a.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,a.offsetTop-list.clientHeight/2)}
+    function sched(){if(!tick){tick=true;requestAnimationFrame(spy)}}
+    on(window,"scroll",sched,{passive:true});on(window,"resize",sched);spy()});
+
+  // a sticky sidebar only stays pinned when ALL of it fits on screen; a taller one scrolls with the page so nothing is unreachable
+  d.querySelectorAll(".gb-sticky-side .gb-sidebar").forEach(function(sb){
+    function fit(){sb.classList.remove("gb-unstick");if(sb.getBoundingClientRect().height>innerHeight-110)sb.classList.add("gb-unstick")}
+    fit();on(window,"resize",fit);on(window,"load",fit);sb.querySelectorAll("details").forEach(function(x){on(x,"toggle",fit)})});
+
   // "Load more" / infinite scroll for post feeds (the <noscript> page links remain the no-JS fallback)
   d.querySelectorAll("[data-gb-more]").forEach(function(btn){
     var feed=btn.parentNode.previousElementSibling;if(!feed||!feed.hasAttribute("data-gb-feed"))return;
@@ -242,7 +269,7 @@ const MAIN_JS = `(function(){
     if(!links.length)return;
     function rtl(){return getComputedStyle(r).direction==="rtl"}
     function show(i){cur=(i+links.length)%links.length;var a=links[cur],im=a.querySelector("img");
-      box.querySelector("img").src=a.href;box.querySelector("img").alt=im?im.alt:"";box.querySelector("figcaption").textContent=im&&im.alt?im.alt:"";
+      box.querySelector("img").src=a.href;box.querySelector("img").alt=im?im.alt:"";var fc=box.querySelector("figcaption");fc.textContent=im&&im.alt?im.alt:"";if(a.dataset.credit){var sm=d.createElement("small");sm.style.display="block";sm.style.opacity=".8";sm.textContent=a.dataset.credit;fc.appendChild(sm)}
       [links[(cur+1)%links.length],links[(cur-1+links.length)%links.length]].forEach(function(n){var pi=new Image();pi.src=n.href})}
     function close(){if(!box)return;box.remove();box=null;B.style.overflow="";d.removeEventListener("keydown",key,true);if(from)from.focus()}
     function key(e){

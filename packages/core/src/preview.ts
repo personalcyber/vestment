@@ -28,7 +28,7 @@ function fmtDate(iso: string, f: string) {
 }
 
 /** A tiny Ghost-compatible Handlebars environment: only the helpers our generated templates use. */
-function ghostEnv(assetBase: string) {
+function ghostEnv(assetBase: string, d: PreviewData) {
   const hb = Handlebars.create();
   hb.registerHelper("asset", (p: string) => `${assetBase}${p}`);
   hb.registerHelper("ghost_head", () => new hb.SafeString('<meta name="generator" content="Ghost">'));
@@ -46,6 +46,13 @@ function ghostEnv(assetBase: string) {
   hb.registerHelper("url", function (this: any) { return this.url ?? ""; });
   hb.registerHelper("encode", (s: string) => encodeURIComponent(String(s ?? "")));
   hb.registerHelper("plural", (n: number, o: any) => (n === 1 ? o.hash.singular : o.hash.plural).replace("%", String(n)));
+  // {{#get "posts"|"tags"}}: Ghost fetches from its Content API; the preview serves the sample (or live) data instead.
+  hb.registerHelper("get", function (this: any, resource: string, o: any) {
+    const limit = Math.min(Math.max(Number(o.hash?.limit ?? 5) || 5, 1), 15);
+    if (resource === "tags") { const seen = new Map<string, any>(); for (const p of d.posts) if (p.primary_tag && !seen.has(p.primary_tag.slug)) seen.set(p.primary_tag.slug, p.primary_tag); return o.fn({ tags: [...seen.values()].slice(0, limit) }); }
+    if (resource === "posts") return o.fn({ posts: d.posts.slice(0, limit) });
+    return o.inverse(this);
+  });
   hb.registerHelper("page_url", (n: number) => `/page/${n}/`);
   hb.registerHelper("pagination", () => new hb.SafeString('<a href="#">Older posts</a>'));
   return hb;
@@ -53,9 +60,9 @@ function ghostEnv(assetBase: string) {
 
 export function renderPage(theme: Theme, page: PageType, opts: BuildOptions & { assetBase?: string; files?: Files; data?: Partial<PreviewData> } = {}): string {
   const files = opts.files ?? buildTheme(theme, { ...opts, preview: true }).files;
-  const hb = ghostEnv(opts.assetBase ?? "/assets/");
   const sample = sampleData();
   const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
+  const hb = ghostEnv(opts.assetBase ?? "/assets/", d);
   if (theme.menu && !opts.data?.navigation) { // the theme's own menu is what deploy will push, so preview it
     const m = (l: { label: string; url: string }[]) => l.map((n, i) => ({ label: n.label, url: n.url, slug: n.label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
     d.navigation = m(theme.menu.navigation); d.secondary_navigation = m(theme.menu.secondary);

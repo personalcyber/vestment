@@ -62,7 +62,7 @@ describe("styles ship with the markup that needs them", () => {
     return out;
   };
   /** Classes that are intentionally style-less hooks (selectors for scripts, tests or per-section CSS elsewhere). */
-  const HOOKS = /^(gb-s-.+|gb-bg-none|gb-code-(auto|dark|light|ln)|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-(left|right)|gb-pcols-[12]|gb-plans|gb-has-toc|gb-wl-copy|gb-wl-form)$/;
+  const HOOKS = /^(gb-s-.+|gb-bg-none|gb-code-(auto|dark|light|ln)|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-(left|right)|gb-pcols-[12]|gb-plans|gb-has-toc|gb-wl-copy|gb-wl-form|gb-side-right|gb-widget-[a-z]+)$/;
   const missing = (files: Map<string, string | Uint8Array>) => {
     const css = files.get("assets/css/screen.css") as string;
     return [...classesIn(files)].filter((c) => !HOOKS.test(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(css));
@@ -92,7 +92,7 @@ describe("shared archive mode is validator-clean for every starter", () => {
       const { files } = buildTheme(doc); const r = await validateTheme(files); expect(r.errors, JSON.stringify(r.errors)).toEqual([]);
       for (const p of PAGE_TYPES) expect(renderPage(doc, p), `${t.id}/${p}`).not.toMatch(/\{\{/);
       const css = files.get("assets/css/screen.css") as string;
-      for (const f of ["tag.hbs", "author.hbs"]) for (const m of String(files.get(f)).matchAll(/class="([^"]*)"/g)) for (const c of m[1].split(/\s+/)) if (/^gb-[a-z0-9-]+$/.test(c) && !/^(gb-s-.+|gb-bg-none|gb-code-.+|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-.+|gb-pcols-.+|gb-plans|gb-has-toc|gb-wl-copy|gb-wl-form)$/.test(c)) expect(new RegExp(`\\.${c}(?![\\w-])`).test(css), `${t.id}:${f}:${c}`).toBe(true);
+      for (const f of ["tag.hbs", "author.hbs"]) for (const m of String(files.get(f)).matchAll(/class="([^"]*)"/g)) for (const c of m[1].split(/\s+/)) if (/^gb-[a-z0-9-]+$/.test(c) && !/^(gb-s-.+|gb-bg-none|gb-code-.+|gb-logo(-text)?|gb-hero-copy|gb-split-copy|gb-img-.+|gb-pcols-.+|gb-plans|gb-has-toc|gb-wl-copy|gb-wl-form|gb-side-right|gb-widget-[a-z]+)$/.test(c)) expect(new RegExp(`\\.${c}(?![\\w-])`).test(css), `${t.id}:${f}:${c}`).toBe(true);
     });
   }
 });

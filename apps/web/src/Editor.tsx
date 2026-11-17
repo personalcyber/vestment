@@ -354,7 +354,7 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
   const groups: Record<string, FieldInfo[]> = { Content: [], Style: [], Layout: [], Motion: [], Advanced: [] };
-  const styleKeys = new Set(["background", "align", "columns", "layout"]); const layoutKeys = new Set(["width", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel"]);
+  const styleKeys = new Set(["background", "align", "columns", "layout"]); const layoutKeys = new Set(["width", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
   for (const f of meta.fields) (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
@@ -413,6 +413,7 @@ function DesignPanel({ design, onChange }: { design: Record<string, any>; onChan
       <details><summary>Dark mode & direction</summary>
         <label>Dark mode {sel("darkMode", ["off", "auto", "toggle"])}</label>
         <label className="check"><input type="checkbox" checked={design.rtl} onChange={(e) => onChange({ rtl: e.target.checked })} /> Right-to-left</label></details>
+      <details><summary>Images</summary><label className="check"><input type="checkbox" checked={design.showCredits !== false} onChange={(e) => onChange({ showCredits: e.target.checked })} /> Show photo credits (photographer / source)</label><p className="muted small">Credits are saved with each library image and shown under the picture. Photo providers ask for them.</p></details>
       <details><summary>Custom CSS</summary><textarea rows={8} value={css} onChange={(e) => setCss(e.target.value)} onBlur={() => onChange({ customCss: css })} /></details>
     </div>
   );

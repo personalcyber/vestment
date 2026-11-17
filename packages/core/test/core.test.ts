@@ -53,7 +53,7 @@ describe("commands", () => {
 
 import { describeFields, getDef } from "../src/index.ts";
 describe("video embeds + array metadata", () => {
-  const render = (u: string) => { const d = getDef("video"); return d.render(d.schema.parse({ url: u }), { design: createTheme("T", "t").design, t: (k: string) => k, img: () => "", dims: () => undefined, preview: false, page: "home" }, "x"); };
+  const render = (u: string) => { const d = getDef("video"); return d.render(d.schema.parse({ url: u }), { design: createTheme("T", "t").design, t: (k: string) => k, img: () => "", dims: () => undefined, credit: () => "", preview: false, page: "home" }, "x"); };
   it("only embeds allow-listed providers via nocookie/dnt URLs", () => {
     expect(render("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toContain("youtube-nocookie.com/embed/dQw4w9WgXcQ");
     expect(render("https://youtu.be/dQw4w9WgXcQ")).toContain("youtube-nocookie.com/embed/dQw4w9WgXcQ");
@@ -148,7 +148,7 @@ describe("shared archive layout", () => {
   });
 });
 
-import { fieldNames, mk } from "../src/index.ts";
+import { fieldNames, mk, registry, createFromTemplate } from "../src/index.ts";
 describe("forms core", () => {
   it("derives stable, unique, safe field names from labels", () => {
     expect(fieldNames([{ label: "Your name" }, { label: "Email address" }, { label: "Your name" }, { label: "" }, { label: "!!!" }, { label: "Ünïcode ñame" }, { label: "_hp" }, { label: "formId" }]))
@@ -225,5 +225,84 @@ describe("image dimensions and lightbox", () => {
     const g = t.pages.home.at(-1)!; t = applyCommand(t, { op: "updateSection", id: g.id, settings: { lightbox: false } });
     const off = buildTheme(t).files.get("home.hbs") as string; expect(off).not.toContain("data-gb-lightbox"); expect(off).not.toContain("gb-lb");
     expect(buildTheme(t).files.get("default.hbs") as string).toContain('data-s-viewer="Image viewer"');
+  });
+});
+
+describe("section sizing and phone-only settings", () => {
+  it("emits height/alignment/phone classes and variables only when set, with sane bounds", () => {
+    let t = createTheme("T", "t"); const id = t.pages.home[0].id;
+    const plain = buildTheme(t).files.get("home.hbs") as string; expect(plain).not.toMatch(/gb-minh-|gb-va-|gb-pt-|--gb-ppt|--gb-ppb/);
+    t = applyCommand(t, { op: "updateSection", id, settings: { minHeight: "large", valign: "middle", phonePaddingTop: 12, phonePaddingBottom: 0, phoneText: "small" } });
+    const home = buildTheme(t).files.get("home.hbs") as string;
+    expect(home).toMatch(/class="gb-section gb-s-hero [^"]*gb-minh-large gb-va-middle gb-pt-small"/); expect(home).toContain("--gb-ppt:12px"); expect(home).toContain("--gb-ppb:0px");
+    for (const bad of [{ minHeight: "huge" }, { valign: "center" }, { phonePaddingTop: -1 }, { phonePaddingBottom: 301 }, { phoneText: "tiny" }]) expect(() => applyCommand(t, { op: "updateSection", id, settings: bad }), JSON.stringify(bad)).toThrow();
+  });
+  it("applies phone padding and text scale only on small screens, after the base rules so they win", () => {
+    const css = buildTheme(createTheme("T", "t")).files.get("assets/css/screen.css") as string;
+    const base = css.indexOf(".gb-section{padding-block"); const phone = css.indexOf("padding-block-start:var(--gb-ppt"); expect(base).toBeGreaterThan(-1); expect(phone).toBeGreaterThan(base); // the override comes later (equal specificity)
+    expect(css.slice(css.lastIndexOf("@media", phone), phone)).toContain("max-width:720px");
+    expect(css).toMatch(/\.gb-minh-full\{min-height:100vh;min-height:100svh\}/); expect(css).toMatch(/\.gb-pt-small\{--gb-ts:\.85/); expect(css).toContain("calc(2rem*var(--gb-ts,1))"); expect(css).toContain("calc(clamp(2rem,5vw,3.75rem)*var(--gb-ts,1))");
+  });
+  it("is available on every page section (the shared Common settings), not on header/footer", () => {
+    for (const type of ["hero", "features", "pricing", "faq", "gallery", "form", "post-feed", "post-content", "text", "spacer"]) expect(Object.keys((registry.get(type)!.schema as any).shape), type).toEqual(expect.arrayContaining(["minHeight", "valign", "phoneText", "phonePaddingTop"]));
+    expect(Object.keys((registry.get("header")!.schema as any).shape)).not.toContain("minHeight");
+  });
+});
+
+describe("post sidebar", () => {
+  const withSidebar = (settings: Record<string, unknown> = {}) => {
+    const b = createTheme("T", "t"); const pc = b.pages.post.find((x) => x.type === "post-content")!;
+    return applyCommand(applyCommand(b, { op: "removeSection", page: "post", id: pc.id }), { op: "addSection", page: "post", type: "post-sidebar", settings });
+  };
+  it("renders the article and a labelled sidebar inside the post context, with every widget type", () => {
+    const t = withSidebar({ widgets: [{ type: "about" }, { type: "recent", title: "Recent" }, { type: "topics", title: "Topics" }, { type: "subscribe", title: "Join", text: "Weekly", label: "Go" }, { type: "share", title: "Share" }, { type: "toc" }, { type: "note", text: "A <b>note</b>" }, { type: "button", label: "Buy", url: "javascript:alert(1)" }] });
+    const post = buildTheme(t).files.get("post.hbs") as string;
+    expect(post).toContain("{{#post}}"); expect(post).toMatch(/<aside class="gb-sidebar" aria-label="Sidebar">/); expect(post).toContain("{{content}}");
+    for (const w of ["about", "recent", "topics", "subscribe", "share", "toc", "note", "button"]) expect(post, w).toContain(`gb-widget-${w}`);
+    expect(post).toContain('{{#get "posts" limit="5" filter="id:-{{id}}"}}'); expect(post).toContain('{{#get "tags" limit="12" order="count.posts desc"}}'); expect(post).toContain("data-members-form"); expect(post).toContain("{{@site.title}}");
+    for (const n of ["X", "LinkedIn", "Facebook", "Threads", "Bluesky", "Reddit"]) expect(post, n).toContain(`>${n}</a>`);
+    expect(post).toContain("A &lt;b&gt;note&lt;/b&gt;"); expect(post).not.toContain("<b>note</b>"); expect(post).toContain('href="#"'); expect(post).not.toContain("javascript:"); // hostile text/URLs neutralised
+    expect(post.match(/<h2 class="gb-w-title">/g)!.length).toBe(4); // only widgets given a title get a heading; the TOC uses its own summary
+  });
+  it("controls side, stickiness and phone behaviour through classes", () => {
+    const d = buildTheme(withSidebar()).files.get("post.hbs") as string; expect(d).toContain("gb-post-layout gb-side-right gb-sticky-side"); expect(d).not.toContain("gb-side-hide-phone");
+    const c = buildTheme(withSidebar({ side: "left", sticky: false, phone: "hide" })).files.get("post.hbs") as string; expect(c).toContain("gb-post-layout gb-side-left"); expect(c).toContain("gb-side-hide-phone"); expect(c).not.toContain("gb-sticky-side");
+    const toc = buildTheme(withSidebar({ tocPhone: "open", widgets: [{ type: "toc" }] })).files.get("post.hbs") as string; expect(toc).toContain('data-phone="open"'); expect(toc).toContain("On this page");
+    const t0 = withSidebar(); expect(() => applyCommand(t0, { op: "updateSection", id: t0.pages.post.find((x) => x.type === "post-sidebar")!.id, settings: { tocPhone: "float" } })).toThrow();
+    expect(() => withSidebar({ widgets: Array.from({ length: 9 }, () => ({ type: "note" })) })).toThrow(); // at most 8 widgets
+  });
+  it("stacks under the article on small screens, stays in view on large ones, and previews with real data", () => {
+    const t = withSidebar(); const css = buildTheme(t).files.get("assets/css/screen.css") as string;
+    expect(css).toContain(".gb-sticky-side .gb-sidebar{position:sticky;top:5.5rem}"); expect(css).toContain(".gb-unstick{position:static}"); expect(css).not.toMatch(/gb-sidebar\{[^}]*max-height/); // never clip a tall sidebar behind an invisible scrollbar expect(css).toMatch(/@media\(max-width:900px\)\{\.gb-post-layout,\.gb-side-left\{grid-template-columns:minmax\(0,1fr\)/); expect(css).toContain(".gb-side-hide-phone .gb-sidebar{display:none}");
+    const html = renderPage(t, "post"); expect(html).not.toMatch(/\{\{/); expect(html).toContain("Recent posts"); expect(html).toContain("Welcome to the new site"); expect(html).toContain("My Publication"); expect(html).toContain("Updates"); // sample recent posts, site name, topics
+    expect(html).toContain("gb-post-layout");
+    const tag = renderPage(withSidebar({ widgets: [{ type: "topics", title: "Topics" }] }), "post"); expect(tag).toContain('class="gb-tagcloud"'); expect(tag).toContain("/tag/updates/");
+  });
+  it("is used by the Blog and Magazine starters", () => {
+    for (const id of ["blog", "magazine"]) { const t = createFromTemplate(id, "T", "t"); expect(t.pages.post.map((s) => s.type), id).toEqual(["post-header", "post-sidebar"]); }
+    expect(createFromTemplate("starter", "T", "t").pages.post.map((s) => s.type)).toEqual(["post-header", "post-content"]);
+  });
+});
+
+describe("photo credits", () => {
+  const png = (w: number, h: number) => { const b = new Uint8Array(40); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); new DataView(b.buffer).setUint32(16, w); new DataView(b.buffer).setUint32(20, h); return b; };
+  const F = "c".repeat(32) + ".png", G = "d".repeat(32) + ".png", H = "e".repeat(32) + ".png";
+  const assets = (f: string) => ({ [F]: { bytes: png(800, 600), ext: "png", credit: 'Photo by <Ann> "A" on Unsplash' }, [G]: { bytes: png(800, 600), ext: "png" }, [H]: { bytes: png(300, 200), ext: "png", credit: "Photo by Bo on Pexels" } } as any)[f];
+  const theme = (patch: Record<string, unknown> = {}) => {
+    let t = createTheme("T", "t"); t = applyCommand(t, { op: "updateSection", id: t.pages.home[0].id, settings: { image: `asset:${F}`, imageAlt: "x" } });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "split", settings: { image: `asset:${H}` } });
+    t = applyCommand(t, { op: "addSection", page: "home", type: "gallery", settings: { items: [{ image: `asset:${F}`, alt: "a" }, { image: `asset:${G}`, alt: "b" }] } });
+    return Object.keys(patch).length ? applyCommand(t, { op: "updateDesign", patch }) : t;
+  };
+  it("shows the stored credit under hero, split and gallery pictures, escaped, and only where one exists", () => {
+    const home = buildTheme(theme(), { assets }).files.get("home.hbs") as string;
+    expect(home).toContain('<p class="gb-credit">Photo by &lt;Ann&gt; &quot;A&quot; on Unsplash</p>'); expect(home).toContain('<p class="gb-credit">Photo by Bo on Pexels</p>'); expect(home).not.toContain("<Ann>");
+    expect(home.match(/class="gb-credit"/g)!.length).toBe(3); // hero, split, and the one credited gallery picture (not the uncredited one)
+    expect(home).toContain('data-credit="Photo by &lt;Ann&gt; &quot;A&quot; on Unsplash"'); // lightbox caption source
+  });
+  it("can be switched off for the whole theme, and external images have none", () => {
+    expect(buildTheme(theme({ showCredits: false }), { assets }).files.get("home.hbs") as string).not.toMatch(/gb-credit|data-credit/);
+    let t = createTheme("T", "t"); t = applyCommand(t, { op: "updateSection", id: t.pages.home[0].id, settings: { image: "https://e.com/x.jpg" } }); expect(buildTheme(t, { assets }).files.get("home.hbs") as string).not.toContain("gb-credit");
+    expect(buildTheme(theme(), { assets }).files.get("assets/css/screen.css") as string).toContain(".gb-credit{");
   });
 });

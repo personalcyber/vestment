@@ -6,12 +6,12 @@ interface TemplateDef extends TemplateInfo { build(name: string, slug: string): 
 
 type Pages = Record<PageType, Section[]>;
 /** Archive/post/error pages shared by every template; templates override pieces to match their look. */
-function standardPages(o: { home: Section[]; posts?: Section[]; feed?: Record<string, unknown>; postAlign?: "left" | "center"; progress?: boolean }): Pages {
+function standardPages(o: { home: Section[]; posts?: Section[]; feed?: Record<string, unknown>; postAlign?: "left" | "center"; progress?: boolean; sidebar?: Record<string, unknown> }): Pages {
   const feed = (extra: Record<string, unknown> = {}) => mk("post-feed", { ...(o.feed ?? {}), ...extra });
   return {
     home: o.home,
     posts: o.posts ?? [feed({ title: "All posts" })],
-    post: [mk("post-header", { align: o.postAlign ?? "left" }), mk("post-content", { progressBar: o.progress ?? true })],
+    post: [mk("post-header", { align: o.postAlign ?? "left", ...(o.sidebar ? { paddingBottom: 0 } : {}) }), o.sidebar ? mk("post-sidebar", { progressBar: o.progress ?? true, paddingTop: 24, ...o.sidebar }) : mk("post-content", { progressBar: o.progress ?? true })],
     page: [mk("post-header", { showTags: false, showAuthor: false, align: o.postAlign ?? "left" }), mk("post-content", { showShare: false, progressBar: false })],
     tag: [mk("archive-header"), feed()],
     author: [mk("archive-header"), feed()],
@@ -47,7 +47,7 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "magazine", name: "Magazine", description: "A dense, news-style front page with a bold masthead, announcement strip and story grid.", tags: ["Magazine", "News"],
     build: (n, s) => theme(n, s, { brand: "#dc2626", bg: "#ffffff", text: "#0a0a0a", muted: "#525252", surface: "#f5f5f5", fontHeading: SANS, fontBody: SANS, radius: 0, shadow: "none", spacing: "compact", darkMode: "toggle", button: { size: "md", weight: 700, uppercase: true, hover: "none" } },
-      standardPages({ feed: { columns: 3, showExcerpt: true }, home: [
+      standardPages({ feed: { columns: 3, showExcerpt: true }, sidebar: { side: "right", widgets: [{ type: "recent", title: "Latest stories" }, { type: "topics", title: "Topics" }, { type: "share", title: "Share this story" }, { type: "subscribe", title: "The morning briefing", text: "The five stories that matter.", label: "Subscribe" }] }, home: [
         mk("banner", { text: "Breaking: our investigation into the city budget is live.", linkLabel: "Read now", linkUrl: "/blog/" }),
         mk("post-feed", { title: "Top stories", columns: 3 }),
         mk("stats", { title: "", items: [{ value: "1.2M", label: "Monthly readers" }, { value: "40+", label: "Contributors" }, { value: "Since 2014", label: "Independent" }], background: "surface" }),
@@ -58,7 +58,7 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "blog", name: "Personal blog", description: "A warm, personal home: a short intro with your photo, recent writing and an about section.", tags: ["Blog", "Personal"],
     build: (n, s) => theme(n, s, { brand: "#0d9488", bg: "#fdfdfc", text: "#1f2937", muted: "#6b7280", surface: "#f0fdfa", radius: 14, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
-      standardPages({ feed: { layout: "list" }, home: [
+      standardPages({ feed: { layout: "list" }, sidebar: { side: "right", widgets: [{ type: "about" }, { type: "toc", title: "On this page" }, { type: "recent", title: "More writing" }, { type: "subscribe", title: "Get new posts by email", text: "Occasional, never noisy.", label: "Subscribe" }] }, home: [
         mk("split", { eyebrow: "Hello", title: "I'm Alex, and I write about building things", text: "Notes on software, design and the people who make them. I publish most weeks.", buttonLabel: "Read the blog", buttonUrl: "/blog/", imageSide: "right", titleLevel: 1 }),
         mk("post-feed", { title: "Recent writing", layout: "list", columns: 2 }),
         mk("text", { title: "About", text: "I'm a designer and developer based somewhere sunny.\n\nThis site is where I think out loud. If something here helps you, say hi.", background: "surface" }),

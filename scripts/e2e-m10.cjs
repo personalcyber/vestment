@@ -60,6 +60,9 @@ const COLORS = [[220, 60, 50], [50, 160, 90], [60, 100, 220], [230, 170, 40], [1
     assert((await hero.getAttribute("width")) === "600" && (await hero.getAttribute("height")) === "400", "width/height are the picture's real size (no layout shift)");
     assert(/\/images\/[a-f0-9]{32}\.png/.test(await hero.getAttribute("src")) && (await hero.evaluate((e) => e.naturalWidth)) === 600, "the picture is served from the theme's own assets and renders");
     assert(reqs.some((r) => r.startsWith("/dl/u0")), "Unsplash was told the photo was used");
+    await fr.locator(".gb-credit").waitFor(); assert((await fr.locator(".gb-credit").first().innerText()) === "Photo by Una Splash on Unsplash", "the photographer's credit is shown under the picture on the page");
+    await p.click("text=Design system…"); await p.click("summary:has-text('Images')"); await p.click("label.check:has-text('Show photo credits')"); await p.waitForFunction(() => { const f = document.querySelector('iframe[title="Preview"]'); const d = f && f.contentDocument; return !!(d && d.querySelector(".gb-hero-img") && !d.querySelector(".gb-credit")); }); assert(true, "credits can be switched off for the whole theme");
+    await p.click("label.check:has-text('Show photo credits')"); await fr.locator(".gb-credit").first().waitFor(); assert(true, "and back on"); await fr.locator(".gb-s-hero").first().click({ position: { x: 5, y: 5 } });
 
     // Your images
     await p.click("button:has-text('Images')"); await p.waitForSelector(`${modal} .itile`);

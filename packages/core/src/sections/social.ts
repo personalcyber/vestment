@@ -76,8 +76,7 @@ export const newsletter: SectionDef<typeof NewsletterSchema> = {
     const form = `<form class="gb-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-email-${id ?? "x"}">Email</label><input id="gb-email-${id ?? "x"}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(s.buttonLabel)}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
     return wrap("newsletter", s, ctx, `<div class="gb-cta"><h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${form}</div>`, id);
   },
-  css: `.gb-form{display:flex;gap:.5rem;max-width:28rem;margin:1rem auto;flex-wrap:wrap}.gb-form input{flex:1;min-width:12rem;padding:.65rem .8rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-bg);color:var(--gb-text)}
-.gb-ok,.gb-err,.gb-busy{display:none;width:100%;margin:0}.gb-form.success .gb-ok{display:block;color:var(--gb-brand)}.gb-form.error .gb-err{display:block;color:#dc2626}.gb-form.loading .gb-idle{display:none}.gb-form.loading .gb-busy{display:inline}`,
+  css: "",
 };
 
 const GallerySchema = Common.extend({
@@ -90,7 +89,7 @@ export const gallery: SectionDef<typeof GallerySchema> = {
   render(s, ctx, id) {
     const items = s.items.filter((i) => ctx.img(i.image)).map((i) => {
       const d = ctx.dims(i.image); const img = `<img src="${ctx.img(i.image)}" alt="${esc(i.alt)}" loading="lazy" decoding="async" width="${d?.w ?? 600}" height="${d?.h ?? 400}">`;
-      return `<li>${s.lightbox ? `<a class="gb-lb" href="${ctx.img(i.image)}" data-gb-lb>${img}</a>` : img}</li>`;
+      const cr = ctx.credit(i.image); return `<li>${s.lightbox ? `<a class="gb-lb" href="${ctx.img(i.image)}" data-gb-lb${cr ? ` data-credit="${esc(cr)}"` : ""}>${img}</a>` : img}${cr ? `<p class="gb-credit">${esc(cr)}</p>` : ""}</li>`;
     }).join("");
     return wrap("gallery", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${s.columns} gb-gallery"${s.lightbox ? " data-gb-lightbox" : ""}>${items || `<li class="gb-muted">Add images in the settings panel.</li>`}</ul>`, id);
   },

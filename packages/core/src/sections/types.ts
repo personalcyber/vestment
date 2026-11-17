@@ -9,6 +9,8 @@ export interface RenderCtx {
   img(ref: unknown): string;
   /** Real pixel size of an embedded image (undefined for external URLs), so width/height hold the space while it loads. */
   dims(ref: unknown): { w: number; h: number } | undefined;
+  /** The credit text stored with a library image (empty if none, or if credits are switched off). */
+  credit(ref: unknown): string;
   /** Preview mode adds data-gb-* attributes for click-in-place editing. */
   preview: boolean;
   /** Base URL of the editor's public form endpoint ("" in preview = same origin). Undefined when not configured. */
@@ -39,6 +41,13 @@ export const Common = z.object({
   paddingTop: z.number().min(0).max(400).optional(),
   paddingBottom: z.number().min(0).max(400).optional(),
   anchor: z.string().regex(/^[a-z0-9-]*$/).default(""),
+  /** Sizing (FR-DS-08): minimum height, and where the content sits inside it. */
+  minHeight: z.enum(["auto", "small", "medium", "large", "full"]).default("auto"),
+  valign: z.enum(["top", "middle", "bottom"]).default("top"),
+  /** Phone-only (FR-DS-10): spacing and text size that apply on small screens only. */
+  phonePaddingTop: z.number().min(0).max(300).optional(),
+  phonePaddingBottom: z.number().min(0).max(300).optional(),
+  phoneText: z.enum(["small", "normal", "large"]).default("normal"),
   /** Motion: reveal when scrolled into view (respects prefers-reduced-motion). */
   reveal: z.enum(["none", "fade", "up"]).default("none"),
   /** Advanced: hide this section on phones or on larger screens. */

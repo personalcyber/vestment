@@ -434,7 +434,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const readAsset = (file: string) => {
     if (!/^[a-f0-9]{8,64}\.[a-z0-9]{2,5}$/.test(file)) return undefined;
     const p = join(assetDir, file); if (!existsSync(p)) return undefined;
-    return { bytes: new Uint8Array(readFileSync(p)), ext: file.split(".")[1] };
+    return { bytes: new Uint8Array(readFileSync(p)), ext: file.split(".")[1], credit: (one("SELECT credit FROM assets WHERE file=?", file)?.credit as string | undefined) || undefined };
   };
   /** Store an image once by content hash; the library keeps its alt text, credit and size. */
   const storeAsset = (buf: Uint8Array, meta: { alt?: string; credit?: string; source?: string } = {}) => {

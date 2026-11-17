@@ -1,0 +1,54 @@
+import { z } from "zod";
+import { Common, type SectionDef } from "./types.ts";
+import { wrap } from "./helpers.ts";
+import { PROSE_CSS, articleClasses, shareLinks } from "./blog.ts";
+import { esc, url } from "../util.ts";
+
+const Widget = z.object({
+  type: z.enum(["about", "recent", "topics", "subscribe", "share", "toc", "note", "button"]).default("note"),
+  title: z.string().max(80).default(""), text: z.string().max(400).default(""), label: z.string().max(60).default(""), url: z.string().max(500).default(""),
+});
+const SidebarSchema = Common.extend({
+  side: z.enum(["right", "left"]).default("right"),
+  sticky: z.boolean().default(true),
+  phone: z.enum(["below", "hide"]).default("below"),
+  tocPhone: z.enum(["hide", "fold", "open"]).default("fold"),
+  progressBar: z.boolean().default(true),
+  codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false), codeWrap: z.boolean().default(false),
+  widgets: z.array(Widget).max(8).default([{ type: "about", title: "", text: "", label: "", url: "" }, { type: "recent", title: "Recent posts", text: "", label: "", url: "" }, { type: "subscribe", title: "Stay in the loop", text: "New posts by email.", label: "Subscribe", url: "" }]),
+});
+
+export const postSidebar: SectionDef<typeof SidebarSchema> = {
+  type: "post-sidebar", label: "Post with sidebar", category: "Post", pages: ["post", "page"], schema: SidebarSchema,
+  render(s, ctx, id) {
+    const toc = s.widgets.some((w) => w.type === "toc");
+    const widget = (w: z.infer<typeof Widget>, i: number) => {
+      const title = w.title ? `<h2 class="gb-w-title">${esc(w.title)}</h2>` : "";
+      let body = "";
+      switch (w.type) {
+        case "about": body = `<p class="gb-w-site"><b>{{@site.title}}</b></p><p class="gb-muted">{{@site.description}}</p>`; break;
+        case "recent": body = `{{#get "posts" limit="5" filter="id:-{{id}}"}}<ul class="gb-w-list">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></li>{{/foreach}}</ul>{{/get}}`; break;
+        case "topics": body = `{{#get "tags" limit="12" order="count.posts desc"}}<ul class="gb-tagcloud">{{#foreach tags}}<li><a href="{{url}}">{{name}}</a></li>{{/foreach}}</ul>{{/get}}`; break;
+        case "subscribe": body = `${w.text ? `<p class="gb-muted">${esc(w.text)}</p>` : ""}<form class="gb-form gb-form-stack" data-members-form="subscribe"><label class="gb-sr" for="gb-sb-${esc(id ?? "x")}-${i}">Email</label><input id="gb-sb-${esc(id ?? "x")}-${i}" data-members-email type="email" required placeholder="you@example.com" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(w.label || ctx.t("Subscribe"))}</span><span class="gb-busy">…</span></button><p class="gb-ok">✓</p><p class="gb-err" data-members-error></p></form>`; break;
+        case "share": body = shareLinks(ctx, false); break;
+        case "toc": body = `<details class="gb-toc-box" open data-gb-toc-box data-phone="${s.tocPhone}"><summary>${esc(w.title || ctx.t("On this page"))}</summary><ol class="gb-toc-list" data-gb-toc-list></ol></details>`; break;
+        case "note": body = `<p class="gb-muted">${esc(w.text)}</p>`; break;
+        case "button": body = `<a class="gb-btn" href="${url(w.url)}">${esc(w.label || "Learn more")}</a>`; break;
+      }
+      return `<section class="gb-widget gb-widget-${w.type}">${w.type === "toc" ? "" : title}${body}</section>`;
+    };
+    const cls = `gb-post-layout gb-side-${s.side}${s.sticky ? " gb-sticky-side" : ""}${s.phone === "hide" ? " gb-side-hide-phone" : ""}`;
+    return wrap("post-sidebar", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<div class="${cls}"><article class="${articleClasses(s, toc ? " gb-has-toc" : "")}">{{content}}</article><aside class="gb-sidebar" aria-label="Sidebar">${s.widgets.map(widget).join("")}</aside></div>{{/post}}`, id);
+  },
+  css: `${PROSE_CSS}
+.gb-post-layout{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:3rem;align-items:start}.gb-side-left{grid-template-columns:19rem minmax(0,1fr)}.gb-side-left .gb-sidebar{order:-1}
+.gb-sidebar{display:flex;flex-direction:column;gap:1.75rem}.gb-sticky-side .gb-sidebar{position:sticky;top:5.5rem}.gb-sticky-side .gb-sidebar.gb-unstick{position:static}
+.gb-widget{padding-bottom:1.25rem;border-bottom:1px solid var(--gb-line)}.gb-widget:last-child{border-bottom:0}.gb-w-title{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;color:var(--gb-muted);margin:0 0 .75rem}.gb-w-site{margin:0 0 .25rem}
+.gb-w-list,.gb-tagcloud{list-style:none;margin:0;padding:0}.gb-w-list li{padding:.4rem 0}.gb-w-list a{color:var(--gb-text);text-decoration:none}.gb-w-list a:hover{color:var(--gb-brand)}.gb-w-list .gb-meta{display:block;margin:.1rem 0 0}
+.gb-tagcloud{display:flex;flex-wrap:wrap;gap:.4rem}.gb-tagcloud a{display:inline-block;padding:.15rem .65rem;border:1px solid var(--gb-line);border-radius:99px;text-decoration:none;color:var(--gb-text);font-size:.85rem}.gb-tagcloud a:hover{border-color:var(--gb-brand);color:var(--gb-brand)}
+.gb-form-stack{flex-direction:column;margin:.5rem 0 0;max-width:none}.gb-widget .gb-btn{text-align:center}
+.gb-toc-box summary{cursor:pointer;font-weight:600;margin-bottom:.5rem}.gb-toc-list{list-style:none;margin:0;padding:0;max-height:45vh;overflow:auto}.gb-toc-list a{display:block;padding:.25rem .6rem;border-inline-start:2px solid var(--gb-line);color:var(--gb-muted);text-decoration:none;font-size:.9rem}
+.gb-toc-list .gb-toc-sub a{padding-inline-start:1.4rem}.gb-toc-list a:hover{color:var(--gb-text)}.gb-toc-list a[aria-current=true]{border-inline-start-color:var(--gb-brand);color:var(--gb-brand);font-weight:600}
+@media(max-width:900px){.gb-post-layout,.gb-side-left{grid-template-columns:minmax(0,1fr);gap:2rem}.gb-side-left .gb-sidebar{order:0}.gb-sticky-side .gb-sidebar{position:static}}
+@media(max-width:720px){.gb-side-hide-phone .gb-sidebar{display:none}}`,
+};
