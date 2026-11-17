@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
+import { wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl } from "./kit.ts";
 
@@ -90,13 +90,13 @@ export const featureBento: SectionDef<typeof BentoSchema> = {
 // ---- Pricing: event tickets ----
 const TicketSchema = Common.extend({
   title: z.string().default("Tickets"), titleLevel: lvl.default(2),
-  items: z.array(z.object({ name: z.string(), price: z.string().max(20), text: z.string().max(200).default(""), perks: z.array(z.string().max(100)).max(8).default([]), buttonLabel: z.string().max(30).default("Get tickets"), url: z.string().default(""), highlight: z.boolean().default(false), soldOut: z.boolean().default(false) })).min(1).max(5)
+  items: z.array(z.object({ name: z.string(), price: z.string().max(20), text: z.string().max(200).default(""), perks: z.array(z.string().max(100)).max(8).default([]), buttonLabel: z.string().max(30).default("Get tickets"), buttonIcon: IconField, buttonIconPos: IconPosField, url: z.string().default(""), highlight: z.boolean().default(false), soldOut: z.boolean().default(false) })).min(1).max(5)
     .default([{ name: "General", price: "$20", text: "Entry to all talks.", perks: ["All sessions", "Lunch included"], buttonLabel: "Get tickets", url: "", highlight: false, soldOut: false }, { name: "Supporter", price: "$45", text: "Help us run more events.", perks: ["All sessions", "Lunch included", "Name on the wall"], buttonLabel: "Get tickets", url: "", highlight: true, soldOut: false }]),
 });
 export const ticketTiers: SectionDef<typeof TicketSchema> = {
   type: "ticket-tiers", label: "Ticket tiers", category: "Pricing", pages: ["*"], schema: TicketSchema,
   render(s, ctx, id) {
-    const li = s.items.map((t) => `<li class="gb-card gb-tk${t.highlight ? " gb-tk-hl" : ""}${t.soldOut ? " gb-tk-out" : ""}"><h3 class="gb-tk-name">${esc(t.name)}</h3><p class="gb-tk-price"><b>${esc(t.price)}</b></p>${t.text ? `<p class="gb-muted">${esc(t.text)}</p>` : ""}${t.perks.length ? `<ul class="gb-tk-perks">${t.perks.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${t.soldOut ? `<p class="gb-tk-sold"><b>${esc(ctx.t("Sold out"))}</b></p>` : t.url ? `<a class="gb-btn" href="${url(t.url)}">${esc(t.buttonLabel)}</a>` : ""}</li>`).join("");
+    const li = s.items.map((t) => `<li class="gb-card gb-tk${t.highlight ? " gb-tk-hl" : ""}${t.soldOut ? " gb-tk-out" : ""}"><h3 class="gb-tk-name">${esc(t.name)}</h3><p class="gb-tk-price"><b>${esc(t.price)}</b></p>${t.text ? `<p class="gb-muted">${esc(t.text)}</p>` : ""}${t.perks.length ? `<ul class="gb-tk-perks">${t.perks.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${t.soldOut ? `<p class="gb-tk-sold"><b>${esc(ctx.t("Sold out"))}</b></p>` : t.url ? `${button({ label: t.buttonLabel, url: t.url, icon: t.buttonIcon, pos: t.buttonIconPos })}` : ""}</li>`).join("");
     return wrap("ticket-tiers", s, ctx, `${head(s, ctx)}<ul class="gb-tks">${li}</ul>`, id);
   },
   css: `.gb-tks{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}.gb-tk{display:flex;flex-direction:column;gap:.5rem;text-align:center}.gb-tk-hl{border:2px solid var(--gb-brand)}.gb-tk-out{opacity:.65}.gb-tk-name{margin:0}.gb-tk-price{margin:0}.gb-tk-price b{font-size:2.2rem;font-family:var(--gb-font-h)}.gb-tk-perks{list-style:none;margin:.5rem 0;padding:0;display:grid;gap:.4rem;flex:1}.gb-tk-perks li::before{content:"✓ ";color:var(--gb-brand);font-weight:700}.gb-tk-sold{margin:0;color:var(--gb-muted)}`,
@@ -105,13 +105,13 @@ export const ticketTiers: SectionDef<typeof TicketSchema> = {
 // ---- Pricing: donation / support ----
 const DonateSchema = Common.extend({
   title: z.string().default("Support our work"), titleLevel: lvl.default(2), text: z.string().default("We're run by volunteers. Every contribution helps keep events free."),
-  amounts: z.array(z.object({ label: z.string().max(20), url: z.string().default("") })).min(1).max(6).default([{ label: "$5", url: "" }, { label: "$10", url: "" }, { label: "$25", url: "" }]),
-  otherLabel: z.string().default("Other amount"), otherUrl: z.string().default(""),
+  amounts: z.array(z.object({ label: z.string().max(20), url: z.string().default(""), icon: IconField, iconPos: IconPosField })).min(1).max(6).default([{ label: "$5", url: "" }, { label: "$10", url: "" }, { label: "$25", url: "" }]),
+  otherLabel: z.string().default("Other amount"), otherUrl: z.string().default(""), otherIcon: IconField, otherIconPos: IconPosField,
 });
 export const donation: SectionDef<typeof DonateSchema> = {
   type: "donation", label: "Donations", category: "Pricing", pages: ["*"], schema: DonateSchema,
   render(s, ctx, id) {
-    return wrap("donation", s, ctx, `<div class="gb-don gb-align-center">${head(s, ctx)}${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<ul class="gb-don-amts">${s.amounts.map((a) => `<li><a class="gb-btn" href="${url(a.url)}">${esc(a.label)}</a></li>`).join("")}${s.otherLabel ? `<li><a class="gb-btn gb-btn-ghost" href="${url(s.otherUrl)}">${esc(s.otherLabel)}</a></li>` : ""}</ul></div>`, id);
+    return wrap("donation", s, ctx, `<div class="gb-don gb-align-center">${head(s, ctx)}${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<ul class="gb-don-amts">${s.amounts.map((a) => `<li>${button({ label: a.label, url: a.url, icon: a.icon, pos: a.iconPos })}</li>`).join("")}${s.otherLabel ? `<li>${button({ label: s.otherLabel, url: s.otherUrl, ghost: true, icon: s.otherIcon, pos: s.otherIconPos })}</li>` : ""}</ul></div>`, id);
   },
   css: `.gb-don{max-width:40rem;margin:0 auto}.gb-don-amts{list-style:none;margin:1.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center}`,
 };
@@ -120,26 +120,26 @@ export const donation: SectionDef<typeof DonateSchema> = {
 const MagnetSchema = Common.extend({
   title: z.string().default("Get the free guide"), titleLevel: lvl.default(2), text: z.string().default("A practical checklist, delivered to your inbox."), image: z.string().default(""),
   bullets: z.array(z.string().max(120)).max(6).default(["Step-by-step checklist", "Printable PDF", "No spam, unsubscribe any time"]),
-  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Send it to me"), success: z.string().default("Check your inbox to confirm."), label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("lead-magnet"),
+  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Send it to me"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm."), label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("lead-magnet"),
 });
 export const leadMagnet: SectionDef<typeof MagnetSchema> = {
   type: "lead-magnet", label: "Lead magnet", category: "Conversion", pages: ["*"], schema: MagnetSchema,
   render(s, ctx, id) {
     const d = ctx.dims(s.image); const img = s.image ? `<img class="gb-lm-img" src="${ctx.img(s.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : "";
-    const form = `<form class="gb-form gb-lm-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-lm-${esc(id ?? "x")}">Email</label><input id="gb-lm-${esc(id ?? "x")}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(s.buttonLabel)}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
+    const form = `<form class="gb-form gb-lm-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-lm-${esc(id ?? "x")}">Email</label><input id="gb-lm-${esc(id ?? "x")}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).cls}" type="submit"><span class="gb-idle">${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).inner}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
     return wrap("lead-magnet", s, ctx, `<div class="gb-lm${img ? " gb-lm-has-img" : ""}"><div class="gb-lm-copy"><h${s.titleLevel} class="gb-lm-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${s.bullets.length ? `<ul class="gb-lm-bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}${form}</div>${img}</div>`, id);
   },
   css: `.gb-lm{display:grid;gap:2.5rem;align-items:center}.gb-lm-copy{min-width:0}.gb-lm-has-img{grid-template-columns:1.2fr 1fr}.gb-lm-title{margin:0 0 .75rem;font-size:calc(1.9rem*var(--gb-ts,1))}.gb-lm-bullets{list-style:none;margin:1rem 0;padding:0;display:grid;gap:.4rem}.gb-lm-bullets li::before{content:"✓ ";color:var(--gb-brand);font-weight:700}.gb-lm-form{margin-inline:0}.gb-lm-img{display:block;width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}@media(max-width:720px){.gb-lm-has-img{grid-template-columns:1fr}}`,
 };
 
 // ---- Error page: help the visitor get back on track ----
-const LostSchema = Common.extend({ title: z.string().default("We couldn't find that page"), titleLevel: lvl.default(1), text: z.string().default("It may have moved. Try searching, or start from one of these."), homeLabel: z.string().default("Back to home"), showTopics: z.boolean().default(true), showRecent: z.boolean().default(true) });
+const LostSchema = Common.extend({ title: z.string().default("We couldn't find that page"), titleLevel: lvl.default(1), text: z.string().default("It may have moved. Try searching, or start from one of these."), homeLabel: z.string().default("Back to home"), homeIcon: IconField, homeIconPos: IconPosField, showTopics: z.boolean().default(true), showRecent: z.boolean().default(true) });
 export const lostHelp: SectionDef<typeof LostSchema> = {
   type: "error-help", label: "Page not found · help", category: "Error", pages: ["error"], schema: LostSchema,
   render(s, ctx, id) {
     const topics = s.showTopics ? `{{#get "tags" limit="8" order="count.posts desc"}}<p class="gb-eh-h"><b>${esc(ctx.t("Posts"))}</b></p><ul class="gb-eh-tags">{{#foreach tags}}<li><a href="{{url}}">{{name}}</a></li>{{/foreach}}</ul>{{/get}}` : "";
     const recent = s.showRecent ? `{{#get "posts" limit="4"}}<ul class="gb-eh-list">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a></li>{{/foreach}}</ul>{{/get}}` : "";
-    return wrap("error-help", s, ctx, `<div class="gb-eh gb-align-center"><p class="gb-eyebrow">{{statusCode}}</p><h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<p><button class="gb-hs-box gb-eh-search" type="button" data-ghost-search><span aria-hidden="true">⌕</span> ${esc(ctx.t("Search"))}…</button></p>${topics}${recent}<p><a class="gb-btn" href="/">${esc(s.homeLabel)}</a></p></div>`, id);
+    return wrap("error-help", s, ctx, `<div class="gb-eh gb-align-center"><p class="gb-eyebrow">{{statusCode}}</p><h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<p><button class="gb-hs-box gb-eh-search" type="button" data-ghost-search><span aria-hidden="true">⌕</span> ${esc(ctx.t("Search"))}…</button></p>${topics}${recent}<p>${button({ label: s.homeLabel, url: "/", icon: s.homeIcon, pos: s.homeIconPos })}</p></div>`, id);
   },
   css: `.gb-hs-box{display:flex;align-items:center;gap:.6rem;width:100%;max-width:32rem;padding:.9rem 1.2rem;font:inherit;font-size:1.05rem;text-align:start;color:var(--gb-muted);background:var(--gb-bg);border:2px solid var(--gb-line);border-radius:999px;cursor:text}.gb-eh{display:flex;flex-direction:column;align-items:center;gap:.5rem}.gb-eh-search{margin-inline:auto}.gb-eh-h{margin:1rem 0 0}.gb-eh-tags,.gb-eh-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:center}.gb-eh-tags a{display:inline-block;padding:.25rem .8rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none}`,
 };

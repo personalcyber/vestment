@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type RenderCtx, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, btnParts, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { fieldNames } from "../forms.ts";
 
@@ -30,15 +30,15 @@ function renderFields(fields: z.infer<typeof Field>[], formId: string) {
 }
 
 export const FormFields = z.array(Field);
-export function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: string; successMessage: string; redirectUrl: string }, fields: z.infer<typeof Field>[]) {
+export function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: string; successMessage: string; redirectUrl: string; submitIcon?: string; submitIconPos?: string }, fields: z.infer<typeof Field>[]) {
   const redirect = s.redirectUrl ? ` data-redirect="${url(s.redirectUrl)}"` : "";
-  return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}<button class="gb-btn" type="submit">${esc(s.submitLabel)}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
+  return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}<button class="gb-btn${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).cls}" type="submit">${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).inner}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
 }
 
 const FormSchema = Common.extend({
   formId: z.string().default(""), title: z.string().default("Get in touch"), titleLevel: lvl.default(2), text: z.string().default("Send us a message and we'll reply within a couple of days."),
   fields: z.array(Field).min(1).max(20).default([{ label: "Name", type: "text", required: true, placeholder: "", options: [] }, { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] }, { label: "Message", type: "textarea", required: true, placeholder: "", options: [] }]),
-  submitLabel: z.string().default("Send message"), successMessage: z.string().default("Thanks! Your message has been sent."), redirectUrl: z.string().default(""),
+  submitLabel: z.string().default("Send message"), submitIcon: IconField, submitIconPos: IconPosField, successMessage: z.string().default("Thanks! Your message has been sent."), redirectUrl: z.string().default(""),
 });
 export const form: SectionDef<typeof FormSchema> = {
   type: "form", label: "Form", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: FormSchema,
@@ -64,7 +64,7 @@ export const contact: SectionDef<typeof ContactSchema> = {
 const WaitlistSchema = Common.extend({
   formId: z.string().default(""), variant: z.enum(["hero", "card", "split", "bar"]).default("card"),
   title: z.string().default("Join the waitlist"), titleLevel: lvl.default(2), text: z.string().default("Be the first to know when we launch."),
-  askName: z.boolean().default(false), emailPlaceholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Join the waitlist"),
+  askName: z.boolean().default(false), emailPlaceholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Join the waitlist"), buttonIcon: IconField, buttonIconPos: IconPosField,
   successMessage: z.string().default("You're on the list!"), memberLabel: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("waitlist"),
   showCount: z.boolean().default(false), countLabel: z.string().default("people waiting"), showPosition: z.boolean().default(true),
   launched: z.boolean().default(false), launchedLabel: z.string().default("Get started"), launchedUrl: z.string().default(""),
@@ -75,8 +75,8 @@ export const waitlist: SectionDef<typeof WaitlistSchema> = {
     const head = `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}`;
     const fields = [...(s.askName ? [{ label: "Name", type: "text" as const, required: false, placeholder: "Your name", options: [] }] : []), { label: "Email", type: "email" as const, required: true, placeholder: s.emailPlaceholder, options: [] }];
     const form = s.launched
-      ? `<a class="gb-btn" href="${url(s.launchedUrl)}">${esc(s.launchedLabel)}</a>`
-      : `${formMarkup(ctx, { formId: s.formId, submitLabel: s.buttonLabel, successMessage: s.successMessage, redirectUrl: "" }, fields).replace("<form ", `<form data-waitlist${s.showPosition ? " data-position" : ""} `)}`;
+      ? button({ label: s.launchedLabel, url: s.launchedUrl })
+      : `${formMarkup(ctx, { formId: s.formId, submitLabel: s.buttonLabel, successMessage: s.successMessage, redirectUrl: "", submitIcon: s.buttonIcon, submitIconPos: s.buttonIconPos }, fields).replace("<form ", `<form data-waitlist${s.showPosition ? " data-position" : ""} `)}`;
     const count = s.showCount && !s.launched ? `<p class="gb-count" hidden><b data-gb-count data-count-url="${action(ctx, s.formId)}/count">…</b> ${esc(s.countLabel)}</p>` : "";
     return wrap("waitlist", s, ctx, `<div class="gb-wl gb-wl-${s.variant}"><div class="gb-wl-copy">${head}</div><div class="gb-wl-form">${form}${count}</div></div>`, id);
   },

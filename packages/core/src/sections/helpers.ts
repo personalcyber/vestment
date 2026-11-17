@@ -28,10 +28,14 @@ export const IconPosField = z.enum(["before", "after", "only"]).default("before"
 /** Icons that point somewhere; mirrored in right-to-left themes. */
 const DIRECTIONAL = new Set(["arrow-right", "arrow-left", "chevron-right", "chevron-left", "arrow-up-right", "external-link", "log-in", "send"]);
 export const iconSvg = (name: string) => (ICONS[name] ? `<svg class="gb-ico${DIRECTIONAL.has(name) ? " gb-ico-dir" : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>` : "");
-/** One button, with an optional icon before/after the label or on its own (the label then becomes the accessible name). */
-export function button(o: { label: string; url: string; ghost?: boolean; icon?: string; pos?: string; extra?: string }): string {
-  const ic = o.icon ? iconSvg(o.icon) : ""; const only = !!ic && o.pos === "only";
-  const label = only ? `<span class="gb-sr">${esc(o.label)}</span>` : esc(o.label);
-  const inner = !ic ? label : o.pos === "after" ? `${label}${ic}` : only ? `${ic}${label}` : `${ic}${label}`;
-  return `<a class="gb-btn${o.ghost ? " gb-btn-ghost" : ""}${ic ? " gb-has-ico" : ""}${only ? " gb-btn-only" : ""}" href="${url(o.url)}"${o.extra ? ` ${o.extra}` : ""}>${inner}</a>`;
+/** The class additions and inner markup for a button with an optional icon (shared by links, <button>s and form submits). */
+export function btnParts(label: string, icon?: string, pos?: string): { cls: string; inner: string } {
+  const ic = icon ? iconSvg(icon) : ""; const only = !!ic && pos === "only";
+  const text = only ? `<span class="gb-sr">${esc(label)}</span>` : esc(label);
+  return { cls: `${ic ? " gb-has-ico" : ""}${only ? " gb-btn-only" : ""}`, inner: !ic ? text : pos === "after" ? `${text}${ic}` : `${ic}${text}` };
+}
+/** One button link, with an optional icon before/after the label or on its own (the label then becomes the accessible name). `rawHref` is an already-escaped href. */
+export function button(o: { label: string; url: string; ghost?: boolean; icon?: string; pos?: string; extra?: string; rawHref?: string }): string {
+  const p = btnParts(o.label, o.icon, o.pos);
+  return `<a class="gb-btn${o.ghost ? " gb-btn-ghost" : ""}${p.cls}" href="${o.rawHref ?? url(o.url)}"${o.extra ? ` ${o.extra}` : ""}>${p.inner}</a>`;
 }

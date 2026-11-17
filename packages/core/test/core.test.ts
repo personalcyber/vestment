@@ -348,4 +348,14 @@ describe("per-button icons", () => {
     const { ICONS } = await import("../src/icons.ts"); expect(Object.keys(ICONS).length).toBeGreaterThan(60);
     for (const [n, svg] of Object.entries(ICONS)) { expect(svg, n).toMatch(/^(<(path|circle|rect|line|polyline|polygon|ellipse)\b[^<>]*\/>)+$/); expect(svg, n).not.toMatch(/on\w+=|script|href|javascript:/i); }
   });
+  it("icons work on form submits, pricing plans, tickets, donations and the header subscribe button too", () => {
+    const page = (type: string, settings: object, page: "home" = "home") => buildTheme(applyCommand(createTheme("I", "i"), { op: "addSection", page, type, settings })).files.get("home.hbs") as string;
+    expect(page("form", { submitIcon: "send", submitIconPos: "after" })).toMatch(/<button class="gb-btn gb-has-ico" type="submit">Send message<svg class="gb-ico gb-ico-dir"/);
+    expect(page("pricing", { plans: [{ name: "P", price: "$1", period: "", features: [], buttonLabel: "Buy", buttonIcon: "shopping-cart", tierSlug: "pro", url: "", badge: "" }] })).toMatch(/<a class="gb-btn gb-has-ico" href="#\/portal\/signup\/pro" data-portal="signup\/pro"><svg[^>]*>.*<\/svg>Buy<\/a>/);
+    expect(page("ticket-tiers", { items: [{ name: "G", price: "$5", buttonLabel: "Get", buttonIcon: "ticket", url: "/x/" }] })).toMatch(/gb-has-ico[^>]*><svg[^>]*>.*<\/svg>Get/);
+    expect(page("donation", { amounts: [{ label: "$5", url: "/d/", icon: "heart" }] })).toMatch(/gb-has-ico[^>]*><svg[^>]*>.*<\/svg>\$5/);
+    expect(page("newsletter", { buttonIcon: "mail" })).toMatch(/<span class="gb-idle"><svg/);
+    const t = createTheme("I", "i"); const t2 = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { subscribeIcon: "star", subscribeIconPos: "after" } });
+    expect(buildTheme(t2).files.get("default.hbs") as string).toMatch(/data-portal="signup"[^>]*>Subscribe<svg class="gb-ico"/);
+  });
 });

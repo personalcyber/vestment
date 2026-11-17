@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { DateStr, fmt, head, initials, lvl } from "./kit.ts";
 
@@ -39,13 +39,13 @@ export const guidelines: SectionDef<typeof GuideSchema> = {
 // ---- Join channels ----
 const ChannelsSchema = Common.extend({
   title: z.string().default("Join the conversation"), titleLevel: lvl.default(2),
-  items: z.array(z.object({ name: z.string(), text: z.string().max(200).default(""), url: z.string().default(""), label: z.string().max(30).default("Join") })).min(1).max(8)
+  items: z.array(z.object({ name: z.string(), text: z.string().max(200).default(""), url: z.string().default(""), label: z.string().max(30).default("Join"), icon: IconField, iconPos: IconPosField })).min(1).max(8)
     .default([{ name: "Discord", text: "Chat with members day to day.", url: "", label: "Join" }, { name: "Forum", text: "Longer discussions and Q&A.", url: "", label: "Visit" }, { name: "Mailing list", text: "A monthly roundup.", url: "", label: "Subscribe" }]),
 });
 export const joinChannels: SectionDef<typeof ChannelsSchema> = {
   type: "join-channels", label: "Ways to join", category: "Community", pages: ["*"], schema: ChannelsSchema,
   render(s, ctx, id) {
-    const li = s.items.map((c) => `<li class="gb-card gb-chn"><span class="gb-chn-badge gb-ph" aria-hidden="true">${esc(initials(c.name))}</span><h3 class="gb-chn-name">${esc(c.name)}</h3>${c.text ? `<p class="gb-muted">${esc(c.text)}</p>` : ""}${c.url ? `<a class="gb-btn gb-btn-ghost" href="${url(c.url)}" rel="noopener">${esc(c.label)}</a>` : ""}</li>`).join("");
+    const li = s.items.map((c) => `<li class="gb-card gb-chn"><span class="gb-chn-badge gb-ph" aria-hidden="true">${esc(initials(c.name))}</span><h3 class="gb-chn-name">${esc(c.name)}</h3>${c.text ? `<p class="gb-muted">${esc(c.text)}</p>` : ""}${c.url ? `${button({ label: c.label, url: c.url, ghost: true, icon: c.icon, pos: c.iconPos, extra: 'rel="noopener"' })}` : ""}</li>`).join("");
     return wrap("join-channels", s, ctx, `${head(s, ctx)}<ul class="gb-chns">${li}</ul>`, id);
   },
   css: `${AV_CSS}.gb-chns{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-chn{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem}.gb-chn-badge{width:2.75rem;height:2.75rem;border-radius:var(--gb-radius)}.gb-chn-name{margin:0}.gb-chn p{margin:0;flex:1}`,
@@ -97,14 +97,14 @@ export const announcements: SectionDef<typeof AnnSchema> = {
 
 // ---- Volunteer roles ----
 const VolSchema = Common.extend({
-  title: z.string().default("Help us out"), titleLevel: lvl.default(2), applyLabel: z.string().default("Apply"),
+  title: z.string().default("Help us out"), titleLevel: lvl.default(2), applyLabel: z.string().default("Apply"), applyIcon: IconField, applyIconPos: IconPosField,
   items: z.array(z.object({ title: z.string(), commitment: z.string().max(60).default(""), text: z.string().max(300).default(""), url: z.string().default("") })).min(1).max(15)
     .default([{ title: "Event helper", commitment: "2 hours / month", text: "Set up, welcome people, tidy away.", url: "" }, { title: "Newsletter editor", commitment: "4 hours / month", text: "Collect news and write the monthly roundup.", url: "" }]),
 });
 export const volunteerRoles: SectionDef<typeof VolSchema> = {
   type: "volunteer-roles", label: "Open roles", category: "Community", pages: ["*"], schema: VolSchema,
   render(s, ctx, id) {
-    const li = s.items.map((r) => `<li class="gb-vr"><div class="gb-vr-body"><h3 class="gb-vr-title">${esc(r.title)}</h3>${r.commitment ? `<p class="gb-meta">${esc(r.commitment)}</p>` : ""}${r.text ? `<p>${esc(r.text)}</p>` : ""}</div>${r.url ? `<a class="gb-btn gb-btn-ghost" href="${url(r.url)}">${esc(s.applyLabel)}</a>` : ""}</li>`).join("");
+    const li = s.items.map((r) => `<li class="gb-vr"><div class="gb-vr-body"><h3 class="gb-vr-title">${esc(r.title)}</h3>${r.commitment ? `<p class="gb-meta">${esc(r.commitment)}</p>` : ""}${r.text ? `<p>${esc(r.text)}</p>` : ""}</div>${r.url ? `${button({ label: s.applyLabel, url: r.url, ghost: true, icon: s.applyIcon, pos: s.applyIconPos })}` : ""}</li>`).join("");
     return wrap("volunteer-roles", s, ctx, `${head(s, ctx)}<ul class="gb-vrs">${li}</ul>`, id);
   },
   css: `.gb-vrs{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-vr{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius)}.gb-vr-body{min-width:0}.gb-vr-title{margin:0 0 .2rem;font-size:1.1rem}.gb-vr p{margin:.2rem 0}@media(max-width:720px){.gb-vr{flex-direction:column;align-items:flex-start}}`,

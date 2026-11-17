@@ -53,7 +53,7 @@ const PricingSchema = Common.extend({
   title: z.string().default("Pricing"), titleLevel: lvl.default(2),
   plans: z.array(z.object({
     name: z.string(), price: z.string().default(""), period: z.string().default("/month"),
-    features: z.array(z.string()).default([]), buttonLabel: z.string().default("Choose"),
+    features: z.array(z.string()).default([]), buttonLabel: z.string().default("Choose"), buttonIcon: IconField, buttonIconPos: IconPosField,
     /** Link to a Ghost tier slug: opens Ghost signup for that tier (FR-5.2.3). */
     tierSlug: z.string().regex(/^[a-z0-9-]*$/).default(""), url: z.string().default(""), badge: z.string().default(""),
   })).min(1).max(5).default([
@@ -67,7 +67,7 @@ export const pricing: SectionDef<typeof PricingSchema> = {
     const plans = s.plans.map((p) => {
       const href = p.tierSlug ? `#/portal/signup/${esc(p.tierSlug)}` : url(p.url);
       const portal = p.tierSlug ? ` data-portal="signup/${esc(p.tierSlug)}"` : "";
-      return `<li class="gb-card gb-plan">${p.badge ? `<span class="gb-badge">${esc(p.badge)}</span>` : ""}<h3>${esc(p.name)}</h3><p class="gb-price">${esc(p.price)}<small>${esc(p.period)}</small></p><ul class="gb-plan-list">${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul><a class="gb-btn" href="${href}"${portal}>${esc(p.buttonLabel)}</a></li>`;
+      return `<li class="gb-card gb-plan">${p.badge ? `<span class="gb-badge">${esc(p.badge)}</span>` : ""}<h3>${esc(p.name)}</h3><p class="gb-price">${esc(p.price)}<small>${esc(p.period)}</small></p><ul class="gb-plan-list">${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${button({ label: p.buttonLabel, url: "", rawHref: href, icon: p.buttonIcon, pos: p.buttonIconPos, extra: portal.trim() })}</li>`;
     }).join("");
     return wrap("pricing", s, ctx, `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><ul class="gb-grid gb-plans" style="grid-template-columns:repeat(${Math.min(s.plans.length, 3)},1fr)">${plans}</ul>`, id);
   },

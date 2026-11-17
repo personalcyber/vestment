@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl } from "./kit.ts";
 
@@ -55,14 +55,14 @@ export const glossary: SectionDef<typeof GlossSchema> = {
 
 // ---- Downloads ----
 const DlSchema = Common.extend({
-  title: z.string().default("Downloads"), titleLevel: lvl.default(2), buttonLabel: z.string().default("Download"),
+  title: z.string().default("Downloads"), titleLevel: lvl.default(2), buttonLabel: z.string().default("Download"), buttonIcon: IconField.default("download"), buttonIconPos: IconPosField,
   items: z.array(z.object({ title: z.string(), text: z.string().max(300).default(""), url: z.string().default(""), kind: z.string().max(10).default("PDF"), size: z.string().max(20).default("") })).min(1).max(30)
     .default([{ title: "Membership form", text: "Print and bring to the next meeting.", url: "", kind: "PDF", size: "120 KB" }, { title: "Annual report", text: "Last year in numbers.", url: "", kind: "PDF", size: "2.1 MB" }]),
 });
 export const downloads: SectionDef<typeof DlSchema> = {
   type: "downloads", label: "Downloads", category: "Info", pages: ["*"], schema: DlSchema,
   render(s, ctx, id) {
-    const li = s.items.map((i) => `<li class="gb-dl"><span class="gb-dl-kind gb-badge" aria-hidden="true">${esc(i.kind)}</span><div class="gb-dl-body"><b>${esc(i.title)}</b>${i.text ? `<span class="gb-muted">${esc(i.text)}</span>` : ""}${i.size ? `<span class="gb-meta">${esc(i.kind)} · ${esc(i.size)}</span>` : ""}</div>${i.url ? `<a class="gb-btn gb-btn-ghost" href="${url(i.url)}" download>${esc(s.buttonLabel)}</a>` : ""}</li>`).join("");
+    const li = s.items.map((i) => `<li class="gb-dl"><span class="gb-dl-kind gb-badge" aria-hidden="true">${esc(i.kind)}</span><div class="gb-dl-body"><b>${esc(i.title)}</b>${i.text ? `<span class="gb-muted">${esc(i.text)}</span>` : ""}${i.size ? `<span class="gb-meta">${esc(i.kind)} · ${esc(i.size)}</span>` : ""}</div>${i.url ? `${button({ label: s.buttonLabel, url: i.url, ghost: true, icon: s.buttonIcon, pos: s.buttonIconPos, extra: "download" })}` : ""}</li>`).join("");
     return wrap("downloads", s, ctx, `${head(s, ctx)}<ul class="gb-dls">${li}</ul>`, id);
   },
   css: `.gb-dls{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:.75rem}.gb-dl{display:flex;gap:1rem;align-items:center;padding:.9rem 1.1rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius)}.gb-dl-body{display:flex;flex-direction:column;flex:1;min-width:0}.gb-dl-kind{min-width:3rem;text-align:center}@media(max-width:720px){.gb-dl{flex-wrap:wrap}}`,

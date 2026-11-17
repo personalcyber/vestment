@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -66,14 +66,14 @@ export const steps: SectionDef<typeof StepsSchema> = {
 
 const NewsletterSchema = Common.extend({
   title: z.string().default("Get new posts by email"), titleLevel: lvl.default(2), text: z.string().default(""),
-  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Subscribe"), success: z.string().default("Check your inbox to confirm."),
+  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm."),
   label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("newsletter-section"),
 });
 export const newsletter: SectionDef<typeof NewsletterSchema> = {
   type: "newsletter", label: "Newsletter sign-up", category: "Conversion", pages: ["*"], schema: NewsletterSchema,
   render(s, ctx, id) {
     // Ghost's own members form (data-members-form): works with no dependency on the editor (NFR-02).
-    const form = `<form class="gb-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-email-${id ?? "x"}">Email</label><input id="gb-email-${id ?? "x"}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(s.buttonLabel)}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
+    const form = `<form class="gb-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-email-${id ?? "x"}">Email</label><input id="gb-email-${id ?? "x"}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).cls}" type="submit"><span class="gb-idle">${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).inner}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
     return wrap("newsletter", s, ctx, `<div class="gb-cta"><h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${form}</div>`, id);
   },
   css: "",

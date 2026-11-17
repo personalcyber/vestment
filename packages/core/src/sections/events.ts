@@ -129,7 +129,7 @@ export const venue: SectionDef<typeof VenueSchema> = {
 const RsvpSchema = Common.extend({
   formId: z.string().default(""), title: z.string().default("RSVP"), titleLevel: lvl.default(2), text: z.string().default("Let us know you're coming so we can plan seating and food."),
   fields: FormFields.min(1).max(20).default([{ label: "Name", type: "text", required: true, placeholder: "", options: [] }, { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] }, { label: "Guests", type: "select", required: false, placeholder: "", options: ["Just me", "2", "3", "4+"] }, { label: "Dietary needs", type: "text", required: false, placeholder: "", options: [] }]),
-  submitLabel: z.string().default("Reserve my spot"), successMessage: z.string().default("You're on the list — see you there!"), redirectUrl: z.string().default(""),
+  submitLabel: z.string().default("Reserve my spot"), submitIcon: IconField, submitIconPos: IconPosField, successMessage: z.string().default("You're on the list — see you there!"), redirectUrl: z.string().default(""),
 });
 export const rsvp: SectionDef<typeof RsvpSchema> = {
   type: "rsvp", label: "RSVP form", category: "Events", pages: ["*"], needsEndpoint: true, schema: RsvpSchema,
