@@ -119,6 +119,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     doc.head.appendChild(style);
   };
 
+  const [closedGroups, setClosedGroupsRaw] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("gb-closed-groups") ?? "[]")); } catch { return new Set(); } });
+  const setClosedGroups = (v: Set<string> | ((p: Set<string>) => Set<string>)) => setClosedGroupsRaw((p) => { const n = typeof v === "function" ? v(p) : v; try { localStorage.setItem("gb-closed-groups", JSON.stringify([...n])); } catch { /* storage unavailable */ } return n; });
   if (!view) return <div className="center">Loading…</div>;
   const t = view.theme;
   const customs = Object.entries((t as any).customTemplates ?? {}) as [string, { name: string; brand: string }][]; const isCustom = page.startsWith("custom-"); const tplSlug = isCustom ? page.slice(7) : ""; const tplMeta = isCustom ? (t as any).customTemplates?.[tplSlug] as { name: string; brand: string } | undefined : undefined;
@@ -257,10 +259,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => { if (e.detail === 0) void insertAt(x.type, x.settings, addAt.index); }} onDoubleClick={() => insertAt(x.type, x.settings, addAt.index)}>★ {x.name}</button>)}
             <p className="muted small add-hint">Double-click to add {addAt.label}.</p>
-            {libraryGroups(addable).map(([cat, items]) => <Fragment key={cat}>
-              <h4 className="muted small">{cat}</h4>
-              {items.map((m) => <button key={m.type} title={`Double-click to add ${addAt.label}`} onClick={(e) => { if (e.detail === 0) void insertAt(m.type, undefined, addAt.index); }} onDoubleClick={() => insertAt(m.type, undefined, addAt.index)}>{m.label}</button>)}
-            </Fragment>)}
+            {(() => { const groups = libraryGroups(addable); return <>
+              <p className="small add-all"><button className="link" onClick={() => setClosedGroups(new Set(groups.map(([c]) => c)))}>Collapse all</button> · <button className="link" onClick={() => setClosedGroups(new Set())}>Expand all</button></p>
+              {groups.map(([cat, items]) => <details key={cat} className="add-group" open={!closedGroups.has(cat)} onToggle={(e) => { const open = (e.currentTarget as HTMLDetailsElement).open; setClosedGroups((prev) => { if (open !== prev.has(cat)) return prev; const n = new Set(prev); if (open) n.delete(cat); else n.add(cat); return n; }); }}>
+                <summary className="muted small">{cat} <span className="count">{items.length}</span></summary>
+                {items.map((m) => <button key={m.type} title={`Double-click to add ${addAt.label}`} onClick={(e) => { if (e.detail === 0) void insertAt(m.type, undefined, addAt.index); }} onDoubleClick={() => insertAt(m.type, undefined, addAt.index)}>{m.label}</button>)}
+              </details>)}
+            </>; })()}
           </details>}
           <button className="link" onClick={() => setSel({ kind: "design" })}>Design system…</button>
         </aside>

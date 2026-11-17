@@ -80,7 +80,7 @@ Select a section to edit it. Content comes first; layout settings (width, backgr
 
 ![Section settings](img/06-section-settings.png)
 
-*+ Add section* lists everything that fits the page you're on (there are well over a hundred, grouped by what they do: heroes, features, pricing, events, community, commerce, portfolio, docs, blog and post parts and more). Within each group they are alphabetical. **Double-click** a section to add it below the selected section (at the end of the page if nothing on the page is selected); the new section becomes the selection, so the next one goes below it. *Save to My sections* keeps a configured section to reuse in any theme.
+*+ Add section* lists everything that fits the page you're on (there are well over a hundred, grouped by what they do: heroes, features, pricing, events, community, commerce, portfolio, docs, blog and post parts and more). Within each group they are alphabetical, and each group heading collapses or expands (there are also Collapse all and Expand all links; the browser remembers which are closed). **Double-click** a section to add it below the selected section (at the end of the page if nothing on the page is selected); the new section becomes the selection, so the next one goes below it. *Save to My sections* keeps a configured section to reuse in any theme.
 
 ![Adding a section](img/07-add-section.png)
 
