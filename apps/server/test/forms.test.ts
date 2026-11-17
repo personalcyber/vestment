@@ -40,6 +40,11 @@ describe("form ingest", () => {
     const r = await post(id, GOOD); expect(r.status).toBe(200); expect(await r.json()).toMatchObject({ ok: true, message: "Got it, thanks!" });
     expect(rows(id)).toHaveLength(1); expect(JSON.parse(rows(id)[0].data)).toEqual({ name: "Ada Lovelace", email: "ada@example.com", message: "Hello there" });
   });
+  it("treats an RSVP section as a form: unique id, validated against its own fields, stored", async () => {
+    const { add, post, rows } = await boot(); const a = await add("rsvp"); const b = await add("rsvp"); expect(a.settings.formId).toMatch(/^f_[a-f0-9]{20}$/); expect(a.settings.formId).not.toBe(b.settings.formId);
+    const r = await post(a.settings.formId, { name: "Ada", email: "ada@example.com", guests: "2" }); expect(r.status).toBe(200); expect(await r.json()).toMatchObject({ ok: true, message: expect.stringContaining("on the list") });
+    expect(JSON.parse(rows(a.settings.formId)[0].data)).toMatchObject({ guests: "2" }); expect((await post(a.settings.formId, { name: "Ada", email: "not-an-email" })).status).toBe(400);
+  });
   it("accepts JSON, urlencoded and multipart, and answers a plain browser post with a page or a redirect", async () => {
     const { add, post, rows } = await boot(); const id = (await add("form")).settings.formId;
     expect((await post(id, new URLSearchParams(GOOD).toString(), { accept: "text/html" }, "application/x-www-form-urlencoded")).headers.get("content-type")).toContain("text/html");

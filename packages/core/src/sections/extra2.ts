@@ -86,7 +86,7 @@ export const columns: SectionDef<typeof ColumnsSchema> = {
 // ---- Rating summary ----
 const RatingSchema = Common.extend({ score: z.number().min(0).max(5).default(4.8), count: z.string().default("from 1,200 reviews"), label: z.string().default("Rated by readers") });
 export const rating: SectionDef<typeof RatingSchema> = {
-  type: "rating", label: "Rating summary", category: "Content", pages: ["*"], schema: RatingSchema,
+  type: "rating", label: "Rating summary", category: "Community", pages: ["*"], schema: RatingSchema,
   render(s, ctx, id) {
     const pct = Math.round((s.score / 5) * 100);
     return wrap("rating", s, ctx, `<div class="gb-rt"><p class="gb-rt-score"><b>${esc(s.score.toFixed(1))}</b><span class="gb-muted"> / 5</span></p><span class="gb-stars" role="img" aria-label="${esc(s.score.toFixed(1))} / 5" style="--gb-fill:${pct}%">★★★★★</span><p class="gb-muted"${F(ctx, "count")}>${esc(s.label)}${s.count ? ` · ${esc(s.count)}` : ""}</p></div>`, id);

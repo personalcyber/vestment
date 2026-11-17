@@ -12,7 +12,7 @@ const TestimonialsSchema = Common.extend({
     .default([{ quote: "The best newsletter I read all week.", name: "Sam Lee", role: "Designer", avatar: "" }, { quote: "Clear, kind and useful.", name: "Priya N.", role: "Founder", avatar: "" }]),
 });
 export const testimonials: SectionDef<typeof TestimonialsSchema> = {
-  type: "testimonials", label: "Testimonials", category: "Content", pages: ["*"], schema: TestimonialsSchema,
+  type: "testimonials", label: "Testimonials", category: "Community", pages: ["*"], schema: TestimonialsSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<li class="gb-card"><blockquote>${esc(i.quote)}</blockquote><p class="gb-who">${i.avatar ? `<img src="${ctx.img(i.avatar)}" alt="" width="40" height="40" loading="lazy">` : ""}<span><b>${esc(i.name)}</b>${i.role ? `<br><span class="gb-muted">${esc(i.role)}</span>` : ""}</span></p></li>`).join("");
     return wrap("testimonials", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${Math.min(3, Math.max(1, s.items.length))}">${items}</ul>`, id);
@@ -25,7 +25,7 @@ const StatsSchema = Common.extend({
   items: z.array(z.object({ value: z.string(), label: z.string() })).min(1).max(6).default([{ value: "12k", label: "Subscribers" }, { value: "240", label: "Posts" }, { value: "98%", label: "Open rate" }]),
 });
 export const stats: SectionDef<typeof StatsSchema> = {
-  type: "stats", label: "Stats", category: "Content", pages: ["*"], schema: StatsSchema,
+  type: "stats", label: "Stats", category: "Features", pages: ["*"], schema: StatsSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<li><span class="gb-stat">${esc(i.value)}</span><span class="gb-muted">${esc(i.label)}</span></li>`).join("");
     return wrap("stats", s, ctx, `${head(s, ctx)}<ul class="gb-stats">${items}</ul>`, id);
@@ -55,7 +55,7 @@ const StepsSchema = Common.extend({
   items: z.array(z.object({ title: z.string(), text: z.string().default("") })).min(1).max(8).default([{ title: "Subscribe", text: "Enter your email." }, { title: "Confirm", text: "Click the link we send." }, { title: "Read", text: "New posts arrive in your inbox." }]),
 });
 export const steps: SectionDef<typeof StepsSchema> = {
-  type: "steps", label: "Steps", category: "Content", pages: ["*"], schema: StepsSchema,
+  type: "steps", label: "Steps", category: "Features", pages: ["*"], schema: StepsSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<li class="gb-step"><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></li>`).join("");
     return wrap("steps", s, ctx, `${head(s, ctx)}<ol class="gb-steps">${items}</ol>`, id);

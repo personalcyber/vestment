@@ -183,6 +183,24 @@ const MAIN_JS = `(function(){
     on(navUl,"mouseleave",function(){navUl.classList.remove("gb-nohover")});
     on(d,"keydown",function(e){if(e.key==="Escape"){navUl.classList.add("gb-nohover");[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");var b=x.querySelector(".gb-sub-btn");b.setAttribute("aria-expanded","false");b.focus()})}})}
 
+  // live bits: past events, countdowns, directory filter, today's opening hours
+  [].forEach.call(d.querySelectorAll("[data-gb-hidepast]"),function(ol){
+    var t=new Date(),today=t.getFullYear()+"-"+("0"+(t.getMonth()+1)).slice(-2)+"-"+("0"+t.getDate()).slice(-2),shown=0;
+    [].forEach.call(ol.children,function(li){if(li.getAttribute("data-gb-date")<today)li.hidden=true;else shown++});
+    var e=ol.parentNode.querySelector(".gb-ev-empty");if(e&&!shown)e.hidden=false});
+  [].forEach.call(d.querySelectorAll("[data-gb-countdown]"),function(el){
+    var end=new Date(el.getAttribute("data-gb-countdown")).getTime(),cells={},iv;if(isNaN(end))return;
+    [].forEach.call(el.querySelectorAll("[data-gb-cd]"),function(c){cells[c.getAttribute("data-gb-cd")]=c});
+    function tick(){var ms=end-Date.now();
+      if(ms<=0){el.textContent="";var p=d.createElement("p");p.className="gb-cd-done";p.textContent=el.getAttribute("data-done")||"";el.appendChild(p);clearInterval(iv);return}
+      var s=Math.floor(ms/1000),v={Days:Math.floor(s/86400),Hours:Math.floor(s%86400/3600),Minutes:Math.floor(s%3600/60),Seconds:s%60};
+      for(var k in v)if(cells[k])cells[k].textContent=k==="Days"?v[k]:("0"+v[k]).slice(-2)}
+    iv=setInterval(tick,1000);tick()});
+  [].forEach.call(d.querySelectorAll("[data-gb-dir]"),function(box){
+    var q=box.querySelector("input"),items=[].slice.call(box.querySelectorAll("[data-gb-text]")),none=box.querySelector(".gb-dir-none");
+    if(q)on(q,"input",function(){var v=q.value.trim().toLowerCase(),n=0;items.forEach(function(li){var m=!v||li.getAttribute("data-gb-text").indexOf(v)>-1;li.hidden=!m;if(m)n++});if(none)none.hidden=n>0})});
+  [].forEach.call(d.querySelectorAll("[data-gb-hours]"),function(el){var dow=String(new Date().getDay());[].forEach.call(el.querySelectorAll("[data-gb-dow]"),function(r){if(r.getAttribute("data-gb-dow")===dow){r.classList.add("gb-today");r.setAttribute("aria-current","date")}})});
+
   // search: Ctrl/Cmd+K or "/" opens Ghost's own search window
   on(d,"keydown",function(e){
     var el=e.target,typing=el&&(el.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)),k=(e.key||"").toLowerCase();

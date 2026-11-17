@@ -28,7 +28,7 @@ const TeamSchema = Common.extend({
     .default([{ name: "Alex Rivera", role: "Editor", photo: "", bio: "" }, { name: "Sam Lee", role: "Designer", photo: "", bio: "" }, { name: "Priya N.", role: "Writer", photo: "", bio: "" }]),
 });
 export const team: SectionDef<typeof TeamSchema> = {
-  type: "team", label: "Team", category: "Content", pages: ["*"], schema: TeamSchema,
+  type: "team", label: "Team", category: "Community", pages: ["*"], schema: TeamSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<li class="gb-card gb-member">${i.photo ? `<img src="${ctx.img(i.photo)}" alt="${esc(i.name)}" width="96" height="96" loading="lazy">` : `<span class="gb-initial" aria-hidden="true">${esc(i.name.slice(0, 1))}</span>`}<h3>${esc(i.name)}</h3>${i.role ? `<p class="gb-muted">${esc(i.role)}</p>` : ""}${i.bio ? `<p>${esc(i.bio)}</p>` : ""}</li>`).join("");
     return wrap("team", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${Math.min(4, Math.max(2, s.items.length))}">${items}</ul>`, id);
@@ -42,7 +42,7 @@ const TimelineSchema = Common.extend({
     .default([{ when: "2022", title: "Started writing", text: "" }, { when: "2024", title: "Launched the newsletter", text: "" }, { when: "2026", title: "10,000 readers", text: "" }]),
 });
 export const timeline: SectionDef<typeof TimelineSchema> = {
-  type: "timeline", label: "Timeline", category: "Content", pages: ["*"], schema: TimelineSchema,
+  type: "timeline", label: "Timeline", category: "Info", pages: ["*"], schema: TimelineSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<li><span class="gb-when">${esc(i.when)}</span><h3>${esc(i.title)}</h3>${i.text ? `<p class="gb-muted">${esc(i.text)}</p>` : ""}</li>`).join("");
     return wrap("timeline", s, ctx, `${head(s, ctx)}<ol class="gb-timeline">${items}</ol>`, id);

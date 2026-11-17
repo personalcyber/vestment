@@ -7,10 +7,14 @@ import { form, contact, waitlist } from "./sections/forms.ts";
 import { postSidebar } from "./sections/postlayout.ts";
 import { EXTRA_SECTIONS } from "./sections/extra.ts";
 import { EXTRA2_SECTIONS } from "./sections/extra2.ts";
+import { EVENT_SECTIONS } from "./sections/events.ts";
+import { COMMUNITY_SECTIONS } from "./sections/community.ts";
+import { INFO_SECTIONS } from "./sections/info.ts";
+import { EXTRA3_SECTIONS } from "./sections/extra3.ts";
 import { postFeed, postHeader, postContent, archiveHeader, notFound } from "./sections/blog.ts";
 
 /** The section registry: adding a section = adding a definition here. */
-const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, testimonials, stats, logos, steps, newsletter, gallery, split, team, timeline, video, comparison, text, spacer, banner, form, contact, waitlist, postFeed, postHeader, postContent, postSidebar, archiveHeader, notFound, ...EXTRA_SECTIONS, ...EXTRA2_SECTIONS];
+const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, testimonials, stats, logos, steps, newsletter, gallery, split, team, timeline, video, comparison, text, spacer, banner, form, contact, waitlist, postFeed, postHeader, postContent, postSidebar, archiveHeader, notFound, ...EXTRA_SECTIONS, ...EXTRA2_SECTIONS, ...EVENT_SECTIONS, ...COMMUNITY_SECTIONS, ...INFO_SECTIONS, ...EXTRA3_SECTIONS];
 export const registry = new Map<string, SectionDef<any>>(ALL.map((d) => [d.type, d]));
 export function getDef(type: string): SectionDef<any> {
   const d = registry.get(type);

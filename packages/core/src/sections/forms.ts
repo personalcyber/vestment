@@ -5,7 +5,7 @@ import { esc, url } from "../util.ts";
 import { fieldNames } from "../forms.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-const Field = z.object({
+export const Field = z.object({
   label: z.string().min(1).max(80),
   type: z.enum(["text", "email", "tel", "textarea", "select", "checkbox"]).default("text"),
   required: z.boolean().default(false),
@@ -29,7 +29,8 @@ function renderFields(fields: z.infer<typeof Field>[], formId: string) {
   }).join("");
 }
 
-function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: string; successMessage: string; redirectUrl: string }, fields: z.infer<typeof Field>[]) {
+export const FormFields = z.array(Field);
+export function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: string; successMessage: string; redirectUrl: string }, fields: z.infer<typeof Field>[]) {
   const redirect = s.redirectUrl ? ` data-redirect="${url(s.redirectUrl)}"` : "";
   return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}<button class="gb-btn" type="submit">${esc(s.submitLabel)}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
 }

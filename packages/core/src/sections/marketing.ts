@@ -79,7 +79,7 @@ const FaqSchema = Common.extend({
   items: z.array(z.object({ q: z.string(), a: z.string() })).max(30).default([{ q: "How do I subscribe?", a: "Click Subscribe and enter your email." }]),
 });
 export const faq: SectionDef<typeof FaqSchema> = {
-  type: "faq", label: "FAQ", category: "Content", pages: ["*"], schema: FaqSchema,
+  type: "faq", label: "FAQ", category: "Info", pages: ["*"], schema: FaqSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<details class="gb-faq-item"><summary>${esc(i.q)}</summary><p>${esc(i.a)}</p></details>`).join("");
     const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: s.items.map((i) => ({ "@type": "Question", name: i.q, acceptedAnswer: { "@type": "Answer", text: i.a } })) }).replace(/</g, "\\u003c").replace(/\{\{/g, "{\\u007b");

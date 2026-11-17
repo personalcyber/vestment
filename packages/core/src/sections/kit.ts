@@ -1,0 +1,15 @@
+import { z } from "zod";
+import { esc } from "../util.ts";
+import { F } from "./helpers.ts";
+
+export const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+export const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
+/** A calendar date, "YYYY-MM-DD". */
+export const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+export const validDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+/** Format a date in UTC so the build machine's time zone never shifts it. English month names (visitor-facing text is set in the Strings dialog). */
+export const fmt = (d: string, o: Intl.DateTimeFormatOptions) => (validDate(d) ? new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...o }).format(new Date(`${d}T00:00:00Z`)) : d);
+export const initials = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+/** The "date tile" (month over day) used by event lists. */
+export const tile = (d: string) => `<time class="gb-tile" datetime="${esc(d)}"><span class="gb-tile-m">${esc(fmt(d, { month: "short" }))}</span><span class="gb-tile-d">${esc(fmt(d, { day: "numeric" }))}</span></time>`;
+export const TILE_CSS = `.gb-tile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:4rem;padding:.5rem .6rem;border-radius:var(--gb-radius);background:var(--gb-brand);color:var(--gb-on-brand);line-height:1.1;flex:none}.gb-tile-m{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}.gb-tile-d{font-size:1.6rem;font-weight:700;font-family:var(--gb-font-h)}`;

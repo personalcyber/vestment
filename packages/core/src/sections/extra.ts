@@ -89,7 +89,7 @@ const SocialSchema = Common.extend({
 });
 const NETWORK_NAME: Record<string, string> = { x: "X", mastodon: "Mastodon", bluesky: "Bluesky", threads: "Threads", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", youtube: "YouTube", tiktok: "TikTok", github: "GitHub", twitch: "Twitch", pinterest: "Pinterest", email: "Email", website: "Website" };
 export const socialLinks: SectionDef<typeof SocialSchema> = {
-  type: "social-links", label: "Social links", category: "Content", pages: ["*"], schema: SocialSchema,
+  type: "social-links", label: "Social links", category: "Community", pages: ["*"], schema: SocialSchema,
   render(s, ctx, id) {
     const li = s.items.filter((i) => i.url).map((i) => `<li><a class="gb-soc" href="${i.network === "email" && !/^mailto:/i.test(i.url) ? "mailto:" + esc(i.url) : url(i.url)}" rel="me noopener">${NETWORK_NAME[i.network]}</a></li>`).join("");
     return wrap("social-links", s, ctx, `${head(s, ctx)}<ul class="gb-socs">${li}</ul>`, id);
@@ -100,7 +100,7 @@ export const socialLinks: SectionDef<typeof SocialSchema> = {
 // ---- Checklist ----
 const ChecklistSchema = Common.extend({ title: z.string().default("What's included"), titleLevel: lvl.default(2), items: z.array(z.string()).min(1).max(20).default(["Weekly essays", "Member-only posts", "Cancel any time"]), columns: z.union([z.literal(1), z.literal(2)]).default(1) });
 export const checklist: SectionDef<typeof ChecklistSchema> = {
-  type: "checklist", label: "Checklist", category: "Content", pages: ["*"], schema: ChecklistSchema,
+  type: "checklist", label: "Checklist", category: "Info", pages: ["*"], schema: ChecklistSchema,
   render(s, ctx, id) {
     return wrap("checklist", s, ctx, `${head(s, ctx)}<ul class="gb-ck gb-ck-${s.columns}">${s.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`, id);
   },
@@ -113,7 +113,7 @@ const InfoSchema = Common.extend({
   address: z.string().default("12 Example Street\nSpringfield"), email: z.string().default(""), phone: z.string().default(""), hours: z.string().default("Mon–Fri 9:00–17:00"),
 });
 export const contactInfo: SectionDef<typeof InfoSchema> = {
-  type: "contact-info", label: "Contact details", category: "Content", pages: ["*"], schema: InfoSchema,
+  type: "contact-info", label: "Contact details", category: "Info", pages: ["*"], schema: InfoSchema,
   render(s, ctx, id) {
     const nl = (t: string) => esc(t).replace(/\r?\n/g, "<br>");
     const cell = (label: string, inner: string) => (inner ? `<div class="gb-ci-cell"><dt>${label}</dt><dd>${inner}</dd></div>` : "");
@@ -149,7 +149,7 @@ const TableSchema = Common.extend({
   header: z.string().default("Item | Detail"), rows: z.array(z.string()).max(40).default(["Delivery | 2 days", "Returns | 30 days"]),
 });
 export const table: SectionDef<typeof TableSchema> = {
-  type: "table", label: "Table", category: "Content", pages: ["*"], schema: TableSchema,
+  type: "table", label: "Table", category: "Info", pages: ["*"], schema: TableSchema,
   render(s, ctx, id) {
     const cells = (l: string) => l.split("|").slice(0, 8).map((c) => c.trim());
     const hd = s.header ? `<thead><tr>${cells(s.header).map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead>` : "";

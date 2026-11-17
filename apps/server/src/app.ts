@@ -610,7 +610,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (c.req.query("thumb") === "1") { // dashboard thumbnail: a picture, so no executable scripts at all
       return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:" });
     }
-    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; script-src 'self'; connect-src 'self'; form-action 'self'` });
+    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org; script-src 'self'; connect-src 'self'; form-action 'self'` });
   });
   app.get("/api/themes/:id/preview-assets/*", (c) => {
     const { doc } = loadTheme(c.req.param("id"));
@@ -891,7 +891,7 @@ Rules:
   // ---------- forms & waitlists (FR-FORM, FR-WL) ----------
   // A deployed Ghost theme is static, so forms post here. This is the ONLY public write endpoint: it is origin-checked,
   // size-capped, rate-limited, honeypot-guarded, and validates against the form's own definition.
-  const FORM_TYPES = ["form", "contact", "waitlist"];
+  const FORM_TYPES = ["form", "contact", "waitlist", "rsvp"];
   const MAX_FORM_BODY = 20 * 1024; const MAX_SUBMISSIONS = 10_000;
   type FormDef = { themeId: string; siteId: string | null; section: Section };
   const eachSection = (doc: Theme): Section[] => [doc.header, doc.footer, ...Object.values(doc.pages).flat()];
