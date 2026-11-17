@@ -16,6 +16,7 @@ const PAGES: Record<string, string> = {
   "/tag/news/": html("News Archive Page", null, "News", "All of our news posts."),
 };
 const adminSeen: { m?: string; u?: string; body?: any; auth?: string }[] = []; let srv: Server; let base = "";
+let postBody = false; let lexicalOnSite: any = null; const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 let twoH1 = false; let brokenLink = false; let homeNoOg = false; let siteImages: Record<string, string> = {};
 let llm: Server; let llmUrl = ""; const llmSeen: any[] = []; let llmReply = '"Grow juicy tomatoes at home with sun, water and a sturdy stake"'; let llmDown = false;
 
@@ -28,7 +29,7 @@ beforeAll(async () => {
       adminSeen.push({ m: req.method, u: url, body, auth: req.headers.authorization });
       res.setHeader("content-type", "application/json");
       if (req.method === "GET" && url.includes("/settings/")) return res.end(JSON.stringify({ settings: Object.entries(siteImages).map(([key, value]) => ({ key, value })) }));
-      if (url.includes("/posts/slug/p1/")) return res.end(JSON.stringify({ posts: [{ id: "post1", slug: "p1", updated_at: "2026-10-01T00:00:00.000Z" }] }));
+      if (url.includes("/posts/slug/p1/")) return res.end(JSON.stringify({ posts: [{ id: "post1", slug: "p1", updated_at: "2026-10-01T00:00:00.000Z", ...(url.includes("formats=lexical") && lexicalOnSite ? { lexical: JSON.stringify(lexicalOnSite) } : {}) }] }));
       if (url.includes("/tags/slug/news/")) return res.end(JSON.stringify({ tags: [{ id: "tag1", slug: "news" }] }));
       if (url.includes("/slug/")) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "Not found" }] })); }
       return res.end("{}");
@@ -37,6 +38,8 @@ beforeAll(async () => {
     if (url === "/sitemap-posts.xml") return send(200, `<urlset><url><loc>${base}/p1/</loc></url><url><loc>${base}/p2/</loc></url></urlset>`, "application/xml");
     if (url === "/sitemap-tags.xml") return send(200, `<urlset><url><loc>${base}/tag/news/</loc></url></urlset>`, "application/xml");
     if (url === "/robots.txt") return send(200, "Sitemap: x", "text/plain");
+    if (url === "/p1/" && postBody) return send(200, PAGES["/p1/"].replace("<body>", "<body>").replace("</body>", `<div class="gb-prose"><h1>Again</h1><h4>Skipped</h4><img src="/content/images/size/w600/a.png"><img src="https://elsewhere.example/b.png" alt=""><img src="/content/images/c.png" alt="Fine"></div><img src="/theme/logo.png"></body>`));
+    if (url.startsWith("/content/images/")) { res.statusCode = 200; res.setHeader("content-type", "image/png"); return res.end(PNG1); }
     if (url === "/p1/" && brokenLink) return send(200, PAGES["/p1/"].replace("</p>", `<a href="/growing-tomatos-at-home/">old</a> <a href="/zzz-unrelated/">gone</a></p>`));
     if (url === "/" && twoH1) return send(200, PAGES["/"].replace("</body>", "<h1>Second main heading</h1></body>"));
     if (url === "/" && homeNoOg) return send(200, PAGES["/"].replace(/<meta property="og:image"[^>]*>/, ""));
@@ -100,6 +103,31 @@ describe("audit API", () => {
       const ok = await (await call("POST", `/api/audits/${v.id}/apply`, { fixes: [{ issueId: og.id, value: "https://cdn.example/cover.jpg" }] })).json(); expect(ok.results[0].ok).toBe(true);
       expect(adminSeen.find((a) => a.m === "PUT" && a.u?.includes("/settings/"))!.body.settings[0]).toEqual({ key: "og_image", value: "https://cdn.example/cover.jpg" });
     } finally { homeNoOg = false; siteImages = {}; }
+  });
+  it("finds and fixes images and headings inside a post's own content, in Ghost, only after approval", async () => {
+    const { call, runAuditNow } = await boot(); postBody = true;
+    const T = (text: string) => ({ type: "text", text }); const H = (tag: string, text: string) => ({ type: "heading", tag, children: [T(text)] });
+    lexicalOnSite = { root: { type: "root", children: [H("h1", "Again"), { type: "paragraph", children: [T("keep")] }, H("h4", "Skipped"), { type: "image", src: "__GHOST_URL__/content/images/a.png", alt: "" }, { type: "image", src: "https://elsewhere.example/b.png", alt: "" }, { type: "image", src: "__GHOST_URL__/content/images/c.png", alt: "Fine" }] } };
+    try {
+      const v = await runAuditNow(); const alt = issue(v, "post_img_alt_missing", "p1"), hd = issue(v, "post_heading_levels", "p1"), theme = issue(v, "img_alt_missing", "p1");
+      expect(alt.items).toEqual([`${base}/content/images/size/w600/a.png`, "https://elsewhere.example/b.png"]); expect(alt.fixable).toBe("post_alt"); expect(hd).toMatchObject({ fixable: "post_heading", detail: "2" });
+      expect(theme.detail).toBe("1"); // the theme's own picture is still reported the old way, separately
+      adminSeen.length = 0;
+      const plan = await (await call("POST", `/api/audits/${v.id}/post-fix/plan`, { issueId: alt.id })).json(); expect(plan.images.length).toBe(2);
+      const hp = await (await call("POST", `/api/audits/${v.id}/post-fix/plan`, { issueId: hd.id })).json(); expect(hp.changes.map((c: any) => `${c.from}>${c.to}`)).toEqual(["H1>H2", "H4>H3"]);
+      llmReply = "A tiny red square on white";
+      const sug = (await (await call("POST", `/api/audits/${v.id}/post-fix/suggest-alt`, { issueId: alt.id, srcs: alt.items })).json()).suggestions;
+      expect(sug[0].value).toBe("A tiny red square on white"); expect(sug[1].error).toMatch(/hosted elsewhere/);
+      expect(llmSeen.at(-1).messages.some((m: any) => JSON.stringify(m.content).includes("data:image/png;base64"))).toBe(true);
+      expect(adminSeen.some((a) => a.m === "PUT")).toBe(false); // planning and suggesting never write
+      const putAlt = await call("POST", `/api/audits/${v.id}/post-fix/apply`, { issueId: alt.id, alts: [{ src: alt.items[0], alt: sug[0].value }, { src: alt.items[1], alt: "A diagram of the setup" }] }); expect(putAlt.status).toBe(200);
+      const put = adminSeen.find((a) => a.m === "PUT" && a.u?.includes("/posts/post1/"))!; const sent = JSON.parse(put.body.posts[0].lexical); expect(put.body.posts[0].updated_at).toBe("2026-10-01T00:00:00.000Z");
+      expect(sent.root.children.filter((n: any) => n.type === "image").map((n: any) => n.alt)).toEqual(["A tiny red square on white", "A diagram of the setup", "Fine"]); expect(sent.root.children[0].tag).toBe("h1"); // headings untouched by the alt fix
+      adminSeen.length = 0; const putH = await call("POST", `/api/audits/${v.id}/post-fix/apply`, { issueId: hd.id }); expect(putH.status).toBe(200);
+      const sent2 = JSON.parse(adminSeen.find((a) => a.m === "PUT")!.body.posts[0].lexical); expect(sent2.root.children.filter((n: any) => n.type === "heading").map((n: any) => n.tag)).toEqual(["h2", "h3"]); expect(sent2.root.children[1].children[0].text).toBe("keep");
+      expect((await call("POST", `/api/audits/${v.id}/post-fix/apply`, { issueId: theme.id })).status).toBe(400); // only post-content issues
+      lexicalOnSite = null; expect((await call("POST", `/api/audits/${v.id}/post-fix/plan`, { issueId: hd.id })).status).toBe(409); // older editor format: refuse, don't guess
+    } finally { postBody = false; lexicalOnSite = null; }
   });
   it("turns a broken link into a redirect to the page it most likely moved to, kept in the linked theme and only after approval", async () => {
     const { call, site, runAuditNow } = await boot(); const theme = await (await call("POST", "/api/themes", { name: "Site theme", siteId: site.id })).json(); brokenLink = true;

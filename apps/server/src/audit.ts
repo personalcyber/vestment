@@ -8,7 +8,9 @@ export interface Issue {
   id: string; severity: Severity; code: string; url: string; type: PageType | "site"; slug?: string;
   message: string; detail?: string;
   /** Text we can draft with AI and write back to Ghost. The server (not the client) decides what a fix touches. */
-  fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect";
+  fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect" | "post_alt" | "post_heading";
+  /** Image addresses (post_alt) the fix applies to. */
+  items?: string[];
   resolved?: boolean;
 }
 export interface Report { siteUrl: string; started: number; finished: number; pages: AuditPage[]; issues: Issue[]; summary: { pages: number; fix: number; improve: number }; notes: string[] }
@@ -110,8 +112,18 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
     if (/noindex/i.test($('meta[name="robots"]').attr("content") ?? "")) at("page_noindex", "improve", "This page is set to 'noindex' but is listed in your sitemap.");
     // images and links (use the original DOM again: re-parse since we removed nav/header for the excerpt)
     const $d = load(r.text);
-    const noAlt = $d("img").toArray().filter((e) => $d(e).attr("alt") === undefined).length;
+    // A post's or page's own body is edited in Ghost, not in the theme: report its images and headings separately, with a fix that writes to the post.
+    const body = m.type === "post" || m.type === "page" ? $d(".gb-prose, .gh-content, .post-content").first() : $d("#__none__");
+    const bodyEls = new Set<any>(body.length ? body.find("img, h1, h2, h3, h4, h5, h6").toArray() : []); const inBody = (e: any) => bodyEls.has(e);
+    const bodyImgs = body.find("img").toArray().filter((e) => !($d(e).attr("alt") ?? "").trim());
+    const noAlt = $d("img").toArray().filter((e) => $d(e).attr("alt") === undefined && !inBody(e)).length;
     if (noAlt) at("img_alt_missing", "improve", `${noAlt} image${noAlt > 1 ? "s have" : " has"} no alt text, which hurts accessibility and image search.`, { detail: String(noAlt) });
+    if (bodyImgs.length && m.slug) { const srcs = [...new Set(bodyImgs.map((e) => { try { return new URL($d(e).attr("src") ?? "", url).href; } catch { return ""; } }).filter(Boolean))].slice(0, 20);
+      at("post_img_alt_missing", "improve", `${srcs.length} image${srcs.length > 1 ? "s" : ""} inside this ${m.type}'s content ${srcs.length > 1 ? "have" : "has"} no alt text.`, { detail: String(srcs.length), items: srcs, fixable: "post_alt" }); }
+    if (body.length && m.slug) {
+      const levels = $d("h1,h2,h3,h4,h5,h6").toArray().filter(inBody).map((e) => +(e as any).tagName[1]); let prev = 1; let bad = 0;
+      for (const l of levels) { if (l === 1 || l > prev + 1) bad++; prev = l === 1 ? 2 : Math.min(l, prev + 1); }
+      if (bad) at("post_heading_levels", "improve", `${bad} heading${bad > 1 ? "s" : ""} inside this ${m.type}'s content ${bad > 1 ? "use" : "uses"} the wrong level (a second main heading, or a skipped level).`, { detail: String(bad), fixable: "post_heading" }); }
     let placeholders = 0;
     for (const el of $d("a[href]").toArray()) {
       const href = ($d(el).attr("href") ?? "").trim();
