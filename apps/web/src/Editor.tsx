@@ -545,17 +545,26 @@ function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClo
   );
 }
 
-type ChatTurn = { role: "user" | "assistant"; content: string; steps?: { tool: string; ok: boolean; summary: string }[]; error?: boolean };
+type ChatTurn = { role: "user" | "assistant"; content: string; images?: string[]; steps?: { tool: string; ok: boolean; summary: string }[]; error?: boolean };
 const IDEAS = ["Make the design warmer and friendlier", "Add an FAQ with five questions about a newsletter", "Rewrite the home page hero for a bakery", "Add a pricing section with three plans"];
 function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onTheme: (v: ThemeView) => void; onClose: () => void }) {
   const [turns, setTurns] = useState<ChatTurn[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns, busy]);
+  const [pics, setPics] = useState<string[]>([]); const [picErr, setPicErr] = useState("");
+  const addPics = (files: FileList | File[] | null) => {
+    if (!files) return; setPicErr("");
+    for (const f of [...files]) {
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setPicErr("Attach a PNG, JPEG, WebP or GIF picture."); continue; }
+      if (f.size > 4 * 1024 * 1024) { setPicErr("A picture is too large (4 MB max)."); continue; }
+      const r = new FileReader(); r.onload = () => setPics((p) => (p.length >= 3 ? (setPicErr("At most 3 pictures."), p) : [...p, String(r.result)])); r.readAsDataURL(f);
+    }
+  };
   const send = async (msg: string) => {
-    const m = msg.trim(); if (!m || busy) return;
-    const next: ChatTurn[] = [...turns, { role: "user", content: m }]; setTurns(next); setText(""); setBusy(true);
+    const m = msg.trim(); if (!m || busy) return; const sending = pics;
+    const next: ChatTurn[] = [...turns, { role: "user", content: m, images: sending }]; setTurns(next); setText(""); setPics([]); setBusy(true);
     try {
-      const r = await api.post<ThemeView & { reply: string; steps: ChatTurn["steps"] }>(`/api/themes/${themeId}/ai/chat`, { messages: next.filter((t) => !t.error).slice(-20).map((t) => ({ role: t.role, content: t.content })) });
+      const r = await api.post<ThemeView & { reply: string; steps: ChatTurn["steps"] }>(`/api/themes/${themeId}/ai/chat`, { messages: next.filter((t) => !t.error).slice(-20).map((t, i, a) => ({ role: t.role, content: t.content, ...(i === a.length - 1 && t.images?.length ? { images: t.images } : {}) })) });
       setTurns([...next, { role: "assistant", content: r.reply, steps: r.steps }]); onTheme(r);
     } catch (e) { setTurns([...next, { role: "assistant", content: (e as Error).message, error: true }]); }
     setBusy(false);
@@ -566,15 +575,19 @@ function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onThem
       <div className="msgs" role="log" aria-live="polite">
         {!turns.length && <div className="muted small"><p>Describe a change and I'll edit this theme. Every change is one undo step (Ctrl+Z).</p>{IDEAS.map((i) => <button key={i} className="idea" onClick={() => send(i)}>{i}</button>)}</div>}
         {turns.map((t, i) => (
-          <div key={i} className={"turn " + t.role + (t.error ? " err" : "")}>
+          <div key={i} className={"turn " + (t.role === "assistant" ? "bot" : t.role) + (t.error ? " err" : "")}>
+            {t.images && t.images.length > 0 && <div className="chatpics">{t.images.map((u, k) => <img key={k} src={u} alt="Attached" />)}</div>}
             <p>{t.content}</p>
             {t.steps && t.steps.length > 0 && <details className="small muted"><summary>{t.steps.filter((x) => x.ok).length}/{t.steps.length} steps</summary><ul>{t.steps.map((x, k) => <li key={k}>{x.ok ? "✓" : "✗"} {x.tool}{x.ok ? "" : ` — ${x.summary}`}</li>)}</ul></details>}
           </div>))}
-        {busy && <div className="turn assistant muted">Working…</div>}
+        {busy && <div className="turn bot muted">Working…</div>}
         <div ref={end} />
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-        <textarea rows={2} placeholder="What should I change?" aria-label="Message" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
+        {pics.length > 0 && <div className="chatpics pending">{pics.map((u, k) => <span key={k}><img src={u} alt={`Attachment ${k + 1}`} /><button type="button" aria-label={`Remove attachment ${k + 1}`} onClick={() => setPics(pics.filter((_, j) => j !== k))}>✕</button></span>)}</div>}
+        {picErr && <p className="err small" role="alert">{picErr}</p>}
+        <label className="attach" title="Attach a picture (a menu, price list or screenshot)">📎<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden disabled={busy || pics.length >= 3} onChange={(e) => { addPics(e.target.files); e.target.value = ""; }} /></label>
+        <textarea rows={2} placeholder="What should I change? (you can paste a picture)" aria-label="Message" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} onPaste={(e) => { const f = [...e.clipboardData.files].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); addPics(f); } }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
         <button className="primary" disabled={busy || !text.trim()}>Send</button>
       </form>
     </aside>

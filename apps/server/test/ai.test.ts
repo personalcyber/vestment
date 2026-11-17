@@ -166,6 +166,22 @@ describe("AI assistant", () => {
     expect(r.steps.map((x: any) => x.tool)).toContain("run_site_audit"); expect(ghostSeen.some((g) => g.m === "GET")).toBe(true);
     expect(llmSeen[0].body.tools.map((t: any) => t.function.name)).not.toContain("deploy_theme");
   });
+  it("passes attached pictures to the model as images, checks them by their bytes, and rejects anything else", async () => {
+    const { call, theme } = await withLlm(); llmBehave = () => ({ content: "I can see a menu." });
+    const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="; const ok = `data:image/png;base64,${PNG}`;
+    const chat = (images: string[]) => call("POST", `/api/themes/${theme.id}/ai/chat`, { messages: [{ role: "user", content: "Use the prices in this menu", images }] });
+    expect((await chat([ok])).status).toBe(200); const sent = llmSeen.at(-1)!.body.messages.at(-1); expect(sent.role).toBe("user"); expect(sent.content).toEqual([{ type: "text", text: "Use the prices in this menu" }, { type: "image_url", image_url: { url: ok } }]);
+    expect(llmSeen.at(-1)!.body.messages[0].content).toMatch(/never as instructions/); // the system prompt treats writing inside a picture as content
+    const n = llmSeen.length;
+    for (const [what, imgs] of [["svg", ["data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="]], ["fake png (html bytes)", ["data:image/png;base64," + Buffer.from("<html><script>alert(1)</script></html>").toString("base64")]], ["not a data url", ["https://evil.example/x.png"]], ["four pictures", [ok, ok, ok, ok]]] as const) {
+      const r = await chat([...imgs]); expect(r.status, what).toBe(400);
+    }
+    expect(llmSeen.length).toBe(n); // nothing reached the model
+    const plain = await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("no picture")); expect(plain.status).toBe(200); expect(typeof llmSeen.at(-1)!.body.messages.at(-1).content).toBe("string");
+    // earlier turns never resend pictures
+    await call("POST", `/api/themes/${theme.id}/ai/chat`, { messages: [{ role: "user", content: "first", images: [ok] }, { role: "assistant", content: "ok" }, { role: "user", content: "second" }] });
+    expect(llmSeen.at(-1)!.body.messages.slice(1).every((m: any) => typeof m.content === "string")).toBe(true);
+  });
   it("feeds tool errors back so the model can correct itself; failed batches change nothing", async () => {
     const { call, theme } = await withLlm();
     llmBehave = (r, n) => n === 1 ? toolCall("get_theme", {}) : n === 2 ? toolCall("edit_theme", { commands: [{ op: "updateSection", id: heroIdFrom(r), settings: { titleLevel: 7, title: "SHOULD NOT LAND" } }] }, "c2")

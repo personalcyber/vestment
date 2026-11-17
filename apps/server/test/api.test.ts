@@ -440,6 +440,8 @@ describe("dashboard thumbnails", () => {
     // OpenAPI lists every tool with its JSON schema, plus the REST-only endpoints
     const oa = await (await req("GET", "/api/v1/openapi.json", undefined, h)).json() as any;
     expect(oa.paths["/api/v1/tools/edit_theme"].post.requestBody.content["application/json"].schema.properties).toHaveProperty("commands"); expect(oa.paths["/api/v1/tools/deploy_theme"].post["x-destructive"]).toBe(true);
+    expect(oa.info.description).toMatch(/Authorization: Bearer/);
+    for (const [path, op] of Object.entries<any>(oa.paths).filter(([k]) => k.startsWith("/api/v1/tools/"))) { const ex = op.post.requestBody.content["application/json"].example; expect(ex, path).toBeDefined(); }
     expect(oa.paths).toHaveProperty("/api/v1/sites/{id}/menu-links"); expect(oa.paths).toHaveProperty("/api/v1/forms/{formId}/submissions");
     // add a menu link: appended to the live menu, dropdowns use the "- " convention, duplicates and unsafe URLs refused
     received.length = 0;
@@ -453,6 +455,13 @@ describe("dashboard thumbnails", () => {
     const menu = await (await req("POST", "/api/v1/tools/get_site_menu", { siteId: site.id }, h)).json() as any; expect(menu.result.navigation[0]).toEqual({ label: "Real Nav", url: "http://x/real/", dropdown: false });
     const viaTool = await (await req("POST", "/api/v1/tools/add_menu_link", { siteId: site.id, label: "Tool link", url: "/tool/" }, h)).json() as any; expect(viaTool.result.added).toBe(true);
     expect((await req("POST", "/api/v1/tools/add_menu_link", { siteId: site.id, label: "Bad", url: "data:text/html,x" }, h)).status).toBe(400);
+    // site settings as tools: readable without code injection; changes validated, announcement text escaped, code injection untouchable
+    const gs = await (await req("POST", "/api/v1/tools/get_site_settings", { siteId: site.id }, h)).json() as any; expect(gs.result).toMatchObject({ title: "Real Site Title", accent_color: "#123456" }); expect(JSON.stringify(gs.result)).not.toMatch(/codeinjection/);
+    received.length = 0; const up = await (await req("POST", "/api/v1/tools/update_site_settings", { siteId: site.id, title: "New title", accent_color: "#112233", announcement: { text: "Sale <b>now</b> & more", visibility: ["visitors"], background: "dark" } }, h)).json() as any; expect(up.result.changed).toEqual(["title", "accent_color", "announcement"]);
+    const sp = received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))!; const sv = Object.fromEntries(sp.body.settings.map((x: any) => [x.key, x.value])); expect(sv.title).toBe("New title"); expect(sv.announcement_content).toBe("<p>Sale &lt;b&gt;now&lt;/b&gt; &amp; more</p>"); expect(JSON.parse(sv.announcement_visibility)).toEqual(["visitors"]);
+    expect((await req("POST", "/api/v1/tools/update_site_settings", { siteId: site.id, accent_color: "red" }, h)).status).toBe(400);
+    received.length = 0; const inj = await req("POST", "/api/v1/tools/update_site_settings", { siteId: site.id, codeinjection_head: "<script>steal()</script>" }, h); expect(inj.status).toBe(400); expect(received.some((r) => r.method === "PUT")).toBe(false);
+    await req("POST", "/api/v1/tools/update_site_settings", { siteId: site.id, announcement: { text: "" } }, h); const off = Object.fromEntries(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))!.body.settings.map((x: any) => [x.key, x.value])); expect(off.announcement_content).toBe(""); expect(off.announcement_visibility).toBe("[]");
     // fetch entries
     const fid = "f_" + "a".repeat(20); expect(((await (await req("GET", `/api/v1/forms/${fid}/submissions`, undefined, h)).json()) as any).items).toEqual([]);
     expect((await req("GET", "/api/v1/forms/not-a-form/submissions", undefined, h)).status).toBe(404); expect((await req("GET", `/api/v1/forms/${fid}/submissions`)).status).toBe(401);

@@ -482,3 +482,19 @@ describe("cookie consent (FR-SEO-11)", () => {
   });
   it("is a banner that starts hidden (no JavaScript, no banner and nothing granted)", () => { expect(withConsent().get("default.hbs") as string).toMatch(/<div class="gb-consent" data-gb-consent[^>]* hidden>/); });
 });
+
+describe("heading fixes (FR-SEO-07)", () => {
+  it("keeps the first H1 and demotes the rest; promotes the first titled section when there is none; never touches untitled or level-less sections", async () => {
+    const { headingCommands } = await import("../src/index.ts"); let t = createTheme("H", "h");
+    for (const home of [...t.pages.home]) t = applyCommand(t, { op: "removeSection", page: "home", id: home.id });
+    const add = (type: string, settings: object) => { t = applyCommand(t, { op: "addSection", page: "home", type, settings }); return t.pages.home.at(-1)!.id; };
+    const a = add("hero", { title: "A", titleLevel: 1 }), b = add("hero", { title: "B", titleLevel: 1 }), c = add("cta", { title: "C", titleLevel: 1 }); add("hero", { title: "", titleLevel: 1 }); add("spacer", {});
+    const fix = headingCommands(t, "home", "h1_multiple"); expect(fix.commands.map((x) => x.id)).toEqual([b, c]); expect(fix.commands.every((x) => x.settings.titleLevel === 2)).toBe(true); expect(fix.notes[0]).toMatch(/“B”/); void a;
+    const none = headingCommands(t, "home", "h1_missing"); expect(none.commands).toEqual([]); // already has an H1
+    let u = createTheme("H", "h"); for (const home of [...u.pages.home]) u = applyCommand(u, { op: "removeSection", page: "home", id: home.id });
+    u = applyCommand(u, { op: "addSection", page: "home", type: "features", settings: { title: "Why", titleLevel: 2 } }); u = applyCommand(u, { op: "addSection", page: "home", type: "cta", settings: { title: "Join", titleLevel: 2 } });
+    const up = headingCommands(u, "home", "h1_missing"); expect(up.commands).toHaveLength(1); expect(up.commands[0]).toMatchObject({ id: u.pages.home[0].id, settings: { titleLevel: 1 } });
+    expect(headingCommands(createTheme("E", "e"), "error", "h1_missing").commands).toEqual([]);
+    const { findSectionFor } = await import("../src/index.ts"); expect(findSectionFor(t, "home", "h1_multiple")?.id).toBe(b); expect(findSectionFor(u, "home", "h1_missing")?.id).toBe(u.pages.home[0].id); expect(findSectionFor(t, "home", "h1_missing")).toBeNull();
+  });
+});

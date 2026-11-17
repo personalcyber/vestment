@@ -16,7 +16,7 @@ const PAGES: Record<string, string> = {
   "/tag/news/": html("News Archive Page", null, "News", "All of our news posts."),
 };
 const adminSeen: { m?: string; u?: string; body?: any; auth?: string }[] = []; let srv: Server; let base = "";
-let brokenLink = false; let homeNoOg = false; let siteImages: Record<string, string> = {};
+let twoH1 = false; let brokenLink = false; let homeNoOg = false; let siteImages: Record<string, string> = {};
 let llm: Server; let llmUrl = ""; const llmSeen: any[] = []; let llmReply = '"Grow juicy tomatoes at home with sun, water and a sturdy stake"'; let llmDown = false;
 
 beforeAll(async () => {
@@ -38,6 +38,7 @@ beforeAll(async () => {
     if (url === "/sitemap-tags.xml") return send(200, `<urlset><url><loc>${base}/tag/news/</loc></url></urlset>`, "application/xml");
     if (url === "/robots.txt") return send(200, "Sitemap: x", "text/plain");
     if (url === "/p1/" && brokenLink) return send(200, PAGES["/p1/"].replace("</p>", `<a href="/growing-tomatos-at-home/">old</a> <a href="/zzz-unrelated/">gone</a></p>`));
+    if (url === "/" && twoH1) return send(200, PAGES["/"].replace("</body>", "<h1>Second main heading</h1></body>"));
     if (url === "/" && homeNoOg) return send(200, PAGES["/"].replace(/<meta property="og:image"[^>]*>/, ""));
     if (PAGES[url]) return send(200, PAGES[url]);
     send(404, "nf");
@@ -112,6 +113,20 @@ describe("audit API", () => {
       expect((await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.redirects).toEqual([{ from: "/growing-tomatos-at-home/", to: "/p1/", permanent: true }]);
       expect(adminSeen.some((x) => x.m === "PUT")).toBe(false); // a redirect lives in the theme; nothing was written to Ghost
     } finally { brokenLink = false; }
+  });
+  it("fixes several H1s on a page in the linked theme: one undo step, nothing written to Ghost, and honest when the theme can't explain it", async () => {
+    const { call, site, runAuditNow } = await boot(); const theme = await (await call("POST", "/api/themes", { name: "Site theme", siteId: site.id, template: "blank" })).json(); twoH1 = true;
+    try {
+      const add = (title: string) => call("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "addSection", page: "home", type: "hero", settings: { title, titleLevel: 1 } }] }); await add("First hero"); await add("Second hero");
+      const v = await runAuditNow(); const multi = v.report.issues.find((i: any) => i.code === "h1_multiple" && i.type === "home"); expect(multi).toBeTruthy(); adminSeen.length = 0;
+      const ok = await (await call("POST", `/api/audits/${v.id}/heading-fix`, { issueId: multi.id })).json(); expect(ok.notes[0]).toMatch(/Second hero.*level-2/);
+      const levels = async () => (await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.pages.home.filter((s: any) => s.type === "hero").map((s: any) => [s.settings.title, s.settings.titleLevel]);
+      expect(await levels()).toEqual([["First hero", 1], ["Second hero", 2]]); expect(adminSeen.some((x) => x.m === "PUT")).toBe(false);
+      await call("POST", `/api/themes/${theme.id}/undo`, {}); expect(await levels()).toEqual([["First hero", 1], ["Second hero", 1]]);
+      expect((await call("POST", `/api/audits/${v.id}/heading-fix`, { issueId: v.report.issues.find((i: any) => i.code !== "h1_multiple" && i.code !== "h1_missing").id })).status).toBe(400);
+      await call("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "updateSection", id: (await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.pages.home[1].id, settings: { titleLevel: 2 } }, { op: "updateSection", id: (await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.pages.home[0].id, settings: { titleLevel: 2 } }] });
+      const none = await call("POST", `/api/audits/${v.id}/heading-fix`, { issueId: multi.id }); expect(none.status).toBe(409); // the theme has no extra H1 to demote: the page's own content causes it
+    } finally { twoH1 = false; }
   });
   it("suggestRedirect only answers when the match is convincing", async () => {
     const { suggestRedirect, dice } = await import("../src/audit.ts"); const pg = (path: string, title = "") => ({ url: "https://x" + path, path, type: "post" as const, status: 200, title, h1: "", description: "", excerpt: "" });

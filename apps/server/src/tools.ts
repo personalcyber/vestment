@@ -18,6 +18,8 @@ export interface Services {
   runSpeedTest(siteId: string, strategy: "mobile" | "desktop"): Promise<unknown>;
   listMissingPages(siteId: string): unknown;
   getSiteMenu(siteId: string): Promise<unknown>;
+  getSiteSettings(siteId: string): Promise<unknown>;
+  updateSiteSettings(siteId: string, patch: Record<string, unknown>, by: string): Promise<unknown>;
   addMenuLink(siteId: string, link: { label: string; url: string; secondary?: boolean; dropdown?: boolean }, by: string): Promise<unknown>;
   createPost(siteId: string, p: { title: string; html: string; publish: boolean; tags?: string[] }, by: string): Promise<unknown>;
 }
@@ -84,6 +86,21 @@ export function buildTools(svc: Services): Tool[] {
       schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.getSiteMenu(a.siteId),
     }),
     t({
+      name: "get_site_settings",
+      description: "Read a Ghost site's title, description, accent colour, social handles and announcement bar. (Code injection is never returned.) Read-only.",
+      schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.getSiteSettings(a.siteId),
+    }),
+    t({
+      name: "update_site_settings",
+      description: "Change a Ghost site's live settings right now: title, description, accent colour (#rrggbb), twitter handle, facebook page name, and the announcement bar (text, who sees it, background; empty text turns it off). Only send what should change. Code injection can't be changed this way.",
+      schema: z.object({
+        siteId, title: z.string().max(150).optional(), description: z.string().max(200).optional(), accent_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb").optional(),
+        twitter: z.string().regex(/^(@?[A-Za-z0-9_]{1,15})?$/, "a handle like @name").optional(), facebook: z.string().regex(/^[A-Za-z0-9._-]{0,50}$/, "a page name, not a URL").optional(),
+        announcement: z.object({ text: z.string().max(250), visibility: z.array(z.enum(["visitors", "free_members", "paid_members"])).max(3).default(["visitors"]), background: z.enum(["dark", "light", "accent"]).default("accent") }).optional(),
+      }), readOnly: false, destructive: true,
+      run: (a, by) => { const { siteId: sid, ...patch } = a; return svc.updateSiteSettings(sid, patch, by); },
+    }),
+    t({
       name: "add_menu_link",
       description: "Add one link to a Ghost site's live menu right now (not via a theme deploy). Set dropdown: true to nest it under the link above. Refuses unsafe addresses and duplicates. To change a theme's own managed menu use edit_theme with setMenu instead.",
       schema: z.object({ siteId, label: z.string().min(1).max(58), url: z.string().min(1).max(500), secondary: z.boolean().default(false), dropdown: z.boolean().default(false) }), readOnly: false, destructive: true,
@@ -100,7 +117,7 @@ export function buildTools(svc: Services): Tool[] {
 /** Tools the in-app assistant may use. It edits ONE theme (id bound by the server) and can never deploy or publish. */
 export const ASSISTANT_TOOLS = ["get_theme", "list_section_types", "edit_theme", "undo_theme", "validate_theme"];
 /** Read-only extras offered only when the theme is linked to a site. */
-export const ASSISTANT_SITE_TOOLS = ["run_site_audit", "run_speed_test", "list_missing_pages", "get_site_menu"];
+export const ASSISTANT_SITE_TOOLS = ["run_site_audit", "run_speed_test", "list_missing_pages", "get_site_menu", "get_site_settings"];
 
 /** Same tool, but with the themeId argument removed and forced to `id`, so a model cannot touch another theme. */
 export function bindTheme(tool: Tool, id: string): Tool {

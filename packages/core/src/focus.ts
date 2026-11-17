@@ -1,7 +1,7 @@
 import type { PageType, Section, Theme } from "./model.ts";
 
 /** What an audit issue is about, so the editor can select the element that causes it (FR-SEO-05). */
-export type FocusFind = "placeholder_link" | "img_alt_missing";
+export type FocusFind = "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing";
 export interface FocusHit { id: string; note: string }
 
 const blank = (v: unknown) => typeof v === "string" && (v.trim() === "" || v.trim() === "#");
@@ -26,6 +26,10 @@ const hasMissingAlt = (s: Section) => objects(s.settings).some((o) => Object.key
 
 /** The first section on `page` (then the header and footer, which appear on every page) that causes the issue. */
 export function findSectionFor(theme: Theme, page: PageType, find: FocusFind): FocusHit | null {
+  if (find === "h1_multiple" || find === "h1_missing") {
+    const hc = headingCommands(theme, page, find); const id = hc.commands[0]?.id; if (!id) return null;
+    return { id, note: find === "h1_multiple" ? "Selected an extra main heading (H1). Use its Title level setting." : "Selected the first section with a heading. Set its Title level to H1." };
+  }
   const test = find === "placeholder_link" ? hasPlaceholderLink : hasMissingAlt;
   const hit = [...(theme.pages[page] ?? []), theme.header, theme.footer].find(test);
   if (!hit) return null;
@@ -59,4 +63,14 @@ export function altCommands(theme: Theme, filled: { target: AltTarget; alt: stri
     let cur: any = settings; for (const p of target.path) cur = cur?.[p]; if (cur && typeof cur === "object") cur[target.altKey] = alt;
   }
   return [...bySection].map(([id, settings]) => ({ op: "updateSection" as const, id, settings }));
+}
+
+/** Fix the page's heading levels: exactly one H1 (FR-SEO-07). Only touches sections' own title level, one command each. */
+export function headingCommands(theme: Theme, page: PageType, issue: "h1_missing" | "h1_multiple"): { commands: { op: "updateSection"; id: string; settings: Record<string, unknown> }[]; notes: string[] } {
+  const withLevel = (theme.pages[page] ?? []).filter((s) => typeof s.settings.titleLevel === "number");
+  const titled = (s: Section) => typeof s.settings.title === "string" && s.settings.title.trim() !== "";
+  const h1 = withLevel.filter((s) => s.settings.titleLevel === 1 && titled(s));
+  if (issue === "h1_multiple") { const extra = h1.slice(1); return { commands: extra.map((s) => ({ op: "updateSection" as const, id: s.id, settings: { titleLevel: 2 } })), notes: extra.map((s) => `“${String(s.settings.title).slice(0, 40)}” is now a level-2 heading`) }; }
+  if (h1.length) return { commands: [], notes: [] };
+  const first = withLevel.find(titled); return first ? { commands: [{ op: "updateSection", id: first.id, settings: { titleLevel: 1 } }], notes: [`“${String(first.settings.title).slice(0, 40)}” is now the main (H1) heading`] } : { commands: [], notes: [] };
 }

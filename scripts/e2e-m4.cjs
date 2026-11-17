@@ -39,7 +39,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
   await p.click("button:has-text('✨ Assistant')"); await p.waitForSelector(".assistant");
   await p.fill('.assistant textarea', "Change the headline to Hello from the AI and make it warmer"); await p.keyboard.press("Enter");
-  await p.waitForSelector(".turn.assistant:has-text('Done: new headline')");
+  await p.waitForSelector(".turn.bot:has-text('Done: new headline')");
   await fr.locator(".gb-hero-title", { hasText: "Hello from the AI" }).waitFor(); assert(true, "the assistant's edit appears live in the preview");
   assert((await fr.locator("body").evaluate((el) => getComputedStyle(el.ownerDocument.documentElement).getPropertyValue("--gb-brand").trim())) === "#d9480f", "and it changed the design system too");
   assert((await p.locator(".turn details summary").innerText()).includes("2/2 steps"), "the reply shows what the assistant did");

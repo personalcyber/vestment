@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type Site } from "./api.ts";
 import { Editor } from "./Editor.tsx";
 
-export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" };
+export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
 type Theme = { id: string; siteId: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
 type Template = { id: string; name: string; description: string; tags: string[] };
 export const useToast = () => {
@@ -301,7 +301,8 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
                 {i.fixable && !i.resolved && <input type="checkbox" aria-label={`Select ${CODE_LABEL[i.code] ?? i.code}`} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />}
                 <span className={"sev " + i.severity}>{i.resolved ? "Fixed" : i.severity === "fix" ? "To fix" : "To improve"}</span>
                 <b>{CODE_LABEL[i.code] ?? i.code}</b>
-                {themeFor && !i.resolved && EDITOR_PAGES.includes(i.type) && <button className="link small" onClick={() => onOpen(themeFor.id, { page: i.type, find: i.code === "placeholder_link" || i.code === "img_alt_missing" ? i.code : undefined })}>Show in editor</button>}
+                {themeFor && !i.resolved && (i.code === "h1_missing" || i.code === "h1_multiple") && <button className="link small" onClick={async () => { try { const r = await api.post<{ notes: string[] }>(`/api/audits/${audit!.id}/heading-fix`, { issueId: i.id }); setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((x) => (x.id === i.id ? { ...x, resolved: true } : x)) } } : a); setMsg({ ok: true, text: `${r.notes.join("; ")}. It goes live the next time you deploy “${themeFor.name}”.` }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } }}>Fix in theme</button>}
+                {themeFor && !i.resolved && EDITOR_PAGES.includes(i.type) && <button className="link small" onClick={() => onOpen(themeFor.id, { page: i.type, find: ["placeholder_link", "img_alt_missing", "h1_multiple", "h1_missing"].includes(i.code) ? (i.code as Focus["find"]) : undefined })}>Show in editor</button>}
                 <a className="muted small" href={link(i.url)} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(i.url).pathname; } catch { return i.url; } })()}</a>
               </div>
               <p className="small">{i.message}</p>

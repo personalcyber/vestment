@@ -2,7 +2,8 @@ import { z } from "zod";
 import { inputSchema, toText, type Tool } from "./tools.ts";
 
 export interface LlmConfig { baseUrl: string; model: string; apiKey?: string }
-export interface ChatMsg { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: any[]; tool_call_id?: string; name?: string }
+export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+export interface ChatMsg { role: "system" | "user" | "assistant" | "tool"; content: string | null | ContentPart[]; tool_calls?: any[]; tool_call_id?: string; name?: string }
 export interface StepLog { tool: string; ok: boolean; summary: string }
 
 export class LlmError extends Error {}
