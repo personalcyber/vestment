@@ -19,6 +19,9 @@ const HeroSchema = Common.extend({
   image: z.string().default(""), imageAlt: z.string().default(""),
   align: Align,
   height: z.enum(["small", "medium", "large", "full"]).default("medium"),
+  layout: z.enum(["stacked", "background", "image-left", "image-right"]).default("stacked")
+    .describe("stacked: image under the text. background: image fills the hero behind the text. image-left / image-right: image beside the text (stacks on phones)."),
+  overlay: z.enum(["light", "medium", "strong"]).default("medium").describe("Darkening over a background image so the text stays readable."),
 });
 export const hero: SectionDef<typeof HeroSchema> = {
   type: "hero", label: "Hero", category: "Hero", pages: ["home", "posts", "page"], schema: HeroSchema,
@@ -26,11 +29,22 @@ export const hero: SectionDef<typeof HeroSchema> = {
     const eb = s.eyebrow ? (s.eyebrowLevel ? `<h${s.eyebrowLevel} class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</h${s.eyebrowLevel}>` : `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>`) : "";
     const btns = [s.primaryLabel && button({ label: s.primaryLabel, url: s.primaryUrl, icon: s.primaryIcon, pos: s.primaryIconPos }),
       s.secondaryLabel && button({ label: s.secondaryLabel, url: s.secondaryUrl, ghost: true, icon: s.secondaryIcon, pos: s.secondaryIconPos })].filter(Boolean).join("");
-    const dm = ctx.dims(s.image); const img = s.image ? `<img class="gb-hero-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="${dm?.w ?? 1200}" height="${dm?.h ?? 675}" fetchpriority="high" decoding="async">${ctx.credit(s.image) ? `<p class="gb-credit">${esc(ctx.credit(s.image))}</p>` : ""}` : "";
-    return wrap("hero", s, ctx, `<div class="gb-hero gb-align-${s.align} gb-ht-${s.height}"><div class="gb-hero-copy">${eb}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div></div>${img}</div>`, id);
+    const dm = ctx.dims(s.image); const bg = s.layout === "background";
+    const credit = s.image && ctx.credit(s.image) ? `<p class="gb-credit">${esc(ctx.credit(s.image))}</p>` : "";
+    // A background image is decorative (the text carries the message), so it gets an empty alt; beside the text it keeps its description.
+    const img = s.image ? `<img class="${bg ? "gb-hero-bg" : "gb-hero-img"}" src="${ctx.img(s.image)}" alt="${bg ? "" : esc(s.imageAlt)}" width="${dm?.w ?? 1200}" height="${dm?.h ?? 675}" fetchpriority="high" decoding="async">` : "";
+    const copy = `<div class="gb-hero-copy">${eb}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div></div>`;
+    const inner = bg && s.image ? `${img}<div class="gb-hero-shade"></div>${copy}${credit}` : `${copy}${img}${credit}`;
+    const layout = bg && !s.image ? "stacked" : s.layout; // no picture, nothing to put behind or beside the text
+    return wrap("hero", s, ctx, `<div class="gb-hero gb-hl-${layout} gb-ho-${s.overlay} gb-align-${s.align} gb-ht-${s.height}">${inner}</div>`, id);
   },
   css: `.gb-hero{display:flex;flex-direction:column;gap:2rem;justify-content:center}
 .gb-ht-small{min-height:240px}.gb-ht-medium{min-height:380px}.gb-ht-large{min-height:560px}.gb-ht-full{min-height:calc(100vh - 68px)}
+.gb-hl-background{position:relative;overflow:hidden;color:#fff;background:#111;border-radius:var(--gb-radius);padding:3rem 1.5rem}.gb-hl-background>.gb-hero-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.gb-hero-shade{position:absolute;inset:0;background:rgba(0,0,0,.45)}.gb-ho-medium{--gb-shade:.45}.gb-ho-light .gb-hero-shade{background:rgba(0,0,0,.25)}.gb-ho-strong .gb-hero-shade{background:rgba(0,0,0,.65)}
+.gb-hl-background>.gb-hero-copy,.gb-hl-background>.gb-credit{position:relative}.gb-hl-background .gb-lead,.gb-hl-background .gb-eyebrow,.gb-hl-background .gb-credit{color:#fff}.gb-hl-background .gb-lead{opacity:.92}.gb-hl-background .gb-btn{background:#fff;color:#111;border-color:#fff}.gb-hl-background .gb-btn-ghost{background:transparent;color:#fff}
+.gb-hl-image-left,.gb-hl-image-right{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:center}.gb-hl-image-left .gb-hero-img,.gb-hl-image-right .gb-hero-img{width:100%;height:100%;min-height:16rem;max-height:34rem;object-fit:cover}.gb-hl-image-left .gb-hero-img{order:-1}
+.gb-hl-image-left .gb-hero-copy,.gb-hl-image-right .gb-hero-copy{text-align:start}.gb-hl-image-left .gb-lead,.gb-hl-image-right .gb-lead{margin-inline:0}.gb-hl-image-left .gb-btn-row,.gb-hl-image-right .gb-btn-row{justify-content:flex-start}.gb-hl-image-left .gb-credit,.gb-hl-image-right .gb-credit{grid-column:1/-1}
+@media(max-width:720px){.gb-hl-image-left,.gb-hl-image-right{grid-template-columns:1fr;gap:1.5rem}.gb-hl-image-left .gb-hero-img{order:0}.gb-hl-background{padding:2rem 1rem}}
 `,
 };
 

@@ -2,7 +2,10 @@
 const { chromium } = require("playwright");
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok - " + m); };
 (async () => {
-  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  const b = await chromium.launch(); const ctx0 = await b.newContext({ viewport: { width: 1400, height: 900 } });
+  // Plain-http LAN addresses are not secure contexts: crypto.randomUUID does not exist there. Adding a section must still work.
+  await ctx0.addInitScript(() => { Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined, configurable: true }); });
+  const p = await ctx0.newPage();
   try {
     await p.goto("http://127.0.0.1:4747/");
     await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account");
@@ -14,7 +17,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.click("summary:has-text('Add section')");
     const heads = (await p.locator(".add-group > summary").allInnerTexts()).map((h) => h.replace(/\s*\d+$/, ""));
     assert(heads[0].toLowerCase() === "hero" && heads.map((h) => h.toLowerCase()).includes("events"), "library is grouped, Hero first: " + heads.join(", "));
-    const groups = await p.locator(".add-group").evaluateAll((els) => els.map((el) => [...el.querySelectorAll(":scope > button")].map((b) => b.textContent)));
+    const groups = await p.locator(".add-group").evaluateAll((els) => els.map((el) => [...el.querySelectorAll(".add-row > button:first-child")].map((b) => b.textContent)));
     assert(groups.every((g) => g.join("|") === [...g].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })).join("|")), "each group is sorted alphabetically");
     assert((await p.locator(".add-hint").innerText()).includes("at the end"), "with nothing selected the hint says at the end");
     await p.click(".add-group:has(> summary:text-matches('^Info')) > summary"); await p.waitForTimeout(200);
@@ -35,6 +38,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.dblclick(".add button:text-is('Stats')"); await p.waitForTimeout(900);
     const after2 = await rows();
     assert(/Stats/.test(after2[2]), "the new section becomes the selection, so the next one goes below it: " + after2.join(" / "));
+    const n = (await rows()).length; await p.click(".add-row:has(button:text-is('Spacer')) .add-plus").catch(() => p.click(".add-row .add-plus >> nth=0")); await p.waitForTimeout(900);
+    assert((await rows()).length === n + 1, "the + button adds with a single click (for touch screens)");
     console.log("E2E-M28 PASS");
   } catch (e) { console.log("E2E-M28 FAIL " + e.message); process.exitCode = 1; } finally { await b.close(); }
 })();

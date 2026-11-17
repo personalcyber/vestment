@@ -2,14 +2,14 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { DateStr, fmt, head, initials, lvl } from "./kit.ts";
+import { DateStr, fmt, head, initials, lvl, CardImg, ciClass } from "./kit.ts";
 
 const avatar = (ctx: any, src: string, name: string, cls: string) => (src ? `<img class="${cls}" src="${ctx.img(src)}" alt="" width="64" height="64" loading="lazy">` : `<span class="${cls} gb-ph" aria-hidden="true">${esc(initials(name))}</span>`);
 const AV_CSS = `.gb-ph{display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-weight:700}`;
 
 // ---- Member spotlight ----
 const MemberSchema = Common.extend({
-  title: z.string().default("Meet our members"), titleLevel: lvl.default(2),
+  title: z.string().default("Meet our members"), titleLevel: lvl.default(2), cardImage: CardImg,
   items: z.array(z.object({ photo: z.string().default(""), name: z.string(), role: z.string().max(80).default(""), quote: z.string().max(300).default(""), link: z.string().default("") })).min(1).max(12)
     .default([{ photo: "", name: "Jo Martin", role: "Member since 2021", quote: "I found my people here.", link: "" }, { photo: "", name: "Kai Chen", role: "Volunteer", quote: "Come for the events, stay for the friends.", link: "" }]),
 });
@@ -17,7 +17,7 @@ export const memberSpotlight: SectionDef<typeof MemberSchema> = {
   type: "member-spotlight", label: "Member spotlight", category: "Community", pages: ["*"], schema: MemberSchema,
   render(s, ctx, id) {
     const li = s.items.map((m) => `<li class="gb-card gb-mem">${avatar(ctx, m.photo, m.name, "gb-mem-img")}<p class="gb-mem-name"><b>${m.link ? `<a href="${url(m.link)}">${esc(m.name)}</a>` : esc(m.name)}</b>${m.role ? `<br><span class="gb-muted">${esc(m.role)}</span>` : ""}</p>${m.quote ? `<blockquote class="gb-mem-quote">${esc(m.quote)}</blockquote>` : ""}</li>`).join("");
-    return wrap("member-spotlight", s, ctx, `${head(s, ctx)}<ul class="gb-mems">${li}</ul>`, id);
+    return wrap("member-spotlight", s, ctx, `${head(s, ctx)}<ul class="gb-mems ${ciClass(s, ctx)}">${li}</ul>`, id);
   },
   css: `${AV_CSS}.gb-mems{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-mem{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem}.gb-mem-img{width:72px;height:72px;border-radius:50%;object-fit:cover;font-size:1.4rem}.gb-mem-name{margin:0}.gb-mem-name a{color:var(--gb-text);text-decoration:none}.gb-mem-quote{margin:0;font-style:italic}`,
 };

@@ -34,6 +34,8 @@ export const DesignSystem = z.object({
   radius: z.number().min(0).max(48).default(10),
   spacing: z.enum(["compact", "normal", "relaxed"]).default("normal"),
   shadow: z.enum(["none", "soft", "strong"]).default("soft"),
+  /** Where the picture sits on post cards (feed, related, tagged): above the text, beside it, or filling the card behind the text. Sections can override it. */
+  cardImage: z.enum(["top", "left", "right", "cover"]).default("top"),
   button: z.object({
     size: z.enum(["sm", "md", "lg"]).default("md"),
     weight: z.number().min(400).max(800).default(600),
@@ -131,5 +133,5 @@ export const DEFAULT_STRINGS: Record<string, string> = {
   "Page not found": "Page not found", "Back to home": "Back to home",
   "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By",
   "Load more": "Load more", "Copy": "Copy", "Copied": "Copied", "Share": "Share",
-  "Close": "Close", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer", "On this page": "On this page", "Show submenu": "Show submenu", "No upcoming events": "No upcoming events", "Days": "Days", "Hours": "Hours", "Minutes": "Minutes", "Seconds": "Seconds", "Filter": "Filter", "No matches": "No matches", "Sold out": "Sold out", "New": "New", "Important": "Important", "Today": "Today", "Thanks": "Thanks", "Operational": "Operational", "Degraded": "Degraded", "Outage": "Outage", "Maintenance": "Maintenance",
+  "Close": "Close", "Previous slide": "Previous slide", "Next slide": "Next slide", "Pause slideshow": "Pause slideshow", "Play slideshow": "Play slideshow", "Go to slide": "Go to slide", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer", "On this page": "On this page", "Show submenu": "Show submenu", "No upcoming events": "No upcoming events", "Days": "Days", "Hours": "Hours", "Minutes": "Minutes", "Seconds": "Seconds", "Filter": "Filter", "No matches": "No matches", "Sold out": "Sold out", "New": "New", "Important": "Important", "Today": "Today", "Thanks": "Thanks", "Operational": "Operational", "Degraded": "Degraded", "Outage": "Outage", "Maintenance": "Maintenance",
 };

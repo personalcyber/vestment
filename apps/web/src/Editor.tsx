@@ -139,9 +139,10 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   })();
 
   const pageOf = (id: string) => Object.keys(t.pages).find((p) => (t.pages as Record<string, Section[]>)[p].some((x) => x.id === id));
-  const newId = () => "s_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  // crypto.randomUUID only exists on https or localhost; the editor is often opened over plain http on a LAN address, so use getRandomValues (available everywhere).
+  const newId = () => "s_" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0")).join("");
   const insertAt = async (type: string, settings: Record<string, unknown> | undefined, index?: number) => {
-    const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) setSel({ kind: "section", id });
+    const id = newId(); if (await send([{ op: "addSection", page, type, settings, index, id }])) { setSel({ kind: "section", id }); toast.ok(`Added ${meta.find((m) => m.type === type)?.label ?? type}`); }
   };
   // A library entry is added by a double-click, however the browser reports it (a dblclick event, or a second click with detail >= 2), or by Enter/Space (detail 0). Only one add per gesture.
   const addClick = (e: React.MouseEvent, type: string, settings: Record<string, unknown> | undefined, dbl = false) => {
@@ -265,12 +266,12 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           {!sharedHere && <details className="add"><summary>+ Add section</summary>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
-            <p className="muted small add-hint">Double-click to add {addAt.label}.</p>
+            <p className="muted small add-hint">Double-click (or tap +) to add {addAt.label}.</p>
             {(() => { const groups = libraryGroups(addable); return <>
               <p className="small add-all"><button className="link" onClick={() => setClosedGroups(new Set(groups.map(([c]) => c)))}>Collapse all</button> · <button className="link" onClick={() => setClosedGroups(new Set())}>Expand all</button></p>
               {groups.map(([cat, items]) => <details key={cat} className="add-group" open={!closedGroups.has(cat)} onToggle={(e) => { const open = (e.currentTarget as HTMLDetailsElement).open; setClosedGroups((prev) => { if (open !== prev.has(cat)) return prev; const n = new Set(prev); if (open) n.delete(cat); else n.add(cat); return n; }); }}>
                 <summary className="muted small">{cat} <span className="count">{items.length}</span></summary>
-                {items.map((m) => <button key={m.type} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</button>)}
+                {items.map((m) => <div key={m.type} className="add-row"><button title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</button><button className="add-plus" aria-label={`Add ${m.label} ${addAt.label}`} title={`Add ${addAt.label}`} onClick={() => insertAt(m.type, undefined, addAt.index)}>+</button></div>)}
               </details>)}
             </>; })()}
           </details>}
@@ -492,7 +493,7 @@ function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<
         {(() => { const w = contrastWarnings(design as any); return w.length ? <div className="contrast-warn" role="status"><b>Hard to read for some visitors</b><ul>{w.map((x) => <li key={x.id}>{x.message}</li>)}</ul><p className="hint">Darken the text or muted colour, or lighten the background. 4.5:1 is the WCAG AA minimum for normal text.</p></div> : null; })()}</details>
       <details open><summary>Shape & spacing</summary>
         <label>Corner radius ({design.radius}px)<input type="range" min={0} max={32} value={design.radius} onChange={(e) => onChange({ radius: Number(e.target.value) })} /></label>
-        <label>Spacing {sel("spacing", ["compact", "normal", "relaxed"])}</label><label>Shadow {sel("shadow", ["none", "soft", "strong"])}</label></details>
+        <label>Spacing {sel("spacing", ["compact", "normal", "relaxed"])}</label><label>Shadow {sel("shadow", ["none", "soft", "strong"])}</label><label>Card image {sel("cardImage", ["top", "left", "right", "cover"])}</label></details>
       <details><summary>Fonts</summary>
         <label>Heading<input defaultValue={design.fontHeading} onBlur={(e) => onChange({ fontHeading: e.target.value })} /></label>
         <label>Body<input defaultValue={design.fontBody} onBlur={(e) => onChange({ fontBody: e.target.value })} /></label>
