@@ -52,11 +52,11 @@ export const comments: SectionDef<typeof CommentsSchema> = {
 };
 
 // ---- Authors grid ----
-const AuthorsSchema = Common.extend({ title: z.string().default("Our writers"), titleLevel: lvl.default(2), limit: z.number().int().min(1).max(24).default(8) });
+const AuthorsSchema = Common.extend({ title: z.string().default("Our writers"), titleLevel: lvl.default(2), limit: z.number().int().min(1).max(24).default(8), cardImage: CardImg });
 export const authorsGrid: SectionDef<typeof AuthorsSchema> = {
   type: "authors-grid", label: "Authors", category: "Blog", pages: ["*"], schema: AuthorsSchema,
   render(s, ctx, id) {
-    return wrap("authors-grid", s, ctx, `${head(s, ctx)}{{#get "authors" limit="${s.limit}" include="count.posts"}}<ul class="gb-au">{{#foreach authors}}<li class="gb-card"><a class="gb-au-link" href="{{url}}">{{#if profile_image}}<img class="gb-au-img" src="{{profile_image}}" alt="" loading="lazy">{{/if}}<b>{{name}}</b>{{#if count.posts}}<span class="gb-muted">{{plural count.posts empty="" singular="% post" plural="% posts"}}</span>{{/if}}</a></li>{{/foreach}}</ul>{{/get}}`, id);
+    return wrap("authors-grid", s, ctx, `${head(s, ctx)}{{#get "authors" limit="${s.limit}" include="count.posts"}}<ul class="gb-au ${ciClass(s, ctx)}">{{#foreach authors}}<li class="gb-card"><a class="gb-au-link" href="{{url}}">{{#if profile_image}}<img class="gb-au-img" src="{{profile_image}}" alt="" loading="lazy">{{/if}}<b>{{name}}</b>{{#if count.posts}}<span class="gb-muted">{{plural count.posts empty="" singular="% post" plural="% posts"}}</span>{{/if}}</a></li>{{/foreach}}</ul>{{/get}}`, id);
   },
   css: `.gb-au{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}.gb-au-link{display:flex;flex-direction:column;align-items:center;gap:.4rem;text-align:center;color:inherit;text-decoration:none}.gb-au-img{width:88px;height:88px;border-radius:50%;object-fit:cover}.gb-au-link:hover b{color:var(--gb-link)}`,
 };

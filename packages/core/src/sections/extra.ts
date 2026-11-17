@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
+import { CardImg, ciClass } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
@@ -43,15 +44,15 @@ export const image: SectionDef<typeof ImageSchema> = {
 
 // ---- Link cards ----
 const CardsSchema = Common.extend({
-  title: z.string().default("Start here"), titleLevel: lvl.default(2), columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
+  title: z.string().default("Start here"), titleLevel: lvl.default(2), columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3), cardImage: CardImg,
   items: z.array(z.object({ image: z.string().default(""), title: z.string(), text: z.string().default(""), link: z.string().default("") })).min(1).max(12)
     .default([{ image: "", title: "Guides", text: "Step-by-step help.", link: "/guides/" }, { image: "", title: "Stories", text: "Longer reads.", link: "/stories/" }, { image: "", title: "Notes", text: "Quick thoughts.", link: "/notes/" }]),
 });
 export const cards: SectionDef<typeof CardsSchema> = {
   type: "cards", label: "Link cards", category: "Content", pages: ["*"], schema: CardsSchema,
   render(s, ctx, id) {
-    const li = s.items.map((i) => { const inner = `${i.image ? `<img class="gb-lc-img" src="${ctx.img(i.image)}" alt="" loading="lazy">` : ""}<span class="gb-lc-body"><b class="gb-lc-title">${esc(i.title)}</b>${i.text ? `<span class="gb-muted">${esc(i.text)}</span>` : ""}</span>`; return `<li class="gb-card gb-lc">${i.link ? `<a class="gb-lc-link" href="${url(i.link)}">${inner}</a>` : inner}</li>`; }).join("");
-    return wrap("cards", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-lc-grid gb-lc-${s.columns}">${li}</ul>`, id);
+    const li = s.items.map((i) => { const inner = `${i.image ? `<img class="gb-lc-img" src="${ctx.img(i.image)}" alt="" loading="lazy">` : ""}<span class="gb-lc-body"><b class="gb-lc-title">${esc(i.title)}</b>${i.text ? `<span class="gb-muted">${esc(i.text)}</span>` : ""}</span>`; return `<li class="gb-card gb-lc">${i.link ? `<a class="gb-lc-link" href="${url(i.link)}">${inner}</a>` : `<span class="gb-lc-link">${inner}</span>`}</li>`; }).join("");
+    return wrap("cards", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-lc-grid gb-lc-${s.columns} ${ciClass(s, ctx)}">${li}</ul>`, id);
   },
   css: `.gb-lc-grid{list-style:none;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-lc-3{grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-lc-2{grid-template-columns:repeat(auto-fit,minmax(20rem,1fr))}.gb-lc-4{grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
 .gb-lc{padding:0;overflow:hidden}.gb-lc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-lc-link:hover .gb-lc-title{color:var(--gb-link)}.gb-lc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-lc-body{display:flex;flex-direction:column;gap:.3rem;padding:1.1rem 1.25rem}`,

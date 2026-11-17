@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField, iconSvg } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, CardImg, ciClass } from "./kit.ts";
 import { ICONS } from "../icons.ts";
 
 const stars = (n: number) => `<span class="gb-rstars" role="img" aria-label="${n.toFixed(1)} / 5" style="--gb-fill:${Math.round((Math.max(0, Math.min(5, n)) / 5) * 100)}%">★★★★★</span>`;
@@ -10,15 +10,15 @@ const STARS_CSS = `.gb-rstars{display:inline-block;letter-spacing:.1em;backgroun
 
 // ---- Product grid ----
 const GridSchema = Common.extend({
-  title: z.string().default("Shop"), titleLevel: lvl.default(2), buttonLabel: z.string().default("View"),
+  title: z.string().default("Shop"), titleLevel: lvl.default(2), buttonLabel: z.string().default("View"), cardImage: CardImg,
   items: z.array(z.object({ image: z.string().default(""), name: z.string(), price: z.string().max(20).default(""), badge: z.string().max(20).default(""), url: z.string().default("") })).min(1).max(24)
     .default([{ image: "", name: "Notebook", price: "$12", badge: "New", url: "" }, { image: "", name: "Tote bag", price: "$18", badge: "", url: "" }, { image: "", name: "Mug", price: "$14", badge: "", url: "" }]),
 });
 export const productGrid: SectionDef<typeof GridSchema> = {
   type: "product-grid", label: "Product grid", category: "Commerce", pages: ["*"], schema: GridSchema,
   render(s, ctx, id) {
-    const li = s.items.map((p) => { const d = ctx.dims(p.image); const inner = `<span class="gb-pg-media">${p.image ? `<img class="gb-pg-img" src="${ctx.img(p.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : `<span class="gb-pg-img gb-pg-ph"></span>`}${p.badge ? `<span class="gb-badge gb-pg-badge">${esc(p.badge)}</span>` : ""}</span><span class="gb-pg-body"><b class="gb-pg-name">${esc(p.name)}</b>${p.price ? `<span class="gb-pg-price">${esc(p.price)}</span>` : ""}</span>`; return `<li class="gb-card gb-pg">${p.url ? `<a class="gb-pg-link" href="${url(p.url)}">${inner}</a>` : inner}</li>`; }).join("");
-    return wrap("product-grid", s, ctx, `${head(s, ctx)}<ul class="gb-pgs">${li}</ul>`, id);
+    const li = s.items.map((p) => { const d = ctx.dims(p.image); const inner = `<span class="gb-pg-media">${p.image ? `<img class="gb-pg-img" src="${ctx.img(p.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : `<span class="gb-pg-img gb-pg-ph"></span>`}${p.badge ? `<span class="gb-badge gb-pg-badge">${esc(p.badge)}</span>` : ""}</span><span class="gb-pg-body"><b class="gb-pg-name">${esc(p.name)}</b>${p.price ? `<span class="gb-pg-price">${esc(p.price)}</span>` : ""}</span>`; return `<li class="gb-card gb-pg">${p.url ? `<a class="gb-pg-link" href="${url(p.url)}">${inner}</a>` : `<span class="gb-pg-link">${inner}</span>`}</li>`; }).join("");
+    return wrap("product-grid", s, ctx, `${head(s, ctx)}<ul class="gb-pgs ${ciClass(s, ctx)}">${li}</ul>`, id);
   },
   css: `.gb-pgs{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}.gb-pg{padding:0;overflow:hidden}.gb-pg-link{display:block;color:inherit;text-decoration:none}.gb-pg-link:hover .gb-pg-name{color:var(--gb-link)}.gb-pg-media{position:relative;display:block}.gb-pg-img{display:block;width:100%;aspect-ratio:1;object-fit:cover}.gb-pg-ph{background:var(--gb-surface)}.gb-pg-badge{position:absolute;top:.6rem;inset-inline-start:.6rem}.gb-pg-body{display:flex;justify-content:space-between;gap:.75rem;padding:.9rem 1.1rem}.gb-pg-price{font-weight:700}`,
 };

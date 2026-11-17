@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
+import { CardImg, ciClass } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const head = (s: any, ctx: any, align = "center") => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-${align}"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
@@ -23,7 +24,7 @@ export const split: SectionDef<typeof SplitSchema> = {
 };
 
 const TeamSchema = Common.extend({
-  title: z.string().default("Meet the team"), titleLevel: lvl.default(2),
+  title: z.string().default("Meet the team"), titleLevel: lvl.default(2), cardImage: CardImg,
   items: z.array(z.object({ name: z.string(), role: z.string().default(""), photo: z.string().default(""), bio: z.string().default("") })).max(12)
     .default([{ name: "Alex Rivera", role: "Editor", photo: "", bio: "" }, { name: "Sam Lee", role: "Designer", photo: "", bio: "" }, { name: "Priya N.", role: "Writer", photo: "", bio: "" }]),
 });
@@ -31,7 +32,7 @@ export const team: SectionDef<typeof TeamSchema> = {
   type: "team", label: "Team", category: "Community", pages: ["*"], schema: TeamSchema,
   render(s, ctx, id) {
     const items = s.items.map((i) => `<li class="gb-card gb-member">${i.photo ? `<img src="${ctx.img(i.photo)}" alt="${esc(i.name)}" width="96" height="96" loading="lazy">` : `<span class="gb-initial" aria-hidden="true">${esc(i.name.slice(0, 1))}</span>`}<h3>${esc(i.name)}</h3>${i.role ? `<p class="gb-muted">${esc(i.role)}</p>` : ""}${i.bio ? `<p>${esc(i.bio)}</p>` : ""}</li>`).join("");
-    return wrap("team", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${Math.min(4, Math.max(2, s.items.length))}">${items}</ul>`, id);
+    return wrap("team", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${Math.min(4, Math.max(2, s.items.length))} ${ciClass(s, ctx)}">${items}</ul>`, id);
   },
   css: `.gb-member{text-align:center}.gb-member img,.gb-initial{width:96px;height:96px;border-radius:50%;object-fit:cover;display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-size:2rem;font-weight:700}.gb-member h3{margin:.75rem 0 .1rem}.gb-member p{margin:.2rem 0}`,
 };

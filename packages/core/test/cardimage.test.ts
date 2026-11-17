@@ -22,6 +22,17 @@ describe("card image position", () => {
     let t = createFromTemplate("blank", "T", "t"); t = applyCommand(t, { op: "addSection", page: "post", type: "related-posts", settings: { cardImage: "left" } });
     expect(String(buildTheme(t).files.get("post.hbs"))).toContain("gb-ci-left");
   });
+  it("link cards, products, team, members and authors take the same setting", () => {
+    for (const type of ["cards", "product-grid", "team", "member-spotlight", "authors-grid"]) {
+      expect(build(type, {}).html, type).toContain("gb-ci-top");
+      expect(build(type, {}, { cardImage: "left" }).html, type).toContain("gb-ci-left");
+      expect(build(type, { cardImage: "cover" }, { cardImage: "left" }).html, type).toContain("gb-ci-cover");
+    }
+  });
+  it("an item without a link still gets the layout wrapper", () => {
+    const { html } = build("product-grid", { items: [{ image: "", name: "Mug", price: "$1", badge: "", url: "" }] });
+    expect(html).toContain('<span class="gb-pg-link">');
+  });
   it("ships rules for every position, using logical properties", () => {
     const { css } = build("post-feed", {});
     for (const v of ["top", "left", "right", "cover"]) expect(css).toContain(`.gb-ci-${v} `);
