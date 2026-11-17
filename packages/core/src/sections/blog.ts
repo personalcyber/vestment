@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap } from "./helpers.ts";
+import { wrap, iconSvg } from "./helpers.ts";
 import { tagPill, CardImg, ciClass, FeaturedOnly, TagFilter, AuthorFilter, postFilter } from "./kit.ts";
 import { esc } from "../util.ts";
 
@@ -44,13 +44,15 @@ const PostHeaderSchema = Common.extend({
   showTags: z.boolean().default(true), showAuthor: z.boolean().default(true), showImage: z.boolean().default(true),
   align: z.enum(["left", "center"]).default("left"),
   breadcrumbs: z.boolean().default(true),
+  tagStyle: z.enum(["eyebrow", "pill"]).default("eyebrow").describe("eyebrow: small coloured text. pill: a rounded label painted in the tag's own colour from Ghost's tag settings."),
+  tagIcon: z.boolean().default(false).describe("Show the tag's picture (set in Ghost) as a small round icon beside its name."),
 });
 export const postHeader: SectionDef<typeof PostHeaderSchema> = {
   type: "post-header", label: "Post header", category: "Post", pages: ["post", "page"], schema: PostHeaderSchema,
   render(s, ctx, id) {
     const inner = `<header class="gb-post-header gb-align-${s.align}">
 ${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></nav>` : ""}
-${s.showTags ? `{{#primary_tag}}<a class="gb-eyebrow" href="{{url}}">{{name}}</a>{{/primary_tag}}` : ""}
+${s.showTags ? (s.tagStyle === "pill" ? `<p class="gb-ph-tag">${tagPill(s.tagIcon)}</p>` : `{{#primary_tag}}<a class="gb-eyebrow gb-ph-eb${s.tagIcon ? " gb-ph-eb-i" : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagIcon ? `{{#if feature_image}}<img class="gb-ph-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/primary_tag}}`) : ""}
 <h1 class="gb-hero-title">{{title}}</h1>
 <p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} <a href="{{url}}">{{name}}</a>{{/primary_author}} · ` : ""}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>{{#if reading_time}} · {{reading_time}}{{/if}}</p>
 ${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" width="1200" height="675" fetchpriority="high">{{/if}}` : ""}
@@ -59,7 +61,7 @@ ${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" src="{{feature_im
     const body = ctx.page === "page" ? `{{#if @page.show_title_and_feature_image}}${inner}{{/if}}` : inner;
     return wrap("post-header", s, ctx, `{{#post}}${body}{{/post}}`, id);
   },
-  css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-left .gb-eyebrow{display:block}`,
+  css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-left .gb-eyebrow{display:block}.gb-ph-tag{margin:0 0 .75rem}.gb-align-left .gb-eyebrow.gb-ph-eb,.gb-ph-eb{display:inline-flex;align-items:center;gap:.4rem;color:var(--gb-link)}.gb-ph-eb::before{content:"";flex:none;width:.55rem;height:.55rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand))}.gb-ph-eb-i::before{display:none}.gb-ph-ico{width:20px;height:20px;border-radius:50%;object-fit:cover}`,
 };
 
 /** Prose + code-block styles, shared by every section that renders a post body (identical text is emitted once). */
@@ -101,18 +103,37 @@ export const postContent: SectionDef<typeof PostContentSchema> = {
   css: PROSE_CSS,
 };
 
-const ArchiveHeaderSchema = Common.extend({ align: z.enum(["left", "center"]).default("left"), showCount: z.boolean().default(true) });
+const ArchiveHeaderSchema = Common.extend({
+  align: z.enum(["left", "center"]).default("left"), showCount: z.boolean().default(true),
+  /** Tag pages: the colour and picture set on the tag in Ghost. */
+  tagAccent: z.enum(["none", "bar", "tint"]).default("bar").describe("Tag pages: paint the header with the tag's own colour. bar: a coloured edge. tint: a soft coloured background."),
+  tagImage: z.enum(["none", "icon", "cover"]).default("icon").describe("Tag pages: the tag's picture from Ghost. icon: a small round picture beside the name. cover: a wide banner above."),
+  /** Author pages: the details set on the author in Ghost. */
+  authorCover: z.boolean().default(true).describe("Author pages: the cover photo above the author."),
+  authorLocation: z.boolean().default(true).describe("Author pages: where the author is."),
+  authorWebsite: z.boolean().default(true), authorSocial: z.boolean().default(true).describe("Author pages: X and Facebook links."),
+});
 export const archiveHeader: SectionDef<typeof ArchiveHeaderSchema> = {
   type: "archive-header", label: "Tag / author header", category: "Blog", pages: ["tag", "author"], schema: ArchiveHeaderSchema,
   render(s, ctx, id) {
     const count = s.showCount ? ` <span class="gb-meta">{{plural pagination.total empty="No posts" singular="% post" plural="% posts"}}</span>` : "";
-    const tag = `{{#tag}}<h1 class="gb-hero-title">{{name}}</h1>{{#if description}}<p class="gb-lead">{{description}}</p>{{/if}}{{/tag}}`;
-    const author = `{{#author}}{{#if profile_image}}<img class="gb-avatar" src="{{profile_image}}" alt="{{name}}" width="96" height="96">{{/if}}<h1 class="gb-hero-title">{{name}}</h1>{{#if bio}}<p class="gb-lead">{{bio}}</p>{{/if}}{{/author}}`;
+    const tag = `{{#tag}}<div class="gb-ah-tag gb-aha-${s.tagAccent}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagImage === "cover" ? `{{#if feature_image}}<img class="gb-ah-cover" src="{{feature_image}}" alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">${s.tagImage === "icon" ? `{{#if feature_image}}<img class="gb-ah-icon" src="{{feature_image}}" alt="" width="64" height="64" loading="lazy">{{/if}}` : ""}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if description}}<p class="gb-lead">{{description}}</p>{{/if}}</div></div></div>{{/tag}}`;
+    const facts = [
+      s.authorLocation ? `{{#if location}}<li class="gb-ah-fact">${iconSvg("map-pin")}<span>{{location}}</span></li>{{/if}}` : "",
+      s.authorWebsite ? `{{#if website}}<li class="gb-ah-fact">${iconSvg("globe")}<a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}` : "",
+      s.authorSocial ? `{{#if twitter}}<li class="gb-ah-fact">${iconSvg("twitter")}<a href="{{twitter_url}}" rel="me noopener" target="_blank">{{twitter}}</a></li>{{/if}}{{#if facebook}}<li class="gb-ah-fact">${iconSvg("facebook")}<a href="{{facebook_url}}" rel="me noopener" target="_blank">Facebook</a></li>{{/if}}` : "",
+    ].join("");
+    const author = `{{#author}}${s.authorCover ? `{{#if cover_image}}<img class="gb-ah-cover" src="{{cover_image}}" alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">{{#if profile_image}}<img class="gb-avatar" src="{{profile_image}}" alt="{{name}}" width="96" height="96" loading="lazy">{{/if}}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if bio}}<p class="gb-lead">{{bio}}</p>{{/if}}${facts ? `<ul class="gb-ah-facts">${facts}</ul>` : ""}</div></div>{{/author}}`;
     // {{#author}} is only valid in author.hbs and {{#tag}} in tag.hbs, so emit per-page markup.
     const body = ctx.page === "author" ? author : ctx.page === "tag" ? tag : "";
     return wrap("archive-header", s, ctx, `<header class="gb-archive-header gb-align-${s.align}">${body}${count}</header>`, id);
   },
-  css: `.gb-archive-header{padding:2rem 0}.gb-avatar{border-radius:50%;width:96px;height:96px;object-fit:cover}`,
+  css: `.gb-archive-header{padding:2rem 0}.gb-avatar{border-radius:50%;width:96px;height:96px;object-fit:cover;flex:none}
+.gb-ah-tag{min-width:0}.gb-ah-row{display:flex;gap:1.25rem;align-items:center}.gb-align-center .gb-ah-row{flex-direction:column;text-align:center}.gb-ah-row .gb-hero-title{margin-block-start:0}
+.gb-ah-cover{display:block;width:100%;aspect-ratio:3/1;object-fit:cover;border-radius:var(--gb-radius);margin-block-end:1.25rem}
+.gb-ah-icon{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none;border:2px solid var(--gb-tag,var(--gb-line))}
+.gb-aha-none{padding:0}.gb-aha-bar{padding-inline-start:1.25rem;border-inline-start:6px solid var(--gb-tag,var(--gb-brand))}.gb-aha-tint{padding:1.5rem;border-radius:var(--gb-radius);background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 14%,transparent);border:1px solid color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 40%,transparent)}
+.gb-ah-facts{list-style:none;margin:.75rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;color:var(--gb-muted);font-size:.95rem}.gb-align-center .gb-ah-facts{justify-content:center}.gb-ah-fact{display:inline-flex;align-items:center;gap:.4rem}.gb-ah-fact a{color:var(--gb-link);overflow-wrap:anywhere}.gb-ah-fact .gb-ico{width:1.1em;height:1.1em}`,
 };
 
 const NotFoundSchema = Common.extend({ title: z.string().default("Page not found"), text: z.string().default("The page you're looking for doesn't exist.") });
