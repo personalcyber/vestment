@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-export interface GhostConn { url: string; adminKey: string }
+export interface GhostConn { url: string; adminKey: string; /** Optional staff access token (<id>:<secret>): Ghost reserves some endpoints (settings, routes, redirects) for staff users and refuses Admin API keys there. */ staffToken?: string }
 const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
 /** Ghost Admin API JWT (HS256, 5 min, aud /admin/). Key format "<id>:<hexsecret>". */
@@ -26,16 +26,18 @@ export class GhostError extends Error {
   constructor(msg: string, public status: number) { super(msg); }
 }
 
+const NEEDS_STAFF = "Ghost only lets a staff access token do this, not the Admin API key. Add this site's staff access token (Ghost Admin → your profile → Staff access token) in the editor under the site's settings";
 async function call(c: GhostConn, path: string, init: RequestInit = {}): Promise<any> {
-  const res = await fetch(`${c.url}/ghost/api/admin${path}`, {
-    ...init, redirect: "manual",
-    headers: { Authorization: `Ghost ${adminJwt(c.adminKey)}`, "Accept-Version": "v5.0", ...(init.headers ?? {}) },
-  });
+  const send = (auth: string) => fetch(`${c.url}/ghost/api/admin${path}`, { ...init, redirect: "manual", headers: { Authorization: `Ghost ${auth}`, "Accept-Version": "v5.0", ...(init.headers ?? {}) } });
+  let res = await send(adminJwt(c.adminKey));
+  // Some endpoints refuse API keys outright (403); retry once as the staff user if we have a staff token.
+  if (res.status === 403 && c.staffToken) res = await send(staffAuth(c.staffToken));
   const text = await res.text();
   let json: any; try { json = text ? JSON.parse(text) : {}; } catch { json = {}; }
   if (!res.ok) {
     const m = json?.errors?.[0]; // surface Ghost's own refusal reason (FR-DP-03)
-    throw new GhostError(m ? `${m.message}${m.context ? `: ${m.context}` : ""}` : `Ghost responded ${res.status}`, res.status);
+    const msg = m ? `${m.message}${m.context ? `: ${m.context}` : ""}` : `Ghost responded ${res.status}`;
+    throw new GhostError(res.status === 403 && /API tokens do not have permission/i.test(msg) && !c.staffToken ? `${msg}. ${NEEDS_STAFF}.` : msg, res.status);
   }
   return json;
 }
@@ -92,6 +94,9 @@ export const ghost = {
       return res.json().catch(() => ({}));
     }
   },
+  /** Set the active theme's custom settings (e.g. brand_color). Ghost keeps the value stored from the first install and ignores a changed theme default, so a redeploy must write it. Staff-only on Ghost 6. */
+  putThemeSettings: (c: GhostConn, settings: Record<string, string>) =>
+    call(c, "/custom_theme_settings/", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ custom_theme_settings: Object.entries(settings).map(([key, value]) => ({ key, value })) }) }),
   uploadRedirects(c: GhostConn, json: string) {
     const fd = new FormData();
     fd.append("redirects", new Blob([json], { type: "application/json" }), "redirects.json");

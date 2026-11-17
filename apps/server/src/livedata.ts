@@ -22,6 +22,7 @@ export function mapLiveData(base: string, postsRes: any, settingsRes: any): Prev
       title: str(p.title), slug: str(p.slug), url: path(str(p.url)), excerpt: str(p.custom_excerpt || p.excerpt),
       feature_image: p.feature_image ? str(p.feature_image) : null, feature_image_alt: str(p.feature_image_alt),
       published_at: str(p.published_at) || new Date().toISOString(), reading_time: readingTime(p.html ?? ""), html: cleanHtml(p.html ?? ""),
+      featured: !!p.featured, tags_all: (p.tags ?? []).map((t: any) => str(t.slug)), authors_all: (p.authors ?? []).map((x: any) => str(x.slug)),
       primary_author: a ? { name: str(a.name), slug: str(a.slug), url: path(str(a.url)), bio: str(a.bio), profile_image: a.profile_image ? str(a.profile_image) : null } : undefined,
       primary_tag: tg ? { name: str(tg.name), slug: str(tg.slug), url: path(str(tg.url)), description: str(tg.description), accent_color: /^#[0-9a-f]{6}$/i.test(str(tg.accent_color)) ? tg.accent_color : null } : undefined,
     };

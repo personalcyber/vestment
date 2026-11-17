@@ -177,7 +177,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const siteView = (r: Row) => ({ id: r.id, name: r.name, ghostUrl: r.ghost_url, hasAdminKey: !!r.admin_key_enc, hasStaffToken: !!r.staff_token_enc, created: r.created });
   const conn = (siteId: string): GhostConn => {
     const r = one("SELECT * FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
-    return { url: r.ghost_url, adminKey: decrypt(kek, r.admin_key_enc, `site:${r.id}:admin`) };
+    return { url: r.ghost_url, adminKey: decrypt(kek, r.admin_key_enc, `site:${r.id}:admin`), staffToken: r.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${r.id}:staff`) : undefined };
   };
   const SiteIn = z.object({ name: z.string().min(1).max(80), ghostUrl: z.string().min(1), adminKey: z.string().regex(/^[0-9a-f]+:[0-9a-f]+$/i, "Admin API key looks like <id>:<secret>"), staffToken: z.string().max(512).optional() });
   app.get("/api/sites", (c) => c.json(q("SELECT * FROM sites ORDER BY created").map(siteView)));
@@ -752,8 +752,13 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
           }
           stepOf("pages").note = `${created} created, ${applied} existing page${applied === 1 ? "" : "s"} switched to the template${left ? `, ${left} already had a template (left alone)` : ""}`;
         }, false); else skip("pages", tpls.length ? "Not requested" : "No custom templates");
-        // Brand colour → Ghost accent colour. Best effort: failure never fails the deploy.
-        await stepRun("settings", async () => { await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid)); }, false);
+        // Brand colour → Ghost accent colour and the theme's brand colour setting. Best effort: failure never fails the deploy.
+        // The theme's own "brand_color" setting is what the CSS reads; Ghost keeps the value stored by an earlier deploy, so write it too (only the active theme's settings can be written).
+        await stepRun("settings", async () => {
+          await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid));
+          if (activate && doc.ghostSettings.includes("brand_color")) { await ghost.putThemeSettings(c, { brand_color: doc.design.brand }); stepOf("settings").note = "Brand colour set on the site"; }
+          else if (!activate) stepOf("settings").note = "Theme not activated, so the theme's brand colour setting was left as it is";
+        }, false);
         const failedSoft = steps.some((s) => s.status === "failed");
         save(failedSoft ? "done_with_warnings" : "done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did, warnings: failedSoft });
       } catch (e) {

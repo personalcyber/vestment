@@ -16,12 +16,12 @@ export function sampleData(): PreviewData {
     { name: "Guides", slug: "guides", url: "/tag/guides/", description: "How-tos and walkthroughs.", accent_color: "#059669", feature_image: svg("#059669", "G") },
     { name: "Notes", slug: "notes", url: "/tag/notes/", description: "Short thoughts.", accent_color: "#d97706", feature_image: svg("#d97706", "N") },
   ];
-  const tag = TAGS[0];
+  const tag = TAGS[0]; const author2 = { ...author, name: "Sam Lee", slug: "sam", url: "/author/sam/", bio: "Designer and writer.", profile_image: svg("#0ea5e9", "SL"), count: { posts: 3 } };
   const posts = Array.from({ length: 6 }, (_, i) => ({
     title: ["Welcome to the new site", "How we ship every week", "A guide to calm email", "Designing for dark mode", "Notes on reading time", "What's next"][i],
-    slug: `post-${i + 1}`, url: `/post-${i + 1}/`, excerpt: "A short summary of the post that explains what readers will find inside.",
+    id: `post-${i + 1}`, slug: `post-${i + 1}`, url: `/post-${i + 1}/`, excerpt: "A short summary of the post that explains what readers will find inside.",
     feature_image: i === 4 ? null : svg(COLORS[i], `Post ${i + 1}`), feature_image_alt: "", published_at: new Date(Date.UTC(2026, 9, 20 - i * 3)).toISOString(),
-    reading_time: `${i + 2} min read`, primary_author: author, primary_tag: TAGS[i % 3],
+    reading_time: `${i + 2} min read`, primary_author: i % 2 ? author2 : author, primary_tag: TAGS[i % 3], featured: i === 0 || i === 3,
     html: `<p>This is sample content for the preview.</p><h2>A heading</h2><p>More text with a <a href="#">link</a>.</p><pre><code>const x = 1;</code></pre><blockquote>A quote.</blockquote>`,
   }));
   return { posts, site: { title: "My Publication", description: "Notes and essays", url: "/", logo: null, locale: "en" },
@@ -57,7 +57,19 @@ function ghostEnv(assetBase: string, d: PreviewData) {
   hb.registerHelper("get", function (this: any, resource: string, o: any) {
     const limit = Math.min(Math.max(Number(o.hash?.limit ?? 5) || 5, 1), 15);
     if (resource === "tags") { const seen = new Map<string, any>(); for (const p of d.posts) if (p.primary_tag && !seen.has(p.primary_tag.slug)) seen.set(p.primary_tag.slug, p.primary_tag); return o.fn({ tags: [...seen.values()].slice(0, limit) }); }
-    if (resource === "posts") return o.fn({ posts: d.posts.slice(0, limit) });
+    if (resource === "posts") { // honour the filter (featured:true, tag:x, primary_tag:x, author:x, primary_author:x, id:-x, joined with +) like Ghost does
+      const ctx0: any = this; const fill = (t: string) => t.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, path) => String(path.split(".").reduce((a: any, k: string) => a?.[k], ctx0) ?? ""));
+      const parts = String(o.hash?.filter ?? "").split("+").map((x) => fill(x.trim())).filter(Boolean);
+      const keep = (p: any) => parts.every((part) => {
+        const i = part.indexOf(":"); const k = part.slice(0, i), v = part.slice(i + 1);
+        if (k === "featured") return !!p.featured === (v === "true");
+        if (k === "tag" || k === "tags") return (p.tags_all ?? [p.primary_tag?.slug]).includes(v); if (k === "primary_tag") return p.primary_tag?.slug === v;
+        if (k === "author" || k === "authors") return (p.authors_all ?? [p.primary_author?.slug]).includes(v); if (k === "primary_author") return p.primary_author?.slug === v;
+        if (k === "id") return v.startsWith("-") ? p.slug !== v.slice(1) && p.id !== v.slice(1) : p.slug === v || p.id === v;
+        return true;
+      });
+      return o.fn({ posts: d.posts.filter(keep).slice(0, limit) });
+    }
     if (resource === "authors") { const seen = new Map<string, any>(); for (const p of d.posts) if (p.primary_author && !seen.has(p.primary_author.slug)) seen.set(p.primary_author.slug, { ...p.primary_author, count: { posts: d.posts.filter((x) => x.primary_author?.slug === p.primary_author.slug).length } }); return o.fn({ authors: [...seen.values()].slice(0, limit) }); }
     return o.inverse(this);
   });

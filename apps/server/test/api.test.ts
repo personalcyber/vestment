@@ -35,6 +35,7 @@ beforeAll(async () => {
     const pg = /\/pages\/slug\/([^/]+)\//.exec(req.url ?? ""); if (pg) { const p = pagesOnSite[decodeURIComponent(pg[1])]; if (!p) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "Page not found" }] })); } return res.end(JSON.stringify({ pages: [{ id: p.id, slug: pg[1], updated_at: "2026-01-01T00:00:00.000Z", custom_template: p.custom_template }] })); }
     if (req.method === "POST" && req.url?.includes("/pages/")) return res.end(JSON.stringify({ pages: [{ id: "newpage", slug: rec.body?.pages?.[0]?.slug }] }));
     if (req.method === "PUT" && /\/pages\/[^/]+\//.test(req.url ?? "")) return res.end(JSON.stringify({ pages: [{ id: "x" }] }));
+    if (req.method === "PUT" && req.url?.includes("/custom_theme_settings/")) return res.end(JSON.stringify({ custom_theme_settings: [] }));
     if (req.method === "PUT" && req.url?.includes("/settings/")) { if (failSettings) { res.statusCode = 403; return res.end(JSON.stringify({ errors: [{ message: "Not permitted" }] })); } return res.end(JSON.stringify({ settings: [] })); }
     if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
     if (req.url?.includes("/images/upload")) { rec.raw = body.toString("latin1"); return res.end(JSON.stringify({ images: [{ url: `${mockUrl}/content/images/uploaded.png` }] })); }
@@ -391,6 +392,9 @@ describe("assets + export + deploy", () => {
     expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "skipped", "skipped", "done"]);
     expect(received.some((r) => r.path?.includes("/settings/routes"))).toBe(false); // routes are never touched unless asked
     expect(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))?.body.settings[0]).toMatchObject({ key: "accent_color", value: "#4f46e5" });
+    // Ghost keeps the brand_color value stored by an earlier deploy, so the deploy must write the theme's brand colour too
+    expect(received.find((r) => r.method === "PUT" && r.path?.includes("/custom_theme_settings/"))?.body.custom_theme_settings).toEqual([{ key: "brand_color", value: "#4f46e5" }]);
+    expect(d.steps.find((s: any) => s.name === "settings").note).toMatch(/Brand colour set/);
     expect(received.some((r) => r.path?.includes("/redirects/upload"))).toBe(false); // nothing to upload: step skipped
     const up = received.find((r) => r.path?.includes("/themes/upload"))!;
     expect(up.zipNames).toContain("package.json");

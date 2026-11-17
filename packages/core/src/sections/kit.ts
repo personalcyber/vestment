@@ -27,3 +27,12 @@ export const tagPill = (icon: boolean, cls = ""): string => `{{#primary_tag}}<a 
 /** Card picture position for a section: "theme" follows the design system. */
 export const CardImg = z.enum(["theme", "top", "left", "right", "cover"]).default("theme").describe("Where the picture sits on each card: top, left, right, or cover (picture behind the text). “theme” follows the Design system setting.");
 export const ciClass = (s: { cardImage?: string }, ctx: { design: { cardImage?: string } }) => `gb-ci-${s.cardImage && s.cardImage !== "theme" ? s.cardImage : ctx.design.cardImage ?? "top"}`;
+
+/** Post filters shared by every section that lists posts. Slugs are the address part of a tag or author (lowercase letters, numbers, dashes). */
+const Slug = (what: string) => z.string().regex(/^[a-z0-9-]*$/, "A slug: lowercase letters, numbers and dashes").max(80).default("").describe(what);
+export const FeaturedOnly = z.boolean().default(false).describe("Only posts marked Featured in Ghost.");
+export const TagFilter = Slug("Only posts with this tag. Use the tag's slug (the last part of its address, e.g. news). Leave empty for all tags.");
+export const AuthorFilter = Slug("Only posts by this author. Use the author's slug (the last part of their address, e.g. alex). Leave empty for all authors.");
+/** Ghost filter (NQL) for the chosen post filters, e.g. "featured:true+tag:news+authors:alex" (Ghost wants the plural for authors). Empty when nothing is chosen. */
+export const postFilter = (s: { featuredOnly?: boolean; tag?: string; author?: string }, extra: string[] = []): string =>
+  [...(s.featuredOnly ? ["featured:true"] : []), ...(s.tag ? [`tag:${s.tag}`] : []), ...(s.author ? [`authors:${s.author}`] : []), ...extra].join("+");
