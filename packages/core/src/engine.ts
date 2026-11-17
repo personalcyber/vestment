@@ -268,6 +268,10 @@ const MAIN_JS = `(function(){
     if(q)on(q,"input",function(){var v=q.value.trim().toLowerCase(),n=0;items.forEach(function(li){var m=!v||li.getAttribute("data-gb-text").indexOf(v)>-1;li.hidden=!m;if(m)n++});if(none)none.hidden=n>0})});
   [].forEach.call(d.querySelectorAll("[data-gb-hours]"),function(el){var dow=String(new Date().getDay());[].forEach.call(el.querySelectorAll("[data-gb-dow]"),function(r){if(r.getAttribute("data-gb-dow")===dow){r.classList.add("gb-today");r.setAttribute("aria-current","date")}})});
 
+  // background video: stays still for visitors who prefer reduced motion (the poster shows), and only plays while on screen
+  [].forEach.call(d.querySelectorAll(".gb-bgm-vid"),function(v){
+    if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.pause();v.hidden=true;return}
+    if(window.IntersectionObserver)new window.IntersectionObserver(function(en){var p=v.play&&en[0].isIntersecting?v.play():null;if(p&&p.catch)p.catch(function(){});if(!en[0].isIntersecting)v.pause()}).observe(v)});
   // hero carousel: a scroll-snap track that works (swipe, scroll, keyboard) without JS; JS adds buttons, dots and optional autoplay
   [].forEach.call(d.querySelectorAll("[data-gb-carousel]"),function(box){
     var tr=box.querySelector(".gb-hc-track"),sl=tr?[].slice.call(tr.children):[],ctrl=box.querySelector(".gb-hc-ctrl");if(!tr||sl.length<2||!ctrl)return;

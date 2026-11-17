@@ -13,6 +13,9 @@ export function adminJwt(adminKey: string, now = Math.floor(Date.now() / 1000)):
   return `${head}.${body}.${sig}`;
 }
 
+/** A staff access token from a Ghost user profile is "<id>:<hexsecret>" and, like the Admin API key, must be sent as a signed JWT (Ghost answers "Invalid token" to the raw key). Anything else is sent as given. */
+export const staffAuth = (token: string): string => (/^[0-9a-f]+:[0-9a-f]+$/i.test(token) ? adminJwt(token) : token);
+
 export function normalizeGhostUrl(raw: string): string {
   const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
   if (!/^https?:$/.test(u.protocol)) throw new Error("Ghost URL must be http(s)");
@@ -84,7 +87,7 @@ export const ghost = {
     catch (e) {
       // Some Ghost versions reserve settings writes for staff tokens; retry once with it if provided.
       if (!(e instanceof GhostError) || e.status !== 403 || !altAuth) throw e;
-      const res = await fetch(`${c.url}/ghost/api/admin/settings/`, { method: "PUT", body, redirect: "manual", headers: { ...headers, Authorization: `Ghost ${altAuth}`, "Accept-Version": "v5.0" } });
+      const res = await fetch(`${c.url}/ghost/api/admin/settings/`, { method: "PUT", body, redirect: "manual", headers: { ...headers, Authorization: `Ghost ${staffAuth(altAuth)}`, "Accept-Version": "v5.0" } });
       if (!res.ok) throw new GhostError(`Ghost refused the settings change (${res.status})`, res.status);
       return res.json().catch(() => ({}));
     }

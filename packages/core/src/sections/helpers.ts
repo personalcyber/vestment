@@ -2,20 +2,40 @@ import type { RenderCtx } from "./types.ts";
 import { z } from "zod";
 import { esc, url } from "../util.ts";
 import { ICONS } from "../icons.ts";
+import { ratio } from "../contrast.ts";
 
+const hexMix = (a: string, b: string) => "#" + [1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2).toString(16).padStart(2, "0")).join("");
+/** Text colour for a gradient: whichever of white/black reads better on the middle of it (the text sits mostly there). */
+const onGradient = (a: string, b: string) => { const m = hexMix(a, b); return ratio("#ffffff", m) >= ratio("#000000", m) ? "#ffffff" : "#000000"; };
+const POS: Record<string, string> = { center: "center", top: "center top", bottom: "center bottom", left: "left center", right: "right center" };
 export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: string): string {
   const style: string[] = [];
+  // Background: a picture or video needs a source, otherwise the section falls back to a plain one.
+  let bgKind: string = c.background ?? "none"; let media = "";
+  if (bgKind === "image" || bgKind === "video") {
+    const poster = c.bgPoster || (bgKind === "image" ? c.bgImage : "");
+    const dm = poster ? ctx.dims(poster) : undefined;
+    const pic = poster ? `<img class="gb-bgm-img" src="${ctx.img(poster)}" alt="" width="${dm?.w ?? 1600}" height="${dm?.h ?? 900}" loading="lazy" decoding="async">` : "";
+    if (bgKind === "video" && c.bgVideo) media = `${pic}<video class="gb-bgm-vid" src="${esc(c.bgVideo)}" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1" disablepictureinpicture></video>`;
+    else if (pic) media = pic;
+    else bgKind = "none";
+    if (media) media = `<div class="gb-bgm" aria-hidden="true">${media}<div class="gb-bgm-shade"></div></div>`;
+    if (media) { style.push(`--gb-ov:${(c.bgOverlay ?? 45) / 100}`, `--gb-op:${POS[c.bgPosition ?? "center"] ?? "center"}`, "--gb-brand:#111111", "--gb-on-brand:#ffffff"); }
+  } else if (bgKind === "gradient-custom") {
+    const a = c.bgFrom ?? "#4f46e5", b = c.bgTo ?? "#9333ea";
+    style.push(`--gb-g1:${a}`, `--gb-g2:${b}`, `--gb-gdeg:${c.bgAngle ?? 135}deg`, `--gb-brand:${hexMix(a, b)}`, `--gb-on-brand:${onGradient(a, b)}`);
+  }
   if (c.paddingTop !== undefined) style.push(`--gb-pt:${c.paddingTop}px`);
   if (c.paddingBottom !== undefined) style.push(`--gb-pb:${c.paddingBottom}px`);
   if (c.phonePaddingTop !== undefined) style.push(`--gb-ppt:${c.phonePaddingTop}px`);
   if (c.phonePaddingBottom !== undefined) style.push(`--gb-ppb:${c.phonePaddingBottom}px`);
   const attrs = [
-    `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"} gb-bg-${c.background ?? "none"}${c.reveal && c.reveal !== "none" ? ` gb-reveal-${c.reveal}` : ""}${c.hideOn && c.hideOn !== "none" ? ` gb-hide-${c.hideOn}` : ""}${c.minHeight && c.minHeight !== "auto" ? ` gb-minh-${c.minHeight}` : ""}${c.valign && c.valign !== "top" ? ` gb-va-${c.valign}` : ""}${c.phoneText && c.phoneText !== "normal" ? ` gb-pt-${c.phoneText}` : ""}"`,
+    `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"} gb-bg-${bgKind}${media ? " gb-has-bgm" : ""}${c.reveal && c.reveal !== "none" ? ` gb-reveal-${c.reveal}` : ""}${c.hideOn && c.hideOn !== "none" ? ` gb-hide-${c.hideOn}` : ""}${c.minHeight && c.minHeight !== "auto" ? ` gb-minh-${c.minHeight}` : ""}${c.valign && c.valign !== "top" ? ` gb-va-${c.valign}` : ""}${c.phoneText && c.phoneText !== "normal" ? ` gb-pt-${c.phoneText}` : ""}"`,
     c.anchor ? `id="${esc(c.anchor)}"` : "",
     style.length ? `style="${style.join(";")}"` : "",
     ctx.preview && id ? `data-gb-id="${esc(id)}" data-gb-type="${type}"` : "",
   ].filter(Boolean).join(" ");
-  return `<section ${attrs}><div class="gb-inner">${inner}</div></section>`;
+  return `<section ${attrs}>${media}<div class="gb-inner">${inner}</div></section>`;
 }
 export const heading = (level: number, cls: string, text: string) => `<h${level} class="${cls}">${esc(text)}</h${level}>`;
 
