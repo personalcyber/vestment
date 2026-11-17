@@ -50,6 +50,11 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const clip = useRef<{ type: string; settings: Record<string, unknown> } | null>(null);
   const toast = useToast();
   const frame = useRef<HTMLIFrameElement>(null);
+  // Keep the place in the preview across reloads: which section is selected and where it sits in the viewport (or the raw scroll offset).
+  const anchor = useRef<{ page: string; id: string | null; top: number; y: number } | null>(null);
+  const selIdRef = useRef<string | null>(null); const pageRef = useRef(page); pageRef.current = page;
+  // The settings panel only starts over when a change came from somewhere other than the panel itself (undo, paste style, assistant…); its own edits keep its open groups, items and focus.
+  const panelEdit = useRef(false); const lastHead = useRef<number | null>(null); const panelGen = useRef(0);
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   useEffect(() => { void (async () => {
@@ -82,8 +87,19 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   useEffect(() => { const c = () => setMenu(null); addEventListener("click", c); addEventListener("blur", c); return () => { removeEventListener("click", c); removeEventListener("blur", c); }; }, []);
 
   // Click-in-place: click selects a section; double-click on text edits it right on the page (FR-ED-01).
+  const captureAnchor = () => {
+    const win = frame.current?.contentWindow; const doc = frame.current?.contentDocument; if (!win || !doc) return;
+    const id = selIdRef.current; const el = id ? (doc.querySelector(`[data-gb-id="${CSS.escape(id)}"]`) as HTMLElement | null) : null;
+    anchor.current = { page: pageRef.current, id: el ? id : null, top: el ? el.getBoundingClientRect().top : 0, y: win.scrollY };
+  };
   const onFrameLoad = () => {
     const doc = frame.current?.contentDocument; if (!doc) return;
+    const win = frame.current!.contentWindow!; const a = anchor.current;
+    if (a && a.page === pageRef.current) { // back to where the editor was: the selected section stays at the same height on screen
+      const el = a.id ? (doc.querySelector(`[data-gb-id="${CSS.escape(a.id)}"]`) as HTMLElement | null) : null;
+      if (el) win.scrollBy(0, el.getBoundingClientRect().top - a.top); else win.scrollTo(0, a.y);
+    }
+    let raf = 0; win.addEventListener("scroll", () => { if (!raf) raf = win.requestAnimationFrame(() => { raf = 0; captureAnchor(); }); }, { passive: true });
     doc.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       if (t.isContentEditable) return;
@@ -128,6 +144,11 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const list: Section[] = (t.pages as Record<string, Section[]>)[page] ?? [];
   const allSections = [t.header, t.footer, ...Object.values(t.pages).flat()];
   const selected = sel?.kind === "section" ? allSections.find((s) => s.id === sel.id) : undefined;
+  selIdRef.current = selected?.id ?? null;
+  if (lastHead.current !== view.head) { // a new version is about to reload the preview: remember where the editor is, and whether the panel should start over
+    if (lastHead.current !== null) { captureAnchor(); if (!panelEdit.current) panelGen.current++; }
+    panelEdit.current = false; lastHead.current = view.head;
+  }
   const sharedHere = t.archive === "shared" && (page === "tag" || page === "author");
   const addable = meta.filter((m) => !m.global && (m.pages.includes("*") || m.pages.includes(isCustom ? "page" : page)));
   // Where a library double-click inserts: below the selected section on this page, at the top when the header is selected, otherwise at the end.
@@ -283,7 +304,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         </main>
         <aside className="right">
           {sel?.kind === "design" && <DesignPanel design={t.design} themeId={themeId} onRefresh={async () => setView(await api.get<ThemeView>(`/api/themes/${themeId}`))} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
-          {selected && <SettingsPanel key={selected.id + view.head} siteId={view.siteId} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={(settings) => send([{ op: "updateSection", id: selected.id, settings }])} />}
+          {selected && <SettingsPanel key={selected.id + ":" + panelGen.current} siteId={view.siteId} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={async (settings) => { panelEdit.current = true; const ok = await send([{ op: "updateSection", id: selected.id, settings }]); if (!ok) panelEdit.current = false; return ok; }} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to edit it.</p>}
         </aside>
       </div>
@@ -405,6 +426,8 @@ function ItemField({ f, value, onChange, onBlur, onNow, onNowMany, siteId, item,
 
 function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteStyle, crumb, siteId }: { siteId: string | null; section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onCopyStyle?: () => void; onPasteStyle?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
   const [err, setErr] = useState("");
+  const [shut, setShut] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("gb-panel-groups") ?? '["Style","Layout","Motion","Advanced"]')); } catch { return new Set(["Style", "Layout", "Motion", "Advanced"]); } });
+  const toggleGroup = (g: string, open: boolean) => setShut((p) => { if (open !== p.has(g)) return p; const n = new Set(p); if (open) n.delete(g); else n.add(g); try { localStorage.setItem("gb-panel-groups", JSON.stringify([...n])); } catch { /* storage unavailable */ } return n; });
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
   const groups: Record<string, FieldInfo[]> = { Content: [], Style: [], Layout: [], Motion: [], Advanced: [] };
@@ -424,7 +447,7 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
       </div>
       {err && <p className="error">{err}</p>}
       {Object.entries(groups).filter(([, f]) => f.length).map(([g, fields]) => (
-        <details key={g} open={g === "Content"}><summary>{g}</summary>
+        <details key={g} open={!shut.has(g)} onToggle={(e) => toggleGroup(g, (e.currentTarget as HTMLDetailsElement).open)}><summary>{g}</summary>
           {fields.map((f) => <Field key={f.key} f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} />)}
         </details>))}
     </div>
@@ -435,6 +458,8 @@ function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo;
   const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
   const [draft, setDraft] = useState<string>(f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? ""));
   const [bad, setBad] = useState("");
+  const saved = f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? "");
+  useEffect(() => { setDraft(saved); }, [saved]); // an outside change (undo, paste style) shows up; typing is not saved until blur, so it is never overwritten mid-edit
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onCommit(v)} />;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onCommit(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}</select></label>;
