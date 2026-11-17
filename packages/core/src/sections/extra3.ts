@@ -187,4 +187,60 @@ export const heroCarousel: SectionDef<typeof HeroCarSchema> = {
 @media(prefers-reduced-motion:reduce){.gb-hc-track{scroll-behavior:auto}}`,
 };
 
-export const EXTRA3_SECTIONS = [heroMinimal, heroImage, heroCarousel, heroSearch, featureIcons, featureAlternating, featureBento, ticketTiers, donation, leadMagnet, lostHelp];
+
+// ---- Two columns: any mix of text, picture, list or quote side by side ----
+const col = (p: string, kind: "text" | "image", title: string) => ({
+  [`${p}Kind`]: z.enum(["text", "image", "list", "quote"]).default(kind).describe("What goes in this column."),
+  [`${p}Eyebrow`]: z.string().default(""),
+  [`${p}Title`]: z.string().default(title),
+  [`${p}Text`]: z.string().default(kind === "text" ? "Say what matters in a couple of sentences." : ""),
+  [`${p}Items`]: z.array(z.string()).max(12).default([]).describe("Bullet points (List kind)."),
+  [`${p}Cite`]: z.string().default("").describe("Who said it (Quote kind)."),
+  [`${p}ButtonLabel`]: z.string().default(""), [`${p}ButtonUrl`]: z.string().default(""),
+  [`${p}Image`]: z.string().default(""), [`${p}ImageAlt`]: z.string().default(""),
+  [`${p}Boxed`]: z.boolean().default(false).describe("Put this column in a card."),
+});
+const TwoColSchema = Common.extend({
+  ...col("left", "text", "Our story"), ...col("right", "image", ""),
+  titleLevel: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+  ratio: z.enum(["equal", "wide-left", "wide-right", "narrow-left", "narrow-right"]).default("equal").describe("How the width is shared. wide-left: left column is twice the right."),
+  gap: z.enum(["small", "normal", "large"]).default("normal"),
+  colAlign: z.enum(["top", "center", "bottom"]).default("center").describe("Line the columns up at the top, middle or bottom."),
+  divider: z.boolean().default(false).describe("A thin line between the columns."),
+  reverseOnPhone: z.boolean().default(false).describe("Show the right column first when stacked on a phone."),
+} as any);
+export const twoColumns: SectionDef<typeof TwoColSchema> = {
+  type: "two-columns", label: "Two columns", category: "Content", pages: ["*"], schema: TwoColSchema,
+  render(s: any, ctx, id) {
+    const lv = s.titleLevel;
+    const side = (p: string) => {
+      const kind = s[`${p}Kind`]; const T = (k: string) => s[`${p}${k}`];
+      let body = "";
+      if (kind === "image") {
+        const im = T("Image"); const dm = ctx.dims(im);
+        body = im ? `<img class="gb-tc-img" src="${ctx.img(im)}" alt="${esc(T("ImageAlt"))}" width="${dm?.w ?? 800}" height="${dm?.h ?? 600}" loading="lazy" decoding="async">${ctx.credit(im) ? `<p class="gb-credit">${esc(ctx.credit(im))}</p>` : ""}` : `<div class="gb-tc-ph" aria-hidden="true"></div>`;
+      } else if (kind === "quote") {
+        body = `<blockquote class="gb-tc-quote"><p${F(ctx, `${p}Text`)}>${esc(T("Text"))}</p>${T("Cite") ? `<footer>${esc(T("Cite"))}</footer>` : ""}</blockquote>`;
+      } else {
+        const head = `${T("Eyebrow") ? `<p class="gb-eyebrow">${esc(T("Eyebrow"))}</p>` : ""}${T("Title") ? `<h${lv} class="gb-title gb-tc-title"${F(ctx, `${p}Title`)}>${esc(T("Title"))}</h${lv}>` : ""}`;
+        const txt = T("Text") ? `<p class="gb-tc-text"${F(ctx, `${p}Text`)}>${esc(T("Text"))}</p>` : "";
+        const list = kind === "list" && T("Items").length ? `<ul class="gb-tc-list">${T("Items").map((i: string) => `<li>${esc(i)}</li>`).join("")}</ul>` : "";
+        const btn = T("ButtonLabel") ? button({ label: T("ButtonLabel"), url: T("ButtonUrl") }) : "";
+        body = head + txt + list + btn;
+      }
+      return `<div class="gb-tc-col gb-tc-${kind}${T("Boxed") ? " gb-card gb-tc-boxed" : ""}">${body}</div>`;
+    };
+    return wrap("two-columns", s, ctx, `<div class="gb-tc gb-tcr-${s.ratio} gb-tcg-${s.gap} gb-tcv-${s.colAlign}${s.divider ? " gb-tc-div" : ""}${s.reverseOnPhone ? " gb-tc-rev" : ""}">${side("left")}${side("right")}</div>`, id);
+  },
+  css: `.gb-tc{display:grid;grid-template-columns:1fr 1fr;gap:3rem}.gb-tcr-equal{grid-template-columns:1fr 1fr}.gb-tcr-wide-left{grid-template-columns:2fr 1fr}.gb-tcr-wide-right{grid-template-columns:1fr 2fr}.gb-tcr-narrow-left{grid-template-columns:1fr 3fr}.gb-tcr-narrow-right{grid-template-columns:3fr 1fr}
+.gb-tcg-small{gap:1.25rem}.gb-tcg-normal{gap:3rem}.gb-tcg-large{gap:5rem}
+.gb-tcv-top{align-items:start}.gb-tcv-center{align-items:center}.gb-tcv-bottom{align-items:end}
+.gb-tc-col{min-width:0}.gb-tc-image{min-width:0}.gb-tc-title{margin-block-start:0}.gb-tc-text{margin-block:0 1rem}.gb-tc-boxed{padding:1.5rem}
+.gb-tc-img{display:block;width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-tc-ph{aspect-ratio:4/3;background:var(--gb-surface);border-radius:var(--gb-radius)}
+.gb-tc-list{margin:0 0 1rem;padding-inline-start:1.25rem}.gb-tc-list li{margin-block:.35rem}
+.gb-tc-quote{margin:0;padding-inline-start:1.25rem;border-inline-start:3px solid var(--gb-brand);font-size:1.25rem;font-family:var(--gb-font-h)}.gb-tc-quote p{margin:0}.gb-tc-quote footer{margin-block-start:.75rem;font-size:.9rem;color:var(--gb-muted);font-family:var(--gb-font-b)}
+.gb-tc-div>.gb-tc-col+.gb-tc-col{border-inline-start:1px solid var(--gb-line);padding-inline-start:3rem}
+@media(max-width:720px){.gb-tc,.gb-tcr-wide-left,.gb-tcr-wide-right,.gb-tcr-narrow-left,.gb-tcr-narrow-right{grid-template-columns:1fr;gap:1.5rem}.gb-tc-rev>.gb-tc-col:last-child{order:-1}.gb-tc-div>.gb-tc-col+.gb-tc-col{border-inline-start:0;padding-inline-start:0}}`,
+};
+
+export const EXTRA3_SECTIONS = [heroMinimal, heroImage, heroCarousel, heroSearch, featureIcons, featureAlternating, featureBento, ticketTiers, donation, leadMagnet, lostHelp, twoColumns];
