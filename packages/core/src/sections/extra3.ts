@@ -144,4 +144,45 @@ export const lostHelp: SectionDef<typeof LostSchema> = {
   css: `.gb-hs-box{display:flex;align-items:center;gap:.6rem;width:100%;max-width:32rem;padding:.9rem 1.2rem;font:inherit;font-size:1.05rem;text-align:start;color:var(--gb-muted);background:var(--gb-bg);border:2px solid var(--gb-line);border-radius:999px;cursor:text}.gb-eh{display:flex;flex-direction:column;align-items:center;gap:.5rem}.gb-eh-search{margin-inline:auto}.gb-eh-h{margin:1rem 0 0}.gb-eh-tags,.gb-eh-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:center}.gb-eh-tags a{display:inline-block;padding:.25rem .8rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none}`,
 };
 
-export const EXTRA3_SECTIONS = [heroMinimal, heroImage, heroSearch, featureIcons, featureAlternating, featureBento, ticketTiers, donation, leadMagnet, lostHelp];
+// ---- Hero: carousel of featured posts ----
+const HeroCarSchema = Common.extend({
+  source: z.enum(["featured", "latest", "tag"]).default("featured").describe("featured: posts marked Featured in Ghost (falls back to the latest posts if there are none). latest: newest posts. tag: newest posts with one tag."),
+  tag: z.string().regex(/^[a-z0-9-]*$/, "Tag slug: lowercase letters, numbers and dashes").default("").describe("Tag slug, used when the source is “tag”."),
+  count: z.number().int().min(2).max(8).default(4),
+  height: z.enum(["small", "medium", "large"]).default("medium"),
+  overlay: z.enum(["light", "medium", "strong"]).default("medium"), align: Align,
+  showTag: z.boolean().default(true), showExcerpt: z.boolean().default(true), showMeta: z.boolean().default(true),
+  buttonLabel: z.string().default("Read more"),
+  autoplay: z.boolean().default(true).describe("Advance on its own. Stops on hover, focus and for visitors who prefer reduced motion; visitors can always pause."),
+  seconds: z.number().int().min(3).max(15).default(6),
+  arrows: z.boolean().default(true), dots: z.boolean().default(true),
+  label: z.string().default("Featured posts").describe("Name read out by screen readers."),
+});
+export const heroCarousel: SectionDef<typeof HeroCarSchema> = {
+  type: "hero-carousel", label: "Hero · featured posts carousel", category: "Hero", pages: ["home", "posts", "page"], schema: HeroCarSchema,
+  render(s, ctx, id) {
+    const slidesOf = (prio: boolean) => `{{#foreach posts}}<li class="gb-hc-slide" role="group" aria-roledescription="slide">{{#if feature_image}}<img class="gb-hc-img" src="{{feature_image}}" alt="" width="1600" height="900" ${prio ? `{{#if @first}}fetchpriority="high" decoding="async"{{else}}loading="lazy"{{/if}}` : `loading="lazy"`}>{{/if}}<div class="gb-hc-shade"></div><div class="gb-hc-copy gb-align-${s.align}">${s.showTag ? `{{#primary_tag}}<p class="gb-eyebrow">{{name}}</p>{{/primary_tag}}` : ""}<h2 class="gb-hc-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-hc-text">{{excerpt words="28"}}</p>{{/if}}` : ""}${s.showMeta ? `<p class="gb-hc-meta">{{#primary_author}}{{name}} · {{/primary_author}}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p>` : ""}${s.buttonLabel ? `<div class="gb-btn-row"><a class="gb-btn" href="{{url}}">${esc(s.buttonLabel)}</a></div>` : ""}</div></li>{{/foreach}}`;
+    const track = (prio: boolean) => `<ul class="gb-hc-track" tabindex="0" aria-label="${esc(s.label)}">${slidesOf(prio)}</ul>`;
+    const list = (filter: string, prio = true) => `{{#get "posts" limit="${s.count}"${filter ? ` filter="${filter}"` : ""}}}${track(prio)}{{/get}}`;
+    const body = s.source === "featured" ? `{{#get "posts" filter="featured:true" limit="${s.count}"}}${track(true)}{{else}}${list("", false)}{{/get}}`
+      : s.source === "tag" && s.tag ? list(`tag:${s.tag}`) : list("");
+    const t = (k: string) => esc(ctx.t(k));
+    const ctrl = `<div class="gb-hc-ctrl" hidden>${s.autoplay ? `<button type="button" class="gb-hc-btn gb-hc-pause" data-gb-hc-pause aria-label="${t("Pause slideshow")}"></button>` : ""}${s.arrows ? `<button type="button" class="gb-hc-btn gb-hc-prev" data-gb-hc-prev aria-label="${t("Previous slide")}"></button>` : ""}${s.dots ? `<div class="gb-hc-dots"></div>` : ""}${s.arrows ? `<button type="button" class="gb-hc-btn gb-hc-next" data-gb-hc-next aria-label="${t("Next slide")}"></button>` : ""}</div>`;
+    return wrap("hero-carousel", { ...s, width: "full", background: "none", paddingTop: 0, paddingBottom: 0 }, ctx,
+      `<div class="gb-hc gb-hc-${s.height} gb-hco-${s.overlay}" data-gb-carousel data-gb-autoplay="${s.autoplay ? s.seconds : 0}" data-l-pause="${t("Pause slideshow")}" data-l-play="${t("Play slideshow")}" data-l-dot="${t("Go to slide")}" role="region" aria-roledescription="carousel" aria-label="${esc(s.label)}">${body}${ctrl}</div>`, id);
+  },
+  css: `.gb-hc{position:relative;background:#111;color:#fff}.gb-hc-track{display:flex;list-style:none;margin:0;padding:0;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}.gb-hc-track::-webkit-scrollbar{display:none}.gb-hc-track:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.gb-hc-slide{position:relative;flex:0 0 100%;scroll-snap-align:start;display:grid;align-items:end;overflow:hidden}.gb-hc-small .gb-hc-slide{min-height:18rem}.gb-hc-medium .gb-hc-slide{min-height:26rem}.gb-hc-large .gb-hc-slide{min-height:36rem}
+.gb-hc-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.gb-hc-shade{position:absolute;inset:0}.gb-hco-medium .gb-hc-shade{background:linear-gradient(to top,rgba(0,0,0,.7),rgba(0,0,0,.25))}.gb-hco-light .gb-hc-shade{background:linear-gradient(to top,rgba(0,0,0,.5),rgba(0,0,0,.1))}.gb-hco-strong .gb-hc-shade{background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,.5))}
+.gb-hc-copy{position:relative;width:100%;max-width:var(--gb-page);margin-inline:auto;padding:3rem 4.5rem 3.5rem;display:flex;flex-direction:column;gap:.6rem;box-sizing:border-box}.gb-hc-copy.gb-align-center{align-items:center;text-align:center}.gb-hc .gb-eyebrow{color:#fff;opacity:.9}.gb-hc-title{font-family:var(--gb-font-h);font-size:calc(clamp(1.75rem,4vw,3rem)*var(--gb-ts,1));line-height:1.15;margin:0;max-width:40rem}.gb-hc-title a{color:#fff;text-decoration:none}.gb-hc-title a:hover{text-decoration:underline}.gb-hc-text{margin:0;max-width:38rem;opacity:.92;font-size:1.1rem}.gb-hc-meta{margin:0;opacity:.85;font-size:.85rem}
+.gb-hc .gb-btn{background:#fff;color:#111;border-color:#fff}.gb-hc-copy.gb-align-center .gb-btn-row{justify-content:center}
+.gb-hc-ctrl{position:absolute;inset:0;pointer-events:none}.gb-hc-ctrl[hidden]{display:none}.gb-hc-ctrl>*{pointer-events:auto}
+.gb-hc-btn{width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font-size:1.25rem;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}.gb-hc-btn:hover{background:rgba(0,0,0,.7)}.gb-hc-btn:focus-visible,.gb-hc-dot:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.gb-hc-prev::before{content:"‹"}.gb-hc-next::before{content:"›"}.gb-hc-pause::before{content:"❚❚";font-size:.7rem;letter-spacing:-.1em}.gb-hc-pause[data-paused]::before{content:"▶"}[dir=rtl] .gb-hc-prev,[dir=rtl] .gb-hc-next{transform:scaleX(-1)}
+.gb-hc-prev,.gb-hc-next{position:absolute;inset-block-start:50%;margin-block-start:-1.25rem}.gb-hc-prev{inset-inline-start:1rem}.gb-hc-next{inset-inline-end:1rem}.gb-hc-pause{position:absolute;inset-inline-end:1rem;inset-block-end:.9rem;width:2rem;height:2rem}
+.gb-hc-dots{position:absolute;inset-inline:0;inset-block-end:.7rem;display:flex;justify-content:center;gap:.2rem;pointer-events:none}.gb-hc-dot{pointer-events:auto}.gb-hc-dot{width:1.5rem;height:1.5rem;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}.gb-hc-dot::before{content:"";width:.6rem;height:.6rem;border-radius:50%;border:1px solid #fff;background:transparent}.gb-hc-dot[aria-current=true]::before{background:#fff}
+@media(max-width:720px){.gb-hc-copy{padding:2rem 1rem 3.5rem}.gb-hc-prev,.gb-hc-next{display:none}.gb-hc-small .gb-hc-slide{min-height:16rem}.gb-hc-medium .gb-hc-slide{min-height:22rem}.gb-hc-large .gb-hc-slide{min-height:28rem}}
+@media(prefers-reduced-motion:reduce){.gb-hc-track{scroll-behavior:auto}}`,
+};
+
+export const EXTRA3_SECTIONS = [heroMinimal, heroImage, heroCarousel, heroSearch, featureIcons, featureAlternating, featureBento, ticketTiers, donation, leadMagnet, lostHelp];

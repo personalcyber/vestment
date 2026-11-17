@@ -82,6 +82,8 @@ Select a section to edit it. Content comes first; layout settings (width, backgr
 
 *+ Add section* lists everything that fits the page you're on (there are well over a hundred, grouped by what they do: heroes, features, pricing, events, community, commerce, portfolio, docs, blog and post parts and more). Within each group they are alphabetical, and each group heading collapses or expands (there are also Collapse all and Expand all links; the browser remembers which are closed). **Double-click** a section to add it below the selected section (at the end of the page if nothing on the page is selected); the new section becomes the selection, so the next one goes below it. *Save to My sections* keeps a configured section to reuse in any theme.
 
+**Heroes.** The *Hero* section has a **Layout** setting: *stacked* (picture under the text), *background* (picture fills the hero behind the text, with a light/medium/strong darkening so the words stay readable), *image-left* or *image-right* (picture beside the text; on phones it stacks under the text). **Hero · featured posts carousel** shows a rotating slideshow of your Featured posts (or the latest posts, or one tag) with arrows, dots and optional autoplay. It pauses on hover and focus, never autoplays for visitors who prefer reduced motion, has a pause button, and can be swiped or scrolled without JavaScript. If no post is marked Featured it shows the latest posts instead.
+
 ![Adding a section](img/07-add-section.png)
 
 Buttons in most sections can carry an icon, before the label, after it, or on its own (the label stays for screen readers):

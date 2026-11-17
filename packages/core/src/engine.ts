@@ -268,6 +268,25 @@ const MAIN_JS = `(function(){
     if(q)on(q,"input",function(){var v=q.value.trim().toLowerCase(),n=0;items.forEach(function(li){var m=!v||li.getAttribute("data-gb-text").indexOf(v)>-1;li.hidden=!m;if(m)n++});if(none)none.hidden=n>0})});
   [].forEach.call(d.querySelectorAll("[data-gb-hours]"),function(el){var dow=String(new Date().getDay());[].forEach.call(el.querySelectorAll("[data-gb-dow]"),function(r){if(r.getAttribute("data-gb-dow")===dow){r.classList.add("gb-today");r.setAttribute("aria-current","date")}})});
 
+  // hero carousel: a scroll-snap track that works (swipe, scroll, keyboard) without JS; JS adds buttons, dots and optional autoplay
+  [].forEach.call(d.querySelectorAll("[data-gb-carousel]"),function(box){
+    var tr=box.querySelector(".gb-hc-track"),sl=tr?[].slice.call(tr.children):[],ctrl=box.querySelector(".gb-hc-ctrl");if(!tr||sl.length<2||!ctrl)return;
+    var sec=Number(box.getAttribute("data-gb-autoplay"))||0,dots=ctrl.querySelector(".gb-hc-dots"),pb=ctrl.querySelector("[data-gb-hc-pause]"),cur=0,timer=0,paused=false,seen=true,hover=false,rm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ctrl.hidden=false;
+    function rtl(){return window.getComputedStyle(tr).direction==="rtl"?-1:1}
+    function go(i,smooth){cur=(i+sl.length)%sl.length;tr.scrollTo({left:rtl()*cur*tr.clientWidth,behavior:smooth&&!rm?"smooth":"auto"})}
+    function mark(){[].forEach.call(sl,function(x,k){x.setAttribute("aria-label",(k+1)+" / "+sl.length)});if(dots)[].forEach.call(dots.children,function(b,k){if(k===cur)b.setAttribute("aria-current","true");else b.removeAttribute("aria-current")})}
+    if(dots)sl.forEach(function(x,k){var b=d.createElement("button");b.type="button";b.className="gb-hc-dot";b.setAttribute("aria-label",box.getAttribute("data-l-dot")+" "+(k+1));on(b,"click",function(){go(k,true);stop()});dots.appendChild(b)});
+    var raf=0;on(tr,"scroll",function(){if(raf)return;raf=window.requestAnimationFrame(function(){raf=0;var n=Math.round(Math.abs(tr.scrollLeft)/Math.max(tr.clientWidth,1));if(n!==cur&&n<sl.length){cur=n;mark()}})});
+    var pv=ctrl.querySelector("[data-gb-hc-prev]"),nx=ctrl.querySelector("[data-gb-hc-next]");
+    if(pv)on(pv,"click",function(){go(cur-1,true);stop()});if(nx)on(nx,"click",function(){go(cur+1,true);stop()});
+    function tick(){if(!paused&&!hover&&seen&&!d.hidden&&!box.contains(d.activeElement))go(cur+1,true)}
+    function start(){if(sec&&!rm&&!timer)timer=window.setInterval(tick,sec*1000)}
+    function stop(){paused=true;if(timer){window.clearInterval(timer);timer=0}if(pb){pb.setAttribute("data-paused","");pb.setAttribute("aria-label",box.getAttribute("data-l-play"))}}
+    if(pb){if(!sec||rm)pb.hidden=true;on(pb,"click",function(){if(paused){paused=false;pb.removeAttribute("data-paused");pb.setAttribute("aria-label",box.getAttribute("data-l-pause"));start()}else stop()})}
+    on(box,"mouseenter",function(){hover=true});on(box,"mouseleave",function(){hover=false});
+    if(window.IntersectionObserver)new window.IntersectionObserver(function(en){seen=en[0].isIntersecting}).observe(box);
+    mark();start()});
   // tabs: panels are all visible without JS; with JS they become real tabs (roving focus, arrows, Home/End)
   [].forEach.call(d.querySelectorAll("[data-gb-tabs]"),function(box){
     var tl=box.querySelector("[role=tablist]"),tabs=[].slice.call(box.querySelectorAll("[role=tab]")),panels=[].slice.call(box.querySelectorAll("[role=tabpanel]"));if(!tl||tabs.length<2)return;
