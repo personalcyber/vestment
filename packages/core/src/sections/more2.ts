@@ -19,7 +19,7 @@ export const pressMentions: SectionDef<typeof PressSchema> = {
     const li = s.items.map((i) => `<li class="gb-pr"><b class="gb-pr-outlet">${i.url ? `<a href="${url(i.url)}" rel="noopener">${esc(i.outlet)}</a>` : esc(i.outlet)}</b>${i.quote ? `<blockquote class="gb-pr-q">${esc(i.quote)}</blockquote>` : ""}</li>`).join("");
     return wrap("press-mentions", s, ctx, `${head(s, ctx)}<ul class="gb-prs">${li}</ul>`, id);
   },
-  css: `.gb-prs{list-style:none;margin:0;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-pr{text-align:center}.gb-pr-outlet{display:block;font-family:var(--gb-font-h);font-size:1.3rem}.gb-pr-outlet a{color:var(--gb-text);text-decoration:none}.gb-pr-outlet a:hover{color:var(--gb-brand)}.gb-pr-q{margin:.5rem 0 0;color:var(--gb-muted);font-style:italic}`,
+  css: `.gb-prs{list-style:none;margin:0;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-pr{text-align:center}.gb-pr-outlet{display:block;font-family:var(--gb-font-h);font-size:1.3rem}.gb-pr-outlet a{color:var(--gb-text);text-decoration:none}.gb-pr-outlet a:hover{color:var(--gb-link)}.gb-pr-q{margin:.5rem 0 0;color:var(--gb-muted);font-style:italic}`,
 };
 
 // ---- Values ----
@@ -33,7 +33,7 @@ export const values: SectionDef<typeof ValuesSchema> = {
   render(s, ctx, id) {
     return wrap("values", s, ctx, `${head(s, ctx)}<ol class="gb-vls">${s.items.map((i) => `<li class="gb-vl"><h3 class="gb-vl-title">${esc(i.title)}</h3>${i.text ? `<p class="gb-muted">${esc(i.text)}</p>` : ""}</li>`).join("")}</ol>`, id);
   },
-  css: `.gb-vls{counter-reset:vl;list-style:none;margin:0;padding:0;display:grid;gap:2rem 3rem;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))}.gb-vl{counter-increment:vl}.gb-vl::before{content:counter(vl,decimal-leading-zero);display:block;font-family:var(--gb-font-h);font-size:2.5rem;color:var(--gb-brand);line-height:1}.gb-vl-title{margin:.4rem 0;font-size:1.3rem}.gb-vl p{margin:0}`,
+  css: `.gb-vls{counter-reset:vl;list-style:none;margin:0;padding:0;display:grid;gap:2rem 3rem;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))}.gb-vl{counter-increment:vl}.gb-vl::before{content:counter(vl,decimal-leading-zero);display:block;font-family:var(--gb-font-h);font-size:2.5rem;color:var(--gb-link);line-height:1}.gb-vl-title{margin:.4rem 0;font-size:1.3rem}.gb-vl p{margin:0}`,
 };
 
 // ---- Job list ----

@@ -13,7 +13,7 @@ export const quote: SectionDef<typeof QuoteSchema> = {
   render(s, ctx, id) {
     return wrap("quote", s, ctx, `<figure class="gb-pq gb-pq-${s.align}"><blockquote${F(ctx, "quote")}>${esc(s.quote)}</blockquote>${s.by ? `<figcaption><b${F(ctx, "by")}>${esc(s.by)}</b>${s.role ? ` <span class="gb-muted">· ${esc(s.role)}</span>` : ""}</figcaption>` : ""}</figure>`, id);
   },
-  css: `.gb-pq{margin:0}.gb-pq blockquote{margin:0;font-family:var(--gb-font-h);font-size:calc(clamp(1.4rem,3vw,2.1rem)*var(--gb-ts,1));line-height:1.3}.gb-pq blockquote::before{content:"“";display:block;color:var(--gb-brand);font-size:3rem;line-height:1}.gb-pq figcaption{margin-top:1rem}.gb-pq-center{text-align:center}.gb-pq-start{border-inline-start:4px solid var(--gb-brand);padding-inline-start:1.25rem}`,
+  css: `.gb-pq{margin:0}.gb-pq blockquote{margin:0;font-family:var(--gb-font-h);font-size:calc(clamp(1.4rem,3vw,2.1rem)*var(--gb-ts,1));line-height:1.3}.gb-pq blockquote::before{content:"“";display:block;color:var(--gb-link);font-size:3rem;line-height:1}.gb-pq figcaption{margin-top:1rem}.gb-pq-center{text-align:center}.gb-pq-start{border-inline-start:4px solid var(--gb-brand);padding-inline-start:1.25rem}`,
 };
 
 // ---- Callout ----
@@ -25,7 +25,7 @@ export const callout: SectionDef<typeof CalloutSchema> = {
     return wrap("callout", s, ctx, `<aside class="gb-callout gb-callout-${s.kind}" role="note"><span class="gb-callout-icon" aria-hidden="true">${icon}</span><div>${s.title ? `<p class="gb-callout-title"${F(ctx, "title")}>${esc(s.title)}</p>` : ""}<p${F(ctx, "text")}>${esc(s.text)}</p></div></aside>`, id);
   },
   css: `.gb-callout{display:flex;gap:.9rem;padding:1rem 1.25rem;border-radius:var(--gb-radius);border:1px solid var(--gb-line);border-inline-start:4px solid var(--gb-c,var(--gb-brand));background:var(--gb-surface)}.gb-callout p{margin:0}.gb-callout-title{font-weight:700;margin-bottom:.2rem!important}.gb-callout-icon{font-size:1.3rem;line-height:1.4}
-.gb-callout-info{--gb-c:var(--gb-brand)}.gb-callout-tip{--gb-c:#16a34a}.gb-callout-warning{--gb-c:#d97706}.gb-callout-danger{--gb-c:#dc2626}`,
+.gb-callout-info{--gb-c:var(--gb-brand)}.gb-callout-tip{--gb-c:var(--gb-ok)}.gb-callout-warning{--gb-c:var(--gb-warn)}.gb-callout-danger{--gb-c:var(--gb-bad)}`,
 };
 
 // ---- Single image ----
@@ -54,7 +54,7 @@ export const cards: SectionDef<typeof CardsSchema> = {
     return wrap("cards", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-lc-grid gb-lc-${s.columns}">${li}</ul>`, id);
   },
   css: `.gb-lc-grid{list-style:none;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-lc-3{grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-lc-2{grid-template-columns:repeat(auto-fit,minmax(20rem,1fr))}.gb-lc-4{grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
-.gb-lc{padding:0;overflow:hidden}.gb-lc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-lc-link:hover .gb-lc-title{color:var(--gb-brand)}.gb-lc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-lc-body{display:flex;flex-direction:column;gap:.3rem;padding:1.1rem 1.25rem}`,
+.gb-lc{padding:0;overflow:hidden}.gb-lc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-lc-link:hover .gb-lc-title{color:var(--gb-link)}.gb-lc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-lc-body{display:flex;flex-direction:column;gap:.3rem;padding:1.1rem 1.25rem}`,
 };
 
 // ---- Divider ----
@@ -94,7 +94,7 @@ export const socialLinks: SectionDef<typeof SocialSchema> = {
     const li = s.items.filter((i) => i.url).map((i) => `<li><a class="gb-soc" href="${i.network === "email" && !/^mailto:/i.test(i.url) ? "mailto:" + esc(i.url) : url(i.url)}" rel="me noopener">${NETWORK_NAME[i.network]}</a></li>`).join("");
     return wrap("social-links", s, ctx, `${head(s, ctx)}<ul class="gb-socs">${li}</ul>`, id);
   },
-  css: `.gb-socs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-soc{display:inline-block;padding:.45rem 1rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none}.gb-soc:hover{border-color:var(--gb-brand);color:var(--gb-brand)}`,
+  css: `.gb-socs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-soc{display:inline-block;padding:.45rem 1rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none}.gb-soc:hover{border-color:var(--gb-brand);color:var(--gb-link)}`,
 };
 
 // ---- Checklist ----
@@ -104,7 +104,7 @@ export const checklist: SectionDef<typeof ChecklistSchema> = {
   render(s, ctx, id) {
     return wrap("checklist", s, ctx, `${head(s, ctx)}<ul class="gb-ck gb-ck-${s.columns}">${s.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`, id);
   },
-  css: `.gb-ck{list-style:none;margin:0 auto;padding:0;max-width:40rem;display:grid;gap:.6rem}.gb-ck-1{max-width:40rem}.gb-ck-2{max-width:none;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-ck li{display:flex;gap:.7rem}.gb-ck li::before{content:"✓";color:var(--gb-brand);font-weight:700}`,
+  css: `.gb-ck{list-style:none;margin:0 auto;padding:0;max-width:40rem;display:grid;gap:.6rem}.gb-ck-1{max-width:40rem}.gb-ck-2{max-width:none;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-ck li{display:flex;gap:.7rem}.gb-ck li::before{content:"✓";color:var(--gb-link);font-weight:700}`,
 };
 
 // ---- Contact details ----
@@ -120,7 +120,7 @@ export const contactInfo: SectionDef<typeof InfoSchema> = {
     const tel = s.phone.replace(/[^\d+]/g, "");
     return wrap("contact-info", s, ctx, `${head(s, ctx)}<dl class="gb-ci">${cell("Address", s.address ? `<address>${nl(s.address)}</address>` : "")}${cell("Email", s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : "")}${cell("Phone", s.phone ? `<a href="tel:${esc(tel)}">${esc(s.phone)}</a>` : "")}${cell("Hours", s.hours ? nl(s.hours) : "")}</dl>`, id);
   },
-  css: `.gb-ci{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1.5rem;margin:0}.gb-ci-cell{min-width:0}.gb-ci dt{font-weight:700;color:var(--gb-brand);margin-bottom:.3rem}.gb-ci dd{margin:0}.gb-ci address{font-style:normal}`,
+  css: `.gb-ci{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1.5rem;margin:0}.gb-ci-cell{min-width:0}.gb-ci dt{font-weight:700;color:var(--gb-link);margin-bottom:.3rem}.gb-ci dd{margin:0}.gb-ci address{font-style:normal}`,
 };
 
 // ---- Featured post (home / any page; Ghost fetches it) ----
@@ -130,7 +130,7 @@ export const featuredPost: SectionDef<typeof FeaturedSchema> = {
   render(s, ctx, id) {
     return wrap("featured-post", s, ctx, `{{#get "posts" filter="featured:true" limit="1"}}{{#foreach posts}}<article class="gb-fp">{{#if feature_image}}<a href="{{url}}" class="gb-fp-img"><img src="{{feature_image}}" alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" loading="lazy"></a>{{/if}}<div class="gb-fp-body">${s.label ? `<p class="gb-eyebrow"${F(ctx, "label")}>${esc(s.label)}</p>` : ""}<h2 class="gb-fp-title"><a href="{{url}}">{{title}}</a></h2>${s.showExcerpt ? `<p class="gb-lead">{{excerpt words="30"}}</p>` : ""}<p class="gb-meta"><time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></p></div></article>{{/foreach}}{{/get}}`, id);
   },
-  css: `.gb-fp{display:grid;grid-template-columns:1.1fr 1fr;gap:2rem;align-items:center}.gb-fp-body{min-width:0}.gb-fp-img img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:var(--gb-radius)}.gb-fp-title{font-size:calc(2rem*var(--gb-ts,1));margin:.25rem 0 .75rem}.gb-fp-title a{color:var(--gb-text);text-decoration:none}.gb-fp-title a:hover{color:var(--gb-brand)}@media(max-width:720px){.gb-fp{grid-template-columns:1fr}}`,
+  css: `.gb-fp{display:grid;grid-template-columns:1.1fr 1fr;gap:2rem;align-items:center}.gb-fp-body{min-width:0}.gb-fp-img img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:var(--gb-radius)}.gb-fp-title{font-size:calc(2rem*var(--gb-ts,1));margin:.25rem 0 .75rem}.gb-fp-title a{color:var(--gb-text);text-decoration:none}.gb-fp-title a:hover{color:var(--gb-link)}@media(max-width:720px){.gb-fp{grid-template-columns:1fr}}`,
 };
 
 // ---- Topics (tags) ----
@@ -140,7 +140,7 @@ export const topics: SectionDef<typeof TopicsSchema> = {
   render(s, ctx, id) {
     return wrap("topics", s, ctx, `${head(s, ctx)}{{#get "tags" limit="${s.limit}" order="count.posts desc"}}<ul class="gb-tp">{{#foreach tags}}<li><a href="{{url}}">{{name}}{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}</a></li>{{/foreach}}</ul>{{/get}}`, id);
   },
-  css: `.gb-tp{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-tp a{display:inline-block;padding:.35rem .9rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none;background:var(--gb-surface)}.gb-tp a:hover{border-color:var(--gb-brand);color:var(--gb-brand)}`,
+  css: `.gb-tp{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-tp a{display:inline-block;padding:.35rem .9rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none;background:var(--gb-surface)}.gb-tp a:hover{border-color:var(--gb-brand);color:var(--gb-link)}`,
 };
 
 // ---- Table ----

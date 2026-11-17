@@ -498,3 +498,23 @@ describe("heading fixes (FR-SEO-07)", () => {
     const { findSectionFor } = await import("../src/index.ts"); expect(findSectionFor(t, "home", "h1_multiple")?.id).toBe(b); expect(findSectionFor(u, "home", "h1_missing")?.id).toBe(u.pages.home[0].id); expect(findSectionFor(t, "home", "h1_missing")).toBeNull();
   });
 });
+
+describe("backgrounds, tabs and expandable features (M5)", () => {
+  const page = (type: string, settings: object = {}) => buildTheme(applyCommand(createTheme("T", "t"), { op: "addSection", page: "home", type, settings })).files;
+  it("glow, dots and grid backgrounds are plain CSS classes that exist in the stylesheet", () => {
+    for (const bg of ["glow", "dots", "grid"]) { const f = page("text", { background: bg }); expect(f.get("home.hbs") as string).toContain(`gb-bg-${bg}`); expect(f.get("assets/css/screen.css") as string).toContain(`.gb-bg-${bg}{`); }
+    expect(() => page("text", { background: "plasma" })).toThrow();
+  });
+  it("tabs render every panel (so no-JS visitors and search engines see all of it), with correct ARIA and a tablist that only the script reveals", () => {
+    const html = page("tabs", {}).get("home.hbs") as string;
+    expect(html).toMatch(/<div class="gb-tablist" role="tablist"[^>]* hidden>/); expect((html.match(/role="tab"/g) ?? []).length).toBe(3); expect((html.match(/role="tabpanel"/g) ?? []).length).toBe(3);
+    expect(html).toContain('aria-selected="true" tabindex="0"'); expect(html).toMatch(/aria-controls="gb-panel-[^"]+-1"/); expect(html).toMatch(/aria-labelledby="gb-tab-[^"]+-2"/);
+    expect(page("tabs", {}).get("assets/js/main.js") as string).toContain("[data-gb-tabs]");
+    expect(() => page("tabs", { items: [{ label: "Only", title: "", text: "" }] })).toThrow(); // at least two
+  });
+  it("expandable features use native details/summary, open the first by default, and escape their text", () => {
+    const html = page("feature-accordion", { items: [{ icon: "", title: "<b>x</b>", text: "{{evil}}" }, { icon: "", title: "Two", text: "" }] }).get("home.hbs") as string;
+    expect(html).toMatch(/<details class="gb-acc-i" open>/); expect((html.match(/<details/g) ?? []).length).toBe(2); expect(html).not.toContain("<b>x</b>"); expect(html).not.toContain("{{evil}}");
+    expect(page("feature-accordion", { openFirst: false }).get("home.hbs") as string).not.toContain(" open>"); expect(page("feature-accordion", { single: true }).get("home.hbs") as string).toContain("data-gb-single");
+  });
+});

@@ -621,7 +621,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
 
   // ---------- build / preview / export ----------
-  const build = (doc: Theme, siteId?: string | null) => buildTheme(doc, { assets: readAsset, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
+  const build = (doc: Theme, siteId?: string | null) => buildTheme(doc, { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));

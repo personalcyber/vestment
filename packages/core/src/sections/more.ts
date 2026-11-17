@@ -48,7 +48,7 @@ export const timeline: SectionDef<typeof TimelineSchema> = {
     return wrap("timeline", s, ctx, `${head(s, ctx)}<ol class="gb-timeline">${items}</ol>`, id);
   },
   css: `.gb-timeline{list-style:none;margin:0 auto;padding:0;padding-inline-start:1.5rem;max-width:40rem;border-inline-start:2px solid var(--gb-line)}.gb-timeline li{position:relative;padding:0;padding-block-end:1.75rem;padding-inline-start:1rem}
-.gb-timeline li::before{content:"";position:absolute;inset-inline-start:-1.95rem;top:.35rem;width:.75rem;height:.75rem;border-radius:50%;background:var(--gb-brand)}.gb-when{color:var(--gb-brand);font-weight:700}.gb-timeline h3{margin:.2rem 0}`,
+.gb-timeline li::before{content:"";position:absolute;inset-inline-start:-1.95rem;top:.35rem;width:.75rem;height:.75rem;border-radius:50%;background:var(--gb-brand)}.gb-when{color:var(--gb-link);font-weight:700}.gb-timeline h3{margin:.2rem 0}`,
 };
 
 /** Only privacy-friendly embeds from an allow-list; the URL is parsed, never interpolated. */

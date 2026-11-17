@@ -1,0 +1,21 @@
+// One real page per section (light/dark capable), for the all-sections browser sweep (NFR-05/06).
+import { writeFileSync, mkdirSync } from "node:fs";
+import { applyCommand, buildTheme, createFromTemplate, PAGE_TYPES, registry, renderPage, TEMPLATES } from "@ghost-editor/core";
+const out = process.argv[2]; mkdirSync(out, { recursive: true }); const manifest: { type: string; page: string; scope: "main" | "body" }[] = [];
+for (const def of registry.values()) {
+  if (def.global) continue; const page = PAGE_TYPES.find((p) => def.pages.includes("*") || def.pages.includes(p as any)); if (!page) continue;
+  const hasBg = "background" in (def.schema as any).shape;
+  for (const bg of hasBg ? ["none", "surface", "brand", "gradient"] : ["none"]) {
+    let t = createFromTemplate("blank", "S", "s"); for (const s of [...t.pages[page]]) t = applyCommand(t, { op: "removeSection", page, id: s.id });
+    t = applyCommand(t, { op: "addSection", page, type: def.type, settings: bg === "none" ? {} : { background: bg } }); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
+    const f = buildTheme(t).files; const name = bg === "none" ? def.type : `${def.type}@${bg}`; // the real build, as deployed
+    writeFileSync(`${out}/${name}.html`, renderPage(t, page, { assetBase: "/assets/", files: f })); writeFileSync(`${out}/${name}.css`, f.get("assets/css/screen.css") as string); manifest.push({ type: name, page, scope: "main" });
+  }
+}
+// every starter, every page, whole page (header and footer included)
+for (const tpl of TEMPLATES) for (const page of PAGE_TYPES) {
+  let t = createFromTemplate(tpl.id, "S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
+  const f = buildTheme(t).files; const name = `starter:${tpl.id}:${page}`; const fn = name.replace(/:/g, "__");
+  writeFileSync(`${out}/${fn}.html`, renderPage(t, page, { assetBase: "/assets/", files: f })); writeFileSync(`${out}/${fn}.css`, f.get("assets/css/screen.css") as string); manifest.push({ type: name, page, scope: "body" });
+}
+writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest)); console.log(manifest.length, "pages");

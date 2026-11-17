@@ -35,7 +35,7 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "newsletter", name: "Newsletter", description: "An editorial, serif look for a weekly email publication, with past issues front and centre.", tags: ["Newsletter", "Writing"],
-    build: (n, s) => theme(n, s, { brand: "#c2410c", bg: "#fffaf5", text: "#1c1917", muted: "#78716c", surface: "#fff1e6", fontHeading: SERIF, fontBody: SERIF, radius: 4, shadow: "none", spacing: "relaxed", darkMode: "auto", button: { size: "lg", weight: 600, uppercase: false, hover: "none" } },
+    build: (n, s) => theme(n, s, { brand: "#c2410c", bg: "#fffaf5", text: "#1c1917", muted: "#6b645e", surface: "#fff1e6", fontHeading: SERIF, fontBody: SERIF, radius: 4, shadow: "none", spacing: "relaxed", darkMode: "auto", button: { size: "lg", weight: 600, uppercase: false, hover: "none" } },
       standardPages({ postAlign: "center", feed: { layout: "list", showImage: false }, home: [
         mk("hero", { eyebrow: "A weekly letter", title: "Thoughtful reading, delivered every Sunday", subtitle: "One considered essay, a few good links, and nothing else. Free to read, easy to leave.", primaryLabel: "Subscribe free", secondaryLabel: "Read the archive", secondaryUrl: "/blog/", height: "medium", background: "surface" }),
         mk("stats", { items: [{ value: "12,400", label: "Subscribers" }, { value: "Weekly", label: "Every Sunday" }, { value: "4 min", label: "Average read" }] }),
@@ -46,7 +46,7 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "magazine", name: "Magazine", description: "A dense, news-style front page with a bold masthead, announcement strip and story grid.", tags: ["Magazine", "News"],
-    build: (n, s) => theme(n, s, { brand: "#dc2626", bg: "#ffffff", text: "#0a0a0a", muted: "#525252", surface: "#f5f5f5", fontHeading: SANS, fontBody: SANS, radius: 0, shadow: "none", spacing: "compact", darkMode: "toggle", button: { size: "md", weight: 700, uppercase: true, hover: "none" } },
+    build: (n, s) => theme(n, s, { brand: "#c81e1e", bg: "#ffffff", text: "#0a0a0a", muted: "#525252", surface: "#f5f5f5", fontHeading: SANS, fontBody: SANS, radius: 0, shadow: "none", spacing: "compact", darkMode: "toggle", button: { size: "md", weight: 700, uppercase: true, hover: "none" } },
       standardPages({ feed: { columns: 3, showExcerpt: true }, sidebar: { side: "right", widgets: [{ type: "recent", title: "Latest stories" }, { type: "topics", title: "Topics" }, { type: "share", title: "Share this story" }, { type: "subscribe", title: "The morning briefing", text: "The five stories that matter.", label: "Subscribe" }] }, home: [
         mk("banner", { text: "Breaking: our investigation into the city budget is live.", linkLabel: "Read now", linkUrl: "/blog/" }),
         mk("post-feed", { title: "Top stories", columns: 3 }),
@@ -57,7 +57,7 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "blog", name: "Personal blog", description: "A warm, personal home: a short intro with your photo, recent writing and an about section.", tags: ["Blog", "Personal"],
-    build: (n, s) => theme(n, s, { brand: "#0d9488", bg: "#fdfdfc", text: "#1f2937", muted: "#6b7280", surface: "#f0fdfa", radius: 14, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
+    build: (n, s) => theme(n, s, { brand: "#0f766e", bg: "#fdfdfc", text: "#1f2937", muted: "#6b7280", surface: "#f0fdfa", radius: 14, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
       standardPages({ feed: { layout: "list" }, sidebar: { side: "right", widgets: [{ type: "about" }, { type: "toc", title: "On this page" }, { type: "recent", title: "More writing" }, { type: "subscribe", title: "Get new posts by email", text: "Occasional, never noisy.", label: "Subscribe" }] }, home: [
         mk("split", { eyebrow: "Hello", title: "I'm Alex, and I write about building things", text: "Notes on software, design and the people who make them. I publish most weeks.", buttonLabel: "Read the blog", buttonUrl: "/blog/", imageSide: "right", titleLevel: 1 }),
         mk("post-feed", { title: "Recent writing", layout: "list", columns: 2 }),
@@ -67,7 +67,7 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "saas", name: "Product landing", description: "A marketing page for a product or service: logos, features, how it works, pricing and FAQ.", tags: ["Marketing", "Landing page"],
-    build: (n, s) => theme(n, s, { brand: "#4f46e5", bg: "#ffffff", text: "#0f172a", muted: "#64748b", surface: "#f1f5f9", radius: 12, shadow: "soft", spacing: "relaxed", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
+    build: (n, s) => theme(n, s, { brand: "#4f46e5", bg: "#ffffff", text: "#0f172a", muted: "#566478", surface: "#f1f5f9", radius: 12, shadow: "soft", spacing: "relaxed", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
       standardPages({ home: [
         mk("hero", { eyebrow: "New: version 2.0", title: "The faster way to run your business", titleLevel: 1, subtitle: "Everything your team needs in one place. Set up in minutes, loved for years.", primaryLabel: "Start free trial", secondaryLabel: "Book a demo", secondaryUrl: "#pricing", align: "left", height: "large", background: "gradient" }),
         mk("logos", { title: "Trusted by teams at" }),
@@ -97,7 +97,7 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "membership", name: "Membership publication", description: "Built to grow paid subscribers: tiers linked to Ghost, a comparison table, proof and FAQs.", tags: ["Membership", "Paid"],
-    build: (n, s) => theme(n, s, { brand: "#7c3aed", bg: "#ffffff", text: "#18181b", muted: "#71717a", surface: "#faf5ff", radius: 10, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
+    build: (n, s) => theme(n, s, { brand: "#7c3aed", bg: "#ffffff", text: "#18181b", muted: "#666670", surface: "#faf5ff", radius: 10, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
       standardPages({ home: [
         mk("hero", { eyebrow: "Independent. Reader-funded.", title: "Journalism that works for its readers", titleLevel: 1, subtitle: "Join thousands of members who make this publication possible.", primaryLabel: "Become a member", height: "medium", background: "surface" }),
         mk("stats", { items: [{ value: "8,900", label: "Members" }, { value: "350+", label: "Members-only posts" }, { value: "No ads", label: "Ever" }] }),

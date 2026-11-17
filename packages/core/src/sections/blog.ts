@@ -26,7 +26,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
   },
   css: `.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
 .gb-post .gb-post-title,.gb-post .gb-post-excerpt,.gb-post .gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
-.gb-list{grid-template-columns:1fr}.gb-more-wrap{text-align:center;margin:2rem 0}.gb-loadmore[hidden]{display:none}.gb-loadmore:disabled{opacity:.6;cursor:wait}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-brand)}`,
+.gb-list{grid-template-columns:1fr}.gb-more-wrap{text-align:center;margin:2rem 0}.gb-loadmore[hidden]{display:none}.gb-loadmore:disabled{opacity:.6;cursor:wait}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-link)}`,
 };
 
 const PostHeaderSchema = Common.extend({
@@ -52,7 +52,7 @@ ${s.showImage ? `{{#if feature_image}}<img class="gb-hero-img" src="{{feature_im
 };
 
 /** Prose + code-block styles, shared by every section that renders a post body (identical text is emitted once). */
-export const PROSE_CSS = `.gb-prose{font-size:calc(1.1rem*var(--gb-ts,1));line-height:1.75}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-brand)}
+export const PROSE_CSS = `.gb-prose{font-size:calc(1.1rem*var(--gb-ts,1));line-height:1.75}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-link)}
 .gb-prose{--gb-code-bg:#0d1117;--gb-code-fg:#e6edf3;--gb-code-bar:#161b22;--tk-k:#ff7b72;--tk-s:#a5d6ff;--tk-c:#8b949e;--tk-n:#79c0ff;--tk-f:#d2a8ff}
 .gb-code-light{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}
 .gb-code-auto{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}
@@ -60,12 +60,12 @@ export const PROSE_CSS = `.gb-prose{font-size:calc(1.1rem*var(--gb-ts,1));line-h
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .gb-code-auto{--gb-code-bg:color-mix(in srgb,var(--gb-surface) 85%,#fff);--gb-code-fg:#e6edf3;--gb-code-bar:var(--gb-surface);--tk-k:#ff7b72;--tk-s:#a5d6ff;--tk-c:#8b949e;--tk-n:#79c0ff;--tk-f:#d2a8ff}}
 .gb-prose pre{background:var(--gb-code-bg);color:var(--gb-code-fg);padding:1rem;border-radius:var(--gb-radius);overflow:auto;position:relative;line-height:1.55;font-size:.9rem}.gb-prose pre code{background:none;padding:0;color:inherit}
 .gb-code{margin:1.5rem 0;border-radius:var(--gb-radius);overflow:hidden;background:var(--gb-code-bg)}.gb-code pre{margin:0;border-radius:0}.gb-code-bar{display:flex;justify-content:space-between;align-items:center;padding:.3rem .75rem;background:var(--gb-code-bar);color:var(--gb-code-fg);font-size:.75rem}.gb-code-lang{text-transform:uppercase;letter-spacing:.06em;opacity:.8}
-.gb-code-bar .gb-copy{position:static;background:none;border:1px solid currentColor;color:inherit;border-radius:4px;padding:.1rem .5rem;cursor:pointer;opacity:.8}.gb-code-bar .gb-copy:hover{opacity:1}
+.gb-code-bar .gb-copy{position:static;background:none;border:1px solid currentColor;color:inherit;border-radius:4px;padding:.2rem .6rem;min-height:24px;min-width:24px;cursor:pointer;opacity:.8}.gb-code-bar .gb-copy:hover{opacity:1}
 .gb-tk-k{color:var(--tk-k)}.gb-tk-s{color:var(--tk-s)}.gb-tk-c{color:var(--tk-c);font-style:italic}.gb-tk-n{color:var(--tk-n)}.gb-tk-f{color:var(--tk-f)}
 .gb-code-wrap pre{white-space:pre-wrap;overflow-wrap:anywhere}.gb-ln{display:block}.gb-code-ln pre code{counter-reset:ln}.gb-code-ln .gb-ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:2.2em;margin-inline-end:1em;text-align:end;opacity:.45;user-select:none}
 .gb-prose :not(pre)>code{background:var(--gb-surface);padding:.1em .35em;border-radius:4px}.gb-prose blockquote{border-inline-start:4px solid var(--gb-brand);margin-inline:0;padding-inline-start:1rem;color:var(--gb-muted)}
-.gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-brand)}
-.gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}`;
+.gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-link)}
+.gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer;min-height:24px;min-width:24px}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}`;
 
 /** Share links for the current post. Must be used inside {{#post}}. */
 export function shareLinks(ctx: { t(k: string): string }, label = true) {

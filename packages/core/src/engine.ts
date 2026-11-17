@@ -4,6 +4,7 @@ import type { RenderCtx } from "./sections/types.ts";
 import { baseCss, tokensCss } from "./css.ts";
 import { esc, url } from "./util.ts";
 import { imageInfo } from "./imgsize.ts";
+import { transformSync } from "esbuild";
 
 export type Files = Map<string, string | Uint8Array>;
 export interface AssetInfo { bytes: Uint8Array; ext: string; credit?: string }
@@ -15,6 +16,8 @@ export interface BuildOptions {
   formEndpoint?: string;
   /** Author email for package.json (required by Ghost's validator). */
   authorEmail?: string;
+  /** Minify the theme's CSS and JavaScript (deploys and exports). Off by default so previews and tests stay readable. */
+  minify?: boolean;
   /** Address of the linked Ghost site (fills %SITE_URL% in robots.txt). */
   siteUrl?: string;
 }
@@ -38,6 +41,17 @@ function consentHtml(d: DesignSystem): string {
   const c = d.consent; if (!c.enabled) return "";
   const policy = c.policyLabel && c.policyUrl ? ` <a href="${url(c.policyUrl)}">${esc(c.policyLabel)}</a>` : "";
   return `<div class="gb-consent" data-gb-consent role="dialog" aria-live="polite" aria-label="${esc(c.settingsLabel)}" hidden><p class="gb-consent-text">${esc(c.text)}${policy}</p><div class="gb-consent-actions"><button class="gb-btn gb-btn-ghost" type="button" data-gb-consent-reject>${esc(c.reject)}</button><button class="gb-btn" type="button" data-gb-consent-accept>${esc(c.accept)}</button></div></div>\n<button class="gb-consent-open" type="button" data-gb-consent-open hidden>${esc(c.settingsLabel)}</button>\n`;
+}
+
+/** Minify with esbuild. If it ever refuses (a CSS feature it doesn't know), ship the readable original rather than break the theme. */
+let jsMin: string | undefined;
+function minifyJs(src: string, warnings: string[]): string {
+  if (jsMin === undefined) { try { jsMin = transformSync(src, { loader: "js", minify: true, target: "es2018", legalComments: "none" }).code; } catch (e) { warnings.push(`JavaScript was not minified: ${(e as Error).message.split("\n")[0]}`); jsMin = src; } }
+  return jsMin;
+}
+function minifyCss(src: string, warnings: string[]): string {
+  try { return transformSync(src, { loader: "css", minify: true, target: "esnext", legalComments: "none" }).code; }
+  catch (e) { warnings.push(`CSS was not minified: ${(e as Error).message.split("\n")[0]}`); return src; }
 }
 
 const ASSET_RE = /^asset:([a-f0-9]{8,64}\.[a-z0-9]{2,5})$/;
@@ -149,8 +163,9 @@ ${design.footCode}
     files.set(`assets/fonts/${file}`, a.bytes);
     faces.push(`@font-face{font-family:"${f.family}";src:url("../fonts/${file}") format("${FMT[file.split(".")[1]] ?? "woff2"}");font-weight:${f.weight};font-style:${f.style};font-display:swap}`);
   }
-  files.set("assets/css/screen.css", `${faces.join("\n")}${faces.length ? "\n" : ""}${baseCss(design)}\n${[...cssParts].join("\n")}\n`);
-  files.set("assets/js/main.js", MAIN_JS);
+  const cssText = `${faces.join("\n")}${faces.length ? "\n" : ""}${baseCss(design)}\n${[...cssParts].join("\n")}\n`;
+  files.set("assets/css/screen.css", opts.minify ? minifyCss(cssText, warnings) : cssText);
+  files.set("assets/js/main.js", opts.minify ? minifyJs(MAIN_JS, warnings) : MAIN_JS);
   // robots.txt (FR-SEO-10): a theme-level file Ghost serves instead of its default.
   if (design.seo.robots.trim()) {
     const lines = design.seo.robots.replace(/\r\n?/g, "\n").split("\n").filter((l) => !l.includes("%SITE_URL%") || opts.siteUrl);
@@ -233,6 +248,18 @@ const MAIN_JS = `(function(){
     var q=box.querySelector("input"),items=[].slice.call(box.querySelectorAll("[data-gb-text]")),none=box.querySelector(".gb-dir-none");
     if(q)on(q,"input",function(){var v=q.value.trim().toLowerCase(),n=0;items.forEach(function(li){var m=!v||li.getAttribute("data-gb-text").indexOf(v)>-1;li.hidden=!m;if(m)n++});if(none)none.hidden=n>0})});
   [].forEach.call(d.querySelectorAll("[data-gb-hours]"),function(el){var dow=String(new Date().getDay());[].forEach.call(el.querySelectorAll("[data-gb-dow]"),function(r){if(r.getAttribute("data-gb-dow")===dow){r.classList.add("gb-today");r.setAttribute("aria-current","date")}})});
+
+  // tabs: panels are all visible without JS; with JS they become real tabs (roving focus, arrows, Home/End)
+  [].forEach.call(d.querySelectorAll("[data-gb-tabs]"),function(box){
+    var tl=box.querySelector("[role=tablist]"),tabs=[].slice.call(box.querySelectorAll("[role=tab]")),panels=[].slice.call(box.querySelectorAll("[role=tabpanel]"));if(!tl||tabs.length<2)return;
+    tl.hidden=false;
+    function show(i,focus){tabs.forEach(function(t,k){var on=k===i;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1;panels[k].hidden=!on});if(focus)tabs[i].focus()}
+    tabs.forEach(function(t,i){on(t,"click",function(){show(i)});on(t,"keydown",function(e){var k=e.key,n=-1;
+      if(k==="ArrowRight"||k==="ArrowDown")n=(i+1)%tabs.length;else if(k==="ArrowLeft"||k==="ArrowUp")n=(i-1+tabs.length)%tabs.length;else if(k==="Home")n=0;else if(k==="End")n=tabs.length-1;
+      if(n>-1){e.preventDefault();show(n,true)}})});
+    show(0)});
+  // expandable features: optionally only one open at a time
+  [].forEach.call(d.querySelectorAll("[data-gb-single]"),function(box){[].forEach.call(box.querySelectorAll("details"),function(x){on(x,"toggle",function(){if(x.open)[].forEach.call(box.querySelectorAll("details"),function(y){if(y!==x)y.open=false})})})});
 
   // cookie consent (Google Consent Mode v2). Scripts written as <script type="text/plain" data-gb-consent="analytics"> only run once consent is granted.
   var cb=d.querySelector(".gb-consent[data-gb-consent]"),co=d.querySelector("[data-gb-consent-open]");

@@ -20,7 +20,7 @@ export const productGrid: SectionDef<typeof GridSchema> = {
     const li = s.items.map((p) => { const d = ctx.dims(p.image); const inner = `<span class="gb-pg-media">${p.image ? `<img class="gb-pg-img" src="${ctx.img(p.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : `<span class="gb-pg-img gb-pg-ph"></span>`}${p.badge ? `<span class="gb-badge gb-pg-badge">${esc(p.badge)}</span>` : ""}</span><span class="gb-pg-body"><b class="gb-pg-name">${esc(p.name)}</b>${p.price ? `<span class="gb-pg-price">${esc(p.price)}</span>` : ""}</span>`; return `<li class="gb-card gb-pg">${p.url ? `<a class="gb-pg-link" href="${url(p.url)}">${inner}</a>` : inner}</li>`; }).join("");
     return wrap("product-grid", s, ctx, `${head(s, ctx)}<ul class="gb-pgs">${li}</ul>`, id);
   },
-  css: `.gb-pgs{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}.gb-pg{padding:0;overflow:hidden}.gb-pg-link{display:block;color:inherit;text-decoration:none}.gb-pg-link:hover .gb-pg-name{color:var(--gb-brand)}.gb-pg-media{position:relative;display:block}.gb-pg-img{display:block;width:100%;aspect-ratio:1;object-fit:cover}.gb-pg-ph{background:var(--gb-surface)}.gb-pg-badge{position:absolute;top:.6rem;inset-inline-start:.6rem}.gb-pg-body{display:flex;justify-content:space-between;gap:.75rem;padding:.9rem 1.1rem}.gb-pg-price{font-weight:700}`,
+  css: `.gb-pgs{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}.gb-pg{padding:0;overflow:hidden}.gb-pg-link{display:block;color:inherit;text-decoration:none}.gb-pg-link:hover .gb-pg-name{color:var(--gb-link)}.gb-pg-media{position:relative;display:block}.gb-pg-img{display:block;width:100%;aspect-ratio:1;object-fit:cover}.gb-pg-ph{background:var(--gb-surface)}.gb-pg-badge{position:absolute;top:.6rem;inset-inline-start:.6rem}.gb-pg-body{display:flex;justify-content:space-between;gap:.75rem;padding:.9rem 1.1rem}.gb-pg-price{font-weight:700}`,
 };
 
 // ---- Product feature ----
@@ -48,7 +48,7 @@ export const trustBadges: SectionDef<typeof TrustSchema> = {
   render(s, ctx, id) {
     return wrap("trust-badges", s, ctx, `<ul class="gb-tb">${s.items.map((i) => `<li class="gb-tb-i">${i.icon && ICONS[i.icon] ? `<span class="gb-tb-icon">${iconSvg(i.icon)}</span>` : ""}<span><b>${esc(i.title)}</b>${i.text ? `<br><span class="gb-muted">${esc(i.text)}</span>` : ""}</span></li>`).join("")}</ul>`, id);
   },
-  css: `.gb-tb{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-tb-i{display:flex;gap:.9rem;align-items:center}.gb-tb-icon{display:inline-grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;border-radius:50%;background:var(--gb-surface);color:var(--gb-brand)}.gb-tb-icon .gb-ico{width:1.4rem;height:1.4rem}`,
+  css: `.gb-tb{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-tb-i{display:flex;gap:.9rem;align-items:center}.gb-tb-icon{display:inline-grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;border-radius:50%;background:var(--gb-surface);color:var(--gb-link)}.gb-tb-icon .gb-ico{width:1.4rem;height:1.4rem}`,
 };
 
 // ---- Reviews ----
@@ -94,7 +94,7 @@ export const priceList: SectionDef<typeof PriceSchema> = {
     const body = groups.map((g) => `<section class="gb-pl-group">${g.g ? `<h3 class="gb-pl-h">${esc(g.g)}</h3>` : ""}<ul class="gb-pl">${g.rows.map((r) => `<li class="gb-pl-row"><span class="gb-pl-name"><b>${esc(r.name)}</b>${r.text ? `<span class="gb-muted">${esc(r.text)}</span>` : ""}</span><span class="gb-pl-dots" aria-hidden="true"></span><span class="gb-pl-price">${esc(r.price)}</span></li>`).join("")}</ul></section>`).join("");
     return wrap("price-list", s, ctx, `${head(s, ctx)}<div class="gb-pl-wrap">${body}</div>`, id);
   },
-  css: `.gb-pl-group{min-width:0}.gb-pl-wrap{max-width:40rem;margin:0 auto;display:grid;gap:2rem}.gb-pl-h{margin:0 0 .5rem;color:var(--gb-brand)}.gb-pl{list-style:none;margin:0;padding:0}.gb-pl-row{display:flex;align-items:baseline;gap:.6rem;padding:.55rem 0}.gb-pl-name{display:flex;flex-direction:column}.gb-pl-dots{flex:1;border-bottom:2px dotted var(--gb-line);transform:translateY(-.3em);min-width:1rem}.gb-pl-price{font-weight:700;font-variant-numeric:tabular-nums}`,
+  css: `.gb-pl-group{min-width:0}.gb-pl-wrap{max-width:40rem;margin:0 auto;display:grid;gap:2rem}.gb-pl-h{margin:0 0 .5rem;color:var(--gb-link)}.gb-pl{list-style:none;margin:0;padding:0}.gb-pl-row{display:flex;align-items:baseline;gap:.6rem;padding:.55rem 0}.gb-pl-name{display:flex;flex-direction:column}.gb-pl-dots{flex:1;border-bottom:2px dotted var(--gb-line);transform:translateY(-.3em);min-width:1rem}.gb-pl-price{font-weight:700;font-variant-numeric:tabular-nums}`,
 };
 
 // ---- Booking (Calendly / Cal.com) ----

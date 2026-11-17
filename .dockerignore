@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+data
+.git
+*.png
+*.log
+.env
+apps/web/dist
+docs
+scripts

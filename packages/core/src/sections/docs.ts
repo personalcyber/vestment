@@ -17,7 +17,7 @@ export const docIndex: SectionDef<typeof DocIdxSchema> = {
     const li = s.groups.map((g) => `<li class="gb-card gb-di"><h3 class="gb-di-title">${esc(g.title)}</h3>${g.text ? `<p class="gb-muted">${esc(g.text)}</p>` : ""}<ul class="gb-di-links">${g.links.map((l) => { const [label, u] = l.split("|").map((x) => x.trim()); return label ? `<li>${u ? `<a href="${url(u)}">${esc(label)}</a>` : esc(label)}</li>` : ""; }).join("")}</ul></li>`).join("");
     return wrap("doc-index", s, ctx, `${head(s, ctx)}<ul class="gb-dis">${li}</ul>`, id);
   },
-  css: `.gb-dis{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-di-title{margin:0 0 .3rem;font-size:1.1rem}.gb-di p{margin:0 0 .6rem}.gb-di-links{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}.gb-di-links a{color:var(--gb-brand);text-decoration:none}.gb-di-links a:hover{text-decoration:underline}`,
+  css: `.gb-dis{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-di-title{margin:0 0 .3rem;font-size:1.1rem}.gb-di p{margin:0 0 .6rem}.gb-di-links{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}.gb-di-links a{color:var(--gb-link);text-decoration:none}.gb-di-links a:hover{text-decoration:underline}`,
 };
 
 // ---- How-to ----
@@ -48,7 +48,7 @@ export const changelog: SectionDef<typeof ChangeSchema> = {
     const art = [...s.entries].sort((a, b) => b.date.localeCompare(a.date)).map((e) => `<article class="gb-cl"><h3 class="gb-cl-ver">${esc(e.version)} <time class="gb-meta" datetime="${esc(e.date)}">${esc(fmt(e.date, { month: "long", day: "numeric", year: "numeric" }))}</time></h3>${grp("added", e.added)}${grp("changed", e.changed)}${grp("fixed", e.fixed)}</article>`).join("");
     return wrap("changelog", s, ctx, `${head(s, ctx)}<div class="gb-cls">${art}</div>`, id);
   },
-  css: `.gb-cls{max-width:44rem;margin:0 auto;display:grid;gap:2rem}.gb-cl{padding-inline-start:1.25rem;border-inline-start:3px solid var(--gb-line)}.gb-cl-ver{margin:0 0 .5rem;font-size:1.3rem}.gb-cl-k{margin:.75rem 0 .25rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}.gb-cl-added{color:#16a34a}.gb-cl-changed{color:#d97706}.gb-cl-fixed{color:var(--gb-brand)}.gb-cl-list{margin:0;padding-inline-start:1.2rem}`,
+  css: `.gb-cls{max-width:44rem;margin:0 auto;display:grid;gap:2rem}.gb-cl{padding-inline-start:1.25rem;border-inline-start:3px solid var(--gb-line)}.gb-cl-ver{margin:0 0 .5rem;font-size:1.3rem}.gb-cl-k{margin:.75rem 0 .25rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}.gb-cl-added{color:var(--gb-ok)}.gb-cl-changed{color:var(--gb-warn)}.gb-cl-fixed{color:var(--gb-link)}.gb-cl-list{margin:0;padding-inline-start:1.2rem}`,
 };
 
 // ---- Code snippet (uses the theme's code-block script: language bar, copy, colours) ----
@@ -76,7 +76,7 @@ export const status: SectionDef<typeof StatusSchema> = {
     const li = s.items.map((i) => `<li class="gb-st"><span class="gb-st-name">${esc(i.name)}${i.note ? `<span class="gb-muted gb-st-note">${esc(i.note)}</span>` : ""}</span><span class="gb-st-pill gb-st-${i.state}">${esc(ctx.t(STATE_LABEL[i.state]))}</span></li>`).join("");
     return wrap("status", s, ctx, `${head(s, ctx)}<div class="gb-sts"><p class="gb-st-all gb-st-${worst}" role="status">${esc(ctx.t(STATE_LABEL[worst]))}${s.updated ? ` <span class="gb-meta">· ${esc(fmt(s.updated, { month: "long", day: "numeric", year: "numeric" }))}</span>` : ""}</p><ul class="gb-stl">${li}</ul></div>`, id);
   },
-  css: `.gb-sts{max-width:40rem;margin:0 auto}.gb-st-all{margin:0 0 1rem;padding:.8rem 1.1rem;border-radius:var(--gb-radius);font-weight:700;background:var(--gb-surface);border-inline-start:4px solid var(--gb-c,#16a34a)}.gb-stl{list-style:none;margin:0;padding:0}.gb-st{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--gb-line)}.gb-st-name{display:flex;flex-direction:column}.gb-st-note{font-size:.85rem}.gb-st-pill{padding:.15rem .7rem;border-radius:99px;font-size:.8rem;font-weight:700;color:#fff;background:var(--gb-c,#16a34a);white-space:nowrap}.gb-st-operational{--gb-c:#16a34a}.gb-st-degraded{--gb-c:#d97706}.gb-st-outage{--gb-c:#dc2626}.gb-st-maintenance{--gb-c:#2563eb}`,
+  css: `.gb-sts{max-width:40rem;margin:0 auto}.gb-st-all{margin:0 0 1rem;padding:.8rem 1.1rem;border-radius:var(--gb-radius);font-weight:700;background:var(--gb-surface);border-inline-start:4px solid var(--gb-c,#16a34a)}.gb-stl{list-style:none;margin:0;padding:0}.gb-st{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--gb-line)}.gb-st-name{display:flex;flex-direction:column}.gb-st-note{font-size:.85rem}.gb-st-pill{padding:.15rem .7rem;border-radius:99px;font-size:.8rem;font-weight:700;color:#fff;background:var(--gb-c,#16a34a);white-space:nowrap}.gb-st-operational{--gb-c:#15803d}.gb-st-degraded{--gb-c:#b45309}.gb-st-outage{--gb-c:#b91c1c}.gb-st-maintenance{--gb-c:#1d4ed8}`,
 };
 
 // ---- FAQ in groups ----
@@ -91,7 +91,7 @@ export const faqGroups: SectionDef<typeof FaqGroupsSchema> = {
     const out = s.groups.map((g) => `<section class="gb-fqg"><h3 class="gb-fqg-h">${esc(g.title)}</h3>${g.items.map((i) => `<details class="gb-fqd"><summary>${esc(i.q)}</summary><p>${esc(i.a)}</p></details>`).join("")}</section>`).join("");
     return wrap("faq-groups", s, ctx, `${head(s, ctx)}<div class="gb-fqgs">${out}</div>${ctx.design.seo.faqSchema ? faqLd(s.groups.flatMap((g) => g.items)) : ""}`, id);
   },
-  css: `.gb-fqg{min-width:0}.gb-fqgs{max-width:44rem;margin:0 auto;display:grid;gap:2rem}.gb-fqg-h{margin:0 0 .5rem;color:var(--gb-brand)}.gb-fqd{border-bottom:1px solid var(--gb-line);padding:.8rem 0}.gb-fqd summary{cursor:pointer;font-weight:600}.gb-fqd p{margin:.6rem 0 0;color:var(--gb-muted)}`,
+  css: `.gb-fqg{min-width:0}.gb-fqgs{max-width:44rem;margin:0 auto;display:grid;gap:2rem}.gb-fqg-h{margin:0 0 .5rem;color:var(--gb-link)}.gb-fqd{border-bottom:1px solid var(--gb-line);padding:.8rem 0}.gb-fqd summary{cursor:pointer;font-weight:600}.gb-fqd p{margin:.6rem 0 0;color:var(--gb-muted)}`,
 };
 
 // ---- Audio ----

@@ -16,7 +16,7 @@ export const openingHours: SectionDef<typeof HoursSchema> = {
     const order = [1, 2, 3, 4, 5, 6, 0];
     return wrap("opening-hours", s, ctx, `${head(s, ctx)}<table class="gb-oh" data-gb-hours><tbody>${order.map((d) => `<tr data-gb-dow="${d}"><th scope="row">${DAYS[d]}</th><td>${esc(s.items[d])}</td></tr>`).join("")}</tbody></table>${s.note ? `<p class="gb-muted gb-align-center"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}`, id);
   },
-  css: `.gb-oh{width:100%;max-width:28rem;margin:0 auto;border-collapse:collapse}.gb-oh th,.gb-oh td{padding:.6rem .8rem;text-align:start;border-bottom:1px solid var(--gb-line)}.gb-oh th{font-weight:600}.gb-oh .gb-today{background:var(--gb-surface);color:var(--gb-brand);font-weight:700}`,
+  css: `.gb-oh{width:100%;max-width:28rem;margin:0 auto;border-collapse:collapse}.gb-oh th,.gb-oh td{padding:.6rem .8rem;text-align:start;border-bottom:1px solid var(--gb-line)}.gb-oh th{font-weight:600}.gb-oh .gb-today{background:var(--gb-surface);color:var(--gb-link);font-weight:700}`,
 };
 
 // ---- Directory with filter ----
@@ -32,7 +32,7 @@ export const directory: SectionDef<typeof DirSchema> = {
     const li = s.items.map((i) => `<li class="gb-card gb-dir-i" data-gb-text="${esc(`${i.name} ${i.category} ${i.text}`.toLowerCase())}"><h3 class="gb-dir-name">${i.url ? `<a href="${url(i.url)}">${esc(i.name)}</a>` : esc(i.name)}</h3>${i.category ? `<span class="gb-badge">${esc(i.category)}</span>` : ""}${i.text ? `<p class="gb-muted">${esc(i.text)}</p>` : ""}</li>`).join("");
     return wrap("directory", s, ctx, `${head(s, ctx)}<div data-gb-dir><label class="gb-sr" for="${key}">${esc(ctx.t("Filter"))}</label><input class="gb-dir-q" id="${key}" type="search" placeholder="${esc(ctx.t("Filter"))}…" autocomplete="off"><ul class="gb-dir">${li}</ul><p class="gb-dir-none gb-align-center" hidden>${esc(ctx.t("No matches"))}</p></div>`, id);
   },
-  css: `.gb-dir-q{display:block;width:100%;max-width:28rem;margin:0 auto 1.5rem;font:inherit;padding:.65rem .9rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-bg);color:var(--gb-text)}.gb-dir{list-style:none;margin:0;padding:0;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}.gb-dir-i[hidden],.gb-dir-none[hidden]{display:none}.gb-dir-name{margin:0 0 .4rem;font-size:1.05rem}.gb-dir-name a{color:var(--gb-text);text-decoration:none}.gb-dir-name a:hover{color:var(--gb-brand)}.gb-dir-i p{margin:.5rem 0 0}.gb-dir-none{color:var(--gb-muted)}`,
+  css: `.gb-dir-q{display:block;width:100%;max-width:28rem;margin:0 auto 1.5rem;font:inherit;padding:.65rem .9rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-bg);color:var(--gb-text)}.gb-dir{list-style:none;margin:0;padding:0;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}.gb-dir-i[hidden],.gb-dir-none[hidden]{display:none}.gb-dir-name{margin:0 0 .4rem;font-size:1.05rem}.gb-dir-name a{color:var(--gb-text);text-decoration:none}.gb-dir-name a:hover{color:var(--gb-link)}.gb-dir-i p{margin:.5rem 0 0}.gb-dir-none{color:var(--gb-muted)}`,
 };
 
 // ---- Glossary ----
@@ -50,7 +50,7 @@ export const glossary: SectionDef<typeof GlossSchema> = {
     const body = [...letters.entries()].map(([l, es]) => `<section class="gb-gl-sec"><h3 id="${p}-${encodeURIComponent(l)}" class="gb-gl-letter">${esc(l)}</h3><dl>${es.map((e) => `<dt>${esc(e.term)}</dt><dd>${esc(e.definition)}</dd>`).join("")}</dl></section>`).join("");
     return wrap("glossary", s, ctx, `${head(s, ctx)}<nav class="gb-gl-nav" aria-label="A–Z">${nav}</nav>${body}`, id);
   },
-  css: `.gb-gl-nav{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;margin-bottom:1.5rem}.gb-gl-nav a{display:inline-grid;place-items:center;min-width:2rem;height:2rem;border:1px solid var(--gb-line);border-radius:6px;color:var(--gb-text);text-decoration:none;font-weight:600}.gb-gl-nav a:hover{border-color:var(--gb-brand);color:var(--gb-brand)}.gb-gl-sec{max-width:44rem;margin:0 auto 1.5rem}.gb-gl-letter{margin:0 0 .5rem;color:var(--gb-brand);border-bottom:1px solid var(--gb-line)}.gb-gl-sec dt{font-weight:700;margin-top:.75rem}.gb-gl-sec dd{margin:.15rem 0 0;color:var(--gb-muted)}`,
+  css: `.gb-gl-nav{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;margin-bottom:1.5rem}.gb-gl-nav a{display:inline-grid;place-items:center;min-width:2rem;height:2rem;border:1px solid var(--gb-line);border-radius:6px;color:var(--gb-text);text-decoration:none;font-weight:600}.gb-gl-nav a:hover{border-color:var(--gb-brand);color:var(--gb-link)}.gb-gl-sec{max-width:44rem;margin:0 auto 1.5rem}.gb-gl-letter{margin:0 0 .5rem;color:var(--gb-link);border-bottom:1px solid var(--gb-line)}.gb-gl-sec dt{font-weight:700;margin-top:.75rem}.gb-gl-sec dd{margin:.15rem 0 0;color:var(--gb-muted)}`,
 };
 
 // ---- Downloads ----

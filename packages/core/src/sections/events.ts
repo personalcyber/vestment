@@ -21,7 +21,7 @@ export const eventList: SectionDef<typeof EventListSchema> = {
     }).join("");
     return wrap("event-list", s, ctx, `${head(s, ctx)}<ol class="gb-evl"${s.hidePast ? " data-gb-hidepast" : ""}>${items}</ol>${s.hidePast && s.emptyText ? `<p class="gb-ev-empty gb-align-center" hidden>${esc(ctx.t("No upcoming events"))}</p>` : ""}`, id);
   },
-  css: `${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evi{display:flex;gap:1.1rem;align-items:center;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-evi-title{margin:0 0 .2rem;font-size:1.1rem}.gb-evi-title a{color:var(--gb-text);text-decoration:none}.gb-evi-title a:hover{color:var(--gb-brand)}.gb-evi-body p{margin:0}.gb-ev-empty{color:var(--gb-muted)}.gb-ev-empty[hidden]{display:none}.gb-evi[hidden]{display:none}`,
+  css: `${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evi{display:flex;gap:1.1rem;align-items:center;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-evi-title{margin:0 0 .2rem;font-size:1.1rem}.gb-evi-title a{color:var(--gb-text);text-decoration:none}.gb-evi-title a:hover{color:var(--gb-link)}.gb-evi-body p{margin:0}.gb-ev-empty{color:var(--gb-muted)}.gb-ev-empty[hidden]{display:none}.gb-evi[hidden]{display:none}`,
 };
 
 // ---- Event spotlight ----
@@ -62,7 +62,7 @@ export const calendarMonth: SectionDef<typeof CalSchema> = {
     return wrap("calendar-month", s, ctx, `${head(s, ctx)}<table class="gb-cal"><caption>${esc(month)}</caption><thead><tr>${th}</tr></thead><tbody>${rows.join("")}</tbody></table>${list ? `<ul class="gb-cal-list">${list}</ul>` : ""}`, id);
   },
   css: `.gb-cal{width:100%;border-collapse:collapse;table-layout:fixed}.gb-cal caption{font-family:var(--gb-font-h);font-size:1.3rem;font-weight:700;padding-bottom:.75rem;text-align:start}.gb-cal th{padding:.4rem;font-size:.8rem;color:var(--gb-muted);text-transform:uppercase}.gb-cal abbr{text-decoration:none}.gb-cal td{height:5.5rem;vertical-align:top;padding:.35rem;border:1px solid var(--gb-line);font-size:.85rem;overflow:hidden}.gb-cal-off{background:var(--gb-surface);opacity:.5}.gb-cal-has{background:var(--gb-surface)}.gb-cal-n{display:block;font-weight:600;margin-bottom:.2rem}.gb-cal-ev{display:block;padding:.1rem .35rem;margin-top:.15rem;border-radius:4px;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.75rem;line-height:1.3}.gb-cal-ev a{color:inherit;text-decoration:none}.gb-cal-list{display:none;list-style:none;margin:1rem 0 0;padding:0}.gb-cal-list li{padding:.35rem 0;border-bottom:1px solid var(--gb-line)}.gb-cal-list b{display:inline-block;min-width:2rem}
-@media(max-width:720px){.gb-cal td{height:3rem;padding:.2rem;font-size:.75rem}.gb-cal-ev{display:none}.gb-cal-has .gb-cal-n{color:var(--gb-brand)}.gb-cal-has .gb-cal-n::after{content:"•";margin-inline-start:.15rem}.gb-cal-list{display:block}}`,
+@media(max-width:720px){.gb-cal td{height:3rem;padding:.2rem;font-size:.75rem}.gb-cal-ev{display:none}.gb-cal-has .gb-cal-n{color:var(--gb-link)}.gb-cal-has .gb-cal-n::after{content:"•";margin-inline-start:.15rem}.gb-cal-list{display:block}}`,
 };
 
 // ---- Schedule / programme ----
@@ -79,7 +79,7 @@ export const schedule: SectionDef<typeof ScheduleSchema> = {
     const out = groups.map((g) => `<div class="gb-sch-day">${g.day ? `<h3>${esc(g.day)}</h3>` : ""}<ol class="gb-sch">${g.rows.map((r) => `<li class="gb-sch-row"><span class="gb-sch-time">${esc(r.time)}</span><span class="gb-sch-what"><b>${esc(r.title)}</b>${r.speaker || r.room ? `<span class="gb-muted">${[r.speaker, r.room].filter(Boolean).map(esc).join(" · ")}</span>` : ""}</span></li>`).join("")}</ol></div>`).join("");
     return wrap("schedule", s, ctx, `${head(s, ctx)}<div class="gb-sch-wrap">${out}</div>`, id);
   },
-  css: `.gb-sch-wrap{max-width:44rem;margin:0 auto;display:grid;gap:2rem}.gb-sch-day h3{margin:0 0 .75rem;color:var(--gb-brand)}.gb-sch{list-style:none;margin:0;padding:0}.gb-sch-row{display:flex;gap:1.25rem;padding:.75rem 0;border-bottom:1px solid var(--gb-line)}.gb-sch-time{flex:0 0 5.5rem;font-weight:600;font-variant-numeric:tabular-nums}.gb-sch-what{display:flex;flex-direction:column}`,
+  css: `.gb-sch-wrap{max-width:44rem;margin:0 auto;display:grid;gap:2rem}.gb-sch-day h3{margin:0 0 .75rem;color:var(--gb-link)}.gb-sch{list-style:none;margin:0;padding:0}.gb-sch-row{display:flex;gap:1.25rem;padding:.75rem 0;border-bottom:1px solid var(--gb-line)}.gb-sch-time{flex:0 0 5.5rem;font-weight:600;font-variant-numeric:tabular-nums}.gb-sch-what{display:flex;flex-direction:column}`,
 };
 
 // ---- Countdown ----
@@ -108,7 +108,7 @@ export const speakers: SectionDef<typeof SpeakersSchema> = {
     const li = s.items.map((p) => { const nm = p.link ? `<a href="${url(p.link)}">${esc(p.name)}</a>` : esc(p.name); return `<li class="gb-spk">${p.photo ? `<img class="gb-spk-img" src="${ctx.img(p.photo)}" alt="" width="112" height="112" loading="lazy">` : `<span class="gb-spk-img gb-spk-ph" aria-hidden="true">${esc(initials(p.name))}</span>`}<b class="gb-spk-name">${nm}</b>${p.role ? `<span class="gb-muted">${esc(p.role)}</span>` : ""}${p.talk ? `<span class="gb-spk-talk">${esc(p.talk)}</span>` : ""}</li>`; }).join("");
     return wrap("speakers", s, ctx, `${head(s, ctx)}<ul class="gb-spks">${li}</ul>`, id);
   },
-  css: `.gb-spks{list-style:none;margin:0;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}.gb-spk{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.25rem}.gb-spk-img{width:112px;height:112px;border-radius:50%;object-fit:cover;margin-bottom:.5rem}.gb-spk-ph{display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-weight:700;font-size:1.6rem}.gb-spk-name a{color:var(--gb-text);text-decoration:none}.gb-spk-name a:hover{color:var(--gb-brand)}.gb-spk-talk{margin-top:.3rem;font-style:italic}`,
+  css: `.gb-spks{list-style:none;margin:0;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}.gb-spk{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.25rem}.gb-spk-img{width:112px;height:112px;border-radius:50%;object-fit:cover;margin-bottom:.5rem}.gb-spk-ph{display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-weight:700;font-size:1.6rem}.gb-spk-name a{color:var(--gb-text);text-decoration:none}.gb-spk-name a:hover{color:var(--gb-link)}.gb-spk-talk{margin-top:.3rem;font-style:italic}`,
 };
 
 // ---- Venue ----

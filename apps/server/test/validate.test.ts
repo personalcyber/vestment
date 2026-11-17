@@ -49,6 +49,17 @@ describe("theme validator gate", () => {
     const { files } = buildTheme(applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { consent: { enabled: true, policyLabel: "Privacy", policyUrl: "/privacy/" } } }));
     expect((await validateTheme(files)).errors).toEqual([]);
   });
+  it("minified output is smaller, still valid JavaScript and CSS with every class intact, and passes Ghost's validator", async () => {
+    const { createFromTemplate } = await import("@ghost-editor/core"); const { Script } = await import("node:vm");
+    for (const id of ["blog", "saas"]) {
+      const plain = buildTheme(createFromTemplate(id, "S", "s")), min = buildTheme(createFromTemplate(id, "S", "s"), { minify: true });
+      expect(min.warnings.filter((w) => /minified/.test(w))).toEqual([]);
+      const size = (b: typeof plain, k: string) => Buffer.byteLength(String(b.files.get(k))); expect(size(min, "assets/js/main.js")).toBeLessThan(size(plain, "assets/js/main.js") * 0.9); expect(size(min, "assets/css/screen.css")).toBeLessThan(size(plain, "assets/css/screen.css") * 0.995);
+      expect(() => new Script(String(min.files.get("assets/js/main.js")))).not.toThrow();
+      const classes = new Set(String(plain.files.get("assets/css/screen.css")).match(/\.gb-[a-z0-9-]+/g)); const minCss = String(min.files.get("assets/css/screen.css")); for (const c of classes) expect(minCss.includes(c), c).toBe(true);
+      expect(minCss).toContain("color-mix("); expect((await validateTheme(min.files)).errors).toEqual([]);
+    }
+  });
   it("stays valid when sections are removed (post body guaranteed)", async () => {
     let t = createTheme("X", "x");
     for (const s of [...t.pages.post]) t = applyCommand(t, { op: "removeSection", page: "post", id: s.id });

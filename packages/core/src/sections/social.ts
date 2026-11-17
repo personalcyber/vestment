@@ -30,7 +30,7 @@ export const stats: SectionDef<typeof StatsSchema> = {
     const items = s.items.map((i) => `<li><span class="gb-stat">${esc(i.value)}</span><span class="gb-muted">${esc(i.label)}</span></li>`).join("");
     return wrap("stats", s, ctx, `${head(s, ctx)}<ul class="gb-stats">${items}</ul>`, id);
   },
-  css: `.gb-stats{display:flex;flex-wrap:wrap;gap:2rem;justify-content:center;list-style:none;margin:0;padding:0;text-align:center}.gb-stats li{display:flex;flex-direction:column}.gb-stat{font-size:2.5rem;font-weight:700;font-family:var(--gb-font-h);color:var(--gb-brand)}`,
+  css: `.gb-stats{display:flex;flex-wrap:wrap;gap:2rem;justify-content:center;list-style:none;margin:0;padding:0;text-align:center}.gb-stats li{display:flex;flex-direction:column}.gb-stat{font-size:2.5rem;font-weight:700;font-family:var(--gb-font-h);color:var(--gb-link)}`,
 };
 
 const LogosSchema = Common.extend({

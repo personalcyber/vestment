@@ -15,10 +15,11 @@ import { COMMERCE_SECTIONS } from "./sections/commerce.ts";
 import { PORTFOLIO_SECTIONS } from "./sections/portfolio.ts";
 import { DOCS_SECTIONS } from "./sections/docs.ts";
 import { MORE2_SECTIONS } from "./sections/more2.ts";
+import { INTERACTIVE_SECTIONS } from "./sections/interactive.ts";
 import { postFeed, postHeader, postContent, archiveHeader, notFound } from "./sections/blog.ts";
 
 /** The section registry: adding a section = adding a definition here. */
-const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, testimonials, stats, logos, steps, newsletter, gallery, split, team, timeline, video, comparison, text, spacer, banner, form, contact, waitlist, postFeed, postHeader, postContent, postSidebar, archiveHeader, notFound, ...EXTRA_SECTIONS, ...EXTRA2_SECTIONS, ...EVENT_SECTIONS, ...COMMUNITY_SECTIONS, ...INFO_SECTIONS, ...EXTRA3_SECTIONS, ...COMMERCE_SECTIONS, ...PORTFOLIO_SECTIONS, ...DOCS_SECTIONS, ...MORE2_SECTIONS];
+const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, testimonials, stats, logos, steps, newsletter, gallery, split, team, timeline, video, comparison, text, spacer, banner, form, contact, waitlist, postFeed, postHeader, postContent, postSidebar, archiveHeader, notFound, ...EXTRA_SECTIONS, ...EXTRA2_SECTIONS, ...EVENT_SECTIONS, ...COMMUNITY_SECTIONS, ...INFO_SECTIONS, ...EXTRA3_SECTIONS, ...COMMERCE_SECTIONS, ...PORTFOLIO_SECTIONS, ...DOCS_SECTIONS, ...MORE2_SECTIONS, ...INTERACTIVE_SECTIONS];
 export const registry = new Map<string, SectionDef<any>>(ALL.map((d) => [d.type, d]));
 export function getDef(type: string): SectionDef<any> {
   const d = registry.get(type);

@@ -8,7 +8,7 @@ const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title
 
 /** A compact post card used by related / tagged lists (inside a Ghost {{#foreach posts}} block). */
 const pcard = `<li class="gb-pc gb-card"><a class="gb-pc-link" href="{{url}}">{{#if feature_image}}<img class="gb-pc-img" src="{{feature_image}}" alt="" loading="lazy">{{else}}<span class="gb-pc-img gb-pc-ph"></span>{{/if}}<span class="gb-pc-body"><b class="gb-pc-title">{{title}}</b><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></span></a></li>`;
-const PC_CSS = `.gb-pc-grid{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-pc{padding:0;overflow:hidden}.gb-pc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-pc-link:hover .gb-pc-title{color:var(--gb-brand)}.gb-pc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-pc-ph{background:var(--gb-surface)}.gb-pc-body{display:flex;flex-direction:column;gap:.3rem;padding:1rem 1.2rem}`;
+const PC_CSS = `.gb-pc-grid{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.gb-pc{padding:0;overflow:hidden}.gb-pc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-pc-link:hover .gb-pc-title{color:var(--gb-link)}.gb-pc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-pc-ph{background:var(--gb-surface)}.gb-pc-body{display:flex;flex-direction:column;gap:.3rem;padding:1rem 1.2rem}`;
 
 // ---- Related posts (post page) ----
 const RelatedSchema = Common.extend({ title: z.string().default("Keep reading"), titleLevel: lvl.default(2), limit: z.number().int().min(2).max(6).default(3) });
@@ -57,7 +57,7 @@ export const authorsGrid: SectionDef<typeof AuthorsSchema> = {
   render(s, ctx, id) {
     return wrap("authors-grid", s, ctx, `${head(s, ctx)}{{#get "authors" limit="${s.limit}" include="count.posts"}}<ul class="gb-au">{{#foreach authors}}<li class="gb-card"><a class="gb-au-link" href="{{url}}">{{#if profile_image}}<img class="gb-au-img" src="{{profile_image}}" alt="" loading="lazy">{{/if}}<b>{{name}}</b>{{#if count.posts}}<span class="gb-muted">{{plural count.posts empty="" singular="% post" plural="% posts"}}</span>{{/if}}</a></li>{{/foreach}}</ul>{{/get}}`, id);
   },
-  css: `.gb-au{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}.gb-au-link{display:flex;flex-direction:column;align-items:center;gap:.4rem;text-align:center;color:inherit;text-decoration:none}.gb-au-img{width:88px;height:88px;border-radius:50%;object-fit:cover}.gb-au-link:hover b{color:var(--gb-brand)}`,
+  css: `.gb-au{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}.gb-au-link{display:flex;flex-direction:column;align-items:center;gap:.4rem;text-align:center;color:inherit;text-decoration:none}.gb-au-img{width:88px;height:88px;border-radius:50%;object-fit:cover}.gb-au-link:hover b{color:var(--gb-link)}`,
 };
 
 // ---- Posts with a given tag ----
@@ -104,7 +104,7 @@ export const offer: SectionDef<typeof OfferSchema> = {
   render(s, ctx, id) {
     return wrap("offer", s, ctx, `<div class="gb-offer gb-card">${s.badge ? `<span class="gb-badge">${esc(s.badge)}</span>` : ""}<h2 class="gb-offer-name"${F(ctx, "name")}>${esc(s.name)}</h2><p class="gb-offer-price"><b${F(ctx, "price")}>${esc(s.price)}</b> <span class="gb-muted">${esc(s.period)}</span></p><ul class="gb-offer-list">${s.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${s.buttonLabel ? `${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}` : ""}</div>`, id);
   },
-  css: `.gb-offer{max-width:26rem;margin:0 auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.5rem}.gb-offer-name{margin:.5rem 0 0}.gb-offer-price b{font-size:2.5rem;font-family:var(--gb-font-h)}.gb-offer-list{list-style:none;margin:.75rem 0 1rem;padding:0;display:grid;gap:.5rem}.gb-offer-list li::before{content:"✓ ";color:var(--gb-brand);font-weight:700}`,
+  css: `.gb-offer{max-width:26rem;margin:0 auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.5rem}.gb-offer-name{margin:.5rem 0 0}.gb-offer-price b{font-size:2.5rem;font-family:var(--gb-font-h)}.gb-offer-list{list-style:none;margin:.75rem 0 1rem;padding:0;display:grid;gap:.5rem}.gb-offer-list li::before{content:"✓ ";color:var(--gb-link);font-weight:700}`,
 };
 
 export const EXTRA2_SECTIONS = [relatedPosts, postNav, authorBox, comments, authorsGrid, taggedPosts, columns, rating, offer];

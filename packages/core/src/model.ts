@@ -15,7 +15,7 @@ export const DesignSystem = z.object({
   brand: hex.default("#4f46e5"),
   bg: hex.default("#ffffff"),
   text: hex.default("#111827"),
-  muted: hex.default("#6b7280"),
+  muted: hex.default("#5f6672"),
   surface: hex.default("#f3f4f6"),
   dark: z.object({
     bg: hex.default("#0f1115"), text: hex.default("#e5e7eb"),

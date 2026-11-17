@@ -37,7 +37,7 @@ export interface SectionDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
 /** Style settings every page section shares (FR-DS-07/08). */
 export const Common = z.object({
   width: z.enum(["narrow", "normal", "wide", "full"]).default("normal"),
-  background: z.enum(["none", "surface", "brand", "gradient"]).default("none"),
+  background: z.enum(["none", "surface", "brand", "gradient", "glow", "dots", "grid"]).default("none"),
   paddingTop: z.number().min(0).max(400).optional(),
   paddingBottom: z.number().min(0).max(400).optional(),
   anchor: z.string().regex(/^[a-z0-9-]*$/).default(""),
