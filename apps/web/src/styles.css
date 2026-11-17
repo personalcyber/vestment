@@ -72,3 +72,4 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 .add-row{display:flex;gap:.25rem;align-items:stretch;margin:.2rem 0}.add-row>button:first-child{flex:1;margin:0}.add .add-plus{width:2.25rem;min-height:2rem;margin:0;text-align:center;font-weight:700;flex:none}
 
 .proposal{margin:.5rem 0;padding:.6rem .75rem;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--surface,#f6f7f9)}.proposal ul{margin:.4rem 0;padding-inline-start:1.1rem}.proposal .row{display:flex;gap:.5rem;margin-top:.4rem}
+.postfix{margin:.3rem 0}.postfix ul{list-style:none;padding:0;margin:.3rem 0;display:grid;gap:.35rem}.postfix li{display:flex;gap:.5rem;align-items:center}.postfix li input{flex:1;min-width:0}

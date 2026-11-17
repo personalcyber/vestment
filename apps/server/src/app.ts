@@ -11,6 +11,7 @@ import {
 import { randomBytes } from "node:crypto";
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
 import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
+import { imageKey, lexicalImages, parseLexical, planHeadings, setLexicalAlts } from "./postfix.ts";
 import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { mapLiveData } from "./livedata.ts";
@@ -893,7 +894,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     for (const id of b.issueIds) {
       const issue = issueOf(report, id); if (!issue || !issue.fixable) { out.push({ issueId: id, error: "This issue can't be fixed with AI text" }); continue; }
       const pg = report.pages.find((p) => p.url === issue.url);
-      const kind = issue.fixable; const max = FIX_MAX[kind];
+      const kind = issue.fixable; if (kind === "post_alt" || kind === "post_heading") { out.push({ issueId: id, error: "Use the post fix for this one" }); continue; } const max = FIX_MAX[kind];
       if (kind === "redirect") { // no AI: the closest page the site really serves, only when the match is convincing
         const m = suggestRedirect(issue.url, report.pages); out.push(m ? { issueId: id, value: m.to, current: "" } : { issueId: id, error: "No page on the site looks like a match. You can type where it should go." }); continue;
       }
@@ -931,7 +932,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       const issue = issueOf(report, f.issueId);
       try {
         if (!issue || !issue.fixable) throw new Error("This issue can't be fixed automatically");
-        const max = FIX_MAX[issue.fixable]; if (f.value.length > max) throw new Error(`Too long: ${f.value.length}/${max} characters`);
+        if (issue.fixable === "post_alt" || issue.fixable === "post_heading") throw new Error("Use the post fix for this one"); const max = FIX_MAX[issue.fixable]; if (f.value.length > max) throw new Error(`Too long: ${f.value.length}/${max} characters`);
         const field = issue.fixable === "title" ? "meta_title" : "meta_description";
         if (issue.fixable === "redirect") {
           const theme = one("SELECT id FROM themes WHERE site_id=? ORDER BY updated DESC LIMIT 1", sid); if (!theme) throw new Error("No theme is linked to this site, so there is nowhere to keep the redirect.");
@@ -953,6 +954,55 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     run("UPDATE audits SET report=? WHERE id=?", JSON.stringify(report), row.id);
     audit(actor(c), "audit.apply", { auditId: row.id, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length }); // not the text itself
     return c.json({ results });
+  });
+
+  // ---------- fixes inside a post's own content (alt text on its images, heading levels) ----------
+  // The page's body is written in Ghost, not in the theme, so these edit the post's Lexical document. Only missing descriptions are filled and
+  // only heading levels change; every other card and word is left as it is. Nothing is written until the owner presses Apply.
+  const postIssue = (auditId: string, issueId: string) => {
+    const { report, row } = loadAudit(auditId); if (!report) return fail(409, "The audit has not finished");
+    const issue = issueOf(report, issueId); if (!issue || (issue.fixable !== "post_alt" && issue.fixable !== "post_heading") || !issue.slug || (issue.type !== "post" && issue.type !== "page")) return fail(400, "This isn't a fix inside a post");
+    return { report, row, issue, kind: (issue.type === "post" ? "posts" : "pages") as "posts" | "pages", sid: row.site_id as string };
+  };
+  const loadBody = async (sid: string, kind: "posts" | "pages", slug: string) => {
+    const ent = await ghost.getWithLexical(conn(sid), kind, slug); if (!ent) return fail(404, `“${slug}” was not found in Ghost`);
+    const doc = parseLexical(ent.lexical); if (!doc) return fail(409, "This post was written in an older editor format (or has no content Ghost can edit this way). Fix it in Ghost's editor.");
+    return { ent, doc };
+  };
+  app.post("/api/audits/:id/post-fix/plan", async (c) => {
+    const b = z.object({ issueId: z.string() }).parse(await c.req.json()); const { issue, kind, sid } = postIssue(c.req.param("id"), b.issueId);
+    const { doc } = await loadBody(sid, kind, issue.slug!);
+    if (issue.fixable === "post_heading") return c.json({ kind: "heading", changes: planHeadings(doc).changes });
+    return c.json({ kind: "alt", images: lexicalImages(doc).filter((i) => !i.alt.trim()).map((i) => i.src) });
+  });
+  // Describe the post's pictures with a model that can see them. Only pictures served by the site itself are fetched.
+  app.post("/api/audits/:id/post-fix/suggest-alt", async (c) => {
+    const b = z.object({ issueId: z.string(), srcs: z.array(z.string().max(2000)).min(1).max(10) }).parse(await c.req.json()); const { row } = postIssue(c.req.param("id"), b.issueId);
+    const origin = new URL(one("SELECT ghost_url FROM sites WHERE id=?", row.site_id)!.ghost_url as string).origin; const cfg = llmConfig();
+    const out: { src: string; value?: string; error?: string }[] = [];
+    for (const src of b.srcs) {
+      let u: URL; try { u = new URL(src.replace(/^__GHOST_URL__/, origin), origin); } catch { out.push({ src, error: "Not a usable address" }); continue; }
+      if (u.origin !== origin) { out.push({ src, error: "This picture is hosted elsewhere, so it is not fetched. Type its description." }); continue; }
+      try {
+        const r = await fetch(u, { redirect: "error", signal: AbortSignal.timeout(10_000) }); if (!r.ok) throw new Error(`The site answered ${r.status}`);
+        const bytes = new Uint8Array(await r.arrayBuffer()); if (bytes.byteLength > 5 * 1024 * 1024) throw new Error("The picture is too large to describe (5 MB max)");
+        const info = imageInfo(bytes); if (!info) throw new Error("That isn't a picture the model can read");
+        const alt = cleanAlt(await describeImage(cfg, `data:${info.mime};base64,${Buffer.from(bytes).toString("base64")}`)); out.push(alt ? { src, value: alt } : { src, error: "The model returned nothing usable" });
+      } catch (e) { if (e instanceof LlmError) return fail(502, `${e.message} (describing pictures needs a model that can see them)`); out.push({ src, error: (e as Error).message }); }
+    }
+    return c.json({ suggestions: out });
+  });
+  app.post("/api/audits/:id/post-fix/apply", async (c) => {
+    const b = z.object({ issueId: z.string(), alts: z.array(z.object({ src: z.string().max(2000), alt: z.string().trim().min(1).max(250) })).max(20).optional() }).parse(await c.req.json());
+    const { report, row, issue, kind, sid } = postIssue(c.req.param("id"), b.issueId);
+    const { ent, doc } = await loadBody(sid, kind, issue.slug!); let next = doc; let changed = 0;
+    if (issue.fixable === "post_heading") { const r = planHeadings(doc); next = r.doc; changed = r.changes.length; }
+    else { const r = setLexicalAlts(doc, new Map((b.alts ?? []).map((a) => [a.src, a.alt.replace(/\s+/g, " ")]))); next = r.doc; changed = r.changed; }
+    if (!changed) return fail(409, "Nothing needed changing (it may already be fixed in Ghost).");
+    await ghost.updateEntity(conn(sid), kind, ent, { lexical: JSON.stringify(next) });
+    issue.resolved = true; run("UPDATE audits SET report=? WHERE id=?", JSON.stringify(report), row.id);
+    audit(actor(c), "audit.post_fix", { auditId: row.id, what: issue.fixable, changed }); // not the text
+    return c.json({ ok: true, changed });
   });
 
   // ---------- MCP server (FR-AI-04): external assistants (Claude Code, Hermes Agent, …) connect here with the API token ----------

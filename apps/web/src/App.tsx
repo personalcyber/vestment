@@ -190,13 +190,13 @@ function AiModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-type AIssue = { id: string; severity: "fix" | "improve"; code: string; url: string; type: string; slug?: string; message: string; detail?: string; fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect"; resolved?: boolean };
+type AIssue = { id: string; severity: "fix" | "improve"; code: string; url: string; type: string; slug?: string; message: string; detail?: string; fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect" | "post_alt" | "post_heading"; items?: string[]; resolved?: boolean };
 type AReport = { summary: { pages: number; fix: number; improve: number }; issues: AIssue[]; notes: string[] };
 type AView = { id: string; status: string; progress: { done: number; total: number }; error?: string; created: number; report?: AReport };
 const FIX_LIMIT = { title: 60, meta_description: 160, site_description: 160, og_image: 500, redirect: 300 } as const;
 const CODE_LABEL: Record<string, string> = {
   title_missing: "No title", title_long: "Title too long", title_short: "Title too short", meta_description_missing: "No meta description", meta_description_long: "Description too long", meta_description_short: "Description too short",
-  h1_missing: "No main heading", h1_multiple: "Several main headings", og_image_missing: "No sharing image", page_noindex: "Set to noindex", img_alt_missing: "Images without alt text", placeholder_link: "Links that go nowhere",
+  h1_missing: "No main heading", h1_multiple: "Several main headings", og_image_missing: "No sharing image", page_noindex: "Set to noindex", img_alt_missing: "Images without alt text", post_img_alt_missing: "Pictures in the post without alt text", post_heading_levels: "Wrong heading levels in the post", placeholder_link: "Links that go nowhere",
   broken_link: "Broken link", page_error: "Page won't load", duplicate_title: "Duplicate title", duplicate_description: "Duplicate description", sitemap_missing: "Sitemap problem", sitemap_invalid: "Sitemap invalid",
   robots_missing: "No robots.txt", robots_no_sitemap: "robots.txt lacks sitemap", site_description_short: "Site description", www_variant: "www / non-www", http_no_redirect: "http not redirected",
 };
@@ -251,7 +251,8 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
   const run = async () => { setMsg(null); setBusy("run"); setSel(new Set()); setDrafts({}); try { const a = await api.post<AView>(`/api/sites/${site.id}/audit`); setAudit(a); await poll(a.id); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } setBusy(""); };
   const rep = audit?.report; const open = (rep?.issues ?? []).filter((i) => !i.resolved);
   const shown = (rep?.issues ?? []).filter((i) => tab === "all" || i.severity === tab);
-  const fixableOpen = open.filter((i) => i.fixable);
+  const isPostFix = (i: AIssue) => i.fixable === "post_alt" || i.fixable === "post_heading";
+  const fixableOpen = open.filter((i) => i.fixable && !isPostFix(i));
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const suggest = async () => {
     const ids = [...sel].filter((id) => !drafts[id]); if (!ids.length) return; setBusy("suggest"); setMsg(null);
@@ -264,7 +265,7 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setBusy("");
   };
-  const ready = [...sel].filter((id) => drafts[id]?.trim() && drafts[id].length <= FIX_LIMIT[open.find((i) => i.id === id)?.fixable ?? "title"]);
+  const ready = [...sel].filter((id) => drafts[id]?.trim() && drafts[id].length <= FIX_LIMIT[(open.find((i) => i.id === id)?.fixable ?? "title") as keyof typeof FIX_LIMIT]);
   const apply = async () => {
     setBusy("apply"); setMsg(null);
     try {
@@ -294,11 +295,11 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
           <button className="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to Ghost`}</button></div>
         {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
         <ul className="issues">{shown.map((i) => {
-          const lim = i.fixable ? FIX_LIMIT[i.fixable] : 0; const d = drafts[i.id];
+          const lim = i.fixable && !isPostFix(i) ? FIX_LIMIT[i.fixable as keyof typeof FIX_LIMIT] : 0; const d = drafts[i.id];
           return (
             <li key={i.id} className={"issue " + i.severity + (i.resolved ? " done" : "")}>
               <div className="ihead">
-                {i.fixable && !i.resolved && <input type="checkbox" aria-label={`Select ${CODE_LABEL[i.code] ?? i.code}`} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />}
+                {i.fixable && !isPostFix(i) && !i.resolved && <input type="checkbox" aria-label={`Select ${CODE_LABEL[i.code] ?? i.code}`} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />}
                 <span className={"sev " + i.severity}>{i.resolved ? "Fixed" : i.severity === "fix" ? "To fix" : "To improve"}</span>
                 <b>{CODE_LABEL[i.code] ?? i.code}</b>
                 {themeFor && !i.resolved && (i.code === "h1_missing" || i.code === "h1_multiple") && <button className="link small" onClick={async () => { try { const r = await api.post<{ notes: string[] }>(`/api/audits/${audit!.id}/heading-fix`, { issueId: i.id }); setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((x) => (x.id === i.id ? { ...x, resolved: true } : x)) } } : a); setMsg({ ok: true, text: `${r.notes.join("; ")}. It goes live the next time you deploy “${themeFor.name}”.` }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } }}>Fix in theme</button>}
@@ -306,7 +307,8 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
                 <a className="muted small" href={link(i.url)} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(i.url).pathname; } catch { return i.url; } })()}</a>
               </div>
               <p className="small">{i.message}</p>
-              {i.detail && i.fixable && <p className="muted small">Now: “{i.detail}”</p>}
+              {i.detail && i.fixable && !isPostFix(i) && <p className="muted small">Now: “{i.detail}”</p>}
+              {isPostFix(i) && !i.resolved && <PostFix auditId={audit!.id} issue={i} onDone={() => setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((x) => (x.id === i.id ? { ...x, resolved: true } : x)) } } : a)} />}
               {d !== undefined && !i.resolved && <label className="small">{i.fixable === "og_image" ? "Sharing image address" : i.fixable === "redirect" ? "Send visitors to (kept in your theme, live on the next deploy)" : "Suggested text"}{i.fixable === "og_image" && /^https?:\/\//.test(d) && <img className="ogprev" src={d} alt="" />}<input value={d} onChange={(e) => setDrafts({ ...drafts, [i.id]: e.target.value })} /><span className={d.length > lim ? "error" : "muted"}>{d.length}/{lim}</span></label>}
             </li>); })}
         </ul></>}
@@ -318,6 +320,30 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
       <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
     </div></div>
   );
+}
+
+/** Fix a post's own content in Ghost: image descriptions (AI can draft them) or heading levels. Nothing is written until Apply. */
+function PostFix({ auditId, issue, onDone }: { auditId: string; issue: AIssue; onDone: () => void }) {
+  const [plan, setPlan] = useState<{ kind: "alt"; images: string[] } | { kind: "heading"; changes: { text: string; from: string; to: string }[] } | null>(null);
+  const [alts, setAlts] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const call = async <T,>(what: string, fn: () => Promise<T>): Promise<T | undefined> => { setBusy(what); setMsg(null); try { return await fn(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(""); } };
+  const base = `/api/audits/${auditId}/post-fix`;
+  const review = async () => { const r = await call("plan", () => api.post<any>(`${base}/plan`, { issueId: issue.id })); if (r) setPlan(r); };
+  const describe = async () => {
+    if (plan?.kind !== "alt") return; const r = await call("describe", () => api.post<{ suggestions: { src: string; value?: string; error?: string }[] }>(`${base}/suggest-alt`, { issueId: issue.id, srcs: plan.images.slice(0, 10) })); if (!r) return;
+    setAlts((a) => ({ ...a, ...Object.fromEntries(r.suggestions.filter((x) => x.value).map((x) => [x.src, x.value!])) })); const bad = r.suggestions.find((x) => x.error); if (bad) setMsg({ ok: false, text: bad.error! });
+  };
+  const ready = plan?.kind === "alt" ? plan.images.filter((u) => alts[u]?.trim()) : [];
+  const apply = async () => { const r = await call("apply", () => api.post<{ changed: number }>(`${base}/apply`, issue.fixable === "post_alt" ? { issueId: issue.id, alts: ready.map((src) => ({ src, alt: alts[src] })) } : { issueId: issue.id })); if (r) { setMsg({ ok: true, text: `Updated ${r.changed} item(s) in the post.` }); onDone(); } };
+  return (
+    <div className="postfix">
+      {!plan && <button className="link small" disabled={busy !== ""} onClick={review}>{busy === "plan" ? "Reading the post…" : issue.fixable === "post_alt" ? "Describe these pictures…" : "Review heading fix…"}</button>}
+      {plan?.kind === "heading" && <><ul className="small">{plan.changes.map((c, k) => <li key={k}>{c.from} → {c.to}: “{c.text}”</li>)}</ul><button className="primary small" disabled={busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : "Apply to post in Ghost"}</button></>}
+      {plan?.kind === "alt" && <>
+        <ul className="small">{plan.images.map((u) => <li key={u}><code title={u}>{u.split("/").pop()}</code><input aria-label={`Description for ${u.split("/").pop()}`} value={alts[u] ?? ""} maxLength={250} placeholder="Describe the picture" onChange={(e) => setAlts({ ...alts, [u]: e.target.value })} /></li>)}</ul>
+        <div className="row"><button disabled={busy !== ""} onClick={describe}>{busy === "describe" ? "Looking…" : "Describe with AI"}</button><button className="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to post in Ghost`}</button></div></>}
+      {msg && <p className={msg.ok ? "okmsg small" : "error small"} role="status">{msg.text}</p>}
+    </div>);
 }
 
 function AccountModal({ onClose, onDeleted }: { onClose: () => void; onDeleted: () => void }) {
