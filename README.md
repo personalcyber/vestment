@@ -29,6 +29,8 @@ Self-hosted visual theme editor for [Ghost](https://ghost.org). Build a site fro
 | **SEO site audit**: crawls a site's public pages (sitemap → pages, same-origin only, size/time limits, never follows off-site redirects) and reports titles, meta descriptions, headings, alt text, sharing image, noindex, placeholder and broken links, duplicates, sitemap, robots.txt, site description, www/http redirects as *To fix* / *To improve*; **AI drafts** titles/descriptions from each page's own content, you edit and approve, and only then are they written to Ghost (post/page/tag/site fields chosen by the server); also an MCP tool (`run_site_audit`, read-only) | done (see limits) |
 | Menus nesting, menus, forms, search, i18n UI, … | not started (M1–M5) |
 
+**Documentation:** [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) (a tour with screenshots) · [`docs/DEPLOY.md`](docs/DEPLOY.md) (running it) · [`docs/NFR-AUDIT.md`](docs/NFR-AUDIT.md) (what is and isn't proven) · [`docs/ROADMAP.md`](docs/ROADMAP.md)
+
 ## Run
 
 Requires Node ≥ 22.17.

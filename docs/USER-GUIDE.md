@@ -1,0 +1,203 @@
+# Ghost-Editor user guide
+
+Ghost-Editor is a visual editor for Ghost themes that you run yourself. You design a theme by clicking on a live preview, then upload it to your Ghost site. This guide walks through the whole thing with screenshots.
+
+> **Honest status.** Everything here has been tested against stand-in servers for Ghost, PageSpeed and the AI model, never against a real Ghost site. Try your first deploy on a staging site, and choose *upload only* (don't activate) until you've looked at the result. See [`NFR-AUDIT.md`](NFR-AUDIT.md) for exactly what is and isn't proven.
+
+**Contents**
+1. [Install and first run](#1-install-and-first-run)
+2. [Connect a Ghost site](#2-connect-a-ghost-site)
+3. [Start from a starter](#3-start-from-a-starter)
+4. [The editor](#4-the-editor)
+5. [Sections and their settings](#5-sections-and-their-settings)
+6. [The design system](#6-the-design-system)
+7. [Images](#7-images)
+8. [Menu, redirects and words](#8-menu-redirects-and-words)
+9. [Forms and sign-ups](#9-forms-and-sign-ups)
+10. [Custom page templates](#10-custom-page-templates)
+11. [Phone and dark mode](#11-phone-and-dark-mode)
+12. [Phone check and screenshots](#12-phone-check-and-screenshots)
+13. [The AI assistant](#13-the-ai-assistant)
+14. [Deploy to Ghost](#14-deploy-to-ghost)
+15. [SEO audit and speed test](#15-seo-audit-and-speed-test)
+16. [For developers: API, MCP, checks](#16-for-developers-api-mcp-checks)
+
+---
+
+## 1. Install and first run
+
+You need Node 22.17 or newer, or Docker. See [`DEPLOY.md`](DEPLOY.md) for the full guide (TLS proxy, every setting, backups).
+
+```bash
+npm install
+npm run build:web
+npm run dev:server        # http://127.0.0.1:4747, data in ./data
+```
+
+The first visit asks you to create the owner account. There is one owner; the editor can manage several Ghost sites.
+
+![Create the owner account](img/01-create-account.png)
+
+Next you see a **recovery code**. Save it somewhere safe: it is the only way back in if you forget the password.
+
+![Save the recovery code](img/02-recovery-code.png)
+
+## 2. Connect a Ghost site
+
+In Ghost Admin go to *Settings → Integrations → Add custom integration* and copy the **Admin API key** (it looks like `64f0…:ab12…`). Enter the site's address, the key and, optionally, a *staff token* (needed to change some site settings, like the announcement bar).
+
+![Connect a Ghost site](img/03-connect-site.png)
+
+Keys are encrypted on disk and never shown again. **Test** checks the connection.
+
+## 3. Start from a starter
+
+*+ New theme* opens the starter gallery. Every starter is a complete theme you can change freely; **Blank** gives you only the header, footer and the pages Ghost requires.
+
+![The starter gallery](img/04-starter-gallery.png)
+
+Name the theme and, if you like, link it to a site now. These are the eight starters:
+
+| | | | |
+|---|---|---|---|
+| ![Blank](img/starter-blank.png) Blank | ![Simple site](img/starter-starter.png) Simple site | ![Newsletter](img/starter-newsletter.png) Newsletter | ![Magazine](img/starter-magazine.png) Magazine |
+| ![Personal blog](img/starter-blog.png) Personal blog | ![Product landing](img/starter-saas.png) Product landing | ![Portfolio](img/starter-portfolio.png) Portfolio | ![Membership](img/starter-membership.png) Membership |
+
+## 4. The editor
+
+![The editor](img/05-editor.png)
+
+- **Left:** the pages of a Ghost theme (Home, Blog, Post, Page, Tag, Author, 404), your custom templates, the global header and footer, and the sections of the page you're on.
+- **Middle:** a live preview. Click anything to select its section; double-click text to edit it in place. Drag sections in the list to reorder them.
+- **Right:** the settings of what you selected, or the design system when nothing is selected.
+- **Top bar:** undo/redo, preview data and device, the assistant, images, forms, words, menu, history, validate, phone check, download and deploy.
+
+Every change is saved immediately and is one undo step (Ctrl/⌘ + Z). *History* shows saved versions you can restore. Press `?` for the keyboard shortcuts.
+
+## 5. Sections and their settings
+
+Select a section to edit it. Content comes first; layout settings (width, background, spacing, minimum height, phone-only padding and text size, reveal animation, hide on phone or desktop) are shared by every page section.
+
+![Section settings](img/06-section-settings.png)
+
+*+ Add section* lists everything that fits the page you're on (there are well over a hundred, grouped by what they do: heroes, features, pricing, events, community, commerce, portfolio, docs, blog and post parts and more). *Save to My sections* keeps a configured section to reuse in any theme.
+
+![Adding a section](img/07-add-section.png)
+
+Buttons in most sections can carry an icon, before the label, after it, or on its own (the label stays for screen readers):
+
+![Choosing a button icon](img/10-icon-picker.png)
+
+## 6. The design system
+
+With nothing selected, the right panel is the design system: colours, corner radius, spacing, shadows, fonts, buttons, dark mode, cookie consent, SEO helpers and custom CSS.
+
+![The design system](img/08-design-panel.png)
+
+A few things worth knowing:
+
+- **Colours are checked.** If a text or muted colour is too pale to read (WCAG AA, 4.5 : 1), a warning names the pair and the ratio. Brand-coloured text is derived from the brand automatically, so even a pale brand stays readable.
+- **Fonts:** type a font stack, or upload your own font files (woff2/woff/ttf/otf); they ship inside the theme. If the site owner picks fonts in Ghost's settings, those win.
+- **SEO** adds breadcrumb and FAQ data, an optional `robots.txt`, and an optional `/llms.txt`; **Cookie consent** adds a banner with Google Consent Mode v2.
+
+![SEO and fonts](img/09-design-seo-fonts.png)
+
+## 7. Images
+
+*Images* is your library. Uploads are copied into the theme itself, so the live site never depends on this editor to show them.
+
+![The image library](img/11-images.png)
+
+The tabs search free photos (Unsplash, Pexels) and logos (Logo.dev) once you've added keys under *Integrations* on the dashboard; **Ghost** reuses pictures already on your site. Photo credits are stored and can be shown under images. Write alt text by hand, or let a vision-capable AI model describe images (Design → SEO shows how many images still lack it).
+
+## 8. Menu, redirects and words
+
+*Menu & redirects* manages the Ghost navigation from the theme (it's pushed when you deploy) and a list of redirects. Ghost menus are one level deep; a link marked as a dropdown is nested under the link above it by the theme's script.
+
+![Menu and redirects](img/12-menu-redirects.png)
+
+*Words* lets you change every word visitors see that isn't your content ("Read more", "Subscribe", "Load more", …), which is also how you translate a theme.
+
+![Words](img/13-strings.png)
+
+## 9. Forms and sign-ups
+
+Contact forms, waitlists and RSVP forms post to this editor, which stores the entries (a deployed Ghost theme can't receive posts itself). Set `GHOSTBUILDER_PUBLIC_URL` to the editor's public address or they won't work on the live site. *Forms* lists each form with its entries, CSV export and delete.
+
+![Forms and signups](img/14-forms.png)
+
+Waitlist sign-ups can also create Ghost members. The newsletter sign-up sections use Ghost's own members form and need nothing from the editor.
+
+## 10. Custom page templates
+
+*+ New page template* creates a Ghost custom template (`custom-<name>.hbs`): its own set of sections, and optionally **its own accent colour** for buttons, links and highlights on that template only.
+
+![A custom page template](img/15-page-template.png)
+
+After you deploy, choose it per page or post in Ghost Admin (*Settings → Template*). Ghost names it from the file name (`custom-landing-page.hbs` becomes "Landing Page").
+
+## 11. Phone and dark mode
+
+Switch the preview to *Phone* to see the phone layout. Sections have phone-only settings (padding, text size, hide on phone) and menus become a tap-open drawer.
+
+![Phone preview](img/16-phone-preview.png)
+
+Dark mode is a design setting (*off / follows the visitor's device / toggle*); the dark palette is editable, and the editor warns about unreadable colour pairs.
+
+## 12. Phone check and screenshots
+
+*📱 Phone check* loads every page at 390 px wide and reports, with the section named, anything that runs off the edge, text that's hard to read, tiny text and buttons too small to tap. *Show* jumps to the problem.
+
+![Phone check](img/17-phone-check.png)
+
+If the server has Playwright and a Chromium installed, the same dialog downloads **full-page screenshots** at phone, tablet or desktop width, 1× or 2×, in light or dark. See [`DEPLOY.md`](DEPLOY.md) for setup. The screenshot browser can only see the page and its own theme files, so images from other websites won't appear in it.
+
+## 13. The AI assistant
+
+*✨ Assistant* edits the theme you have open from plain requests, using the same commands as the editor, so each change is one undo step. It can't deploy or touch other themes. You can paste or attach a picture (a menu, a price list) for it to read.
+
+![The assistant](img/18-assistant.png)
+
+It needs a model: the default is a local [Ollama](https://ollama.com); OpenRouter and any OpenAI-compatible endpoint also work (*AI & agents* on the dashboard). Reading pictures needs a model that accepts images.
+
+![AI and agents settings](img/24-ai-agents.png)
+
+## 14. Deploy to Ghost
+
+*Deploy* uploads the theme to a linked site, in the background (you can keep editing). The editor validates the theme with Ghost's own checker first.
+
+![Deploy](img/19-deploy.png)
+
+- **Activate after upload** replaces the live theme. If a different theme is live you are asked to confirm.
+- **Also apply routes** uploads the theme's routes file (needed for `/llms.txt` and the `/blog/` collection); the old file is backed up first.
+- If the theme manages a menu or redirects, those are pushed too; optional steps that fail are reported without failing the deploy.
+- *Download ZIP* gives you the same theme to upload by hand.
+
+*Ghost settings* edits the site's title, description, accent colour, social handles and announcement bar straight from the editor, and uploads the logo, icon and cover.
+
+![Ghost settings](img/20-ghost-settings.png)
+
+## 15. SEO audit and speed test
+
+On the dashboard, each connected site has **SEO audit** and **Speed test**.
+
+![The dashboard](img/21-dashboard.png)
+
+**SEO audit** reads every public page and lists what keeps it out of search: missing or too-long titles and descriptions, headings, alt text, broken links, the sitemap and robots.txt. Issues marked *fix* can be repaired after you approve the change: text is drafted by the AI model for you to edit; a missing sharing image uses a picture the site already has; a broken link gets a suggested redirect kept in your theme; heading problems are fixed in the theme. *Show in editor* opens the page and selects the offending section. Pages visitors couldn't find (reported by your deployed 404 page) are listed with *Redirect…*.
+
+![SEO audit](img/23-seo-audit.png)
+
+**Speed test** runs Google PageSpeed Insights and shows the score, the main timings, what real visitors experience, and at most six fixes in plain words.
+
+![Speed test](img/22-speed-test.png)
+
+## 16. For developers: API, MCP, checks
+
+- **API token and REST:** the owner's *Account* shows an API token once. Every tool the editor and assistant use is also `POST /api/v1/tools/<name>` with `Authorization: Bearer <token>`; `GET /api/v1/openapi.json` documents them with examples. There are also endpoints to deploy, create and publish posts, add menu links, and fetch form entries and missing pages.
+- **MCP:** point an MCP client at `POST /mcp` with the same token to let an external assistant build and edit themes.
+- **Integrations:** keys for photo and logo search are saved per install.
+
+![Integrations](img/25-integrations.png)
+
+- **Checks you can run:** `npm test` (unit, API and Ghost-validator tests); `node scripts/sweep.cjs` (every section on phone, tablet and desktop in light and dark, for overflow, contrast and tap targets); the browser scripts in `scripts/` (listed in the README).
+- **Regenerating these screenshots:** `NODE_PATH=<playwright location> node scripts/docs-screenshots.cjs` starts its own server with stand-in Ghost, PageSpeed and model servers and rewrites `docs/img`.
