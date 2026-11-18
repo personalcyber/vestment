@@ -35,7 +35,7 @@ function fmtDate(iso: string, f: string) {
 }
 
 /** A tiny Ghost-compatible Handlebars environment: only the helpers our generated templates use. */
-function ghostEnv(assetBase: string, d: PreviewData) {
+function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "") {
   const hb = Handlebars.create();
   hb.registerHelper("asset", (p: string) => `${assetBase}${p}`);
   hb.registerHelper("ghost_head", () => new hb.SafeString('<meta name="generator" content="Ghost">'));
@@ -83,7 +83,8 @@ function ghostEnv(assetBase: string, d: PreviewData) {
   hb.registerHelper("comments", () => new hb.SafeString('<div class="gb-muted" style="padding:1rem;border:1px dashed currentColor;border-radius:8px">Ghost comments appear here on your live site.</div>'));
   hb.registerHelper("img_url", (u: string) => u);
   hb.registerHelper("page_url", (n: number) => `/page/${n}/`);
-  hb.registerHelper("pagination", () => new hb.SafeString('<a href="#">Older posts</a>'));
+  // The theme's own partials/pagination.hbs, as Ghost would render it (the helper merges `pagination` into the context).
+  hb.registerHelper("pagination", function (this: any) { return new hb.SafeString(pagerTpl ? hb.compile(pagerTpl)({ ...this, ...(this.pagination ?? {}) }) : ""); });
   return hb;
 }
 
@@ -91,7 +92,7 @@ export function renderPage(theme: Theme, page: PageType | `custom-${string}`, op
   const files = opts.files ?? buildTheme(theme, { ...opts, preview: true }).files;
   const sample = sampleData();
   const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
-  const hb = ghostEnv(opts.assetBase ?? "/assets/", d);
+  const hb = ghostEnv(opts.assetBase ?? "/assets/", d, String(files.get("partials/pagination.hbs") ?? ""));
   if (theme.menu && !opts.data?.navigation) { // the theme's own menu is what deploy will push, so preview it
     const m = (l: { label: string; url: string; dropdown?: boolean }[]) => flattenMenu(l).map((n, i) => ({ label: n.label, url: n.url, slug: n.label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
     d.navigation = m(theme.menu.navigation); d.secondary_navigation = m(theme.menu.secondary);
@@ -99,7 +100,7 @@ export function renderPage(theme: Theme, page: PageType | `custom-${string}`, op
   if (!d.posts.length) d.posts = [];
   const tpl = (files.get(isCustomPage(page) ? `${page}.hbs` : PAGE_TEMPLATE[page]) as string).replace(/^\{\{!< default\}\}\s*/, "");
   const ctx: any = { __page: page, posts: d.posts, navigation: d.navigation, secondary_navigation: d.secondary_navigation ?? d.navigation.slice(1),
-    pagination: { page: 1, pages: 2, total: 12, next: 2, prev: null }, meta_title: `${theme.name} — preview`, statusCode: 404 };
+    pagination: { page: 1, pages: 3, total: 30, limit: 12, next: 2, prev: null }, meta_title: `${theme.name} — preview`, statusCode: 404 };
   const first = d.posts[0] ?? sample.posts[0];
   if (page === "post" || page === "page" || isCustomPage(page)) ctx.post = first;
   if (page === "tag") ctx.tag = first.primary_tag ?? sample.posts[0].primary_tag;

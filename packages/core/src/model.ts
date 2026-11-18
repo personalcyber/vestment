@@ -129,7 +129,7 @@ export type Theme = z.infer<typeof Theme>;
 
 export const DEFAULT_STRINGS: Record<string, string> = {
   "Read more": "Read more", "Subscribe": "Subscribe", "Sign in": "Sign in",
-  "Older posts": "Older posts", "Newer posts": "Newer posts", "min read": "min read",
+  "Older posts": "Older posts", "Newer posts": "Newer posts", "Page": "Page", "of": "of", "min read": "min read",
   "Page not found": "Page not found", "Back to home": "Back to home",
   "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By",
   "Load more": "Load more", "Copy": "Copy", "Copied": "Copied", "Share": "Share",

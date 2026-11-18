@@ -16,7 +16,7 @@ const FeedSchema = Common.extend({
   showAuthor: z.boolean().default(true), showDate: z.boolean().default(true),
   /** The post's main tag as a pill painted with the tag's own colour in Ghost, and the tag's image as a small round icon on the post picture (FR-GH-05). */
   showTag: z.boolean().default(false), tagIcon: z.boolean().default(false),
-  pagination: z.enum(["pages", "loadmore", "infinite", "none"]).default("pages"),
+  pagination: z.enum(["pages", "loadmore", "infinite", "none"]).default("pages").describe("pages: Newer / Older buttons with the page number. loadmore: a Load more button. infinite: loads more as you scroll. Paging works on the Blog, tag and author pages; the home page shows the latest posts only."),
 });
 export const postFeed: SectionDef<typeof FeedSchema> = {
   type: "post-feed", label: "Post feed", category: "Blog", pages: ["home", "posts", "tag", "author"], schema: FeedSchema,
@@ -30,7 +30,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
     // "Load more" / infinite scroll are enhancements: without JavaScript the plain page links inside <noscript> still work.
     const pag = s.pagination === "pages" ? `<nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav>`
       : s.pagination === "none" ? ""
-      : `{{#if pagination.next}}<div class="gb-more-wrap"><button type="button" class="gb-btn gb-loadmore" data-gb-more data-next="{{page_url pagination.next}}"${s.pagination === "infinite" ? " data-infinite" : ""} hidden>${esc(ctx.t("Load more"))}</button><noscript><nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav></noscript></div>{{/if}}`;
+      : `{{#if pagination.next}}<div class="gb-more-wrap"><button type="button" class="gb-btn gb-loadmore" data-gb-more data-next="{{page_url pagination.next}}"${s.pagination === "infinite" ? " data-infinite" : ""}${ctx.preview ? " data-gb-demo" : ""} hidden>${esc(ctx.t("Load more"))}</button><noscript><nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav></noscript></div>{{/if}}`;
     // On the home page Ghost's static "/" route gives the template no `posts` (only the /blog/ collection and tag/author pages have them), so fetch the latest posts directly.
     const list = `<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"} ${ciClass(s, ctx)}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>`;
     const filter = postFilter(s);
@@ -39,7 +39,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
   },
   css: `.gb-post-media{position:relative;display:block}.gb-tagicon{position:absolute;top:.6rem;inset-inline-start:.6rem;width:2rem;height:2rem;border-radius:50%;overflow:hidden;background:var(--gb-bg);border:2px solid var(--gb-bg);box-shadow:0 1px 4px rgba(0,0,0,.3)}.gb-tagicon img{display:block;width:100%;height:100%;object-fit:cover}.gb-post .gb-post-tag{margin:.9rem 1.25rem 0}.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
 .gb-post .gb-post-title,.gb-post .gb-post-excerpt,.gb-post .gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
-.gb-list{grid-template-columns:1fr}.gb-more-wrap{text-align:center;margin:2rem 0}.gb-loadmore[hidden]{display:none}.gb-loadmore:disabled{opacity:.6;cursor:wait}.gb-pagination{display:flex;justify-content:center;gap:1rem;margin:2rem 0;color:var(--gb-muted)}.gb-pagination a{color:var(--gb-link)}`,
+.gb-list{grid-template-columns:1fr}.gb-more-wrap{text-align:center;margin:2rem 0}.gb-loadmore[hidden]{display:none}.gb-loadmore:disabled{opacity:.6;cursor:wait}.gb-pagination{margin:2rem 0;color:var(--gb-muted)}`,
 };
 
 const PostHeaderSchema = Common.extend({

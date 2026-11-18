@@ -10,6 +10,7 @@ type Tab = "mine" | "photos" | "logos" | "ghost";
 const COLORS = ["black_and_white", "black", "white", "yellow", "orange", "red", "pink", "purple", "blue", "teal", "green", "brown", "gray"];
 const prettyColor = (c: string) => c.replace(/_/g, " & ").replace(/^./, (x) => x.toUpperCase());
 export const assetFile = (ref: string) => (ref.startsWith("asset:") ? ref.slice(6) : "");
+const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 export const imageSrc = (v: string) => (assetFile(v) ? `/api/assets/${assetFile(v)}` : /^https?:\/\//.test(v) ? v : "");
 
 /** The Images panel: Your images / Photos / Logos / Ghost. In `pick` mode, "Use" hands the chosen image back to the caller. */
@@ -41,7 +42,7 @@ function MyImages({ pick, onUse, setNote }: { pick: boolean; onUse: (a: Asset) =
   useEffect(() => { const t = setTimeout(() => void load(), 200); return () => clearTimeout(t); }, [load]);
   const upload = async (files: FileList | File[]) => {
     setBusy("upload"); setNote(null);
-    for (const f of Array.from(files)) { try { await api.postFile(`/api/assets?alt=${encodeURIComponent(f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").slice(0, 100))}`, f); } catch (e) { setNote({ ok: false, text: `${f.name}: ${(e as Error).message}` }); } }
+    for (const f of Array.from(files)) { try { const r = await api.postFile<{ optimized?: { before: number; after: number; resized: boolean } }>(`/api/assets?alt=${encodeURIComponent(f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").slice(0, 100))}`, f); if (r.optimized) setNote({ ok: true, text: `${f.name}: optimized for the web, ${fmtSize(r.optimized.before)} → ${fmtSize(r.optimized.after)}${r.optimized.resized ? " (resized)" : ""}.` }); } catch (e) { setNote({ ok: false, text: `${f.name}: ${(e as Error).message}` }); } }
     setBusy(""); await load();
   };
   const del = async (a: Asset) => {
