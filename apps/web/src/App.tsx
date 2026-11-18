@@ -94,6 +94,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
               <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}><span className="dthumb" aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span></button>
               <button className="link" onClick={() => onOpen(t.id)}>{t.name}</button>
               <span className="muted">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span>
+              {siteRole(t.siteId) !== "viewer" && <button onClick={async () => { const n = prompt("Rename theme", t.name)?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</button>}
               {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</li>))}
             {!shown.length && <li className="muted">{themes.length ? "No themes match." : "No themes yet."}</li>}
           </ul>

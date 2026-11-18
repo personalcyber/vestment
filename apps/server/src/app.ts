@@ -446,12 +446,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.post("/api/themes/:id/undo", (c) => {
     const id = c.req.param("id"); const { row } = loadTheme(id);
     if (row.head > 0) run("UPDATE themes SET head=head-1, updated=? WHERE id=?", now(), id);
-    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
+    const l = loadTheme(id); run("UPDATE themes SET name=? WHERE id=?", l.doc.name, id); return c.json(themeView(l.row, l.doc));
   });
   app.post("/api/themes/:id/redo", (c) => {
     const id = c.req.param("id"); const { row } = loadTheme(id);
     if (one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", id, row.head + 1)) run("UPDATE themes SET head=head+1, updated=? WHERE id=?", now(), id);
-    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
+    const l = loadTheme(id); run("UPDATE themes SET name=? WHERE id=?", l.doc.name, id); return c.json(themeView(l.row, l.doc));
   });
 
   // ---------- My sections: saved sections reusable in any theme (FR-ED-16) ----------

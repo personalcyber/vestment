@@ -574,3 +574,15 @@ describe("dropdown prefixes in the live menu", () => {
   });
 });
 
+describe("renaming a theme", () => {
+  it("shows the new name in the theme list, and can be undone", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "Old name" })).json();
+    expect((await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: "New name" }] })).status).toBe(200);
+    const names = async () => (await (await req("GET", "/api/themes")).json()).map((x: any) => x.name);
+    expect(await names()).toEqual(["New name"]);
+    await req("POST", `/api/themes/${t.id}/undo`); expect(await names()).toEqual(["Old name"]);
+    expect((await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: "" }] })).status).toBe(400);
+  });
+});
+
