@@ -274,3 +274,42 @@ describe("pictures already on a Ghost site", () => {
   });
 });
 
+describe("copying content between connected sites", () => {
+  it("copies tags, posts and pages with their pictures, skips what exists, and replaces only when asked", async () => {
+    const got: { kind: string; method: string; body: any }[] = []; const uploads: string[] = [];
+    const mk = (role: "src" | "dst") => new Promise<{ srv: Server; url: string }>((r) => { const srv = createServer((req, res) => { const u = new URL(req.url ?? "/", "http://x"); const chunks: Buffer[] = [];
+      req.on("data", (d) => chunks.push(d)); req.on("end", () => { const body = Buffer.concat(chunks); const j = (o: unknown, code = 200) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
+        const me = `http://127.0.0.1:${(srv.address() as any).port}`; const m = /^\/ghost\/api\/admin\/(posts|pages|tags)\/(.*)$/.exec(u.pathname);
+        if (u.pathname.startsWith("/content/images/")) { res.setHeader("content-type", "image/png"); return res.end(Buffer.from(png(800, 500, 3))); }
+        if (u.pathname === "/ghost/api/admin/images/upload/") { uploads.push(role); return j({ images: [{ url: `${me}/content/images/new-${uploads.length}.png` }] }); }
+        if (!m) return j({ errors: [{ message: "nf" }] }, 404);
+        const [, kind, rest] = m;
+        if (role === "src" && req.method === "GET") {
+          const lex = (src: string) => JSON.stringify({ root: { children: [{ type: "image", src }, { type: "file", src: `${me}/content/files/doc.pdf` }] } });
+          if (kind === "tags") return j({ tags: [{ name: "News", slug: "news", description: "d" }, { name: "Old", slug: "old" }], meta: { pagination: {} } });
+          if (kind === "posts") return j({ posts: [{ title: "Hello", slug: "hello", status: "published", published_at: "2026-01-02T00:00:00.000Z", feature_image: `${me}/content/images/hero.png`, lexical: lex(`${me}/content/images/inline.png`), visibility: "tiers", tags: [{ name: "News", slug: "news" }] }, { title: "Broken", slug: "broken", status: "draft", lexical: lex("https://127.0.0.1:1/gone.png") }], meta: { pagination: {} } });
+          return j({ pages: [{ title: "About", slug: "about", status: "published", lexical: lex(`${me}/content/images/inline.png`), updated_at: "x" }, { title: "Contact", slug: "contact", status: "published", html: `<p><img src="${me}/content/images/inline.png"></p>` }], meta: { pagination: {} } });
+        }
+        if (role === "dst" && req.method === "GET" && rest.startsWith("slug/")) { const slug = decodeURIComponent(rest.slice(5).replace(/\/$/, "")); return slug === "about" || slug === "old" ? j({ [kind]: [{ id: "ex1", slug, updated_at: "2026-01-01T00:00:00.000Z" }] }) : j({ errors: [{ message: "nf" }] }, 404); }
+        if (role === "dst" && req.method === "GET") return j(kind === "tags" ? { tags: [{ slug: "old" }], meta: { pagination: {} } } : { [kind]: [], meta: { pagination: {} } });
+        if (role === "dst") { got.push({ kind, method: req.method ?? "", body: JSON.parse(body.toString())[kind][0] }); return j({ [kind]: [{ id: "n" }] }, 201); }
+        return j({}, 404); }); }).listen(0, "127.0.0.1", () => r({ srv, url: `http://127.0.0.1:${(srv.address() as any).port}` })); });
+    const src = await mk("src"), dst = await mk("dst");
+    try {
+      const { api } = await boot(); const key = "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32);
+      const s1 = await (await api("POST", "/api/sites", { name: "Source", ghostUrl: src.url, adminKey: key })).json(); const s2 = await (await api("POST", "/api/sites", { name: "Dest", ghostUrl: dst.url, adminKey: key })).json();
+      expect((await api("POST", `/api/sites/${s1.id}/copy-content`, { fromSiteId: s1.id })).status).toBe(400); // not onto itself
+      const r = await (await api("POST", `/api/sites/${s2.id}/copy-content`, { fromSiteId: s1.id })).json();
+      expect(r.created).toEqual({ tags: 1, posts: 2, pages: 1 }); expect(r.skipped.map((x: any) => `${x.kind}:${x.slug}`).sort()).toEqual(["page:about", "tag:old"]);
+      const hello = got.find((g) => g.kind === "posts" && g.body.slug === "hello")!.body;
+      expect(hello).toMatchObject({ title: "Hello", status: "published", visibility: "members", tags: [{ name: "News", slug: "news" }] }); // a tier-only post becomes members-only
+      expect(hello.feature_image).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/content\/images\/new-\d+\.png$/); expect(hello.lexical).toContain(dst.url); expect(hello.lexical).not.toContain(src.url + "/content/images/inline.png");
+      expect(hello.lexical).toContain(src.url + "/content/files/doc.pdf"); // only pictures are moved
+      expect(got.find((g) => g.body.slug === "contact")!.body.html).toContain(dst.url);
+      expect(r.images.failed).toEqual(["https://127.0.0.1:1/gone.png"]); expect(got.some((g) => g.body.slug === "broken")).toBe(true); // a missing picture does not lose the post
+      const before = got.length; const r2 = await (await api("POST", `/api/sites/${s2.id}/copy-content`, { fromSiteId: s1.id, posts: false, tags: false, replaceExisting: true })).json();
+      expect(r2.replaced).toEqual({ pages: 1 }); expect(r2.created).toEqual({ pages: 1 }); expect(got.length).toBe(before + 2); // the replaced About (a PUT) and the created Contact
+    } finally { src.srv.close(); dst.srv.close(); }
+  });
+});
+
