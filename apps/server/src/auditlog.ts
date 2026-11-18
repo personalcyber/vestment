@@ -16,8 +16,11 @@ export function appendAudit(db: DatabaseSync, r: NewAuditRow): number {
   const row: ChainRow = { ts: r.ts, actor: r.actor, actor_user_id: r.actorUserId ?? null, action: r.action, detail, site_id: r.siteId ?? null, theme_id: r.themeId ?? null, outcome };
   const info = db.prepare("INSERT INTO audit(ts,actor,actor_user_id,action,detail,site_id,theme_id,outcome,ip_hash,ua,prev_hash,hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
     .run(row.ts, row.actor, row.actor_user_id, row.action, row.detail, row.site_id, row.theme_id, outcome, r.ipHash ?? null, r.ua ?? null, prev, chainHash(prev, row));
+  setAuditHead(db, chainHash(prev, row));
   return Number(info.lastInsertRowid);
 }
+/** The newest hash is also kept in `kv`, so removing the newest rows (which leaves the chain itself consistent) is noticed too. */
+export const setAuditHead = (db: DatabaseSync, hash: string) => { db.prepare("INSERT INTO kv(key,value) VALUES('audit_head',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(hash); };
 
 // ---- reading, verifying, exporting and trimming the log ----
 export interface AuditItem { id: number; ts: number; actor: string; userId: string | null; action: string; detail: unknown; siteId: string | null; themeId: string | null; outcome: string; ipHash?: string | null; ua?: string | null }
@@ -59,6 +62,8 @@ export function createAuditLog(deps: { db: DatabaseSync; now?: () => number; std
       checked++; if (r.prev_hash !== prev || r.hash !== chainHash(prev, { ts: r.ts, actor: r.actor, actor_user_id: r.actor_user_id, action: r.action, detail: r.detail, site_id: r.site_id, theme_id: r.theme_id, outcome: r.outcome ?? "ok" })) return { ok: false, checked, brokenAt: r.id };
       prev = r.hash;
     }
+    const head = (db.prepare("SELECT value FROM kv WHERE key='audit_head'").get() as { value: string } | undefined)?.value;
+    if (head !== undefined && head !== prev) return { ok: false, checked, brokenAt: ((db.prepare("SELECT MAX(id) AS m FROM audit").get() as { m: number | null }).m ?? 0) + 1 };
     return { ok: true, checked };
   }
 

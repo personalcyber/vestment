@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
-import { chainHash } from "./auditlog.ts";
+import { chainHash, setAuditHead } from "./auditlog.ts";
 
 export const newId = (prefix: string) => `${prefix}_${randomBytes(10).toString("hex")}`;
 
@@ -26,4 +26,5 @@ export function migrateLegacyOwner(db: DatabaseSync): void {
   const rows = db.prepare("SELECT id,ts,actor,actor_user_id,action,detail,site_id,theme_id,outcome FROM audit WHERE hash IS NULL ORDER BY id").all() as any[];
   const upd = db.prepare("UPDATE audit SET outcome=?, prev_hash=?, hash=? WHERE id=?");
   for (const r of rows) { const outcome = r.outcome ?? "ok"; const h = chainHash(prev, { ...r, outcome }); upd.run(outcome, prev, h, r.id); prev = h; }
+  if (prev) setAuditHead(db, prev);
 }

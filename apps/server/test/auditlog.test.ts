@@ -27,7 +27,10 @@ describe("audit log", () => {
     const b = boot(); const { c } = await setupOwner(b); await c.req("POST", "/api/themes", { name: "T" }); const v = await c.json("GET", "/api/audit/verify");
     expect(v.ok).toBe(true); expect(v.checked).toBeGreaterThanOrEqual(2);
     b.db.prepare("UPDATE audit SET action='x' WHERE id=2").run(); expect(await c.json("GET", "/api/audit/verify")).toMatchObject({ ok: false, brokenAt: 2 });
-    const b2 = boot(); const o2 = (await setupOwner(b2)).c; await o2.req("POST", "/api/themes", { name: "T" }); b2.db.prepare("DELETE FROM audit WHERE id=2").run(); expect((await o2.json("GET", "/api/audit/verify")).ok).toBe(false);
+    const b2 = boot(); const o2 = (await setupOwner(b2)).c; await o2.req("POST", "/api/themes", { name: "T" }); await o2.req("POST", "/api/themes", { name: "U" });
+    b2.db.prepare("DELETE FROM audit WHERE id=2").run(); expect((await o2.json("GET", "/api/audit/verify")).ok).toBe(false);          // a row removed from the middle
+    const b3 = boot(); const o3 = (await setupOwner(b3)).c; await o3.req("POST", "/api/themes", { name: "T" });
+    b3.db.prepare("DELETE FROM audit WHERE id=(SELECT MAX(id) FROM audit)").run(); expect((await o3.json("GET", "/api/audit/verify")).ok).toBe(false);   // the newest row removed
   });
   it("lets a site manager read only their own site's rows", async () => {
     const b = boot(); const { c: owner } = await setupOwner(b); const mk = async (n: string) => (await owner.json("POST", "/api/sites", { name: n, ghostUrl: "http://127.0.0.1:1", adminKey: KEY })).id; const A = await mk("A"), B = await mk("B");
