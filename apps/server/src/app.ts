@@ -24,7 +24,7 @@ import { mountTokenRoutes } from "./tokenRoutes.ts";
 import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeSecurityPolicy } from "./policy.ts";
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
-import { appendAudit } from "./auditlog.ts";
+import { createAuditLog, type AuditFilter, type AuditScope } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
 import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
@@ -67,16 +67,19 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const q = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
   const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
-  const audit = (actor: string, action: string, detail: unknown = null) => {
+  const auditLog = createAuditLog({ db, now: clock, stdout: process.env.GHOSTBUILDER_AUDIT_STDOUT === "1" });
+  const audit = (actor: string, action: string, detail: unknown = null, outcome: "ok" | "denied" | "failed" = "ok") => {
     const ctx = requestContext.getStore(); const d = (detail ?? {}) as Record<string, any>;
-    appendAudit(db, { ts: now(), actor, actorUserId: ctx?.principal?.userId ?? null, action, detail, siteId: typeof d.siteId === "string" ? d.siteId : action.startsWith("site.") && typeof d.id === "string" ? d.id : null,
+    auditLog.append({ outcome, ts: now(), actor, actorUserId: ctx?.principal?.userId ?? null, action, detail, siteId: typeof d.siteId === "string" ? d.siteId : action.startsWith("site.") && typeof d.id === "string" ? d.id : null,
       themeId: typeof d.themeId === "string" ? d.themeId : action.startsWith("theme.") && typeof d.id === "string" ? d.id : null, ipHash: ctx ? auth.ipHash(ctx.info.ip) : null, ua: ctx?.info.ua ?? null });
   };
 
   // ---------- auth (users, sessions, API tokens: see auth.ts) ----------
   const auth = createAuth({ db, secureCookies, trustProxy, now: clock, policy: () => toAuthPolicy(readSecurityPolicy(db)), ipSalt: () => ipSalt() });
   const authMw = auth.middleware;
-  const access = createAccess({ db, formSite: (id) => { const f = findForm(id); return f ? (f.siteId ?? null) : undefined; } });
+  const deniedAt = new Map<string, number>();
+  const access = createAccess({ db, onDenied: (p, i) => { const k = `${p.userId}|${i.method}|${i.path}`; const t = now(); if (t - (deniedAt.get(k) ?? 0) < 60_000) return; deniedAt.set(k, t); if (deniedAt.size > 2000) deniedAt.clear();
+      audit(p.username, "access.denied", { method: i.method, path: i.path.replace(/[?#].*$/, "").slice(0, 200), need: i.perm, status: i.status }, "denied"); }, formSite: (id) => { const f = findForm(id); return f ? (f.siteId ?? null) : undefined; } });
   app.use("/api/*", authMw);
   app.use("/api/*", access.scopeMw);
   // MCP: refuse browser requests from other origins (DNS-rebinding protection), then require the API token or a session.
@@ -857,7 +860,16 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/deploys/:id", (c) => c.json(deployView(one("SELECT * FROM deploys WHERE id=?", c.req.param("id")) ?? fail(404, "Deploy not found"))));
   app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
   app.get("/api/sites/:id/routes-backup", (c) => { conn(c.req.param("id")); const v = kvGet(`routes_backup:${c.req.param("id")}`); return v ? c.json(JSON.parse(v)) : fail(404, "No routes backup for this site"); });
-  app.get("/api/audit", (c) => c.json(q("SELECT id,ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT 200")));
+  // ---------- audit log: filtered, paged, verifiable, exportable ----------
+  const auditFilter = (c: Context): AuditFilter => { const n = (k: string) => (c.req.query(k) !== undefined && c.req.query(k) !== "" ? Number(c.req.query(k)) : undefined); return { siteId: c.req.query("site") || undefined, userId: c.req.query("user") || undefined, action: c.req.query("action") || undefined, outcome: c.req.query("outcome") || undefined, from: n("from"), to: n("to"), before: n("before"), limit: n("limit") }; };
+  app.get("/api/audit", (c) => c.json(auditLog.query({ kind: "all" }, auditFilter(c))));
+  app.get("/api/audit/verify", (c) => c.json(auditLog.verify()));
+  app.get("/api/audit/export", (c) => { const p = principalOf(c); auth.requireRecentAuth(p); const fmt = c.req.query("format") === "json" ? "json" : "csv"; const body = auditLog.export({ kind: "all" }, auditFilter(c), fmt); audit(p.username, "audit.exported", { format: fmt });
+    return new Response(body, { headers: { "Content-Type": fmt === "json" ? "application/json" : "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="audit.${fmt}"`, "X-Content-Type-Options": "nosniff" } }); });
+  app.get("/api/sites/:id/audit-log", (c) => c.json(auditLog.query({ kind: "sites", ids: [c.req.param("id")] }, { ...auditFilter(c), siteId: undefined })));
+  app.get("/api/auth/activity", (c) => c.json(auditLog.query({ kind: "user", userId: principalOf(c).userId }, { ...auditFilter(c), userId: undefined, siteId: undefined })));
+  const runPurge = () => { try { const days = readSecurityPolicy(db).auditRetentionDays; const n = auditLog.purge(days); if (n) audit("system", "audit.purged", { rows: n, olderThanDays: days }); return n; } catch { return 0; } };
+  runPurge(); setInterval(runPurge, 24 * 3600_000).unref();
 
 
   // ---------- one set of services behind every automation surface ----------

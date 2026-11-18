@@ -21,7 +21,7 @@ export const ROUTE_RULES: Rule[] = [
   // ---- sign-in, own account (the handlers check the caller themselves) ----
   R("ANY", /^\/api\/(auth|account|token|tokens)(\/|$)/, "none", "authenticated"),
   // ---- one site ----
-  R("GET", /^\/api\/sites\/([^/]+)\/members$/, "site", "site.manage"),
+  R("GET", /^\/api\/sites\/([^/]+)\/(members|audit-log)$/, "site", "site.manage"),
   R("WRITE", /^\/api\/users\/[^/]+\/sites\/([^/]+)$/, "site", "site.manage"),
   R("GET", /^\/api\/sites\/([^/]+)\/(ghost-settings|routes-backup)$/, "site", "site.manage"),
   R("GET", /^\/api\/sites\/([^/]+)(\/(preview-data|missing|audits|speed|menu|sample-content))?$/, "site", "site.view"),
@@ -60,7 +60,7 @@ export const ROUTE_RULES: Rule[] = [
   R("ANY", /^\/api\/audit(\/.*)?$/, "none", "admin.audit"),
 ];
 
-export function createAccess(deps: { db: DatabaseSync; formSite: (formId: string) => string | null | undefined }) {
+export function createAccess(deps: { db: DatabaseSync; formSite: (formId: string) => string | null | undefined; onDenied?: (p: Principal, info: { method: string; path: string; status: number; perm: string }) => void }) {
   const { db } = deps; const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as any | undefined;
   const isAdmin = (p: Principal) => p.role === "owner" || p.role === "admin";
   const siteExists = (id: string) => !!one("SELECT 1 FROM sites WHERE id=?", id);
@@ -106,10 +106,10 @@ export function createAccess(deps: { db: DatabaseSync; formSite: (formId: string
     if (!rule) return c.json({ error: "Not found" }, 404);
     if (p.method === "token" && p.tokenScope === "read" && write && !/^\/api\/v1\/tools\//.test(path)) return c.json({ error: "This API token is read-only" }, 403);
     if (rule.perm === "authenticated") return next();
-    if (rule.scope === "none") return can(p, rule.perm) ? next() : c.json({ error: "You do not have access to this" }, 403);
+    if (rule.scope === "none") { if (can(p, rule.perm)) return next(); deps.onDenied?.(p, { method: c.req.method, path, status: 403, perm: String(rule.perm) }); return c.json({ error: "You do not have access to this" }, 403); }
     const id = decodeURIComponent(rule.re.exec(path)![1]); const res = resolve(p, rule.scope, id);
-    if (!res || !res.visible) return c.json({ error: "Not found" }, 404);   // a resource you cannot see does not exist for you
-    if (!can(p, rule.perm, res.siteId ?? undefined) && !(res.siteId === null && rule.perm !== "theme.deploy" && rule.perm !== "site.manage")) return c.json({ error: "You do not have permission to do this" }, 403);
+    if (!res || !res.visible) { deps.onDenied?.(p, { method: c.req.method, path, status: 404, perm: String(rule.perm) }); return c.json({ error: "Not found" }, 404); }   // a resource you cannot see does not exist for you
+    if (!can(p, rule.perm, res.siteId ?? undefined) && !(res.siteId === null && rule.perm !== "theme.deploy" && rule.perm !== "site.manage")) { deps.onDenied?.(p, { method: c.req.method, path, status: 403, perm: String(rule.perm) }); return c.json({ error: "You do not have permission to do this" }, 403); }
     return next();
   };
   const assert = (p: Principal, perm: Perm, siteId?: string) => { if (!can(p, perm, siteId)) throw new HttpError(siteId && siteRole(p, siteId) === null ? 404 : 403, siteId && siteRole(p, siteId) === null ? "Not found" : "You do not have permission to do this"); };
