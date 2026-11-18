@@ -32,7 +32,8 @@ function bgOf(el) {
     if (cs.backgroundImage && cs.backgroundImage !== "none") return null; var c = parse(cs.backgroundColor); if (c && c[3] >= 0.99) return c; }
   return parse(win.getComputedStyle(doc.body).backgroundColor) || [255, 255, 255, 1];
 }
-function name(el) { return el.tagName.toLowerCase() + (el.className && typeof el.className === "string" && el.className.split(" ")[0] ? "." + el.className.split(" ")[0] : ""); }
+function labelled(el) { var ls = el.labels; if (!ls) return false; for (var k = 0; k < ls.length; k++) { var lr = ls[k].getBoundingClientRect(); if (lr.width >= 24 && lr.height >= 24) return true; } return false; }
+  function name(el) { return el.tagName.toLowerCase() + (el.className && typeof el.className === "string" && el.className.split(" ")[0] ? "." + el.className.split(" ")[0] : ""); }
 var all = root.querySelectorAll("*");
 for (var i = 0; i < all.length; i++) {
   var el = all[i], cs = win.getComputedStyle(el);
@@ -46,7 +47,7 @@ for (var i = 0; i < all.length; i++) {
     if (fg && bg && fg[3] > 0.5) { var L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05); var large = px >= 24 || (px >= 18.66 && parseInt(cs.fontWeight, 10) >= 700); if (ratio < (large ? 3 : 4.5)) add("contrast", "“" + el.textContent.trim().slice(0, 28) + "” is hard to read (" + ratio.toFixed(2) + ":1, needs " + (large ? "3" : "4.5") + ":1" + (worst ? " if the picture is very bright: raise Overlay" : "") + ")", el); }
     if (px < 11) add("small-text", "“" + el.textContent.trim().slice(0, 28) + "” is very small (" + Math.round(px * 10) / 10 + "px)", el);
   }
-  if ((el.tagName === "BUTTON" || el.tagName === "INPUT" || (el.classList && el.classList.contains("gb-btn"))) && el.type !== "hidden" && el.type !== "checkbox" && (r.width < 24 || r.height < 24)) add("small-target", name(el) + " is hard to tap (" + Math.round(r.width) + "×" + Math.round(r.height) + "px; 24px is the minimum)", el);
+  if ((el.tagName === "BUTTON" || el.tagName === "INPUT" || (el.classList && el.classList.contains("gb-btn"))) && el.type !== "hidden" && el.type !== "checkbox" && (r.width < 24 || r.height < 24) && !labelled(el)) add("small-target", name(el) + " is hard to tap (" + Math.round(r.width) + "×" + Math.round(r.height) + "px; 24px is the minimum)", el);
 }
 return out;
 `;

@@ -115,3 +115,11 @@ describe("the ten playful sections", () => {
   });
 });
 
+describe("the five posts + sidebar sections", () => {
+  it("pass gscan on home, blog and error pages", async () => {
+    let t = createTheme("A", "a");
+    for (const type of ["feed-events-aside", "feed-picks-aside", "feed-join-aside", "feed-noticeboard-aside", "feed-tabs-aside"]) for (const page of ["home", "posts", "error"]) t = applyCommand(t, { op: "addSection", page, type, settings: {} } as any);
+    const r = await validateTheme(buildTheme(t).files); expect(r.errors).toEqual([]);
+  });
+});
+

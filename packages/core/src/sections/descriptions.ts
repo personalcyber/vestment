@@ -171,4 +171,9 @@ export const DESCRIPTIONS: Record<string, string> = {
   "scroll-reveal-text": "A big statement whose words light up one by one as you scroll past. Wrap words in stars to colour them.",
   terminal: "A terminal window that types commands and prints the output. Good for developer topics or a tongue-in-cheek how it works.",
   "film-strip": "Your latest posts as frames on a strip of film, with sprocket holes and frame numbers, scrolling sideways.",
+  "feed-events-aside": "Your latest posts with a thumbnail beside each, and a sidebar listing upcoming events on date tiles plus a subscribe card.",
+  "feed-picks-aside": "One big story over a short headline list, with a bold sidebar of numbered recommendations (books, podcasts, tools) and a note on why.",
+  "feed-join-aside": "Your posts as a ledger with giant outlined numerals, beside a sign-up card with perks and a list of other ways to help.",
+  "feed-noticeboard-aside": "Posts with the date in the margin, beside a cork board of pinned, slightly tilted notes for events, news and calls to action.",
+  "feed-tabs-aside": "Posts as picture cards, with a sidebar that switches between Events, a reading list and a join card. Works without scripts.",
 };
