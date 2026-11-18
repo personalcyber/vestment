@@ -16,6 +16,7 @@ const HeroSchema = HeroCommon.extend({
   primaryLabel: z.string().default("Get started"), primaryUrl: z.string().default("#/portal/signup"),
   secondaryLabel: z.string().default(""), secondaryUrl: z.string().default(""),
   primaryIcon: IconField, primaryIconPos: IconPosField, secondaryIcon: IconField, secondaryIconPos: IconPosField,
+  useSiteImage: z.boolean().default(false).describe("Use the publication cover image from Ghost (Settings → Design → Brand) instead of the picture below. Change it in Ghost and every hero follows."),
   image: z.string().default(""), imageAlt: z.string().default(""),
   align: Align,
   height: z.enum(["small", "medium", "large", "full"]).default("medium"),
@@ -30,12 +31,16 @@ export const hero: SectionDef<typeof HeroSchema> = {
     const btns = [s.primaryLabel && button({ label: s.primaryLabel, url: s.primaryUrl, icon: s.primaryIcon, pos: s.primaryIconPos }),
       s.secondaryLabel && button({ label: s.secondaryLabel, url: s.secondaryUrl, ghost: true, icon: s.secondaryIcon, pos: s.secondaryIconPos })].filter(Boolean).join("");
     const dm = ctx.dims(s.image); const bg = s.layout === "background";
-    const credit = s.image && ctx.credit(s.image) ? `<p class="gb-credit">${esc(ctx.credit(s.image))}</p>` : "";
+    const credit = !s.useSiteImage && s.image && ctx.credit(s.image) ? `<p class="gb-credit">${esc(ctx.credit(s.image))}</p>` : "";
     // A background image is decorative (the text carries the message), so it gets an empty alt; beside the text it keeps its description.
-    const img = s.image ? `<img class="${bg ? "gb-hero-bg" : "gb-hero-img"}" src="${ctx.img(s.image)}" alt="${bg ? "" : esc(s.imageAlt)}" width="${dm?.w ?? 1200}" height="${dm?.h ?? 675}" fetchpriority="high" decoding="async">` : "";
+    const site = s.useSiteImage; // the publication cover from Ghost: only drawn when the site has one
+    const img = site ? `{{#if @site.cover_image}}<img class="${bg ? "gb-hero-bg" : "gb-hero-img"}" src="{{@site.cover_image}}" alt="${bg ? "" : s.imageAlt ? esc(s.imageAlt) : "{{@site.title}}"}" width="1600" height="900" fetchpriority="high" decoding="async">{{/if}}`
+      : s.image ? `<img class="${bg ? "gb-hero-bg" : "gb-hero-img"}" src="${ctx.img(s.image)}" alt="${bg ? "" : esc(s.imageAlt)}" width="${dm?.w ?? 1200}" height="${dm?.h ?? 675}" fetchpriority="high" decoding="async">` : "";
     const copy = `<div class="gb-hero-copy">${eb}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div></div>`;
-    const inner = bg && s.image ? `${img}<div class="gb-hero-shade"></div>${copy}${credit}` : `${copy}${img}${credit}`;
-    const layout = bg && !s.image ? "stacked" : s.layout; // no picture, nothing to put behind or beside the text
+    const shade = site ? `{{#if @site.cover_image}}<div class="gb-hero-shade"></div>{{/if}}` : `<div class="gb-hero-shade"></div>`;
+    const inner = bg && (s.image || site) ? `${img}${shade}${copy}${credit}` : `${copy}${img}${credit}`;
+    // No picture, nothing to put behind or beside the text; a site cover that is not set yet falls back the same way.
+    const layout = !site && bg && !s.image ? "stacked" : site && s.layout !== "stacked" ? `{{#if @site.cover_image}}${s.layout}{{else}}stacked{{/if}}` : s.layout;
     return wrap("hero", s, ctx, `<div class="gb-hero gb-hl-${layout} gb-ho-${s.overlay} gb-align-${s.align} gb-ht-${s.height}">${inner}</div>`, id);
   },
   css: `.gb-hero{display:flex;flex-direction:column;gap:2rem;justify-content:center}

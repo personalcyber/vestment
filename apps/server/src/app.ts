@@ -14,6 +14,7 @@ import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts
 import { imageKey, lexicalImages, parseLexical, planHeadings, setLexicalAlts } from "./postfix.ts";
 import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
+import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
 import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
@@ -785,9 +786,15 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
         // Brand colour → Ghost accent colour and the theme's brand colour setting. Best effort: failure never fails the deploy.
         // The theme's own "brand_color" setting is what the CSS reads; Ghost keeps the value stored by an earlier deploy, so write it too (only the active theme's settings can be written).
         await stepRun("settings", async () => {
+          const notes: string[] = [];
           await ghost.putSettings(c, { accent_color: doc.design.brand }, staffToken(sid));
-          if (activate && doc.ghostSettings.includes("brand_color")) { await ghost.putThemeSettings(c, { brand_color: doc.design.brand }); stepOf("settings").note = "Brand colour set on the site"; }
-          else if (!activate) stepOf("settings").note = "Theme not activated, so the theme's brand colour setting was left as it is";
+          if (activate && doc.ghostSettings.includes("brand_color")) { await ghost.putThemeSettings(c, { brand_color: doc.design.brand }); notes.push("Brand colour set on the site"); }
+          else if (!activate) notes.push("Theme not activated, so the theme's brand colour setting was left as it is");
+          // Typography: Ghost's Design → Typography settings take a font from Ghost's own list. Save the design's fonts when Ghost has them, otherwise clear the setting so the theme's font applies (a stale Ghost choice would override it).
+          const hf = ghostFont(doc.design.fontHeading, "heading"), bf = ghostFont(doc.design.fontBody, "body");
+          try { await ghost.putSettings(c, { heading_font: hf, body_font: bf }, staffToken(sid)); notes.push(`Fonts: headings ${hf || "theme font"}, body ${bf || "theme font"}`); }
+          catch { notes.push("This Ghost version could not store the typography settings; the theme's fonts still apply"); }
+          stepOf("settings").note = notes.join(". ");
         }, false);
         const failedSoft = steps.some((s) => s.status === "failed");
         save(failedSoft ? "done_with_warnings" : "done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did, warnings: failedSoft });

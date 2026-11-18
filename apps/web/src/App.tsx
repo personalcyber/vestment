@@ -67,7 +67,7 @@ function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void })
 
 function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) => void; onLogout: () => void }) {
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -90,6 +90,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) =
       {integOpen && <IntegrationsModal onClose={() => setIntegOpen(false)} />}
       {acctOpen && <AccountModal onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
+      {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
       {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       <div className="cols">
@@ -111,6 +112,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) =
           <h2>Ghost sites</h2>
           <ul className="list">{sites.map((s) => (
             <li key={s.id}><b>{s.name}</b><span className="muted">{s.ghostUrl}</span>
+              <button onClick={() => setEditSite(s)}>Edit</button>
               <button onClick={() => test(s.id)}>Test</button>
               <button onClick={() => setAuditSite(s)}>SEO audit</button>
               <button onClick={() => setSpeedSite(s)}>Speed test</button>
@@ -129,6 +131,44 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) =
       </div>
       {gallery && <TemplateGallery templates={templates} sites={sites} onClose={() => setGallery(false)} onCreate={createTheme} />}
     </div>
+  );
+}
+
+/** Change a connected site's name, address, Admin API key or staff token. Keys are never shown again: a blank field keeps what is stored. */
+function SiteEditModal({ site, onClose, onSaved }: { site: Site; onClose: () => void; onSaved: (msg: string) => Promise<void> }) {
+  const [f, setF] = useState({ name: site.name, ghostUrl: site.ghostUrl, adminKey: "", staffToken: "" });
+  const [removeStaff, setRemoveStaff] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr(""); setBusy(true);
+    try {
+      const patch: Record<string, unknown> = {};
+      if (f.name.trim() !== site.name) patch.name = f.name.trim();
+      if (f.ghostUrl.trim() !== site.ghostUrl) patch.ghostUrl = f.ghostUrl.trim();
+      if (f.adminKey.trim()) patch.adminKey = f.adminKey.trim();
+      if (f.staffToken.trim()) patch.staffToken = f.staffToken.trim(); else if (removeStaff) patch.staffToken = "";
+      if (!Object.keys(patch).length) { onClose(); return; }
+      await api.patch(`/api/sites/${site.id}`, patch);
+      let msg = "Site updated";
+      try { const r = await api.post<{ title: string }>(`/api/sites/${site.id}/test`); msg = `Site updated. Connected to “${r.title}”`; } catch (x) { msg = `Site updated, but the connection test failed: ${(x as Error).message}`; }
+      await onSaved(msg);
+    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Edit ${site.name}`}>
+      <h2>Edit site</h2>
+      <form onSubmit={save} className="stack">
+        <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
+        <label>Address<input value={f.ghostUrl} onChange={(e) => setF({ ...f, ghostUrl: e.target.value })} required /></label>
+        <label>Admin API key <span className="muted small">{site.hasAdminKey ? "· saved" : "· not set"}</span>
+          <input type="password" autoComplete="off" placeholder="Leave blank to keep the saved key (id:secret)" value={f.adminKey} onChange={(e) => setF({ ...f, adminKey: e.target.value })} /></label>
+        <label>Staff access token <span className="muted small">{site.hasStaffToken && !removeStaff ? "· saved" : "· not set"}</span>
+          <input type="password" autoComplete="off" placeholder={site.hasStaffToken ? "Leave blank to keep the saved token" : "Paste a staff token (id:secret)"} value={f.staffToken} disabled={removeStaff} onChange={(e) => setF({ ...f, staffToken: e.target.value })} /></label>
+        {site.hasStaffToken && <label className="check small"><input type="checkbox" checked={removeStaff} onChange={(e) => setRemoveStaff(e.target.checked)} /> Remove the saved staff token</label>}
+        <p className="muted small">Ghost 6 only lets a staff access token change site settings (accent colour, fonts, navigation, logo). Find yours in Ghost Admin under your profile → Staff access token. Keys are encrypted at rest and never shown again.</p>
+        {err && <p className="error" role="alert">{err}</p>}
+        <div className="row"><button className="primary" disabled={busy}>{busy ? "Saving…" : "Save & test"}</button><button type="button" onClick={onClose}>Cancel</button></div>
+      </form>
+    </div></div>
   );
 }
 

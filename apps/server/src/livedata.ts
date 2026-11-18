@@ -31,7 +31,7 @@ export function mapLiveData(base: string, postsRes: any, settingsRes: any): Prev
   const mapNav = (items: { label: string; url: string }[]) => items.map((n, i) => ({ label: str(n.label), url: path(str(n.url)), slug: str(n.label).toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
   return {
     posts,
-    site: { title: str(setting("title")) || "Your site", description: str(setting("description")), url: "/", logo: setting("logo") ? abs(str(setting("logo"))) : null, locale: str(setting("locale")) || "en" },
+    site: { title: str(setting("title")) || "Your site", description: str(setting("description")), url: "/", logo: setting("logo") ? abs(str(setting("logo"))) : null, cover_image: setting("cover_image") ? abs(str(setting("cover_image"))) : null, locale: str(setting("locale")) || "en" },
     navigation: mapNav(nav("navigation")), secondary_navigation: mapNav(nav("secondary_navigation")),
   } as PreviewData;
 }

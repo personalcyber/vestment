@@ -24,7 +24,7 @@ export function sampleData(): PreviewData {
     reading_time: `${i + 2} min read`, primary_author: i % 2 ? author2 : author, authors: i === 1 ? [author2, author] : [i % 2 ? author2 : author], primary_tag: TAGS[i % 3], tags: i === 0 ? [TAGS[0], TAGS[1]] : [TAGS[i % 3]], updated_at: new Date(Date.UTC(2026, 9, 24 - i * 3)).toISOString(), featured: i === 0 || i === 3,
     html: `<p>This is sample content for the preview.</p><h2>A heading</h2><p>More text with a <a href="#">link</a>.</p><pre><code>const x = 1;</code></pre><blockquote>A quote.</blockquote>`,
   }));
-  return { posts, site: { title: "My Publication", description: "Notes and essays", url: "/", logo: null, locale: "en" },
+  return { posts, site: { title: "My Publication", description: "Notes and essays", url: "/", logo: null, cover_image: svg("#4f46e5", "Publication cover"), locale: "en" },
     navigation: [{ label: "Home", url: "/", slug: "home", current: true }, { label: "Blog", url: "/blog/", slug: "blog" }, { label: "About", url: "/about/", slug: "about" }] };
 }
 
