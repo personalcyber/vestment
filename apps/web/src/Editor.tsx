@@ -485,7 +485,7 @@ const LI = {
 const T = (icon: React.ReactNode, label: string) => <>{icon}<span className="lbl">{label}</span></>;
 const CAT_ICON: Record<string, React.ReactNode> = { Media: LI.media, Features: LI.grid, Blog: LI.posts, Post: LI.post, Pricing: LI.price, Commerce: LI.price, Events: LI.event, Portfolio: LI.media };
 const PAGE_ICON: Record<string, React.ReactNode> = { home: LI.home, posts: LI.posts, post: LI.post, page: LI.page, tag: LI.tag, author: LI.author, error: LI.error };
-const LABELS: Record<string, string> = { bg: "Background", valign: "Vertical align", colAlign: "Column align", minHeight: "Min height", phoneText: "Phone text size", hideOn: "Hide on" };
+const LABELS: Record<string, string> = { bg: "Background", useSiteImage: "Use the publication image", valign: "Vertical align", colAlign: "Column align", minHeight: "Min height", phoneText: "Phone text size", hideOn: "Hide on" };
 const SIZE_TXT: Record<string, string> = { small: "S", normal: "M", medium: "M", large: "L", full: "F", auto: "A", xl: "XL", compact: "S", relaxed: "L", roomy: "L" };
 /** A picture for one option of a setting, where there is a common one (alignment, picture position, width…). */
 function optGlyph(key: string, opt: string | number): React.ReactNode | undefined {

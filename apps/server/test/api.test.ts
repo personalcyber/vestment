@@ -176,6 +176,22 @@ describe("section pictures for the Add section picker", () => {
   });
 });
 
+describe("editing a connected site", () => {
+  it("replaces the admin key, adds and removes a staff token, and never returns the secrets", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "Edit me", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    expect(site).toMatchObject({ hasAdminKey: true, hasStaffToken: false });
+    const withStaff = await (await req("PATCH", `/api/sites/${site.id}`, { staffToken: "abc123:def456" })).json();
+    expect(withStaff).toMatchObject({ hasStaffToken: true }); expect(JSON.stringify(withStaff)).not.toContain("def456");
+    expect((await (await req("GET", "/api/sites")).json())[0]).toMatchObject({ hasStaffToken: true, hasAdminKey: true });
+    expect((await (await req("PATCH", `/api/sites/${site.id}`, { name: "Renamed" })).json())).toMatchObject({ name: "Renamed", hasStaffToken: true }); // untouched
+    expect((await (await req("PATCH", `/api/sites/${site.id}`, { staffToken: "" })).json())).toMatchObject({ hasStaffToken: false });
+    expect((await req("PATCH", `/api/sites/${site.id}`, { adminKey: "not a key" })).status).toBe(400);
+    expect((await req("PATCH", `/api/sites/${site.id}`, { adminKey: "0123abcd:4567ef01" })).status).toBe(200);
+  });
+});
+
 describe("live Ghost data in the preview", () => {
   it("renders the site's real posts, menu and title; sanitizes post HTML; falls back to samples", async () => {
     const { req } = setup();
@@ -408,6 +424,8 @@ describe("assets + export + deploy", () => {
     expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "skipped", "skipped", "done"]);
     expect(received.some((r) => r.path?.includes("/settings/routes"))).toBe(false); // routes are never touched unless asked
     expect(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))?.body.settings[0]).toMatchObject({ key: "accent_color", value: "#4f46e5" });
+    // typography goes to Ghost's Design → Typography settings (Inter is in Ghost's list)
+    expect(received.filter((r) => r.method === "PUT" && r.path?.includes("/settings/")).map((r) => r.body.settings).flat()).toEqual(expect.arrayContaining([{ key: "heading_font", value: "Inter" }, { key: "body_font", value: "Inter" }]));
     // Ghost keeps the brand_color value stored by an earlier deploy, so the deploy must write the theme's brand colour too
     expect(received.find((r) => r.method === "PUT" && r.path?.includes("/custom_theme_settings/"))?.body.custom_theme_settings).toEqual([{ key: "brand_color", value: "#4f46e5" }]);
     expect(d.steps.find((s: any) => s.name === "settings").note).toMatch(/Brand colour set/);
