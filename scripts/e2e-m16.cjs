@@ -17,10 +17,10 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.fill('.iconpick-pop input[type=search]', "arrow"); assert((await p.locator(".iconpick-grid button").count()) >= 3 && (await p.locator(".iconpick-grid button").count()) <= 8, "search narrows the icons");
   await p.click('.iconpick-grid button[aria-label="arrow-right"]'); await fr.locator(".gb-hero .gb-btn svg.gb-ico").waitFor();
   assert(await fr.locator(".gb-hero .gb-btn").first().evaluate((e) => e.firstElementChild?.tagName === "svg"), "icon appears before the label by default in the preview");
-  await p.locator("label:has-text('Primary Icon Pos') select").selectOption("after");
+  await p.click(".panel [role=radio][aria-label='Primary Icon Pos: after']");
   await p.waitForFunction(() => { const f = document.querySelector('iframe[title="Preview"]'); const a = f?.contentDocument?.querySelector(".gb-hero .gb-btn"); return a && a.lastElementChild?.tagName === "svg"; });
   assert(true, "icon moves after the label");
-  await p.locator("label:has-text('Primary Icon Pos') select").selectOption("only");
+  await p.click(".panel [role=radio][aria-label='Primary Icon Pos: only']");
   await p.waitForFunction(() => { const f = document.querySelector('iframe[title="Preview"]'); return !!f?.contentDocument?.querySelector(".gb-hero .gb-btn-only .gb-sr"); });
   const w = await fr.locator(".gb-hero .gb-btn").first().evaluate((e) => { const r = e.getBoundingClientRect(); return [r.width, e.getAttribute("href"), e.textContent.trim().length > 0]; });
   assert(w[0] < 90 && w[2], `icon-only button is compact (${Math.round(w[0])}px) and keeps a text label for screen readers`);

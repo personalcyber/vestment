@@ -19,7 +19,7 @@ npx tsx scripts/css-collisions.ts       # CSS classes defined by more than one s
 ```
 
 Browser scripts (`scripts/e2e-*.cjs`) need Playwright, which is **not** a repo dependency: run with `NODE_PATH=/opt/node-tools/node_modules node scripts/<name>.cjs`. Two kinds:
-- **Fresh-server** scripts (`e2e`, `m1`, `m1b`, `m2`, `m2b`, `m3`, `m4`, `m9`, `m16`, `m18`, `m25`, `m26`, `m28`, `m29`, `m30`, `m33`) expect an empty server already running on :4747 and create the owner account themselves. Start one per script: `rm -rf /tmp/x; GHOSTBUILDER_DATA=/tmp/x PORT=4747 npx tsx apps/server/src/main.ts &`, run the script, kill it.
+- **Fresh-server** scripts (`e2e`, `m1`, `m1b`, `m2`, `m2b`, `m3`, `m4`, `m9`, `m16`, `m18`, `m25`, `m26`, `m28`, `m29`, `m30`, `m33`, `m34`) expect an empty server already running on :4747 and create the owner account themselves. Start one per script: `rm -rf /tmp/x; GHOSTBUILDER_DATA=/tmp/x PORT=4747 npx tsx apps/server/src/main.ts &`, run the script, kill it.
 - **Self-contained** scripts (`m5`–`m8`, `m10`–`m15`, `m17`, `m19`–`m24`, `m27`, `m31`, `m32`) spawn their own server/mocks or render generated theme output directly.
 Run them from the repo root. Rebuild the web app (`npm run build:web`) before UI scripts. To run a script in another engine: `GB_BROWSER=webkit|firefox NODE_OPTIONS="-r ./scripts/pw-browser.cjs" NODE_PATH=… node scripts/<name>.cjs` (`sweep.cjs` takes `GB_SWEEP_DIR` for its fixtures: `npx tsx scripts/fixtures-sweep.ts <dir>`).
 
