@@ -20,6 +20,7 @@ import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMe
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
+import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { appendAudit } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
@@ -87,6 +88,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
 
   const userRoutes = mountUserRoutes({ app, db, auth, access, audit, principalOf, publicBase });
+  mountPasskeyRoutes({ app, db, auth, audit, principalOf, publicUrl: publicBase, env: { rpId: process.env.GHOSTBUILDER_RP_ID, origin: process.env.GHOSTBUILDER_ORIGIN } });
   const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Ghostbuilder" });
 
   app.onError((err, c) => {
