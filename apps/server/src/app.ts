@@ -17,6 +17,7 @@ import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
 import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { createAccess } from "./access.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { appendAudit } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
@@ -70,7 +71,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   // ---------- auth (users, sessions, API tokens: see auth.ts) ----------
   const auth = createAuth({ db, secureCookies, trustProxy, ipSalt: () => ipSalt() });
   const authMw = auth.middleware;
+  const access = createAccess({ db, formSite: (id) => { const f = findForm(id); return f ? (f.siteId ?? null) : undefined; } });
   app.use("/api/*", authMw);
+  app.use("/api/*", access.scopeMw);
   // MCP: refuse browser requests from other origins (DNS-rebinding protection), then require the API token or a session.
   app.use("/mcp", async (c, next) => {
     const origin = c.req.header("origin");
@@ -78,6 +81,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return next();
   });
   app.use("/mcp", authMw);
+  const principalOf = (c: Context) => c.get("principal" as never) as Principal;
   const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
 
   app.onError((err, c) => {
@@ -119,7 +123,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return c.json({ ok: true });
   });
   app.post("/api/auth/logout", (c) => { const p = c.get("principal" as never) as Principal | undefined; if (p) audit(p.username, "auth.logout"); auth.logout(c); return c.json({ ok: true }); });
-  app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, role: p.role, method: p.method, actor: actor(c) }); });
+  app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, method: p.method, actor: actor(c), ...access.describe(p) }); });
   app.post("/api/auth/password", async (c) => {
     const p = c.get("principal" as never) as Principal; const b = z.object({ current: z.string(), next: z.string().min(10).max(256) }).parse(await c.req.json());
     const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
@@ -160,7 +164,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return { url: r.ghost_url, adminKey: decrypt(kek, r.admin_key_enc, `site:${r.id}:admin`), staffToken: r.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${r.id}:staff`) : undefined };
   };
   const SiteIn = z.object({ name: z.string().min(1).max(80), ghostUrl: z.string().min(1), adminKey: z.string().regex(/^[0-9a-f]+:[0-9a-f]+$/i, "Admin API key looks like <id>:<secret>"), staffToken: z.string().max(512).optional() });
-  app.get("/api/sites", (c) => c.json(q("SELECT * FROM sites ORDER BY created").map(siteView)));
+  app.get("/api/sites", (c) => { const ok = new Set(access.visibleSiteIds(principalOf(c))); return c.json(q("SELECT * FROM sites ORDER BY created").filter((r) => ok.has(r.id)).map(siteView)); });
   app.post("/api/sites", async (c) => {
     const b = SiteIn.parse(await c.req.json());
     const id = uid();
@@ -304,7 +308,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const h = one("SELECT doc FROM history WHERE theme_id=? AND seq=?", id, row.head) ?? fail(500, "History missing");
     return { row, doc: Theme.parse(JSON.parse(h.doc)) };
   };
-  const themeView = (row: Row, doc: Theme) => ({ id: row.id, siteId: row.site_id, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
+  const themeAccess = (row: Row): string => { const p = requestContext.getStore()?.principal; if (!p) return "manager"; if (row.site_id) return access.siteRole(p, row.site_id) ?? "viewer"; return access.isAdmin(p) ? "manager" : "editor"; };
+  const themeView = (row: Row, doc: Theme) => ({ access: themeAccess(row), id: row.id, siteId: row.site_id, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
   const pushDoc = (id: string, doc: Theme) => {
     const row = one("SELECT head FROM themes WHERE id=?", id)!;
     const seq = row.head + 1;
@@ -327,12 +332,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return latest;
   };
   app.get("/api/themes", (c) => {
-    const live = liveMap(); const siteNames = new Map(q("SELECT id,name FROM sites").map((r) => [r.id, r.name]));
-    return c.json(q("SELECT id,site_id,name,updated,favorite FROM themes ORDER BY updated DESC").map((r) => {
+    const live = liveMap(); const p = principalOf(c); const okSites = new Set(access.visibleSiteIds(p)); const siteNames = new Map(q("SELECT id,name FROM sites").filter((r) => okSites.has(r.id)).map((r) => [r.id, r.name]));
+    return c.json(q("SELECT id,site_id,name,updated,favorite,created_by FROM themes ORDER BY updated DESC").filter((r) => access.themeVisible(p, { site_id: r.site_id, created_by: r.created_by })).map((r) => {
       const last = one("SELECT status,created FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 1", r.id);
       return { id: r.id, siteId: r.site_id, name: r.name, updated: r.updated, favorite: !!r.favorite,
         lastDeploy: last ? { status: last.status, at: last.created } : null,
-        liveOn: [...live.entries()].filter(([, v]) => v.themeId === r.id).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
+        liveOn: [...live.entries()].filter(([sid, v]) => v.themeId === r.id && okSites.has(sid)).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     }));
   });
   const createThemeRecord = (name: string, siteId: string | undefined, template: string, by: string) => {
@@ -340,13 +345,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (siteId) one("SELECT 1 FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "theme";
     const id = uid(); const doc = createFromTemplate(template, name, slug);
-    run("INSERT INTO themes(id,site_id,name,head,created,updated) VALUES(?,?,?,0,?,?)", id, siteId ?? null, name, now(), now());
+    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by) VALUES(?,?,?,0,?,?,?)", id, siteId ?? null, name, now(), now(), requestContext.getStore()?.principal?.userId ?? null);
     run("INSERT INTO history(theme_id,seq,doc) VALUES(?,0,?)", id, JSON.stringify(doc));
     audit(by, "theme.created", { id });
     const l = loadTheme(id); return themeView(l.row, l.doc);
   };
   app.post("/api/themes", async (c) => {
     const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional(), template: z.string().default("starter") }).parse(await c.req.json());
+    const p = principalOf(c); if (b.siteId) access.assert(p, "theme.edit", b.siteId); else access.assert(p, "library.write");
     return c.json(createThemeRecord(b.name, b.siteId, b.template, actor(c)), 201);
   });
   // Images in the theme that have no description (FR-SEO-06): count them, and write them with a model that can see pictures.
@@ -594,8 +600,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return usage;
   };
   app.get("/api/images", (c) => {
-    const use = assetUsage(); const term = (c.req.query("q") ?? "").trim().toLowerCase();
-    return c.json(q("SELECT * FROM assets WHERE mime LIKE 'image/%' ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: use.get(r.file) ?? [] })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
+    const use = assetUsage(); const term = (c.req.query("q") ?? "").trim().toLowerCase(); const seen = new Set(access.visibleThemeIds(principalOf(c))); // where a picture is used is only shown for themes the caller can see
+    return c.json(q("SELECT * FROM assets WHERE mime LIKE 'image/%' ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: (use.get(r.file) ?? []).filter((u) => seen.has(u.themeId)) })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
   });
   const fileParam = (c: Context) => { const f = c.req.param("file") ?? ""; if (!/^[a-f0-9]{8,64}\.[a-z0-9]{2,5}$/.test(f) || !one("SELECT 1 FROM assets WHERE file=? AND mime LIKE 'image/%'", f)) fail(404, "Image not found"); return f; };
   app.patch("/api/images/:file", async (c) => { const f = fileParam(c); const b = z.object({ alt: z.string().max(300) }).parse(await c.req.json()); run("UPDATE assets SET alt=? WHERE file=?", b.alt.trim(), f); return c.json(assetView(one("SELECT * FROM assets WHERE file=?", f)!)); });
@@ -801,7 +807,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), applyRoutes: z.boolean().default(false), createPages: z.boolean().default(false), wait: z.boolean().default(true) });
   const deployView = (r: Row) => ({ id: r.id, themeId: r.theme_id, siteId: r.site_id, status: r.status, steps: JSON.parse(r.steps), error: r.error, created: r.created });
   const handleDeploy = async (c: Context) => {
-    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
+    const b = DeployIn.parse(await c.req.json().catch(() => ({}))); const p = principalOf(c);
+    const target = b.siteId ?? (one("SELECT site_id FROM themes WHERE id=?", c.req.param("id")!)?.site_id as string | undefined);
+    if (target) { access.assert(p, "theme.deploy", target); if (b.confirmReplace) access.assert(p, "site.manage", target); }
     const d = await startDeploy(c.req.param("id")!, b.siteId, b.activate, b.confirmReplace, actor(c), b.applyRoutes, b.createPages);
     if (!b.wait) { d.done.catch(() => {}); return c.json(deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!), 202); }
     await d.done;
@@ -1182,7 +1190,7 @@ Rules:
   const missingFor = (sid: string, since = 0, limit = 100) => q("SELECT path,count,first,last,referrer,kind,page FROM missing WHERE site_id=? AND last>? ORDER BY count DESC, last DESC LIMIT ?", sid, since, Math.min(Math.max(limit, 1), 500));
   app.get("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json(missingFor(sid, 0, Number(c.req.query("limit") ?? 50) || 50)); });
   app.delete("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); const path = c.req.query("path"); if (path) run("DELETE FROM missing WHERE site_id=? AND path=?", sid, path); else run("DELETE FROM missing WHERE site_id=?", sid); audit(actor(c), "missing.cleared", { siteId: sid, one: !!path }); return c.json({ ok: true }); });
-  app.get("/api/v1/missing-pages", (c) => { const sid = c.req.query("siteId") ?? ""; one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json({ items: missingFor(sid, Number(c.req.query("since") ?? 0) || 0, Number(c.req.query("limit") ?? 100) || 100) }); });
+  app.get("/api/v1/missing-pages", (c) => { const sid = c.req.query("siteId") ?? ""; access.assert(principalOf(c), "site.view", sid); one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json({ items: missingFor(sid, Number(c.req.query("since") ?? 0) || 0, Number(c.req.query("limit") ?? 100) || 100) }); });
   app.options("/f/:formId/count", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
 
   const readFormBody = async (c: Context): Promise<Record<string, string> | { error: string; status: number }> => {
@@ -1284,8 +1292,8 @@ Rules:
   app.get("/api/v1/openapi.json", (c) => c.json(buildOpenApi(tools)));
   app.post("/api/v1/themes/:id/deploy", handleDeploy);
   app.get("/api/v1/deploys", (c) => {
-    const since = Number(c.req.query("since") ?? 0) || 0;
-    return c.json(q("SELECT * FROM deploys WHERE created>? ORDER BY created DESC LIMIT 100", since).map(deployView));
+    const since = Number(c.req.query("since") ?? 0) || 0; const ok = new Set(access.visibleSiteIds(principalOf(c)));
+    return c.json(q("SELECT * FROM deploys WHERE created>? ORDER BY created DESC LIMIT 100", since).filter((r) => r.site_id && ok.has(r.site_id)).map(deployView));
   });
   app.post("/api/v1/sites/:id/posts", async (c) => {
     const b = z.object({ title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.boolean().default(false), tags: z.array(z.string().max(80)).max(20).optional() }).parse(await c.req.json());
