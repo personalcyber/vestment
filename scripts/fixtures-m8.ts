@@ -27,13 +27,14 @@ for (const [name, settings] of Object.entries(variants)) {
   const th = applyCommand(b0, { op: "updateSection", id: pc.id, settings });
   writeFileSync(`${out}/${name}.html`, renderPage(th, "post", { data: post(CODE), assetBase: "/assets/" }));
 }
-// feeds: load more, infinite, and the plain page links
-t = applyCommand(base(), { op: "addSection", page: "home", type: "post-feed", settings: { pagination: "loadmore", title: "Feed" } });
-writeFileSync(`${out}/more.html`, renderPage(t, "home", { assetBase: "/assets/" }));
-t = applyCommand(base(), { op: "addSection", page: "home", type: "post-feed", settings: { pagination: "infinite" } });
-writeFileSync(`${out}/infinite.html`, renderPage(t, "home", { assetBase: "/assets/" }));
-t = applyCommand(base(), { op: "addSection", page: "home", type: "post-feed", settings: { pagination: "pages" } });
-writeFileSync(`${out}/pages.html`, renderPage(t, "home", { assetBase: "/assets/" }));
+// feeds: load more, infinite, and the plain page links (paging lives on the posts page; the home page feed asks Ghost for the latest posts instead)
+const onlyFeed = (settings: Record<string, unknown>) => { let x = base(); for (const sec of [...x.pages.posts]) x = applyCommand(x, { op: "removeSection", page: "posts", id: sec.id }); return applyCommand(x, { op: "addSection", page: "posts", type: "post-feed", settings }); };
+t = onlyFeed({ pagination: "loadmore", title: "Feed" });
+writeFileSync(`${out}/more.html`, renderPage(t, "posts", { assetBase: "/assets/" }));
+t = onlyFeed({ pagination: "infinite", title: "Feed" });
+writeFileSync(`${out}/infinite.html`, renderPage(t, "posts", { assetBase: "/assets/" }));
+t = onlyFeed({ pagination: "pages", title: "Feed" });
+writeFileSync(`${out}/pages.html`, renderPage(t, "posts", { assetBase: "/assets/" }));
 t = applyCommand(createFromTemplate("starter", "F", "f"), { op: "updateDesign", patch: { darkMode: "toggle" } });
 writeFileSync(`${out}/search.html`, renderPage(t, "home", { assetBase: "/assets/" }));
 // galleries with a lightbox: LTR, RTL, translated labels, and a single-image gallery

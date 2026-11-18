@@ -408,6 +408,13 @@ const MAIN_JS = `(function(){
   var toc=d.querySelector("[data-gb-toc]");
   if(toc){var hs=toc.querySelectorAll("h2,h3");if(hs.length){var ul=d.createElement("ul");ul.className="gb-toc";hs.forEach(function(h){if(!h.id)h.id=h.textContent.toLowerCase().replace(/[^a-z0-9]+/g,"-");var li=d.createElement("li"),a=d.createElement("a");a.href="#"+h.id;a.textContent=h.textContent;li.appendChild(a);ul.appendChild(li)});toc.parentNode.insertBefore(ul,toc)}}
 
+  // post strip: previous / next buttons for the swipe row (it scrolls on its own without them)
+  [].forEach.call(d.querySelectorAll("[data-gb-strip]"),function(box){var tr=box.querySelector(".gb-ps-track");if(!tr)return;var pv=d.createElement("button"),nx=d.createElement("button");pv.type=nx.type="button";pv.className="gb-ps-btn gb-ps-prev";nx.className="gb-ps-btn gb-ps-next";pv.textContent="‹";nx.textContent="›";pv.setAttribute("aria-label",box.getAttribute("data-prev")||"Previous");nx.setAttribute("aria-label",box.getAttribute("data-next")||"Next");
+    var rm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;function step(dir){var w=tr.clientWidth*0.8*(getComputedStyle(tr).direction==="rtl"?-1:1);tr.scrollBy({left:dir*w,behavior:rm?"auto":"smooth"})}
+    function ui(){var max=tr.scrollWidth-tr.clientWidth-2,x=Math.abs(tr.scrollLeft);pv.disabled=x<=2;nx.disabled=x>=max}
+    on(pv,"click",function(){step(-1)});on(nx,"click",function(){step(1)});on(tr,"scroll",ui);on(window,"resize",ui);box.appendChild(pv);box.appendChild(nx);ui()});
+  // before / after slider: the divider follows the range input (mouse, touch and keyboard)
+  [].forEach.call(d.querySelectorAll("[data-gb-compare]"),function(box){var r=box.querySelector(".gb-ic-range");if(!r)return;function set(){box.style.setProperty("--gb-pos",r.value+"%")}on(r,"input",set);set();var drag=false;function at(e){var b=box.getBoundingClientRect(),x=(e.clientX-b.left)/b.width;if(getComputedStyle(box).direction==="rtl")x=1-x;r.value=Math.max(0,Math.min(100,Math.round(x*100)));set()}on(box,"pointerdown",function(e){drag=true;at(e);try{box.setPointerCapture(e.pointerId)}catch(x){}});on(box,"pointermove",function(e){if(drag)at(e)});on(box,"pointerup",function(){drag=false});on(box,"pointercancel",function(){drag=false})});
   // share bar: copy the address of the page
   [].forEach.call(d.querySelectorAll("[data-gb-copylink]"),function(b){on(b,"click",function(){var u=location.href.split("#")[0],note=b.closest(".gb-sh")&&b.closest(".gb-sh").querySelector(".gb-sh-note");
     function done(){b.className+=" gb-sh-done";if(note)note.textContent=b.getAttribute("data-done")||"";setTimeout(function(){b.className=b.className.replace(" gb-sh-done","")},2000)}

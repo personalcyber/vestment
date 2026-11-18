@@ -59,7 +59,9 @@ function ghostEnv(assetBase: string, d: PreviewData) {
   // {{#get "posts"|"tags"}}: Ghost fetches from its Content API; the preview serves the sample (or live) data instead.
   hb.registerHelper("get", function (this: any, resource: string, o: any) {
     const limit = Math.min(Math.max(Number(o.hash?.limit ?? 5) || 5, 1), 15);
-    if (resource === "tags") { const seen = new Map<string, any>(); for (const p of d.posts) if (p.primary_tag && !seen.has(p.primary_tag.slug)) seen.set(p.primary_tag.slug, p.primary_tag); return o.fn({ tags: [...seen.values()].slice(0, limit) }); }
+    const fillF = (t: string) => t.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, path) => String(path.split(".").reduce((x: any, k: string) => x?.[k], this) ?? ""));
+    const slugWanted = /(?:^|\+)slug:([\w-]+)/.exec(fillF(String(o.hash?.filter ?? "")))?.[1];
+    if (resource === "tags") { const seen = new Map<string, any>(); for (const p of d.posts) for (const t of [p.primary_tag, ...(p.tags ?? [])]) if (t && !seen.has(t.slug)) seen.set(t.slug, { ...t, count: { posts: d.posts.filter((x) => (x.tags ?? [x.primary_tag]).some((y: any) => y?.slug === t.slug) || x.primary_tag?.slug === t.slug).length } }); return o.fn({ tags: [...seen.values()].filter((t) => !slugWanted || t.slug === slugWanted).slice(0, limit) }); }
     if (resource === "posts") { // honour the filter (featured:true, tag:x, primary_tag:x, author:x, primary_author:x, id:-x, joined with +) like Ghost does
       const ctx0: any = this; const fill = (t: string) => t.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, path) => String(path.split(".").reduce((a: any, k: string) => a?.[k], ctx0) ?? ""));
       const parts = String(o.hash?.filter ?? "").split("+").map((x) => fill(x.trim())).filter(Boolean);
@@ -73,7 +75,7 @@ function ghostEnv(assetBase: string, d: PreviewData) {
       });
       return o.fn({ posts: d.posts.filter(keep).slice(0, limit) });
     }
-    if (resource === "authors") { const seen = new Map<string, any>(); for (const p of d.posts) if (p.primary_author && !seen.has(p.primary_author.slug)) seen.set(p.primary_author.slug, { ...p.primary_author, count: { posts: d.posts.filter((x) => x.primary_author?.slug === p.primary_author.slug).length } }); return o.fn({ authors: [...seen.values()].slice(0, limit) }); }
+    if (resource === "authors") { const seen = new Map<string, any>(); for (const p of d.posts) for (const au of [p.primary_author, ...(p.authors ?? [])]) if (au && !seen.has(au.slug)) seen.set(au.slug, { ...au, count: { posts: d.posts.filter((x) => x.primary_author?.slug === au.slug).length } }); return o.fn({ authors: [...seen.values()].filter((x) => !slugWanted || x.slug === slugWanted).slice(0, limit) }); }
     return o.inverse(this);
   });
   hb.registerHelper("prev_post", function (this: any, o: any) { return d.posts[1] ? o.fn(d.posts[1]) : o.inverse(this); });
