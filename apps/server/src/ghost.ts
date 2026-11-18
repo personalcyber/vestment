@@ -16,6 +16,16 @@ export function adminJwt(adminKey: string, now = Math.floor(Date.now() / 1000)):
 /** A staff access token from a Ghost user profile is "<id>:<hexsecret>" and, like the Admin API key, must be sent as a signed JWT (Ghost answers "Invalid token" to the raw key). Anything else is sent as given. */
 export const staffAuth = (token: string): string => (/^[0-9a-f]+:[0-9a-f]+$/i.test(token) ? adminJwt(token) : token);
 
+/** Does Ghost accept this staff token? Reads the staff user it belongs to; never throws. */
+export async function checkStaffToken(url: string, token: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    const res = await fetch(`${url}/ghost/api/admin/users/me/`, { redirect: "manual", headers: { Authorization: `Ghost ${staffAuth(token)}`, "Accept-Version": "v5.0" } });
+    if (res.ok) { const j: any = await res.json().catch(() => ({})); return { ok: true, message: `Staff token accepted${j?.users?.[0]?.name ? ` (acts as ${j.users[0].name})` : ""}` }; }
+    const j: any = await res.json().catch(() => ({})); const m = j?.errors?.[0]?.message;
+    return { ok: false, message: `Ghost rejected the staff token${m ? `: ${m}` : ` (${res.status})`}` };
+  } catch (e) { return { ok: false, message: `Could not reach Ghost to check the staff token: ${(e as Error).message}` }; }
+}
+
 export function normalizeGhostUrl(raw: string): string {
   const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
   if (!/^https?:$/.test(u.protocol)) throw new Error("Ghost URL must be http(s)");

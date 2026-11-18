@@ -79,7 +79,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) =
     e.preventDefault();
     try { await api.post("/api/sites", { ...site, staffToken: site.staffToken || undefined }); setSite({ name: "", ghostUrl: "", adminKey: "", staffToken: "" }); toast.ok("Site connected"); await load(); } catch (x) { toast.err(x); }
   };
-  const test = async (id: string) => { try { const r = await api.post<{ title: string }>(`/api/sites/${id}/test`); toast.ok(`Connected to “${r.title}”`); } catch (x) { toast.err(x); } };
+  const test = async (id: string) => { try { const r = await api.post<{ title: string; staff: { ok: boolean; message: string } | null }>(`/api/sites/${id}/test`); if (r.staff && !r.staff.ok) toast.err(new Error(`Connected to “${r.title}”, but ${r.staff.message}`)); else toast.ok(`Connected to “${r.title}”${r.staff ? `. ${r.staff.message}` : ""}`); } catch (x) { toast.err(x); } };
 
   const shown = themes.filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
@@ -149,7 +149,7 @@ function SiteEditModal({ site, onClose, onSaved }: { site: Site; onClose: () => 
       if (!Object.keys(patch).length) { onClose(); return; }
       await api.patch(`/api/sites/${site.id}`, patch);
       let msg = "Site updated";
-      try { const r = await api.post<{ title: string }>(`/api/sites/${site.id}/test`); msg = `Site updated. Connected to “${r.title}”`; } catch (x) { msg = `Site updated, but the connection test failed: ${(x as Error).message}`; }
+      try { const r = await api.post<{ title: string; staff: { ok: boolean; message: string } | null }>(`/api/sites/${site.id}/test`); msg = `Site updated. Connected to “${r.title}”${r.staff ? `. ${r.staff.message}` : ""}`; if (r.staff && !r.staff.ok) { setErr(`Saved, but ${r.staff.message}. Copy the whole token from Ghost Admin → your profile → Staff access token.`); return; } } catch (x) { msg = `Site updated, but the connection test failed: ${(x as Error).message}`; }
       await onSaved(msg);
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
