@@ -10,7 +10,7 @@ import {
 } from "@ghost-editor/core";
 import { randomBytes } from "node:crypto";
 import { decrypt, encrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
-import { ghost, GhostError, normalizeGhostUrl, type GhostConn } from "./ghost.ts";
+import { ghost, GhostError, normalizeGhostUrl, checkStaffToken, type GhostConn } from "./ghost.ts";
 import { imageKey, lexicalImages, parseLexical, planHeadings, setLexicalAlts } from "./postfix.ts";
 import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
@@ -205,8 +205,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
   app.delete("/api/sites/:id", (c) => { run("DELETE FROM sites WHERE id=?", c.req.param("id")); audit(actor(c), "site.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
   app.post("/api/sites/:id/test", async (c) => {
-    const s = await ghost.site(conn(c.req.param("id")));
-    return c.json({ ok: true, title: s?.site?.title, version: s?.site?.version });
+    const gc = conn(c.req.param("id")); const s = await ghost.site(gc);
+    return c.json({ ok: true, title: s?.site?.title, version: s?.site?.version, staff: gc.staffToken ? await checkStaffToken(gc.url, gc.staffToken) : null });
   });
 
   // ---------- live Ghost data for the preview (FR-GH-02) ----------
