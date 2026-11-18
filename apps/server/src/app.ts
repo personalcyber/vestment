@@ -31,6 +31,7 @@ import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, TOOL_ACCESS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
+import { copyContent } from "./copyContent.js";
 import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, optimizeImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
 import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Report } from "./audit.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
@@ -258,6 +259,15 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const out: Record<string, string> = {};
     for (const k of [...GS_KEYS, "icon", "logo", "cover_image"]) { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; out[k] = typeof v === "string" ? v : ""; }
     return c.json(out);
+  });
+  /** Copy posts, pages and tags from another connected site into this one (the destination), uploading their pictures. Skips what already exists unless told to replace. */
+  app.post("/api/sites/:id/copy-content", async (c) => {
+    const id = c.req.param("id"); const b = z.object({ fromSiteId: z.string().min(1), posts: z.boolean().default(true), pages: z.boolean().default(true), tags: z.boolean().default(true), replaceExisting: z.boolean().default(false) }).parse(await c.req.json());
+    if (b.fromSiteId === id) return fail(400, "Choose a different site to copy from");
+    access.assert(principalOf(c), "site.view", b.fromSiteId); const from = conn(b.fromSiteId); const to = conn(id);
+    let report; try { report = await copyContent(from, to, b); } catch (e) { return fail(502, `Could not copy: ${(e as Error).message}`); }
+    audit(actor(c), "site.content_copied", { from: b.fromSiteId, to: id, created: report.created, replaced: report.replaced, skipped: report.skipped.length, images: report.images.copied });
+    return c.json(report);
   });
   /** Pictures already on the Ghost site (posts, pages, tags, authors, settings), newest first, so they can be saved to the library and reused. */
   app.get("/api/sites/:id/ghost-library", async (c) => {

@@ -149,3 +149,4 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 .themerow .theacts:empty{display:none}
 
 .imeta .clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label.inline{display:flex;flex-direction:row;align-items:center;gap:.4rem}label.inline input{width:auto}

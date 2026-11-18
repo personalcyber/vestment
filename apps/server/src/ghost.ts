@@ -143,6 +143,14 @@ export const ghost = {
   },
   updateEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", entity: { id: string; updated_at?: string }, patch: Record<string, string>) =>
     call(c, `/${kind}/${entity.id}/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [{ ...patch, ...(entity.updated_at ? { updated_at: entity.updated_at } : {}) }] }) }),
+  /** Every post, page or tag with its body, tags and status, for copying between sites. */
+  async listAll(c: GhostConn, kind: "posts" | "pages" | "tags"): Promise<any[]> {
+    const q = kind === "tags" ? "" : "&include=tags&formats=html,lexical"; const out: any[] = [];
+    for (let page = 1; page <= 50; page++) { const r = await call(c, `/${kind}/?limit=50&page=${page}${q}&order=${encodeURIComponent(kind === "tags" ? "name asc" : "published_at asc")}`); out.push(...(r?.[kind] ?? [])); if (!r?.meta?.pagination?.next) break; }
+    return out;
+  },
+  createEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", e: Record<string, unknown>) => call(c, `/${kind}/`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [e] }) }),
+  replaceEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", id: string, e: Record<string, unknown>) => call(c, `/${kind}/${id}/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [e] }) }),
   activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT" }),
   /** Create (and optionally publish) a post from HTML (FR-API-01). */
   createPost: (c: GhostConn, p: { title: string; html: string; status?: "draft" | "published"; tags?: string[] }) =>

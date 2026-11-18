@@ -54,7 +54,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const dismissNotice = () => { setNotice(false); try { localStorage.setItem("gb-accounts-notice", "1"); } catch { /* storage unavailable */ } };
   const [secOpen, setSecOpen] = useState(false); const [adminOpen, setAdminOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -81,6 +81,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
       {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
+      {copySite && <CopyContentModal site={copySite} sites={sites} onClose={() => setCopySite(null)} />}
       {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       {notice && <div className="warnbox" role="status" data-testid="accounts-notice"><span><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> and <b>Security</b>.</span><button onClick={dismissNotice}>Got it</button></div>}
@@ -104,7 +105,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
           <h2>Ghost sites</h2>
           <ul className="list">{sites.map((s) => (
             <li key={s.id} className="siterow"><span className="sitename"><b>{s.name}</b><span className="muted small">{s.ghostUrl}</span></span><span className="sitebtns">
-              {siteRole(s.id) === "manager" && <><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button></>}
+              {siteRole(s.id) === "manager" && <><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button>{sites.length > 1 && <button onClick={() => setCopySite(s)}>Copy content in…</button>}</>}
               {siteRole(s.id) !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
               {siteRole(s.id) === "manager" && <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button>}</span></li>))}
             {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
@@ -233,6 +234,28 @@ const CODE_LABEL: Record<string, string> = {
 type SpeedMetric = { id: string; label: string; display: string; rating: string };
 type SpeedView = { url: string; strategy: string; at: number; score: number | null; metrics: SpeedMetric[]; field: Record<string, string> | null; fixes: { id: string; title: string; plain: string }[] };
 const RATING_TEXT: Record<string, string> = { good: "Good", "needs-work": "Needs work", poor: "Poor", unknown: "No data" };
+type CopyReport = { created: Record<string, number>; replaced: Record<string, number>; skipped: { kind: string; slug: string; reason: string }[]; images: { copied: number; failed: string[] }; notes: string[] };
+/** Copy posts, pages and tags from another connected site into this one. */
+function CopyContentModal({ site, sites, onClose }: { site: Site; sites: Site[]; onClose: () => void }) {
+  const others = sites.filter((x) => x.id !== site.id); const [from, setFrom] = useState(others[0]?.id ?? ""); const [o, setO] = useState({ posts: true, pages: true, tags: true, replaceExisting: false });
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [rep, setRep] = useState<CopyReport | null>(null);
+  const go = async () => { if (o.replaceExisting && !confirm(`Posts and pages on “${site.name}” that share an address with one being copied will be overwritten. Continue?`)) return; setBusy(true); setErr(""); setRep(null); try { setRep(await api.post<CopyReport>(`/api/sites/${site.id}/copy-content`, { fromSiteId: from, ...o })); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const sum = (m: Record<string, number>) => Object.entries(m).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing";
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Copy content into ${site.name}`}>
+      <h2>Copy content into {site.name}</h2>
+      <p className="muted small">Copies from another connected site, including drafts, and uploads their pictures here. Nothing is deleted and no emails are sent.</p>
+      <label>Copy from<select value={from} onChange={(e) => setFrom(e.target.value)}>{others.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      <div className="row wrap">{(["posts", "pages", "tags"] as const).map((k) => <label key={k} className="inline"><input type="checkbox" checked={o[k]} onChange={(e) => setO({ ...o, [k]: e.target.checked })} /> {k[0].toUpperCase() + k.slice(1)}</label>)}</div>
+      <label className="inline"><input type="checkbox" checked={o.replaceExisting} onChange={(e) => setO({ ...o, replaceExisting: e.target.checked })} /> Replace posts and pages that already exist here (same address). Otherwise they are skipped.</label>
+      {err && <p className="error">{err}</p>}
+      {rep && <div role="status" className="warnbox"><span><b>Done.</b> Created {sum(rep.created)}; replaced {sum(rep.replaced)}; {rep.images.copied} pictures copied; {rep.skipped.length} skipped.{rep.notes.map((n) => <span key={n} className="muted small"><br />{n}</span>)}
+        {rep.skipped.length > 0 && <details><summary>Skipped</summary><ul>{rep.skipped.map((k) => <li key={k.kind + k.slug}>{k.kind} “{k.slug}”: {k.reason}</li>)}</ul></details>}</span></div>}
+      <div className="row"><button className="primary" disabled={busy || !from || !(o.posts || o.pages || o.tags)} onClick={go}>{busy ? "Copying… this can take a minute" : "Copy"}</button><button onClick={onClose}>Close</button></div>
+    </div></div>
+  );
+}
+
 function SpeedModal({ site, onClose }: { site: Site; onClose: () => void }) {
   const [strategy, setStrategy] = useState<"mobile" | "desktop">("mobile"); const [saved, setSaved] = useState<Record<string, SpeedView>>({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   useEffect(() => { api.get<Record<string, SpeedView>>(`/api/sites/${site.id}/speed`).then(setSaved).catch(() => {}); }, [site.id]);
