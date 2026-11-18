@@ -142,21 +142,37 @@ export const featuredPost: SectionDef<typeof FeaturedSchema> = {
   css: `.gb-fp{display:grid;grid-template-columns:1.1fr 1fr;gap:2rem;align-items:center}.gb-fp-body{min-width:0}.gb-fp-img img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:var(--gb-radius)}.gb-fp-title{font-size:calc(2rem*var(--gb-ts,1));margin:.25rem 0 .75rem}.gb-fp-title a{color:var(--gb-text);text-decoration:none}.gb-fp-title a:hover{color:var(--gb-link)}@media(max-width:720px){.gb-fp{grid-template-columns:1fr}}`,
 };
 
-// ---- Topics (tags) ----
-const TopicsSchema = Common.extend({
-  title: z.string().default("Browse by topic"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(30).default(12),
-  colorStyle: z.enum(["none", "dot", "pill"]).default("pill").describe("Use each tag's own colour from Ghost's tag settings. dot: a coloured dot. pill: a tinted, outlined label. none: plain."),
-  showIcon: z.boolean().default(false).describe("Show each tag's picture (set in Ghost) as a small round icon."),
+// ---- Tags ----
+const TagsSchema = Common.extend({
+  title: z.string().default("Browse by tag"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(30).default(12),
+  layout: z.enum(["pills", "grid", "list"]).default("pills").describe("pills: a row of small tag labels. grid: a card for each tag with its picture and description. list: one row per tag, like the post feed's list."),
+  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3).describe("Cards per row in the grid layout."),
+  order: z.enum(["posts", "name"]).default("posts").describe("posts: tags with the most posts first. name: A to Z."),
+  showImage: z.boolean().default(true).describe("Grid and list: the tag's picture (set in Ghost). Tags without one get a block in the tag's colour."),
+  showDescription: z.boolean().default(true).describe("Grid and list: the tag's description (set in Ghost)."),
   showCount: z.boolean().default(true),
+  colorStyle: z.enum(["none", "dot", "pill"]).default("pill").describe("Pills layout: use each tag's own colour from Ghost's tag settings. dot: a coloured dot. pill: a tinted, outlined label. none: plain."),
+  showIcon: z.boolean().default(false).describe("Pills layout: show each tag's picture (set in Ghost) as a small round icon."),
 });
-export const topics: SectionDef<typeof TopicsSchema> = {
-  type: "topics", label: "Topics", category: "Blog", pages: ["*"], schema: TopicsSchema,
+export const tags: SectionDef<typeof TagsSchema> = {
+  type: "tags", label: "Tags", category: "Blog", pages: ["*"], schema: TagsSchema,
   render(s, ctx, id) {
-    return wrap("topics", s, ctx, `${head(s, ctx)}{{#get "tags" limit="${s.limit}" order="count.posts desc"}}<ul class="gb-tp gb-tpc-${s.colorStyle}">{{#foreach tags}}<li><a href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.colorStyle === "dot" ? `<span class="gb-tp-dot" aria-hidden="true"></span>` : ""}${s.showIcon ? `{{#if feature_image}}<img class="gb-tp-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}${s.showCount ? `{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}` : ""}</a></li>{{/foreach}}</ul>{{/get}}`, id);
+    const get = (inner: string) => `{{#get "tags" limit="${s.limit}" include="count.posts" order="${s.order === "name" ? "name asc" : "count.posts desc"}"}}${inner}{{/get}}`;
+    if (s.layout === "pills")
+      return wrap("tags", s, ctx, `${head(s, ctx)}${get(`<ul class="gb-tp gb-tpc-${s.colorStyle}">{{#foreach tags}}<li><a href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.colorStyle === "dot" ? `<span class="gb-tp-dot" aria-hidden="true"></span>` : ""}${s.showIcon ? `{{#if feature_image}}<img class="gb-tp-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}${s.showCount ? `{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}` : ""}</a></li>{{/foreach}}</ul>`)}`, id);
+    // Cards and rows: the tag's picture is decorative (its name is right beside it), so it carries an empty alt.
+    const img = s.showImage ? `{{#if feature_image}}<img class="gb-tg-img" src="{{img_url feature_image size="m"}}" alt="" width="600" height="338" loading="lazy">{{else}}<span class="gb-tg-img gb-tg-ph" aria-hidden="true"></span>{{/if}}` : "";
+    const item = `<li class="gb-tg-item"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}><a class="gb-tg-link" href="{{url}}">${img}<span class="gb-tg-body"><b class="gb-tg-name">{{name}}</b>${s.showDescription ? `{{#if description}}<span class="gb-tg-desc">{{description}}</span>{{/if}}` : ""}${s.showCount ? `{{#if count.posts}}<span class="gb-meta">{{plural count.posts empty="No posts" singular="% post" plural="% posts"}}</span>{{/if}}` : ""}</span></a></li>`;
+    const cls = s.layout === "grid" ? `gb-tg-grid gb-tgc-${s.columns}` : "gb-tg-list";
+    return wrap("tags", s, ctx, `${head(s, ctx)}${get(`<ul class="${cls}">{{#foreach tags}}${item}{{/foreach}}</ul>`)}`, id);
   },
   css: `.gb-tp{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-tp a{display:inline-block;padding:.35rem .9rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none;background:var(--gb-surface)}.gb-tp a:hover{border-color:var(--gb-brand);color:var(--gb-link)}.gb-tp a{display:inline-flex;align-items:center;gap:.4rem}
 .gb-tpc-none a{text-decoration:none}.gb-tpc-dot .gb-tp-dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand));flex:none}
-.gb-tpc-pill a{background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 14%,transparent);border-color:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 55%,transparent)}.gb-tp-ico{width:20px;height:20px;border-radius:50%;object-fit:cover;flex:none}`,
+.gb-tpc-pill a{background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 14%,transparent);border-color:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 55%,transparent)}.gb-tp-ico{width:20px;height:20px;border-radius:50%;object-fit:cover;flex:none}
+.gb-tg-grid,.gb-tg-list{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem}.gb-tg-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}.gb-tgc-2{grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr))}.gb-tgc-3{grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}.gb-tgc-4{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}.gb-tg-list{grid-template-columns:1fr;gap:.75rem}
+.gb-tg-item{min-width:0;overflow:hidden;background:var(--gb-surface);border-radius:var(--gb-radius);box-shadow:var(--gb-shadow);border-block-start:3px solid var(--gb-tag,var(--gb-brand))}.gb-tg-link{display:flex;flex-direction:column;height:100%;color:var(--gb-text);text-decoration:none}.gb-tg-link:hover .gb-tg-name{color:var(--gb-link)}
+.gb-tg-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-tg-ph{background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 22%,var(--gb-surface))}.gb-tg-body{display:flex;flex-direction:column;gap:.35rem;padding:1rem 1.25rem 1.25rem;min-width:0}.gb-tg-name{font-size:1.1rem}.gb-tg-desc{color:var(--gb-muted)}
+.gb-tg-list .gb-tg-item{border-block-start:0;border-inline-start:4px solid var(--gb-tag,var(--gb-brand))}.gb-tg-list .gb-tg-link{flex-direction:row;align-items:center}.gb-tg-list .gb-tg-img{flex:none;width:7.5rem;height:5rem;aspect-ratio:auto}.gb-tg-list .gb-tg-body{padding:.75rem 1.25rem}@media(max-width:560px){.gb-tg-list .gb-tg-img{width:5rem;height:4rem}}`,
 };
 
 // ---- Table ----
@@ -175,4 +191,4 @@ export const table: SectionDef<typeof TableSchema> = {
   css: `.gb-tbl-wrap{overflow-x:auto}.gb-tbl{width:100%;border-collapse:collapse}.gb-tbl th,.gb-tbl td{padding:.7rem .9rem;text-align:start;border-bottom:1px solid var(--gb-line)}.gb-tbl thead th{background:var(--gb-surface);font-weight:700}.gb-tbl tbody th{font-weight:600}`,
 };
 
-export const EXTRA_SECTIONS = [quote, callout, image, cards, divider, profile, socialLinks, checklist, contactInfo, featuredPost, topics, table];
+export const EXTRA_SECTIONS = [quote, callout, image, cards, divider, profile, socialLinks, checklist, contactInfo, featuredPost, tags, table];

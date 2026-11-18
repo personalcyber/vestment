@@ -53,7 +53,7 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "magazine", name: "Magazine", description: "A dense, news-style front page with a bold masthead, announcement strip and story grid.", tags: ["Magazine", "News"],
     build: (n, s) => theme(n, s, { brand: "#c81e1e", bg: "#ffffff", text: "#0a0a0a", muted: "#525252", surface: "#f5f5f5", fontHeading: SANS, fontBody: SANS, radius: 0, shadow: "none", spacing: "compact", darkMode: "toggle", button: { size: "md", weight: 700, uppercase: true, hover: "none" } },
-      standardPages({ postHeader: { layout: "magazine", dek: true, titleSize: "large", align: "left" }, feed: { columns: 3, showExcerpt: true }, sidebar: { side: "right", widgets: [{ type: "recent", title: "Latest stories" }, { type: "topics", title: "Topics" }, { type: "share", title: "Share this story" }, { type: "subscribe", title: "The morning briefing", text: "The five stories that matter.", label: "Subscribe" }] }, home: [
+      standardPages({ postHeader: { layout: "magazine", dek: true, titleSize: "large", align: "left" }, feed: { columns: 3, showExcerpt: true }, sidebar: { side: "right", widgets: [{ type: "recent", title: "Latest stories" }, { type: "tags", title: "Tags" }, { type: "share", title: "Share this story" }, { type: "subscribe", title: "The morning briefing", text: "The five stories that matter.", label: "Subscribe" }] }, home: [
         mk("banner", { text: "Breaking: our investigation into the city budget is live.", linkLabel: "Read now", linkUrl: "/blog/" }),
         mk("headline-ticker", { label: "Latest" }),
         mk("editorial-grid", { title: "Top stories" }),

@@ -14,7 +14,7 @@ const post = (settings: Record<string, unknown>, extraDesign: Record<string, unk
   if (Object.keys(extraDesign).length) t = applyCommand(t, { op: "updateDesign", patch: extraDesign });
   return t;
 };
-const W = [{ type: "about" }, { type: "toc" }, { type: "recent", title: "Recent posts" }, { type: "topics", title: "Topics" }, { type: "subscribe", title: "Join", text: "Weekly", label: "Subscribe" }, { type: "share", title: "Share" }];
+const W = [{ type: "about" }, { type: "toc" }, { type: "recent", title: "Recent posts" }, { type: "tags", title: "Tags" }, { type: "subscribe", title: "Join", text: "Weekly", label: "Subscribe" }, { type: "share", title: "Share" }];
 const SMALL = [{ type: "toc" }, { type: "share", title: "Share" }]; // fits on a screen, so it can stay pinned
 const pages: Record<string, any> = {
   "sb-right": post({ widgets: SMALL, progressBar: false }), "sb-tall": post({ widgets: W, progressBar: false }), "sb-left": post({ widgets: W, side: "left", sticky: false, phone: "hide", tocPhone: "hide", progressBar: false }),

@@ -14,11 +14,11 @@ describe("blog and media sections", () => {
   it("editorial grid: one lead story and the others beside or below it, balanced for any number of posts", () => {
     const e = out("editorial-grid", { layout: "lead-top" }); expect(e.html).toContain("gb-egl-lead-top"); expect(e.html).toContain("gb-eg-lead"); expect((e.html.match(/class="gb-eg-item"/g) ?? []).length).toBe(4); expect(e.tpl).toContain('{{#if @first}}'); expect(e.tpl).toContain("{{#if @last}}</div>{{/if}}");
   });
-  it("author and topic spotlights pick by slug, or the busiest when empty, and list latest posts", () => {
+  it("author and tag spotlights pick by slug, or the busiest when empty, and list latest posts", () => {
     const a = out("author-spotlight", { author: "alex", posts: 3 }); expect(a.tpl).toContain('filter="slug:alex"'); expect(a.tpl).toContain('filter="authors:{{slug}}"'); expect(a.html).toContain("Alex Rivera"); expect(a.html).toContain("Lisbon, Portugal"); expect(a.html).toContain("gb-as-posts");
     expect(out("author-spotlight", {}).tpl).toContain('order="count.posts desc"'); expect(out("author-spotlight", { author: "nobody" }).html).not.toContain("gb-as-name"); // an unknown author draws nothing
-    const t = out("topic-spotlight", { tag: "guides" }); expect(t.tpl).toContain('filter="slug:guides"'); expect(t.html).toContain("Guides"); expect(t.html).toContain("--gb-tag:#059669");
-    expect(out("topic-spotlight", { posts: 0 }).html).not.toContain("gb-ts-posts");
+    const t = out("tag-spotlight", { tag: "guides" }); expect(t.tpl).toContain('filter="slug:guides"'); expect(t.html).toContain("Guides"); expect(t.html).toContain("--gb-tag:#059669");
+    expect(out("tag-spotlight", { posts: 0 }).html).not.toContain("gb-ts-posts");
   });
   it("ticker repeats its list once for a seamless loop; the copy is hidden from screen readers and the tab order", () => {
     const k = out("headline-ticker", { speed: "fast", tone: "dark" }).tpl; expect(k).toContain("gb-tks-fast"); expect(k).toContain("gb-tkt-dark"); expect((k.match(/<ul class="gb-tk-list"/g) ?? []).length).toBe(2); expect(k).toMatch(/<ul class="gb-tk-list" aria-hidden="true">[^]*tabindex="-1"/);

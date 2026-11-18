@@ -175,7 +175,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 
 ### 5.11 Reading chrome & post feeds
 
-- **FR-POST-01 Post sidebars.** Two new post sections with a sidebar on the right or left side: start from recent posts, your topics, a subscribe box; add share links, table of contents, a note, a button, or site name/description. The sidebar can stay in view while scrolling, and can sit below the post or hide on phones.
+- **FR-POST-01 Post sidebars.** Two new post sections with a sidebar on the right or left side: start from recent posts, your tags, a subscribe box; add share links, table of contents, a note, a button, or site name/description. The sidebar can stay in view while scrolling, and can sit below the post or hide on phones.
 - **FR-POST-02 Table of contents.** TOC on phones/tablets (hide / fold behind an "On this page" bar / show open); add to the contents column (share links, subscribe box, button, site name/description) which scroll with the list; a long TOC scrolls on its own and keeps the reading heading in view.
 - **FR-POST-03 Pagination.** "More posts" via page links, a Load-more button, or loading the next posts as readers scroll (infinite).
 - **FR-POST-04 Even grids.** Posts without a picture keep their place, with a block in the tag's color, so grids stay even.

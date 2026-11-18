@@ -96,3 +96,12 @@ describe("site icons pass Ghost's validator", () => {
     expect((await validateTheme(buildTheme(t).files)).errors).toEqual([]);
   });
 });
+
+describe("Tags section layouts", () => {
+  it("pass gscan as pills, cards and list, on home and a tag page", async () => {
+    let t = createTheme("T", "t");
+    for (const layout of ["pills", "grid", "list"]) for (const page of ["home", "posts", "error"]) t = applyCommand(t, { op: "addSection", page, type: "tags", settings: { layout } } as any);
+    t = applyCommand(t, { op: "addSection", page: "home", type: "tag-spotlight", settings: {} } as any);
+    const r = await validateTheme(buildTheme(t).files); expect(r.errors).toEqual([]);
+  });
+});
