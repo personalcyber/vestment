@@ -90,6 +90,7 @@ export const postHeader: SectionDef<typeof PostHeaderSchema> = {
 .gb-phl-cover{display:grid;align-items:end;padding:0;border-radius:var(--gb-radius);overflow:hidden}.gb-ph-ch-medium{min-height:22rem}.gb-ph-ch-large{min-height:34rem}.gb-ph-ch-full{min-height:min(100vh,56rem)}.gb-ph-cover-in{width:100%;padding:4rem 1.5rem 2.25rem}.gb-phl-cover .gb-crumbs a{color:inherit}.gb-phl-cover .gb-meta{color:inherit;margin-block-end:0}.gb-phl-cover.gb-align-center .gb-ph-cover-in{text-align:center}
 .gb-phl-minimal{padding-block:1rem}
 .gb-pht-normal{--gb-pht:1}.gb-pht-large .gb-hero-title{font-size:calc(clamp(2.4rem,5vw,3.6rem)*var(--gb-ts,1));line-height:1.1}.gb-pht-xl .gb-hero-title{font-size:calc(clamp(2.8rem,7vw,5rem)*var(--gb-ts,1));line-height:1.03;letter-spacing:-.02em}
+.gb-phl-dark{--gb-phd:1}.gb-ph-media{min-width:0}.gb-ph-by-name{font-weight:700}
 .gb-ph-dek{margin:.25rem 0 1rem;font-size:1.25rem;line-height:1.5;color:var(--gb-muted);max-width:44rem}.gb-align-center .gb-ph-dek{margin-inline:auto}
 .gb-ph-byline{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.75rem 0 1.5rem}.gb-align-center .gb-ph-byline{justify-content:center}.gb-ph-by{display:inline-flex;align-items:center;gap:.6rem;color:var(--gb-text);text-decoration:none;font-weight:700}.gb-ph-by:hover{color:var(--gb-link)}.gb-ph-av{width:40px;height:40px;border-radius:50%;object-fit:cover}.gb-ph-byline .gb-meta{margin:0}
 .gb-phl-split-left .gb-hero-img{aspect-ratio:4/3}.gb-phl-cover-center .gb-ph-cover-in{align-self:center}.gb-phl-cover-center.gb-phl-cover{align-items:center}

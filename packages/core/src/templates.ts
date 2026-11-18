@@ -6,13 +6,13 @@ interface TemplateDef extends TemplateInfo { build(name: string, slug: string): 
 
 type Pages = Record<PageType, Section[]>;
 /** Archive/post/error pages shared by every template; templates override pieces to match their look. */
-function standardPages(o: { home: Section[]; posts?: Section[]; feed?: Record<string, unknown>; postAlign?: "left" | "center"; progress?: boolean; sidebar?: Record<string, unknown> }): Pages {
+function standardPages(o: { home: Section[]; posts?: Section[]; feed?: Record<string, unknown>; postAlign?: "left" | "center"; postHeader?: Record<string, unknown>; progress?: boolean; sidebar?: Record<string, unknown> }): Pages {
   const feed = (extra: Record<string, unknown> = {}) => mk("post-feed", { ...(o.feed ?? {}), ...extra });
   return {
     home: o.home,
     posts: o.posts ?? [feed({ title: "All posts" })],
-    post: [mk("post-header", { align: o.postAlign ?? "left", ...(o.sidebar ? { paddingBottom: 0 } : {}) }), o.sidebar ? mk("post-sidebar", { progressBar: o.progress ?? true, paddingTop: 24, ...o.sidebar }) : mk("post-content", { progressBar: o.progress ?? true })],
-    page: [mk("post-header", { showTags: false, showAuthor: false, align: o.postAlign ?? "left" }), mk("post-content", { showShare: false, progressBar: false })],
+    post: [mk("post-header", { align: o.postAlign ?? "left", ...(o.postHeader ?? {}), ...(o.sidebar ? { paddingBottom: 0 } : {}) }), o.sidebar ? mk("post-sidebar", { progressBar: o.progress ?? true, paddingTop: 24, ...o.sidebar }) : mk("post-content", { progressBar: o.progress ?? true })],
+    page: [mk("post-header", { showTags: false, showAuthor: false, align: o.postAlign ?? "left", ...(o.postHeader ? { layout: o.postHeader.layout, titleSize: o.postHeader.titleSize } : {}) }), mk("post-content", { showShare: false, progressBar: false })],
     tag: [mk("archive-header"), feed()],
     author: [mk("archive-header"), feed()],
     error: [mk("not-found")],
@@ -31,12 +31,18 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "starter", name: "Simple site", description: "A friendly all-rounder: hero, features, latest posts and a sign-up call to action.", tags: ["General", "Blog"],
-    build: (n, s) => theme(n, s, {}, standardPages({ home: [mk("hero"), mk("features"), mk("post-feed", { title: "Latest posts" }), mk("cta")] })),
+    build: (n, s) => theme(n, s, {}, standardPages({ postHeader: { dek: true }, home: [
+      mk("hero", { eyebrow: "Welcome", title: "Build something people want to read", titleLevel: 1, subtitle: "A fast, beautiful publication powered by Ghost.", primaryLabel: "Get started" }),
+      mk("features", { eyebrow: "Why it works", title: "Everything you need", subtitle: "Start with the basics and add more as you grow." }),
+      mk("post-feed", { title: "Latest posts" }),
+      mk("faq-split", { title: "Questions, answered", text: "Short answers to the things people ask first.", buttonUrl: "/about/" }),
+      mk("cta"),
+    ] })),
   },
   {
     id: "newsletter", name: "Newsletter", description: "An editorial, serif look for a weekly email publication, with past issues front and centre.", tags: ["Newsletter", "Writing"],
     build: (n, s) => theme(n, s, { brand: "#c2410c", bg: "#fffaf5", text: "#1c1917", muted: "#6b645e", surface: "#fff1e6", fontHeading: SERIF, fontBody: SERIF, radius: 4, shadow: "none", spacing: "relaxed", darkMode: "auto", button: { size: "lg", weight: 600, uppercase: false, hover: "none" } },
-      standardPages({ postAlign: "center", feed: { layout: "list", showImage: false }, home: [
+      standardPages({ postAlign: "center", postHeader: { layout: "magazine", dek: true, byline: "avatar", titleSize: "large" }, feed: { layout: "list", showImage: false }, home: [
         mk("hero", { eyebrow: "A weekly letter", title: "Thoughtful reading, delivered every Sunday", subtitle: "One considered essay, a few good links, and nothing else. Free to read, easy to leave.", primaryLabel: "Subscribe free", secondaryLabel: "Read the archive", secondaryUrl: "/blog/", height: "medium", background: "surface" }),
         mk("stats", { items: [{ value: "12,400", label: "Subscribers" }, { value: "Weekly", label: "Every Sunday" }, { value: "4 min", label: "Average read" }] }),
         mk("post-feed", { title: "Recent issues", layout: "list", showImage: false, width: "narrow" }),
@@ -47,9 +53,10 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "magazine", name: "Magazine", description: "A dense, news-style front page with a bold masthead, announcement strip and story grid.", tags: ["Magazine", "News"],
     build: (n, s) => theme(n, s, { brand: "#c81e1e", bg: "#ffffff", text: "#0a0a0a", muted: "#525252", surface: "#f5f5f5", fontHeading: SANS, fontBody: SANS, radius: 0, shadow: "none", spacing: "compact", darkMode: "toggle", button: { size: "md", weight: 700, uppercase: true, hover: "none" } },
-      standardPages({ feed: { columns: 3, showExcerpt: true }, sidebar: { side: "right", widgets: [{ type: "recent", title: "Latest stories" }, { type: "topics", title: "Topics" }, { type: "share", title: "Share this story" }, { type: "subscribe", title: "The morning briefing", text: "The five stories that matter.", label: "Subscribe" }] }, home: [
+      standardPages({ postHeader: { layout: "magazine", dek: true, titleSize: "large", align: "left" }, feed: { columns: 3, showExcerpt: true }, sidebar: { side: "right", widgets: [{ type: "recent", title: "Latest stories" }, { type: "topics", title: "Topics" }, { type: "share", title: "Share this story" }, { type: "subscribe", title: "The morning briefing", text: "The five stories that matter.", label: "Subscribe" }] }, home: [
         mk("banner", { text: "Breaking: our investigation into the city budget is live.", linkLabel: "Read now", linkUrl: "/blog/" }),
-        mk("post-feed", { title: "Top stories", columns: 3 }),
+        mk("headline-ticker", { label: "Latest" }),
+        mk("editorial-grid", { title: "Top stories" }),
         mk("stats", { title: "", items: [{ value: "1.2M", label: "Monthly readers" }, { value: "40+", label: "Contributors" }, { value: "Since 2014", label: "Independent" }], background: "surface" }),
         mk("post-feed", { title: "More to read", columns: 2, pagination: "none" }),
         mk("newsletter", { title: "The morning briefing", text: "The five stories that matter, before breakfast.", background: "surface" }),
@@ -58,7 +65,7 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "blog", name: "Personal blog", description: "A warm, personal home: a short intro with your photo, recent writing and an about section.", tags: ["Blog", "Personal"],
     build: (n, s) => theme(n, s, { brand: "#0f766e", bg: "#fdfdfc", text: "#1f2937", muted: "#6b7280", surface: "#f0fdfa", radius: 14, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
-      standardPages({ feed: { layout: "list" }, sidebar: { side: "right", widgets: [{ type: "about" }, { type: "toc", title: "On this page" }, { type: "recent", title: "More writing" }, { type: "subscribe", title: "Get new posts by email", text: "Occasional, never noisy.", label: "Subscribe" }] }, home: [
+      standardPages({ postHeader: { layout: "split-left", dek: true, byline: "avatar" }, feed: { layout: "list" }, sidebar: { side: "right", widgets: [{ type: "about" }, { type: "toc", title: "On this page" }, { type: "recent", title: "More writing" }, { type: "subscribe", title: "Get new posts by email", text: "Occasional, never noisy.", label: "Subscribe" }] }, home: [
         mk("split", { eyebrow: "Hello", title: "I'm Alex, and I write about building things", text: "Notes on software, design and the people who make them. I publish most weeks.", buttonLabel: "Read the blog", buttonUrl: "/blog/", imageSide: "right", titleLevel: 1 }),
         mk("post-feed", { title: "Recent writing", layout: "list", columns: 2 }),
         mk("text", { title: "About", text: "I'm a designer and developer based somewhere sunny.\n\nThis site is where I think out loud. If something here helps you, say hi.", background: "surface" }),
@@ -68,28 +75,29 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "saas", name: "Product landing", description: "A marketing page for a product or service: logos, features, how it works, pricing and FAQ.", tags: ["Marketing", "Landing page"],
     build: (n, s) => theme(n, s, { brand: "#4f46e5", bg: "#ffffff", text: "#0f172a", muted: "#566478", surface: "#f1f5f9", radius: 12, shadow: "soft", spacing: "relaxed", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
-      standardPages({ home: [
+      standardPages({ postHeader: { layout: "tinted" }, home: [
         mk("hero", { eyebrow: "New: version 2.0", title: "The faster way to run your business", titleLevel: 1, subtitle: "Everything your team needs in one place. Set up in minutes, loved for years.", primaryLabel: "Start free trial", secondaryLabel: "Book a demo", secondaryUrl: "#pricing", align: "left", height: "large", background: "gradient" }),
-        mk("logos", { title: "Trusted by teams at" }),
-        mk("features", { title: "Built for how you work", columns: 3, items: [
-          { icon: "⚡", title: "Lightning fast", text: "Pages load instantly, everywhere." }, { icon: "🔒", title: "Secure by default", text: "Your data stays yours." }, { icon: "📈", title: "Grow with insight", text: "Know what works." },
-          { icon: "🤝", title: "Made for teams", text: "Share and collaborate." }, { icon: "🔌", title: "Plays well with others", text: "Connect your tools." }, { icon: "💬", title: "Human support", text: "Real people, real answers." }] }),
+        mk("logo-ticker", { title: "Trusted by teams at" }),
+        mk("features", { eyebrow: "Features", title: "Built for how you work", subtitle: "Everything is included from day one.", columns: 3, items: [
+          { markIcon: "zap", icon: "", title: "Lightning fast", text: "Pages load instantly, everywhere." }, { markIcon: "lock", icon: "", title: "Secure by default", text: "Your data stays yours." }, { markIcon: "trending-up", icon: "", title: "Grow with insight", text: "Know what works." },
+          { markIcon: "users", icon: "", title: "Made for teams", text: "Share and collaborate." }, { markIcon: "puzzle", icon: "", title: "Plays well with others", text: "Connect your tools." }, { markIcon: "message-circle", icon: "", title: "Human support", text: "Real people, real answers." }] }),
         mk("steps", { background: "surface" }),
         mk("testimonials", { title: "Customers love it" }),
         mk("pricing", { anchor: "pricing", title: "Simple pricing", plans: [
           { name: "Starter", price: "$0", period: "", features: ["1 project", "Community support"], buttonLabel: "Get started", tierSlug: "free", url: "", badge: "" },
           { name: "Pro", price: "$12", period: "/month", features: ["Unlimited projects", "Priority support", "Analytics"], buttonLabel: "Go Pro", tierSlug: "", url: "", badge: "Most popular" },
           { name: "Team", price: "$39", period: "/month", features: ["Everything in Pro", "Roles & permissions", "SSO"], buttonLabel: "Contact us", tierSlug: "", url: "", badge: "" }] }),
-        mk("faq"), mk("cta", { title: "Ready to get started?", text: "Try it free for 14 days. No credit card needed.", buttonLabel: "Start free trial", background: "brand" }),
+        mk("faq-split", { title: "Frequently asked questions", buttonUrl: "#" }), mk("cta", { title: "Ready to get started?", text: "Try it free for 14 days. No credit card needed.", buttonLabel: "Start free trial", background: "brand" }),
       ] }), { subscribeLabel: "Start free" }),
   },
   {
     id: "portfolio", name: "Portfolio", description: "A dark, confident showcase for a creative: big intro, selected work, numbers and an invitation to get in touch.", tags: ["Portfolio", "Creative"],
     build: (n, s) => theme(n, s, { brand: "#f59e0b", bg: "#0b0b0f", text: "#f4f4f5", muted: "#a1a1aa", surface: "#16161d", radius: 8, shadow: "strong", spacing: "relaxed", darkMode: "off", fontHeading: '"Avenir Next", "Segoe UI", system-ui, sans-serif', fontBody: '"Avenir Next", "Segoe UI", system-ui, sans-serif', button: { size: "lg", weight: 700, uppercase: false, hover: "zoom" } },
-      standardPages({ home: [
+      standardPages({ postHeader: { layout: "dark", titleSize: "large" }, home: [
         mk("hero", { title: "I design brands and digital products", titleLevel: 1, subtitle: "Independent designer. Currently booking projects for next quarter.", primaryLabel: "See my work", primaryUrl: "#work", secondaryLabel: "Get in touch", secondaryUrl: "mailto:hello@example.com", align: "left", height: "full", reveal: "up" }),
         mk("split", { anchor: "work", eyebrow: "Selected work", title: "Harbour Coffee", text: "A full brand identity and website for a neighbourhood roaster. Strategy, naming, packaging and a bold, warm visual language.", buttonLabel: "View the case study", buttonUrl: "/harbour-coffee/", imageSide: "left", reveal: "fade" }),
         mk("split", { eyebrow: "Selected work", title: "Northwind Health", text: "A calm, accessible product design system for a health-tech start-up, from first sketch to shipped app.", buttonLabel: "View the case study", buttonUrl: "/northwind/", imageSide: "right", reveal: "fade" }),
+        mk("services-list", { title: "How I can help" }),
         mk("stats", { items: [{ value: "12", label: "Years of experience" }, { value: "80+", label: "Projects shipped" }, { value: "4", label: "Industry awards" }], background: "surface" }),
         mk("testimonials", { title: "Kind words" }),
         mk("cta", { title: "Have a project in mind?", text: "I'd love to hear about it.", buttonLabel: "Say hello", buttonUrl: "mailto:hello@example.com", background: "brand" }),
@@ -98,8 +106,8 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "membership", name: "Membership publication", description: "Built to grow paid subscribers: tiers linked to Ghost, a comparison table, proof and FAQs.", tags: ["Membership", "Paid"],
     build: (n, s) => theme(n, s, { brand: "#7c3aed", bg: "#ffffff", text: "#18181b", muted: "#666670", surface: "#faf5ff", radius: 10, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
-      standardPages({ home: [
-        mk("hero", { eyebrow: "Independent. Reader-funded.", title: "Journalism that works for its readers", titleLevel: 1, subtitle: "Join thousands of members who make this publication possible.", primaryLabel: "Become a member", height: "medium", background: "surface" }),
+      standardPages({ postHeader: { layout: "tinted", dek: true, byline: "avatar" }, home: [
+        mk("hero-proof", { eyebrow: "Independent. Reader-funded.", title: "Journalism that works for its readers", titleLevel: 1, subtitle: "Join thousands of members who make this publication possible.", primaryLabel: "Become a member", proofText: "Join 8,900 members", rating: 5, background: "surface" }),
         mk("stats", { items: [{ value: "8,900", label: "Members" }, { value: "350+", label: "Members-only posts" }, { value: "No ads", label: "Ever" }] }),
         mk("post-feed", { title: "Free to read", columns: 3, pagination: "none" }),
         mk("pricing", { title: "Choose your membership", plans: [
@@ -108,7 +116,7 @@ export const TEMPLATES: TemplateDef[] = [
           { name: "Patron", price: "$20", period: "/month", features: ["Everything in Supporter", "Monthly live Q&A", "Your name on our supporters page"], buttonLabel: "Become a patron", tierSlug: "", url: "", badge: "" }] }),
         mk("comparison", { background: "surface" }),
         mk("testimonials", { title: "Members say" }),
-        mk("faq", { items: [{ q: "Can I cancel any time?", a: "Yes. Cancel in one click from your account page." }, { q: "Where does the money go?", a: "Directly to the writers and editors who make this publication." }, { q: "Do you offer gift memberships?", a: "Yes, from the membership page." }] }),
+        mk("faq-split", { title: "Good questions", buttonUrl: "/about/", items: [{ q: "Can I cancel any time?", a: "Yes. Cancel in one click from your account page." }, { q: "Where does the money go?", a: "Directly to the writers and editors who make this publication." }, { q: "Do you offer gift memberships?", a: "Yes, from the membership page." }] }),
         mk("newsletter", { title: "Not ready yet? Start with the free newsletter" }),
       ] })),
   },
@@ -137,7 +145,7 @@ export const TEMPLATES: TemplateDef[] = [
       ];
       const cal = (year: number, month: number, extra: Record<string, unknown> = {}) => mk("calendar-month", { year, month, weekStart: "monday", events, ...extra });
       const t = theme(n, s, { brand: "#1f5f4f", bg: "#fffdf8", text: "#1c1917", muted: "#5f5a54", surface: "#f5efe4", radius: 12, shadow: "soft", spacing: "relaxed", darkMode: "toggle", fontHeading: SERIF, fontBody: SANS, button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
-        standardPages({ home: [
+        standardPages({ postHeader: { layout: "framed", align: "center" }, home: [
           mk("hero", { eyebrow: "Est. 1987 · Everyone welcome", title: "Good company, every week", titleLevel: 1, subtitle: "We're a friendly social club for quiz nights, suppers, walks, books and board games. Come along to anything; you'll leave with new friends.", primaryLabel: "See what's on", primaryUrl: "/events/", primaryIcon: "calendar", secondaryLabel: "Become a member", secondaryUrl: "#/portal/signup", height: "medium", background: "surface", reveal: "up" }),
           mk("event-spotlight", { eyebrow: "Next up", title: "Winter quiz night", date: "2026-12-04", time: "7:30 pm", place: "The Club Room, 12 High Street", text: "Teams of up to six, a cheese board at half time and a prize for the best team name. Bring friends or join a table on the night.", buttonLabel: "Reserve a table", buttonUrl: "/events/#rsvp", buttonIcon: "ticket" }),
           mk("event-list", { title: "Coming up", items: list.slice(0, 4) }),
@@ -155,7 +163,7 @@ export const TEMPLATES: TemplateDef[] = [
           mk("volunteer-roles", { title: "Lend a hand", items: [
             { title: "Event helper", commitment: "2 hours / month", text: "Set up, welcome people at the door, tidy away.", url: "" },
             { title: "Quizmaster", commitment: "One evening / quarter", text: "Write and host a quiz night. Questions supplied if you'd like.", url: "" }] }),
-          mk("faq", { items: [
+          mk("faq-split", { title: "New here?", buttonUrl: "/events/", buttonLabel: "See the calendar", items: [
             { q: "Do I need to be a member to come along?", a: "No. Most events are open to everyone; members get a discount and first pick of tickets." },
             { q: "I'm new and don't know anyone. Is that OK?", a: "That's how most of us started. Say hello at the door and we'll introduce you around." },
             { q: "Is the Club Room accessible?", a: "Yes: step-free entry, an accessible toilet and a hearing loop." }] }),
@@ -176,6 +184,86 @@ export const TEMPLATES: TemplateDef[] = [
       ];
       return Theme.parse({ ...t, pages: { ...t.pages, "custom-events": ev }, customTemplates: { events: { name: "Events", brand: "" } } });
     },
+  },
+  {
+    id: "podcast", name: "Podcast", description: "A show home with the latest episode, episode list, where to listen, the hosts and listener mail. Show notes are ordinary posts.", tags: ["Podcast", "Audio", "Media"],
+    build: (n, s) => theme(n, s, { brand: "#a78bfa", bg: "#0f0f1a", text: "#f5f5f7", muted: "#a5a5b8", surface: "#1a1a2b", radius: 14, shadow: "strong", spacing: "relaxed", darkMode: "off", fontHeading: '"Avenir Next", "Segoe UI", system-ui, sans-serif', fontBody: '"Avenir Next", "Segoe UI", system-ui, sans-serif', button: { size: "lg", weight: 700, uppercase: false, hover: "lift" } },
+      standardPages({ postHeader: { layout: "split", dek: true, byline: "avatar" }, posts: [mk("archive-header", { title: "Show notes" }), mk("post-feed", { title: "", columns: 2 })], feed: { columns: 2 }, home: [
+        mk("hero", { eyebrow: "A new episode every Tuesday", title: "Conversations with people who make things", titleLevel: 1, subtitle: "Interviews, stories and the occasional argument about tools. Listen on your commute, or read the notes.", primaryLabel: "Latest episode", primaryUrl: "#latest", primaryIcon: "play", secondaryLabel: "How to listen", secondaryUrl: "#listen", height: "medium", background: "gradient" }),
+        mk("audio-player", { anchor: "latest", title: "Latest episode", caption: "Episode 42: The slow web, with Priya N.", transcriptUrl: "/blog/", width: "narrow" }),
+        mk("podcast-episodes", { title: "Recent episodes", items: [
+          { title: "42. The slow web", date: "2027-02-16", duration: "46 min", text: "Why some of the best writing online is moving back to personal sites.", src: "", notesUrl: "/blog/" },
+          { title: "41. Making a living from a newsletter", date: "2027-02-09", duration: "38 min", text: "Real numbers from three writers, including the bad months.", src: "", notesUrl: "/blog/" },
+          { title: "40. Designing for the ear", date: "2027-02-02", duration: "31 min", text: "What audio producers know that web designers forgot.", src: "", notesUrl: "/blog/" },
+          { title: "39. Ten years of weekly", date: "2027-01-26", duration: "52 min", text: "A look back at a decade of shipping every single week.", src: "", notesUrl: "/blog/" }] }),
+        mk("join-channels", { anchor: "listen", title: "Listen anywhere", background: "surface", items: [
+          { name: "Apple Podcasts", text: "Subscribe and never miss an episode.", url: "", label: "Listen" },
+          { name: "Spotify", text: "Follow the show on Spotify.", url: "", label: "Follow" },
+          { name: "RSS", text: "Use any podcast app you like.", url: "/rss/", label: "Copy feed" }] }),
+        mk("team", { eyebrow: "Your hosts", title: "Meet the voices", items: [
+          { name: "Alex Rivera", role: "Host", photo: "", bio: "Writer and former radio producer.", x: "", linkedin: "", website: "", email: "" },
+          { name: "Sam Lee", role: "Co-host & editor", photo: "", bio: "Designer who edits far too many cough noises.", x: "", linkedin: "", website: "", email: "" }] }),
+        mk("testimonials", { title: "Listener mail", items: [
+          { quote: "The only show I save for a long walk.", name: "Jo M.", role: "Listener", avatar: "", stars: 5 },
+          { quote: "Warm, funny and I always learn something.", name: "Kai T.", role: "Listener", avatar: "", stars: 5 }] }),
+        mk("newsletter", { title: "Get the show notes by email", text: "Links, quotes and a short summary after every episode.", background: "surface" }),
+      ] }), { subscribeLabel: "Follow", showSearch: false }),
+  },
+  {
+    id: "restaurant", name: "Café & restaurant", description: "A welcoming home for a café, restaurant or bakery: menu, opening hours, bookings, reviews and where to find you.", tags: ["Restaurant", "Café", "Local business"],
+    build: (n, s) => {
+      const menu = [
+        { group: "Breakfast", name: "Sourdough & eggs", text: "Poached eggs, greens, chilli butter", price: "$11" },
+        { group: "Breakfast", name: "Granola bowl", text: "Greek yoghurt, roast fruit, honey", price: "$9" },
+        { group: "Lunch", name: "Soup of the day", text: "With warm bread", price: "$8" },
+        { group: "Lunch", name: "Halloumi flatbread", text: "Roast peppers, rocket, harissa", price: "$13" },
+        { group: "Cake", name: "Lemon drizzle", text: "Baked daily", price: "$4.5" },
+        { group: "Cake", name: "Cardamom bun", text: "Still warm until noon", price: "$4" },
+        { group: "Coffee", name: "Flat white", text: "Double shot, silky milk", price: "$4.5" },
+        { group: "Coffee", name: "Filter", text: "Rotating single origin", price: "$3.5" },
+      ];
+      const hours = ["Closed", "8:00 – 16:00", "8:00 – 16:00", "8:00 – 16:00", "8:00 – 22:00", "8:00 – 22:00", "9:00 – 17:00"];
+      const t = theme(n, s, { brand: "#b45309", bg: "#fffaf2", text: "#2a1d12", muted: "#6b5a4a", surface: "#f6ecdc", radius: 10, shadow: "soft", spacing: "relaxed", darkMode: "off", fontHeading: SERIF, fontBody: SANS, button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
+        standardPages({ postAlign: "center", postHeader: { layout: "framed", dek: true }, home: [
+          mk("hero-image", { eyebrow: "Open daily · Bakery & café", title: "Slow food, honest cooking", titleLevel: 1, subtitle: "Breakfast, lunch and cake, made from scratch every morning with ingredients from farms within an hour of the door.", primaryLabel: "Book a table", primaryUrl: "#book", primaryIcon: "calendar", secondaryLabel: "See the menu", secondaryUrl: "/menu/", overlay: "medium" }),
+          mk("feature-strip", { items: [{ markIcon: "leaf", text: "Seasonal, local ingredients" }, { markIcon: "heart", text: "Vegan and gluten-free options" }, { markIcon: "smile", text: "Dogs and children welcome" }] }),
+          mk("price-list", { title: "From the kitchen", items: menu }),
+          mk("quick-facts", { background: "surface", title: "The short version", items: [{ label: "Open since", value: "2014" }, { label: "Bakes", value: "Every morning at 5 am" }, { label: "Seats", value: "42 inside, 16 in the garden" }] }),
+          mk("testimonials", { title: "Kind words", items: [
+            { quote: "The best flat white and the best lemon drizzle in town.", name: "Hannah R.", role: "Regular", avatar: "", stars: 5 },
+            { quote: "Friendly, unhurried and delicious. We go every Saturday.", name: "Marcus D.", role: "Regular", avatar: "", stars: 5 }] }),
+          mk("opening-hours", { title: "Opening hours", note: "Kitchen closes 30 minutes before closing.", items: hours }),
+          mk("booking", { anchor: "book", title: "Book a table", text: "Parties of six or more, please book. Walk-ins always welcome.", background: "surface" }),
+          mk("locations", { title: "Find us", items: [{ name: "The Bakehouse", address: "12 Mill Lane, Springfield", phone: "+1 555 0100", email: "hello@example.com", hours: "Tue–Sun, see above" }] }),
+          mk("newsletter", { title: "Seasonal menu news", text: "A short email when the menu changes. No spam, just cake." }),
+        ] }), { subscribeLabel: "Book", showSearch: false }, { layout: "columns" });
+      const menuPage = [
+        mk("hero", { eyebrow: "Made fresh daily", title: "Menu", titleLevel: 1, subtitle: "Ask us about allergens. Most dishes can be made vegan or gluten-free.", height: "small", background: "surface" }),
+        mk("post-content", { showShare: false, progressBar: false }),
+        mk("price-list", { title: "Everything we serve", items: menu }),
+        mk("cta", { title: "Hungry yet?", text: "Walk in, or book ahead for groups.", buttonLabel: "Book a table", buttonUrl: "/#book", background: "brand" }),
+      ];
+      return Theme.parse({ ...t, pages: { ...t.pages, "custom-menu": menuPage }, customTemplates: { menu: { name: "Menu", brand: "" } } });
+    },
+  },
+  {
+    id: "docs", name: "Help centre & docs", description: "A calm documentation or help site: big search, guide index, popular topics, grouped FAQs, a status panel and a changelog.", tags: ["Documentation", "Support", "Knowledge base"],
+    build: (n, s) => theme(n, s, { brand: "#2563eb", bg: "#ffffff", text: "#111827", muted: "#4b5563", surface: "#f3f6fb", radius: 8, shadow: "none", spacing: "compact", darkMode: "toggle", fontHeading: SANS, fontBody: SANS, button: { size: "md", weight: 600, uppercase: false, hover: "none" } },
+      standardPages({ postHeader: { layout: "minimal", dek: true }, feed: { layout: "list", showImage: false }, sidebar: { side: "right", widgets: [{ type: "toc", title: "On this page" }, { type: "recent", title: "Related guides" }, { type: "subscribe", title: "Product updates", text: "New guides and changes, once a month.", label: "Subscribe" }] }, home: [
+        mk("hero-search", { title: "How can we help?", titleLevel: 1, subtitle: "Search the guides, or start with one of the topics below.", background: "surface" }),
+        mk("doc-index", { title: "Browse by topic", groups: [
+          { title: "Getting started", text: "New here? Begin with these.", links: ["Create your account | /welcome/", "Your first project | /first-project/", "Invite your team | /invite/"] },
+          { title: "Guides", text: "Step-by-step help.", links: ["Writing and publishing | /writing/", "Managing members | /members/", "Custom domains | /domains/"] },
+          { title: "Account & billing", text: "Plans, invoices and access.", links: ["Change your plan | /plans/", "Download invoices | /invoices/", "Close your account | /close/"] }] }),
+        mk("how-to", { title: "Publish your first post in five minutes", intro: "The shortest path from sign-up to a live page.", steps: [
+          { title: "Create your account", text: "Use your work email so teammates can find you.", code: "" },
+          { title: "Write a draft", text: "Open the editor and press / for blocks.", code: "" },
+          { title: "Publish", text: "Choose who can see it, then press Publish.", code: "" }] }),
+        mk("faq-groups", { title: "Frequently asked questions" }),
+        mk("status", { title: "System status", background: "surface", updated: "", items: [{ name: "Website", state: "operational", note: "" }, { name: "Email delivery", state: "operational", note: "" }, { name: "Search", state: "operational", note: "" }] }),
+        mk("changelog", { title: "What's new" }),
+        mk("cta", { title: "Still stuck?", text: "Our team answers within one working day.", buttonLabel: "Contact support", buttonUrl: "/contact/", background: "brand" }),
+      ] }), { subscribeLabel: "Sign in", showSubscribe: true }),
   },
 ];
 
