@@ -21,6 +21,12 @@ const TYPES = ["feed-events-aside", "feed-picks-aside", "feed-join-aside", "feed
       assert(await p.evaluate(() => getComputedStyle(document.querySelector("aside")).position === "static"), `${name}: the sidebar is not sticky on a phone`);
       if (name === "flipped") assert(errs.length === 0, "no page errors"); await ctx.close();
     }
+    // events: sorted, past hidden, capped at eventCount
+    { const ctx = await b.newContext({ viewport: { width: 1100, height: 800 } }); const p = await ctx.newPage(); await p.goto("file://" + dir + "/capped.html"); await p.waitForTimeout(150);
+      const shown = await p.evaluate(() => [...document.querySelectorAll("aside .gb-pe-evi")].filter((e) => getComputedStyle(e).display !== "none").map((e) => e.querySelector(".gb-pe-evt").textContent));
+      assert(JSON.stringify(shown) === JSON.stringify(["First", "Second"]), "events are sorted, past ones hidden and the list capped: " + shown); await ctx.close();
+      const c2 = await b.newContext({ javaScriptEnabled: false }); const q = await c2.newPage(); await q.goto("file://" + dir + "/capped.html");
+      assert((await q.locator("aside .gb-pe-evi").count()) === 5 && (await q.locator("aside .gb-pe-evt").first().textContent()) === "Long ago", "without scripts every event shows, in date order"); await c2.close(); }
     // sticky on a wide screen
     { const ctx = await b.newContext({ viewport: { width: 1100, height: 700 } }); const p = await ctx.newPage(); await p.goto("file://" + dir + "/feed-join-aside.html");
       assert(await p.evaluate(() => getComputedStyle(document.querySelector("aside")).position === "sticky"), "the sidebar sticks on a wide screen"); await ctx.close(); }

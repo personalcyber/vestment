@@ -73,6 +73,11 @@ export const DesignSystem = z.object({
     /** Shipped as robots.txt in the theme when not empty. %SITE_URL% becomes the linked Ghost site's address. */
     robots: z.string().max(4000).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/, "Plain text only").default(""),
   }).default({}),
+  /** A public Google Calendar shared by every section that lists events (event list, month calendar, the posts + sidebar events lists). Each section can switch it off, or use a calendar of its own. */
+  calendar: z.object({
+    google: z.string().max(400).default(""),
+    limit: z.number().int().min(1).max(100).default(10),
+  }).default({}),
   headCode: z.string().max(20000).default(""),
   footCode: z.string().max(20000).default(""),
 });

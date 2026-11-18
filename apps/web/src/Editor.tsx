@@ -637,6 +637,27 @@ function AltText({ themeId, onRefresh }: { themeId: string; onRefresh: () => Pro
   return <div className="alttext"><p className="small"><b>{c.missing}</b> image{c.missing === 1 ? "" : "s"} without a description{c.missing > c.describable ? ` (${c.describable} can be written; images from other websites can't)` : ""}.</p>
     {c.describable > 0 && <button disabled={busy} onClick={write}>{busy ? "Writing…" : `Write ${c.describable} with AI`}</button>}{msg && <p className="small" role="status">{msg}</p>}</div>;
 }
+/** The Google Calendar every events list can share (Design → Events calendar). */
+function CalendarSetting({ value, onChange }: { value: { google: string; limit: number }; onChange: (c: { google: string; limit: number }) => void }) {
+  const [g, setG] = useState(value.google); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [busy, setBusy] = useState(false);
+  const save = () => { if (g.trim() !== value.google) onChange({ ...value, google: g.trim() }); };
+  const check = async () => {
+    setBusy(true); setMsg(null);
+    try { const r = await api.post<{ ok: boolean; upcoming?: number; next?: { date: string; title: string }[]; error?: string }>("/api/calendar/check", { source: g.trim() }); setMsg(r.ok ? { ok: true, text: `Found ${r.upcoming} event${r.upcoming === 1 ? "" : "s"} in the next year${r.next?.length ? `, starting with “${r.next[0].title}” on ${r.next[0].date}` : ""}.` } : { ok: false, text: r.error ?? "Could not read that calendar" }); }
+    catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    setBusy(false);
+  };
+  return (
+    <div>
+      <label>Google Calendar<input value={g} placeholder="name@gmail.com or the public iCal link" onChange={(e) => setG(e.target.value)} onBlur={save} /></label>
+      <label>Most events to take from it<input type="number" min={1} max={100} value={value.limit} onChange={(e) => onChange({ ...value, limit: Math.max(1, Math.min(100, Number(e.target.value) || 10)) })} /></label>
+      <div className="row"><button disabled={busy || !g.trim()} onClick={async () => { save(); await check(); }}>{busy ? "Checking…" : "Check calendar"}</button></div>
+      {msg && <p className={msg.ok ? "hint" : "error"} role="status">{msg.text}</p>}
+      <p className="hint">Every section that lists events (Event list, Month calendar and the posts + sidebar events lists) adds this calendar's events to the ones you type in, each time the theme is built or deployed. A section can switch it off, or use a different calendar of its own. The calendar must be public: in Google Calendar, <i>Settings → Integrate calendar</i> has its ID and its “Public address in iCal format”.</p>
+    </div>
+  );
+}
+
 function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void; themeId: string; onRefresh: () => Promise<void> }) {
   const color = (k: string, label: string) => <label className="color">{label}<input type="color" value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })} /></label>;
   const sel = (k: string, opts: string[]) => <select value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })}>{opts.map((o) => <option key={o}>{o}</option>)}</select>;
@@ -656,6 +677,9 @@ function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<
         <FontSelect label="Body" role="body" value={design.fontBody} uploads={design.fonts ?? []} onPick={(v) => onChange({ fontBody: v })} />
         <FontUploads design={design} onChange={onChange} />
         <p className="hint">Ghost fonts are saved to the site's Typography settings when you deploy, and Ghost loads them for visitors (the editor preview shows a similar fallback). System fonts need nothing. A font chosen in Ghost Admin (Design → Typography) overrides these.</p></details>
+      <details><summary>Events calendar</summary>
+        <CalendarSetting value={design.calendar ?? { google: "", limit: 10 }} onChange={(c) => onChange({ calendar: c })} />
+      </details>
       <details><summary>SEO</summary>
         <AltText themeId={themeId} onRefresh={onRefresh} />
         <label className="check"><input type="checkbox" checked={design.seo?.breadcrumbs ?? true} onChange={(e) => onChange({ seo: { ...design.seo, breadcrumbs: e.target.checked } })} /> Breadcrumb data on posts, pages and tag pages</label>
