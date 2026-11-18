@@ -4,6 +4,9 @@ import { wrap } from "./helpers.ts";
 import { esc } from "../util.ts";
 import { head, lvl } from "./kit.ts";
 
+/** The look of the tab row and panels (shared by every section built on the same tabs script). */
+export const TABS_CSS = `.gb-tabs{max-width:48rem;margin:0 auto}.gb-tablist{display:flex;gap:.25rem;flex-wrap:wrap;border-bottom:1px solid var(--gb-line);margin-bottom:1.25rem}.gb-tablist[hidden]{display:none}.gb-tab{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:.6rem 1rem;min-height:44px;cursor:pointer;color:var(--gb-muted);font-weight:600}.gb-tab[aria-selected=true]{color:var(--gb-link);border-bottom-color:var(--gb-brand)}.gb-tab:focus-visible{outline:3px solid var(--gb-text);outline-offset:-3px}.gb-tabpanel{padding:.25rem 0 1rem}.gb-tabpanel[hidden]{display:none}.gb-tp-title{margin:0 0 .4rem}.gb-tabpanel p{margin:0;color:var(--gb-muted)}`;
+
 // ---- Tabs ----
 // Without JavaScript every panel simply shows one after the other. The theme script turns them into real tabs
 // (roving focus, arrow/Home/End keys, aria-selected) and the panels stay in the page for search engines either way.
@@ -20,7 +23,7 @@ export const tabs: SectionDef<typeof TabsSchema> = {
     const panels = s.items.map((i, n) => `<div class="gb-tabpanel" role="tabpanel" id="gb-panel-${k}-${n}" aria-labelledby="gb-tab-${k}-${n}"${n === 0 ? "" : " data-gb-later"}><h3 class="gb-tp-title">${esc(i.title || i.label)}</h3>${i.text ? `<p>${esc(i.text)}</p>` : ""}</div>`).join("");
     return wrap("tabs", s, ctx, `${head(s, ctx)}<div class="gb-tabs" data-gb-tabs><div class="gb-tablist" role="tablist" aria-label="${esc(s.title || "Tabs")}" hidden>${list}</div>${panels}</div>`, id);
   },
-  css: `.gb-tabs{max-width:48rem;margin:0 auto}.gb-tablist{display:flex;gap:.25rem;flex-wrap:wrap;border-bottom:1px solid var(--gb-line);margin-bottom:1.25rem}.gb-tablist[hidden]{display:none}.gb-tab{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:.6rem 1rem;min-height:44px;cursor:pointer;color:var(--gb-muted);font-weight:600}.gb-tab[aria-selected=true]{color:var(--gb-link);border-bottom-color:var(--gb-brand)}.gb-tab:focus-visible{outline:3px solid var(--gb-text);outline-offset:-3px}.gb-tabpanel{padding:.25rem 0 1rem}.gb-tabpanel[hidden]{display:none}.gb-tp-title{margin:0 0 .4rem}.gb-tabpanel p{margin:0;color:var(--gb-muted)}`,
+  css: TABS_CSS,
 };
 
 // ---- Expandable features ----
