@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CUSTOM_KEY, DesignSystem, MenuLink, PAGE_TYPES, isCustomPage, slugifyTemplate, Redirect, Theme, type PageType, type Section } from "./model.ts";
 import { defaultsFor, getDef } from "./registry.ts";
-import { menuUrl, newFormKey, uid } from "./util.ts";
+import { menuUrl, newFormKey, splitDropdown, uid } from "./util.ts";
 
 const Page = z.union([z.enum(PAGE_TYPES), z.string().regex(CUSTOM_KEY)]);
 export const Command = z.discriminatedUnion("op", [
@@ -12,7 +12,7 @@ export const Command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("updateSection"), id: z.string(), settings: z.record(z.unknown()) }),
   z.object({ op: z.literal("updateDesign"), patch: z.record(z.unknown()) }),
   z.object({ op: z.literal("setString"), key: z.string().min(1).max(120), value: z.string().max(500) }),
-  z.object({ op: z.literal("setMenu"), navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30).default([]) }),
+  z.object({ op: z.literal("setMenu"), navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30).default([]), marker: z.enum(["-", ">", "|"]).optional() }),
   z.object({ op: z.literal("clearMenu") }),
   z.object({ op: z.literal("setArchive"), mode: z.enum(["own", "shared"]) }),
   z.object({ op: z.literal("setRedirects"), redirects: z.array(Redirect).max(500) }),
@@ -71,8 +71,8 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
     case "updateDesign": t.design = DesignSystem.parse({ ...t.design, ...cmd.patch }); break;
     case "setString": if (cmd.value.trim() === "") delete t.strings[cmd.key]; else t.strings[cmd.key] = cmd.value; break; // empty = back to the default wording
     case "setMenu": {
-      const fix = (l: { label: string; url: string; dropdown?: boolean }[], which: string) => l.map((x, i) => { try { return { label: x.label.replace(/^[-–]\s+/, "") || x.label, url: menuUrl(x.url), dropdown: !!x.dropdown && i > 0 }; } catch (e) { throw new Error(`${which} link “${x.label || i + 1}”: ${(e as Error).message}`); } });
-      t.menu = { navigation: fix(cmd.navigation, "Menu"), secondary: fix(cmd.secondary, "Footer") }; break;
+      const fix = (l: { label: string; url: string; dropdown?: boolean }[], which: string) => l.map((x, i) => { try { return { label: splitDropdown(x.label).label || x.label, url: menuUrl(x.url), dropdown: !!x.dropdown && i > 0 }; } catch (e) { throw new Error(`${which} link “${x.label || i + 1}”: ${(e as Error).message}`); } });
+      t.menu = { navigation: fix(cmd.navigation, "Menu"), secondary: fix(cmd.secondary, "Footer"), marker: cmd.marker ?? t.menu?.marker ?? "-" }; break;
     }
     case "clearMenu": t.menu = null; break;
     case "setArchive": t.archive = cmd.mode; break;

@@ -542,7 +542,7 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
   const bg = String((section.type === "footer" ? section.settings.bg : section.settings.background) ?? "none");
   const colShown = (k: string) => { const m = /^(left|right)(Eyebrow|Title|Text|Items|Cite|ButtonLabel|ButtonUrl|Image|ImageAlt|Boxed)$/.exec(k); if (!m || section.type !== "two-columns") return true; const kind = String(section.settings[m[1] + "Kind"] ?? ""); const x = m[2]; return kind === "image" ? x === "Image" || x === "ImageAlt" || x === "Boxed" : kind === "quote" ? x === "Text" || x === "Cite" || x === "Boxed" : kind === "list" ? x !== "Image" && x !== "ImageAlt" && x !== "Cite" : x !== "Image" && x !== "ImageAlt" && x !== "Items" && x !== "Cite"; };
   const bgShown = (k: string) => !colShown(k) ? false : k === "bgColor" ? bg === "color" : k === "bgFrom" || k === "bgTo" || k === "bgAngle" ? bg === "gradient-custom" : k === "bgImage" ? bg === "image" : k === "bgVideo" ? bg === "video" : k === "bgPoster" ? bg === "video" : k === "bgOverlay" || k === "bgPosition" ? bg === "image" || bg === "video" : true; const layoutKeys = new Set(["align", "layout", "imageSide", "cardImage", "columns", "imageShape", "coverHeight", "frame", "colAlign", "ratio", "gap", "reverseOnPhone", "divider", "width", "contentWidth", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
-  const HEADER_TAB: Record<string, string> = { logoHeight: "Style", bg: "Style", border: "Style", shape: "Style", lightText: "Style", menuStyle: "Style", menuSize: "Style", menuUppercase: "Style", layout: "Layout", height: "Layout", contentWidth: "Layout", menuAlign: "Layout", sticky: "Layout", overlay: "Layout" };
+  const HEADER_TAB: Record<string, string> = { logoHeight: "Style", bg: "Style", border: "Style", shape: "Style", lightText: "Style", menuStyle: "Style", menuSize: "Style", menuUppercase: "Style", submenuStyle: "Style", submenuIndicator: "Style", submenuMotion: "Style", submenuWidth: "Style", layout: "Layout", height: "Layout", contentWidth: "Layout", menuAlign: "Layout", sticky: "Layout", overlay: "Layout" };
   for (const f of meta.fields.filter((x) => bgShown(x.key))) if (section.type === "header") groups[HEADER_TAB[f.key] ?? "Content"].push(f); else (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
@@ -701,10 +701,10 @@ const REDIRECT_FIELD: FieldInfo = { key: "redirects", kind: "json", value: [], i
 function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme"]; siteId: string | null; onClose: () => void; onSave: (cmds: unknown[]) => Promise<void> }) {
   const [managed, setManaged] = useState(!!(theme as any).menu);
   const [nav, setNav] = useState<any[]>((theme as any).menu?.navigation ?? []);
-  const [sec, setSec] = useState<any[]>((theme as any).menu?.secondary ?? []);
+  const [sec, setSec] = useState<any[]>((theme as any).menu?.secondary ?? []); const [marker, setMarker] = useState<string>((theme as any).menu?.marker ?? "-");
   const [reds, setReds] = useState<any[]>((theme as any).redirects ?? []);
   const [gen, setGen] = useState(0); const [err, setErr] = useState("");
-  const load = async () => { try { const m = await api.get<{ navigation: any[]; secondary: any[] }>(`/api/sites/${siteId}/menu`); setNav(m.navigation); setSec(m.secondary); setManaged(true); setGen((g) => g + 1); } catch (e) { setErr((e as Error).message); } };
+  const load = async () => { try { const m = await api.get<{ navigation: any[]; secondary: any[]; marker?: string }>(`/api/sites/${siteId}/menu`); setNav(m.navigation); setSec(m.secondary); if (m.marker) setMarker(m.marker); setManaged(true); setGen((g) => g + 1); } catch (e) { setErr((e as Error).message); } };
   return (
     <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()}>
       <h2>Menu &amp; redirects</h2>
@@ -715,13 +715,14 @@ function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme
         {siteId && <button onClick={load}>Load current menu from Ghost</button>}
         <ArrayEditor key={"n" + gen} f={LINK_FIELD("navigation")} value={nav} label="Menu links" onCommit={(v) => setNav(v as any[])} />
         <ArrayEditor key={"s" + gen} f={LINK_FIELD("secondary")} value={sec} label="Footer links" onCommit={(v) => setSec(v as any[])} />
-        <p className="muted small">A link typed without https:// gets it added. Ghost menus are one level deep.</p></>}
+        <label>Dropdown prefix in Ghost<select value={marker} onChange={(e) => setMarker(e.target.value)} aria-label="Dropdown prefix"><option value="-">- Name</option><option value={">"}>&gt; Name</option><option value="|">| Name</option></select></label>
+        <p className="muted small">A link typed without https:// gets it added. A link marked <b>dropdown</b> opens under the link above it (one level). It is saved to Ghost with the prefix chosen here; the theme understands <code>&gt;</code>, <code>|</code> and <code>-</code> whichever you or your team type in Ghost Admin.</p></>}
       <h3>Redirects</h3>
       <ArrayEditor f={REDIRECT_FIELD} value={reds} label="Redirects" onCommit={(v) => setReds(v as any[])} />
       <p className="muted small">Paths like /old-page/ → /new-page/. Skipped on deploy when empty.</p>
       {err && <p className="error">{err}</p>}
       <div className="row"><button className="primary" onClick={async () => {
-        setErr(""); try { await onSave([managed ? { op: "setMenu", navigation: nav, secondary: sec } : { op: "clearMenu" }, { op: "setRedirects", redirects: reds }]); } catch (e) { setErr((e as Error).message); }
+        setErr(""); try { await onSave([managed ? { op: "setMenu", navigation: nav, secondary: sec, marker } : { op: "clearMenu" }, { op: "setRedirects", redirects: reds }]); } catch (e) { setErr((e as Error).message); }
       }}>Save</button><button onClick={onClose}>Cancel</button></div>
     </div></div>
   );

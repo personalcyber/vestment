@@ -16,7 +16,7 @@ import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
-import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -317,7 +317,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/sites/:id/menu", async (c) => {
     const st = await ghost.settings(conn(c.req.param("id")));
     const get = (k: string) => { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; try { const a = typeof v === "string" ? JSON.parse(v) : v; return Array.isArray(a) ? a.map((n: any) => ({ label: String(n.label ?? "").slice(0, 60), url: String(n.url ?? "").slice(0, 500) })).filter((n: any) => n.label && n.url) : []; } catch { return []; } };
-    return c.json({ navigation: parseMenu(get("navigation")), secondary: parseMenu(get("secondary_navigation")) });
+    return c.json({ navigation: parseMenu(get("navigation")), secondary: parseMenu(get("secondary_navigation")), marker: markerOf(get("navigation")) });
   });
 
   // ---------- starter templates (gallery thumbnails render the real theme output) ----------
@@ -794,7 +794,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
         });
         await stepRun("uploading", async () => { await ghost.uploadTheme(c, slug, zip!); });
         if (activate) await stepRun("activating", async () => { await ghost.activateTheme(c, slug); }); else skip("activating", "Activation not requested");
-        if (doc.menu) await stepRun("menu", async () => { await ghost.putSettings(c, { navigation: JSON.stringify(flattenMenu(doc.menu!.navigation)), secondary_navigation: JSON.stringify(flattenMenu(doc.menu!.secondary)) }, staffToken(sid)); }, false);
+        if (doc.menu) await stepRun("menu", async () => { await ghost.putSettings(c, { navigation: JSON.stringify(flattenMenu(doc.menu!.navigation, doc.menu!.marker)), secondary_navigation: JSON.stringify(flattenMenu(doc.menu!.secondary, doc.menu!.marker)) }, staffToken(sid)); }, false);
         else skip("menu", "No menu managed by this theme");
         // Skip the redirects step entirely when there are none (no "redirects file" warning, FR-DP-03).
         if (doc.redirects.length) await stepRun("redirects", async () => { await ghost.uploadRedirects(c, JSON.stringify(doc.redirects.map((r) => ({ from: redirectRegex(r.from), to: r.to, permanent: r.permanent })))); }, false);
@@ -1382,8 +1382,8 @@ Rules:
   const addMenuLink = async (sid: string, b: z.infer<typeof MenuLinkIn>, by: string) => {
     let href: string; try { href = menuUrl(b.url); } catch (e) { return fail(400, (e as Error).message); }
     const key = b.secondary ? "secondary_navigation" : "navigation"; const list = await readMenu(sid, key);
-    const label = b.dropdown && list.length ? `- ${b.label}` : b.label;
-    if (list.some((n) => n.url === href && n.label === label)) return { added: false, count: list.length };
+    const label = b.dropdown && list.length ? `${markerOf(list)} ${b.label}` : b.label; // a new child uses the prefix the live menu already uses
+    if (list.some((n) => n.url === href && splitDropdown(n.label).label === b.label)) return { added: false, count: list.length };
     if (list.length >= 30) return fail(400, "The menu already has 30 links");
     list.push({ label, url: href }); await ghost.putSettings(conn(sid), { [key]: JSON.stringify(list) }, staffToken(sid));
     audit(by, "menu.link.added", { siteId: sid, key }); return { added: true, count: list.length };

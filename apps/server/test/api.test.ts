@@ -10,6 +10,7 @@ import { openDb } from "../src/db.ts";
 
 // ---- a mock Ghost Admin API that records what it receives ----
 const received: { path: string; method: string; auth?: string; zipNames?: string[]; body?: any; raw?: string }[] = [];
+let liveNav: { label: string; url: string }[] = [{ label: "Real Nav", url: "http://x/real/" }];
 let pagesOnSite: Record<string, { id: string; custom_template: string }> = {}; let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false;
 beforeAll(async () => {
   mock = createServer(async (req, res) => {
@@ -40,7 +41,7 @@ beforeAll(async () => {
     if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
     if (req.url?.includes("/images/upload")) { rec.raw = body.toString("latin1"); return res.end(JSON.stringify({ images: [{ url: `${mockUrl}/content/images/uploaded.png` }] })); }
     if (req.url?.includes("/redirects/upload")) return res.end("{}");
-    if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "logo", value: "https://cdn.example/real-logo.png" }, { key: "description", value: "A real description" }, { key: "accent_color", value: "#123456" }, { key: "twitter", value: "@real" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
+    if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "logo", value: "https://cdn.example/real-logo.png" }, { key: "description", value: "A real description" }, { key: "accent_color", value: "#123456" }, { key: "twitter", value: "@real" }, { key: "navigation", value: JSON.stringify(liveNav) }] }));
     if (req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ id: "p1", url: "http://x/p1/", status: rec.body?.posts?.[0]?.status }] }));
     if (req.url?.includes("/site/")) return res.end(JSON.stringify({ site: { title: "Mock Ghost", version: "5.0" } }));
     res.end(JSON.stringify({ themes: [{ name: "ok" }] }));
@@ -550,3 +551,26 @@ describe("dashboard thumbnails", () => {
     pagesOnSite = {};
   });
 });
+
+describe("dropdown prefixes in the live menu", () => {
+  it("reads > and | children, and a new child reuses the prefix already in use", async () => {
+    const { req } = setup(); const { apiToken } = await (await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" })).json(); const h = { authorization: `Bearer ${apiToken}` };
+    const site = await (await req("POST", "/api/sites", { name: "M", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    liveNav = [{ label: "Home", url: "/" }, { label: "Products", url: "/p/" }, { label: "> Plans", url: "/plans/" }, { label: "| Docs", url: "/docs/" }];
+    try {
+      const m = await (await req("GET", `/api/sites/${site.id}/menu`)).json(); expect(m.navigation.map((l: any) => [l.label, l.dropdown])).toEqual([["Home", false], ["Products", false], ["Plans", true], ["Docs", true]]); expect(m.marker).toBe(">");
+      const viaTool = await (await req("POST", "/api/v1/tools/get_site_menu", { siteId: site.id }, h)).json() as any; expect(viaTool.result.navigation.filter((l: any) => l.dropdown).length).toBe(2);
+      received.length = 0; await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Blog", url: "/blog/", dropdown: true }, h);
+      const put = received.filter((r) => r.method === "PUT" && r.path?.includes("/settings/")).pop()!; expect(JSON.parse(put.body.settings[0].value).pop().label).toBe("> Blog");
+      expect(((await (await req("POST", `/api/v1/sites/${site.id}/menu-links`, { label: "Plans", url: "/plans/", dropdown: true }, h)).json()) as any).added).toBe(false); // already there under another prefix
+    } finally { liveNav = [{ label: "Real Nav", url: "http://x/real/" }]; }
+  });
+  it("deploys the menu with the theme's chosen prefix", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await req("POST", "/api/sites", { name: "D", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json(); const t = await (await req("POST", "/api/themes", { name: "T", siteId: site.id })).json();
+    await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "setMenu", navigation: [{ label: "Home", url: "/" }, { label: "Products", url: "/p/" }, { label: "Plans", url: "/plans/", dropdown: true }], marker: "|" }] });
+    received.length = 0; await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true });
+    const nav = received.find((r) => r.method === "PUT" && r.body?.settings?.some((x: any) => x.key === "navigation"))!; expect(JSON.parse(nav.body.settings.find((x: any) => x.key === "navigation").value).map((l: any) => l.label)).toEqual(["Home", "Products", "| Plans"]);
+  });
+});
+

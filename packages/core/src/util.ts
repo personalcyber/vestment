@@ -32,11 +32,23 @@ export function redirectRegex(from: string): string {
 /** Unguessable public key for a form (it appears in the deployed site's HTML, so it is an address, not a secret). */
 export const newFormKey = () => "f_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 
-/** Ghost navigation is a flat list; a dropdown child is a link whose label starts with "- " (the theme's script nests it under the link above). */
-export function flattenMenu(links: { label: string; url: string; dropdown?: boolean }[]): { label: string; url: string }[] {
-  return links.map((l, i) => ({ label: l.dropdown && i > 0 ? `- ${l.label}` : l.label, url: l.url }));
+/** Ghost navigation is a flat list. A link whose label starts with a marker is a dropdown child of the link above it (the theme's script nests it). */
+export type DropdownMarker = "-" | ">" | "|";
+export const DROPDOWN_MARKERS: DropdownMarker[] = ["-", ">", "|"];
+/** `>`, `|` or `»` (spaces after are optional) or `-` / `–` (a space is required, so "-5% sale" stays an ordinary link). The same rule is in the theme's script (engine.ts). */
+const DROPDOWN_RE = /^(?:[>|\u00BB]\s*|[-\u2013]\s+)(\S.*)$/;
+export function splitDropdown(label: string): { child: boolean; label: string } {
+  const m = DROPDOWN_RE.exec(label.trim()); return m ? { child: true, label: m[1].trim() } : { child: false, label };
+}
+export function flattenMenu(links: { label: string; url: string; dropdown?: boolean }[], marker: DropdownMarker = "-"): { label: string; url: string }[] {
+  return links.map((l, i) => ({ label: l.dropdown && i > 0 ? `${marker} ${l.label}` : l.label, url: l.url }));
+}
+/** Which marker a menu read back from Ghost already uses for its children (so new links match it), or "-" when it has none. */
+export function markerOf(flat: { label: string }[]): DropdownMarker {
+  for (const l of flat.slice(1)) { const m = /^\s*([>|-])/.exec(l.label); if (m && splitDropdown(l.label).child) return m[1] as DropdownMarker; }
+  return "-";
 }
 /** Reverse of flattenMenu, for a menu read back from Ghost. */
 export function parseMenu(flat: { label: string; url: string }[]): { label: string; url: string; dropdown: boolean }[] {
-  return flat.map((l, i) => { const m = /^[-–]\s+(.+)$/.exec(l.label); return m && i > 0 ? { label: m[1].slice(0, 58), url: l.url, dropdown: true } : { label: l.label.slice(0, 58), url: l.url, dropdown: false }; });
+  return flat.map((l, i) => { const s = splitDropdown(l.label); return s.child && i > 0 ? { label: s.label.slice(0, 58), url: l.url, dropdown: true } : { label: l.label.slice(0, 58), url: l.url, dropdown: false }; });
 }

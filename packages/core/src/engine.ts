@@ -235,22 +235,30 @@ const MAIN_JS = `(function(){
   // phone menu
   var m=d.querySelector("[data-gb-menu]"),nav=d.getElementById("gb-nav");
   if(m&&nav)on(m,"click",function(){var o=nav.classList.toggle("open");m.setAttribute("aria-expanded",o)});
-  // dropdowns: Ghost menus are flat, so a link labelled "- Name" becomes a child of the link above it
+  // dropdowns: Ghost menus are flat, so a link labelled "> Name", "| Name" or "- Name" becomes a child of the link above it (same rule as splitDropdown in util.ts)
   var navUl=nav&&nav.querySelector("ul");
   if(navUl){var last=null,n=0;[].slice.call(navUl.children).forEach(function(li){
     var a=li.querySelector("a"),t=a?a.textContent:"";
-    if(a&&last&&/^[-\u2013]\\s+\\S/.test(t)){
-      a.textContent=t.replace(/^[-\u2013]\\s+/,"");
+    var dm=/^(?:[>|\u00BB]\\s*|[-\u2013]\\s+)(\\S.*)$/.exec(t.trim());
+    if(a&&last&&dm){
+      a.textContent=dm[1];
       var sub=last.querySelector("ul.gb-sub");
       if(!sub){sub=d.createElement("ul");sub.className="gb-sub";sub.id="gb-sub-"+(n++);last.classList.add("gb-has-sub");
         var b=d.createElement("button");b.type="button";b.className="gb-sub-btn";b.setAttribute("aria-expanded","false");b.setAttribute("aria-controls",sub.id);
-        b.innerHTML='<span aria-hidden="true">\u25BE</span><span class="gb-sr"></span>';b.lastChild.textContent=S("sSubmenu","Show submenu");
+        b.innerHTML='<span class="gb-sub-ico" aria-hidden="true"></span><span class="gb-sr"></span>';b.lastChild.textContent=S("sSubmenu","Show submenu");
         on(b,"click",function(e){e.stopPropagation();var p=b.parentNode,o=!p.classList.contains("open");[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");x.querySelector(".gb-sub-btn").setAttribute("aria-expanded","false")});if(o){p.classList.add("open");b.setAttribute("aria-expanded","true")}});
         last.appendChild(b);last.appendChild(sub)}
       sub.appendChild(li)}
     else last=li});
     on(d,"click",function(){[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");x.querySelector(".gb-sub-btn").setAttribute("aria-expanded","false")})});
     on(navUl,"mouseleave",function(){navUl.classList.remove("gb-nohover")});
+    // arrow keys inside a dropdown: Down from the toggle opens it, Up/Down move between links, Home/End jump
+    on(d,"keydown",function(e){var k=e.key;if(k!=="ArrowDown"&&k!=="ArrowUp"&&k!=="Home"&&k!=="End")return;
+      var ae=d.activeElement,p=ae&&ae.closest?ae.closest(".gb-has-sub"):null;if(!p||!navUl.contains(p))return;
+      var btn=p.querySelector(".gb-sub-btn"),ls=[].slice.call(p.querySelectorAll(".gb-sub a")),i=ls.indexOf(ae);if(!ls.length)return;
+      if(ae===btn){if(k==="ArrowDown"){e.preventDefault();p.classList.add("open");btn.setAttribute("aria-expanded","true");ls[0].focus()}return}
+      if(i<0)return;e.preventDefault();
+      if(k==="ArrowDown")ls[(i+1)%ls.length].focus();else if(k==="ArrowUp"){if(i===0)btn.focus();else ls[i-1].focus()}else if(k==="Home")ls[0].focus();else ls[ls.length-1].focus()});
     on(d,"keydown",function(e){if(e.key==="Escape"){navUl.classList.add("gb-nohover");[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");var b=x.querySelector(".gb-sub-btn");b.setAttribute("aria-expanded","false");b.focus()})}})}
 
   // live bits: past events, countdowns, directory filter, today's opening hours

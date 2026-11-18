@@ -28,6 +28,10 @@ const HeaderSchema = z.object({
   menuStyle: z.enum(["plain", "underline", "pill"]).default("plain").describe("How the current and hovered menu item is marked."),
   menuSize: z.enum(["small", "normal", "large"]).default("normal"),
   menuUppercase: z.boolean().default(false),
+  submenuStyle: z.enum(["card", "plain", "accent"]).default("card").describe("The dropdown panel. card: bordered with a shadow. plain: flat, no border. accent: a coloured top edge."),
+  submenuIndicator: z.enum(["caret", "chevron", "none"]).default("caret").describe("The little arrow beside a link that has a dropdown. On phones it is always shown."),
+  submenuMotion: z.enum(["none", "fade", "slide"]).default("none").describe("How the dropdown appears on larger screens. Off for visitors who prefer less motion."),
+  submenuWidth: z.enum(["auto", "wide"]).default("auto"),
   /** Layout: where things sit. */
   /** left: logo then menu; center: menu | logo | actions; stacked: logo above a centred menu. */
   layout: z.enum(["left", "center", "stacked"]).default("left"),
@@ -60,7 +64,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
     const mSub = s.showSubscribe ? `{{#unless @member}}${button({ label: subLabel, url: "#/portal/signup", icon: s.subscribeIcon, pos: s.subscribeIconPos, ghost: s.subscribeStyle === "outline", extra: 'data-portal="signup"' })}{{/unless}}` : "";
     const mActs = [mSearch, mToggle, mSign, mSub].some(Boolean) ? `<div class="gb-nav-actions">${mSearch}${mToggle}${mSign}${mSub}</div>` : "";
     const ann = s.announcement ? `<div class="gb-announce gb-an-${s.announcementTone}" data-gb-announce="${hash(s.announcement)}"><p class="gb-announce-text">${s.announcementUrl ? `<a href="${url(s.announcementUrl)}">${esc(s.announcement)}</a>` : esc(s.announcement)}</p>${s.announcementDismiss ? `<button type="button" class="gb-announce-x" data-gb-ann-close hidden aria-label="${esc(ctx.t("Close"))}">×</button>` : ""}</div>` : "";
-    const cls = ["gb-header", `gb-h-${s.height}`, `gb-hl-${s.layout}`, s.sticky && !s.overlay ? "gb-sticky" : "", `gb-hbg-${s.bg}`, `gb-hbd-${s.border}`, `gb-hsh-${s.shape}`, `gb-hw-${s.contentWidth}`, s.overlay ? "gb-hov" : "", s.lightText ? "gb-hlt" : "", `gb-hma-${s.menuAlign}`, `gb-hms-${s.menuStyle}`, `gb-hmz-${s.menuSize}`, s.menuUppercase ? "gb-hmu" : "", `gb-hsb-${s.subscribeStyle}`, s.tagline ? "gb-htag" : ""].filter(Boolean).join(" ");
+    const cls = ["gb-header", `gb-h-${s.height}`, `gb-hl-${s.layout}`, s.sticky && !s.overlay ? "gb-sticky" : "", `gb-hbg-${s.bg}`, `gb-hbd-${s.border}`, `gb-hsh-${s.shape}`, `gb-hw-${s.contentWidth}`, s.overlay ? "gb-hov" : "", s.lightText ? "gb-hlt" : "", `gb-hma-${s.menuAlign}`, `gb-hms-${s.menuStyle}`, `gb-hmz-${s.menuSize}`, s.menuUppercase ? "gb-hmu" : "", `gb-hss-${s.submenuStyle}`, `gb-hsi-${s.submenuIndicator}`, `gb-hsm-${s.submenuMotion}`, `gb-hsw-${s.submenuWidth}`, `gb-hsb-${s.subscribeStyle}`, s.tagline ? "gb-htag" : ""].filter(Boolean).join(" ");
     // The announcement normally sits above the header (and scrolls away); when the header overlays the page it travels with it.
     return `${s.overlay ? "" : ann}<header class="${cls}" ${ctx.preview ? 'data-gb-id="header" data-gb-type="header"' : ""}>${s.overlay ? ann : ""}
 <div class="gb-header-inner"><a class="gb-brand" href="{{@site.url}}">${logo}${s.tagline ? `{{#if @site.description}}<span class="gb-brand-tag">{{@site.description}}</span>{{/if}}` : ""}</a>
@@ -80,7 +84,12 @@ export const header: SectionDef<typeof HeaderSchema> = {
 .gb-nav li{position:relative}.gb-has-sub{display:flex;align-items:center;gap:.15rem}.gb-sub-btn{background:none;border:0;color:var(--gb-text);cursor:pointer;padding:.2rem .3rem;font:inherit;line-height:1}
 .gb-nav .gb-sub{display:none;position:absolute;top:100%;inset-inline-start:0;flex-direction:column;gap:.1rem;min-width:11rem;margin-top:.4rem;padding:.4rem;background:var(--gb-bg);border:1px solid var(--gb-line);border-radius:var(--gb-radius);box-shadow:var(--gb-shadow);z-index:30}
 .gb-nav .gb-sub a{display:block;padding:.4rem .6rem;border-radius:calc(var(--gb-radius)/2)}.gb-nav .gb-sub a:hover{background:var(--gb-surface)}.gb-has-sub.open>.gb-sub{display:flex}.gb-has-sub.open>.gb-sub-btn span:first-child{display:inline-block;transform:rotate(180deg)}
+.gb-sub-ico{display:inline-block;line-height:1}.gb-sub-ico::before{content:"\\25BE"}.gb-hsi-caret .gb-sub-ico::before{content:"\\25BE"}.gb-hsi-chevron .gb-sub-ico::before{content:"";display:block;inline-size:.45em;block-size:.45em;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-.12em) rotate(45deg)}.gb-hsi-none .gb-sub-ico::before{opacity:0}.gb-hsi-none .gb-sub-btn:focus-visible .gb-sub-ico::before{opacity:1}
+.gb-hss-card .gb-nav .gb-sub{box-shadow:var(--gb-shadow)}.gb-hss-plain .gb-nav .gb-sub{border-color:transparent;box-shadow:none}.gb-hss-accent .gb-nav .gb-sub{border-block-start:3px solid var(--gb-brand);border-radius:0 0 var(--gb-radius) var(--gb-radius)}.gb-hsw-auto .gb-nav .gb-sub{min-width:11rem}.gb-hsw-wide .gb-nav .gb-sub{min-width:18rem}
 @media(hover:hover) and (min-width:961px){.gb-has-sub:hover>.gb-sub,.gb-has-sub:focus-within>.gb-sub{display:flex}.gb-nohover .gb-has-sub>.gb-sub{display:none}}
+@media(min-width:961px){.gb-hsm-none .gb-nav .gb-sub{animation:none}.gb-hsm-fade .gb-nav .gb-sub,.gb-hsm-slide .gb-nav .gb-sub{animation:gb-sub-in .18s ease-out both}.gb-hsm-slide .gb-nav .gb-sub{--gb-sub-from:translateY(-.4rem)}.gb-hsm-fade .gb-nav .gb-sub{--gb-sub-from:none}}
+@media(max-width:960px){.gb-hsi-none .gb-sub-ico::before{opacity:1}}
+@keyframes gb-sub-in{from{opacity:0;transform:var(--gb-sub-from,none)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.gb-hsm-fade .gb-nav .gb-sub,.gb-hsm-slide .gb-nav .gb-sub{animation:none}}
 .gb-nav a:not(.gb-btn){color:var(--gb-text);text-decoration:none}.gb-nav a:not(.gb-btn):hover,.gb-nav .nav-current a{color:var(--gb-link)}.gb-nav .gb-btn{text-decoration:none}
 .gb-actions{display:flex;flex:none;gap:.5rem;align-items:center}.gb-menu-btn{display:none;margin-inline-start:auto}
 .gb-icon-btn,.gb-menu-btn{background:none;border:0;color:var(--gb-text);font-size:1.2rem;cursor:pointer;padding:.4rem;min-width:36px;min-height:36px;border-radius:var(--gb-radius)}
