@@ -6,7 +6,8 @@ const text = (v: string | Uint8Array | undefined) => (typeof v === "string" ? v 
 
 describe("NFR-02 self-containment: a deployed theme renders without the editor", () => {
   it("no starter loads anything from another host at render time (no CDNs, fonts, trackers); forms are the only thing that talks to the editor and only when a public URL is set", () => {
-    const OK = /^(www\.)?(schema\.org|w3\.org|ghost\.org|openstreetmap\.org|twitter\.com|x\.com|linkedin\.com|facebook\.com|threads\.net|bsky\.app|reddit\.com|youtube-nocookie\.com|player\.vimeo\.com)$/;
+    // google.com: only the "Get directions" anchor in Locations (a link the visitor clicks, never loaded).
+    const OK = /^(www\.)?(schema\.org|w3\.org|ghost\.org|openstreetmap\.org|google\.com|twitter\.com|x\.com|linkedin\.com|facebook\.com|threads\.net|bsky\.app|reddit\.com|youtube-nocookie\.com|player\.vimeo\.com)$/;
     for (const tpl of TEMPLATES) {
       const files = buildTheme(createFromTemplate(tpl.id, "T", "t")).files; const hosts = new Set<string>();
       for (const [name, v] of files) if (/\.(hbs|css|js|json|yaml)$/.test(name)) for (const m of text(v).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) hosts.add(m[1].toLowerCase());

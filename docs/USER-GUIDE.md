@@ -56,12 +56,17 @@ Keys are encrypted on disk and never shown again. **Test** checks the connection
 
 ![The starter gallery](img/04-starter-gallery.png)
 
-Name the theme and, if you like, link it to a site now. These are the eight starters:
+Name the theme and, if you like, link it to a site now. These are the twelve starters:
 
 | | | | |
 |---|---|---|---|
 | ![Blank](img/starter-blank.png) Blank | ![Simple site](img/starter-starter.png) Simple site | ![Newsletter](img/starter-newsletter.png) Newsletter | ![Magazine](img/starter-magazine.png) Magazine |
 | ![Personal blog](img/starter-blog.png) Personal blog | ![Product landing](img/starter-saas.png) Product landing | ![Portfolio](img/starter-portfolio.png) Portfolio | ![Membership](img/starter-membership.png) Membership |
+| ![Social club](img/starter-social-club.png) Social club | ![Podcast](img/starter-podcast.png) Podcast | ![Café and restaurant](img/starter-restaurant.png) Café & restaurant | ![Help centre](img/starter-docs.png) Help centre & docs |
+
+**Podcast:** the latest episode with a player, an episode list with show-note links, where to listen, the hosts and listener mail; show notes are ordinary posts. **Café & restaurant:** menu, opening hours, a booking button, reviews and a "Find us" block, plus a *Menu* page template (create a Ghost page and choose that template). **Help centre & docs:** a big search box, a topic index, a short how-to, grouped FAQs, a system-status panel and a changelog, with a table of contents on every guide.
+
+All starters use the newer post header layouts (for example *magazine* for the newsletter, *dark* for the portfolio, *framed* for the social club and café), so articles look as designed as the home page.
 
 ## 4. The editor
 
