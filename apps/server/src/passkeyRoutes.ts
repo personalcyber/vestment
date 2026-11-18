@@ -49,6 +49,7 @@ export function mountPasskeyRoutes(d: Deps) {
     const cred = v.registrationInfo.credential;
     if (one("SELECT 1 FROM passkeys WHERE credential_id=?", cred.id)) return c.json({ error: "That passkey is already registered" }, 409);
     run("INSERT INTO passkeys(id,user_id,credential_id,public_key,counter,transports,name,created) VALUES(?,?,?,?,?,?,?,?)", newId("k"), p.userId, cred.id, cred.publicKey, cred.counter, cred.transports ? JSON.stringify(cred.transports) : null, b.name || "Passkey", auth.now());
+    if (p.sessionId && p.method === "password") run("UPDATE sessions SET method=? WHERE id=?", "password+passkey", p.sessionId); // the passkey was just used with user verification
     audit(p.username, "passkey.added"); return c.json({ ok: true });
   });
   app.get("/api/auth/passkeys", (c) => c.json(db.prepare("SELECT id,name,created,last_used AS lastUsed FROM passkeys WHERE user_id=? ORDER BY created").all(principalOf(c).userId)));

@@ -54,7 +54,7 @@ export function mountMfaRoutes(d: Deps) {
     const secret = decrypt(kek, ch.data, aad(p.userId)); const v = verifyTotp(secret, b.code, auth.now(), null);
     if (!v.ok) return c.json({ error: "That code is not right" }, 400);
     run("UPDATE users SET totp_secret_enc=?, totp_last_step=? WHERE id=?", encrypt(kek, secret, aad(p.userId)), v.step, p.userId); run("DELETE FROM login_challenges WHERE id=?", ch.id);
-    const codes = storeRecovery(p.userId); audit(p.username, "mfa.totp.enabled");
+    const codes = storeRecovery(p.userId); if (p.sessionId) run("UPDATE sessions SET method=? WHERE id=?", "password+totp", p.sessionId); audit(p.username, "mfa.totp.enabled");
     return c.json({ ok: true, recoveryCodes: codes });
   });
   app.delete("/api/auth/totp", (c) => {

@@ -20,6 +20,7 @@ import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMe
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
+import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeSecurityPolicy } from "./policy.ts";
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { appendAudit } from "./auditlog.ts";
@@ -72,7 +73,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   };
 
   // ---------- auth (users, sessions, API tokens: see auth.ts) ----------
-  const auth = createAuth({ db, secureCookies, trustProxy, now: clock, ipSalt: () => ipSalt() });
+  const auth = createAuth({ db, secureCookies, trustProxy, now: clock, policy: () => toAuthPolicy(readSecurityPolicy(db)), ipSalt: () => ipSalt() });
   const authMw = auth.middleware;
   const access = createAccess({ db, formSite: (id) => { const f = findForm(id); return f ? (f.siteId ?? null) : undefined; } });
   app.use("/api/*", authMw);
@@ -130,7 +131,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return c.json({ ok: true });
   });
   app.post("/api/auth/logout", (c) => { const p = c.get("principal" as never) as Principal | undefined; if (p) audit(p.username, "auth.logout"); auth.logout(c); return c.json({ ok: true }); });
-  app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, method: p.method, actor: actor(c), ...access.describe(p) }); });
+  app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, method: p.method, actor: actor(c), needsEnrolment: !!p.needsEnrolment, ...access.describe(p) }); });
+  app.get("/api/settings/security", (c) => c.json(readSecurityPolicy(db)));
+  app.put("/api/settings/security", async (c) => {
+    const p = principalOf(c); auth.requireRecentAuth(p); const cur = readSecurityPolicy(db); const next = SecurityPolicy.parse({ ...cur, ...(await c.req.json()) });
+    const problem = policyProblem(db, next); if (problem) return c.json({ error: problem }, 409);
+    writeSecurityPolicy(db, next); const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => next[k] !== cur[k]);
+    audit(p.username, "policy.changed", { keys: changed }); return c.json(next);
+  });
   /** Prove who you are again before a sensitive action (the recent-sign-in window restarts). */
   app.post("/api/auth/reauth", async (c) => {
     const p = principalOf(c); const b = z.object({ password: z.string(), code: z.string().max(20).optional(), recoveryCode: z.string().max(30).optional() }).parse(await c.req.json()); if (!p.sessionId) return c.json({ error: "Sign in with a session to do this" }, 400);

@@ -6,11 +6,11 @@ import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
 import { HttpError } from "./errors.ts";
 import { newId } from "./users.ts";
 
-export type Method = "password" | "password+totp" | "passkey" | "token";
-export interface Principal { userId: string; username: string; role: "owner" | "admin" | "user"; method: Method; sessionId?: string; tokenId?: string; tokenScope?: "full" | "read"; authedAt: number }
+export type Method = "password" | "password+totp" | "password+passkey" | "passkey" | "token";
+export interface Principal { userId: string; username: string; role: "owner" | "admin" | "user"; method: Method; sessionId?: string; tokenId?: string; tokenScope?: "full" | "read"; authedAt: number; needsEnrolment?: boolean }
 export interface ReqInfo { ip: string; ua: string }
-export interface Policy { sessionIdleMs: number; sessionAbsoluteMs: number; lockoutThreshold: number; lockoutMs: number }
-export const DEFAULT_POLICY: Policy = { sessionIdleMs: 12 * 3600_000, sessionAbsoluteMs: 7 * 24 * 3600_000, lockoutThreshold: 5, lockoutMs: 15 * 60_000 };
+export interface Policy { sessionIdleMs: number; sessionAbsoluteMs: number; lockoutThreshold: number; lockoutMs: number; requireMfa: "none" | "admins" | "everyone"; allowPassword: boolean }
+export const DEFAULT_POLICY: Policy = { sessionIdleMs: 12 * 3600_000, sessionAbsoluteMs: 7 * 24 * 3600_000, lockoutThreshold: 5, lockoutMs: 15 * 60_000, requireMfa: "none", allowPassword: true };
 
 /** Who is making the current request, for code that only has the audit helper (set per request by the auth middleware). */
 export const requestContext = new AsyncLocalStorage<{ principal?: Principal; info: ReqInfo }>();
@@ -73,6 +73,11 @@ export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; tru
       if (t - (row.last_seen ?? 0) > 60_000) run("UPDATE sessions SET last_seen=? WHERE id=?", t, row.sid);
       principal = principalOf(row, (row.method as Method) ?? "password", { sessionId: row.sid, authedAt: lastAuth.get(row.sid) ?? row.created ?? t });
     }
+    const pol = policy(); const subject = pol.requireMfa === "everyone" || (pol.requireMfa === "admins" && principal.role !== "user");
+    if (subject && principal.method !== "token" && principal.method !== "passkey" && principal.method !== "password+totp" && principal.method !== "password+passkey") {
+      principal.needsEnrolment = true;
+      if (!/^\/api\/auth\//.test(p) && p !== "/api/health") return c.json({ error: "Set up two-step verification to continue", code: "mfa_enrolment_required" }, 403);
+    }
     c.set("principal" as never, principal as never);
     return requestContext.run({ principal, info }, () => next());
   };
@@ -84,6 +89,7 @@ export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; tru
   /** Check a password. Same result and similar cost for a wrong password, an unknown user and a disabled user. */
   async function startLogin(username: string, password: string, info: ReqInfo): Promise<LoginResult> {
     if (isLocked(username, info.ip)) return { status: "denied", locked: true };
+    if (!policy().allowPassword) { await burn(password); return { status: "denied" }; }
     const u = one("SELECT * FROM users WHERE username=?", username);
     const good = !!u && u.status === "active" && !!u.pw_hash ? await verifyPassword(password, u.pw_hash) : (await burn(password), false);
     if (!good) { noteFailure(username, info.ip); return { status: "denied" }; }
