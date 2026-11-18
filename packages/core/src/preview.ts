@@ -6,7 +6,7 @@ import { buildTheme, type BuildOptions, type Files } from "./engine.ts";
 
 const svg = (c: string, t: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="338"><rect width="100%" height="100%" fill="${c}"/><text x="50%" y="50%" fill="#fff" font-size="28" font-family="sans-serif" text-anchor="middle">${t}</text></svg>`)}`;
 const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#0ea5e9", "#8b5cf6"];
-export interface PreviewData { posts: any[]; site: any; navigation: any[]; secondary_navigation?: any[] }
+export interface PreviewData { posts: any[]; site: any; navigation: any[]; secondary_navigation?: any[]; /** The site's Ghost recommendations (what `{{recommendations}}` lists). */ recommendations?: { id: string; title: string; url: string; favicon: string | null; featured_image: string | null; description: string }[] }
 
 export function sampleData(): PreviewData {
   const author = { name: "Alex Rivera", slug: "alex", url: "/author/alex/", bio: "Writer and editor.", profile_image: svg("#64748b", "AR"), cover_image: svg("#0ea5e9", "Cover"),
@@ -24,7 +24,8 @@ export function sampleData(): PreviewData {
     reading_time: `${i + 2} min read`, primary_author: i % 2 ? author2 : author, authors: i === 1 ? [author2, author] : [i % 2 ? author2 : author], primary_tag: TAGS[i % 3], tags: i === 0 ? [TAGS[0], TAGS[1]] : [TAGS[i % 3]], updated_at: new Date(Date.UTC(2026, 9, 24 - i * 3)).toISOString(), featured: i === 0 || i === 3,
     html: `<p>This is sample content for the preview.</p><h2>A heading</h2><p>More text with a <a href="#">link</a>.</p><pre><code>const x = 1;</code></pre><blockquote>A quote.</blockquote>`,
   }));
-  return { posts, site: { title: "My Publication", description: "Notes and essays", url: "/", logo: null, cover_image: svg("#4f46e5", "Publication cover"), locale: "en" },
+  const recommendations = [{ id: "r1", title: "The Neighbour Gazette", url: "https://gazette.example/", favicon: null, featured_image: null, description: "Local news we trust." }, { id: "r2", title: "Slow Kitchen", url: "https://www.slowkitchen.example/", favicon: null, featured_image: null, description: "Recipes for unhurried weekends." }, { id: "r3", title: "Field Notes Weekly", url: "https://fieldnotes.example/", favicon: null, featured_image: null, description: "" }];
+  return { posts, recommendations, site: { title: "My Publication", description: "Notes and essays", url: "/", recommendations_enabled: true, logo: null, cover_image: svg("#4f46e5", "Publication cover"), locale: "en" },
     navigation: [{ label: "Home", url: "/", slug: "home", current: true }, { label: "Blog", url: "/blog/", slug: "blog" }, { label: "About", url: "/about/", slug: "about" }] };
 }
 
@@ -35,7 +36,7 @@ function fmtDate(iso: string, f: string) {
 }
 
 /** A tiny Ghost-compatible Handlebars environment: only the helpers our generated templates use. */
-function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "") {
+function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "") {
   const hb = Handlebars.create();
   hb.registerHelper("asset", (p: string) => `${assetBase}${p}`);
   hb.registerHelper("ghost_head", () => new hb.SafeString('<meta name="generator" content="Ghost">'));
@@ -84,6 +85,10 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "") {
   hb.registerHelper("img_url", (u: string) => u);
   hb.registerHelper("page_url", (n: number) => `/page/${n}/`);
   // The theme's own partials/pagination.hbs, as Ghost would render it (the helper merges `pagination` into the context).
+  // Ghost's {{recommendations}} (the site's own recommendations, rendered through partials/recommendations.hbs), {{readable_url}} and the one-argument form of {{#match}}.
+  hb.registerHelper("recommendations", function (this: any, o: any) { const n = Math.max(1, Number(o?.hash?.limit) || 5); return new hb.SafeString(recTpl ? hb.compile(recTpl)({ recommendations: (d.recommendations ?? []).slice(0, n) }) : ""); });
+  hb.registerHelper("readable_url", (u: string) => String(u ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""));
+  hb.registerHelper("match", function (this: any, ...args: any[]) { const o = args.pop(); const [a, op, b] = args; const yes = args.length >= 3 ? (op === "!=" ? a != b : a == b) : !!a; return yes ? o.fn(this) : o.inverse ? o.inverse(this) : ""; });
   hb.registerHelper("pagination", function (this: any) { return new hb.SafeString(pagerTpl ? hb.compile(pagerTpl)({ ...this, ...(this.pagination ?? {}) }) : ""); });
   return hb;
 }
@@ -92,7 +97,7 @@ export function renderPage(theme: Theme, page: PageType | `custom-${string}`, op
   const files = opts.files ?? buildTheme(theme, { ...opts, preview: true }).files;
   const sample = sampleData();
   const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
-  const hb = ghostEnv(opts.assetBase ?? "/assets/", d, String(files.get("partials/pagination.hbs") ?? ""));
+  const hb = ghostEnv(opts.assetBase ?? "/assets/", d, String(files.get("partials/pagination.hbs") ?? ""), String(files.get("partials/recommendations.hbs") ?? ""));
   if (theme.menu && !opts.data?.navigation) { // the theme's own menu is what deploy will push, so preview it
     const m = (l: { label: string; url: string; dropdown?: boolean }[]) => flattenMenu(l, theme.menu?.marker).map((n, i) => ({ label: n.label, url: n.url, slug: n.label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
     d.navigation = m(theme.menu.navigation); d.secondary_navigation = m(theme.menu.secondary);

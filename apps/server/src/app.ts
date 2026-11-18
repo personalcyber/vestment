@@ -16,7 +16,7 @@ import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
-import { applyCalendars, applyRecommendations, usesRecommendations, type GhostRecommendation, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -237,8 +237,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const hit = liveCache.get(siteId);
     if (hit && !fresh && now() - hit.at < 60_000) return hit.data;
     const c = conn(siteId);
-    const [p, st] = await Promise.all([ghost.posts(c), ghost.settings(c).catch(() => ({}))]);
-    const data = mapLiveData(c.url, p, st); liveCache.set(siteId, { at: now(), data }); return data;
+    const [p, st, recs] = await Promise.all([ghost.posts(c), ghost.settings(c).catch(() => ({})), ghost.recommendations(c).catch(() => [])]);
+    const data = mapLiveData(c.url, p, st, recs); liveCache.set(siteId, { at: now(), data }); return data;
   };
   app.get("/api/sites/:id/preview-data", async (c) => {
     const d = await liveData(c.req.param("id"), true);
@@ -681,16 +681,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   // ---------- build / preview / export ----------
   const gcal = createCalendarFeed(fetchIcs);
-  // The linked site's Ghost recommendations, kept for ten minutes (a deploy refreshes them), so reading lists can show them.
-  const recCache = new Map<string, { at: number; items?: GhostRecommendation[] }>();
-  const recWarm = async (doc: Theme, siteId: string | null | undefined, force = false): Promise<string[]> => {
-    if (!siteId || !usesRecommendations(doc)) return [];
-    const c = recCache.get(siteId); if (!force && c && Date.now() - c.at < 600_000) return [];
-    try { recCache.set(siteId, { at: Date.now(), items: await ghost.recommendations(conn(siteId)) }); return []; }
-    catch (e) { recCache.set(siteId, { at: Date.now() - 540_000, items: c?.items }); return [`Could not read this site's Ghost recommendations (${(e as Error).message.slice(0, 120)}), so reading lists show only what you typed.`]; }
-  };
-  const warmAll = async (doc: Theme, siteId: string | null | undefined, force = false): Promise<string[]> => [...(await gcal.warm(doc, force).catch(() => [])), ...(await recWarm(doc, siteId, force))];
-  const withCal = (doc: Theme, siteId?: string | null) => applyRecommendations(applyCalendars(doc, gcal.events), siteId ? recCache.get(siteId)?.items : undefined);
+  const withCal = (doc: Theme, _siteId?: string | null) => applyCalendars(doc, gcal.events);
+  const warmAll = async (doc: Theme, _siteId: string | null | undefined, force = false): Promise<string[]> => gcal.warm(doc, force).catch(() => []);
   const build = (doc: Theme, siteId?: string | null) => buildTheme(withCal(doc, siteId), { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {

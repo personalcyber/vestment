@@ -12,7 +12,7 @@ const readingTime = (html: string) => `${Math.max(1, Math.ceil(String(html).repl
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** Map Ghost Admin API responses to the shape our preview renderer expects. */
-export function mapLiveData(base: string, postsRes: any, settingsRes: any): PreviewData {
+export function mapLiveData(base: string, postsRes: any, settingsRes: any, recs: { id?: string; title: string; url: string; excerpt: string; image: string; favicon?: string }[] = []): PreviewData {
   const abs = (u: string) => (u ? (/^https?:\/\//.test(u) ? u : base + u) : u);
   const setting = (k: string) => (settingsRes?.settings ?? []).find((x: any) => x.key === k)?.value;
   const path = (u: string) => { try { return new URL(u, base).pathname; } catch { return "/"; } };
@@ -31,7 +31,8 @@ export function mapLiveData(base: string, postsRes: any, settingsRes: any): Prev
   const mapNav = (items: { label: string; url: string }[]) => items.map((n, i) => ({ label: str(n.label), url: path(str(n.url)), slug: str(n.label).toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
   return {
     posts,
-    site: { title: str(setting("title")) || "Your site", description: str(setting("description")), url: "/", logo: setting("logo") ? abs(str(setting("logo"))) : null, cover_image: setting("cover_image") ? abs(str(setting("cover_image"))) : null, locale: str(setting("locale")) || "en" },
+    recommendations: recs.filter((r) => /^https?:\/\//i.test(r.url) && r.title).map((r, i) => ({ id: str(r.id) || `rec-${i}`, title: r.title, url: r.url, favicon: r.favicon ? str(r.favicon) : null, featured_image: r.image ? str(r.image) : null, description: r.excerpt })),
+    site: { recommendations_enabled: setting("recommendations_enabled") !== false && setting("recommendations_enabled") !== "false", title: str(setting("title")) || "Your site", description: str(setting("description")), url: "/", logo: setting("logo") ? abs(str(setting("logo"))) : null, cover_image: setting("cover_image") ? abs(str(setting("cover_image"))) : null, locale: str(setting("locale")) || "en" },
     navigation: mapNav(nav("navigation")), secondary_navigation: mapNav(nav("secondary_navigation")),
   } as PreviewData;
 }

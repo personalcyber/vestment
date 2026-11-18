@@ -1,3 +1,4 @@
+import { usesRecommendations } from "./recommendations.ts";
 import { PAGE_TEMPLATE, PAGE_TYPES, DEFAULT_STRINGS, isCustomPage, type PageType, type Theme, type Section, type DesignSystem } from "./model.ts";
 import { getDef, defaultsFor } from "./registry.ts";
 import type { RenderCtx } from "./sections/types.ts";
@@ -179,6 +180,8 @@ ${design.footCode}
   files.set("assets/css/screen.css", opts.minify ? minifyCss(cssText, warnings) : cssText);
   // Ghost's {{pagination}} helper renders partials/pagination.hbs when the theme has one: styled Newer / Older buttons with the page number.
   files.set("partials/pagination.hbs", `<div class="gb-pager">{{#if prev}}<a class="gb-pg gb-pg-prev" href="{{page_url prev}}" rel="prev"><span aria-hidden="true">←</span> ${esc(ctx.t("Newer posts"))}</a>{{else}}<span class="gb-pg gb-pg-prev gb-pg-off" aria-hidden="true">←</span>{{/if}}<span class="gb-pg-info">${esc(ctx.t("Page"))} {{page}} ${esc(ctx.t("of"))} {{pages}}</span>{{#if next}}<a class="gb-pg gb-pg-next" href="{{page_url next}}" rel="next">${esc(ctx.t("Older posts"))} <span aria-hidden="true">→</span></a>{{else}}<span class="gb-pg gb-pg-next gb-pg-off" aria-hidden="true">→</span>{{/if}}</div>`);
+  // Ghost's {{recommendations}} helper renders partials/recommendations.hbs when the theme has one (the site's own recommendations, live from Ghost).
+  if (usesRecommendations(theme)) files.set("partials/recommendations.hbs", `{{#if recommendations}}<ul class="gb-rec">{{#each recommendations as |rec|}}<li class="gb-rec-i"><a class="gb-rec-a" href="{{rec.url}}" data-recommendation="{{rec.id}}" target="_blank" rel="noopener">{{#if rec.favicon}}<img class="gb-rec-fav" src="{{rec.favicon}}" alt="" width="32" height="32" loading="lazy">{{/if}}<span class="gb-rec-b"><span class="gb-rec-t">{{rec.title}}</span><span class="gb-rec-u">{{readable_url rec.url}}</span>{{#if rec.description}}<span class="gb-rec-d">{{rec.description}}</span>{{/if}}</span></a></li>{{/each}}</ul>{{/if}}`);
   files.set("assets/js/main.js", opts.minify ? minifyJs(MAIN_JS, warnings) : MAIN_JS);
   // robots.txt (FR-SEO-10): a theme-level file Ghost serves instead of its default.
   if (design.seo.robots.trim()) {

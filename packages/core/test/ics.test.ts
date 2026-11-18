@@ -95,26 +95,3 @@ describe("one Google Calendar for the whole theme (Design → Events calendar)",
     expect(html).toContain('data-gb-hidepast data-gb-max="2"'); expect(html.indexOf("Sooner")).toBeLessThan(html.indexOf("Later")); expect(html).toContain('data-gb-date="2027-04-01"');
   });
 });
-
-
-describe("Ghost recommendations in reading lists", () => {
-  const RECS = [{ title: "Good Blog", url: "https://www.goodblog.example/", excerpt: "  Slow   writing\nabout food. ", image: "" }, { title: "Bad link", url: "javascript:alert(1)", excerpt: "", image: "" }, { title: "Other", url: "https://other.example/x", excerpt: "", image: "" }];
-  const make = (settings: object = {}) => { let t: any = createTheme("R", "r"); for (const type of ["feed-picks-aside", "feed-tabs-aside"]) t = applyCommand(t, { op: "addSection", page: "home", type, settings } as any); return t; };
-  const picks = (t: any, type: string) => t.pages.home.find((x: any) => x.type === type).settings.picks;
-  it("by default the Ghost recommendations replace the sample list, with safe links only", async () => {
-    const { applyRecommendations, usesRecommendations } = await import("../src/index.ts"); const t = make(); expect(usesRecommendations(t)).toBe(true);
-    const out: any = applyRecommendations(t, RECS); expect(picks(out, "feed-picks-aside")).toEqual([{ kind: "Recommended", title: "Good Blog", by: "goodblog.example", note: "Slow writing about food.", url: "https://www.goodblog.example/" }, { kind: "Recommended", title: "Other", by: "other.example", note: "", url: "https://other.example/x" }]);
-    expect(picks(out, "feed-tabs-aside").length).toBe(2);
-  });
-  it("keeps what you typed when the site has none, is not linked, or you choose manual", async () => {
-    const { applyRecommendations, usesRecommendations } = await import("../src/index.ts"); const t = make(); const typed = picks(t, "feed-picks-aside").length;
-    expect(picks(applyRecommendations(t, []) as any, "feed-picks-aside").length).toBe(typed); expect(applyRecommendations(t, undefined)).toBe(t);
-    const man = make({ picksSource: "manual" }); expect(usesRecommendations(man)).toBe(false); expect(picks(applyRecommendations(man, RECS) as any, "feed-picks-aside").length).toBe(typed);
-  });
-  it("both: your list first, then Ghost's without repeating a link, with your own label", async () => {
-    const { applyRecommendations } = await import("../src/index.ts"); let t: any = make({ picksSource: "both", recLabel: "Friend" }); const first = t.pages.home.find((x: any) => x.type === "feed-picks-aside");
-    t = applyCommand(t, { op: "updateSection", id: first.id, settings: { picks: [{ kind: "Book", title: "Mine", by: "", note: "", url: "https://other.example/x" }] } } as any);
-    const out: any = applyRecommendations(t, RECS); expect(picks(out, "feed-picks-aside").map((p: any) => p.title)).toEqual(["Mine", "Good Blog"]); expect(picks(out, "feed-picks-aside")[1].kind).toBe("Friend");
-  });
-  it("shows at most the chosen number", () => { let t: any = createTheme("R", "r"); t = applyCommand(t, { op: "addSection", page: "home", type: "feed-picks-aside", settings: { pickCount: 2, picks: [1, 2, 3, 4].map((n) => ({ kind: "K", title: `T${n}` })) } } as any); const h = String(buildTheme(t, { preview: true }).files.get("home.hbs")); expect(h).toContain("T2"); expect(h).not.toContain("T3"); });
-});
