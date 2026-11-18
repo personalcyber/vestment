@@ -89,13 +89,13 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
           <h2>Themes</h2>
           <div className="row"><input placeholder="Search themes" aria-label="Search themes" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select></div>
           <ul className="list">{shown.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className="themerow">
               <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "♥" : "♡"}</button>
               <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}><span className="dthumb" aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span></button>
-              <button className="link" onClick={() => onOpen(t.id)}>{t.name}</button>
-              <span className="muted">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span>
-              {siteRole(t.siteId) !== "viewer" && <button onClick={async () => { const n = prompt("Rename theme", t.name)?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</button>}
-              {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</li>))}
+              <span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
+              <span className="muted themeta">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
+              <span className="theacts">{siteRole(t.siteId) !== "viewer" && <button onClick={async () => { const n = prompt("Rename theme", t.name)?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</button>}
+              {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</span></li>))}
             {!shown.length && <li className="muted">{themes.length ? "No themes match." : "No themes yet."}</li>}
           </ul>
           <button className="primary" onClick={() => setGallery(true)}>+ New theme</button>
