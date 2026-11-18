@@ -52,13 +52,20 @@ export const header: SectionDef<typeof HeaderSchema> = {
       ? button({ label, url: href, ghost: s.subscribeStyle === "outline", extra: `data-portal="${portal}"` }).replace('class="gb-btn', 'class="gb-signin-btn gb-btn')
       : `<a class="gb-signin" href="${href}" data-portal="${portal}">${esc(label)}</a>`;
     const signin = s.showSignIn ? `{{#if @member}}${signLink("#/portal/account", "account", ctx.t("Account"))}{{else}}${signLink("#/portal/signin", "signin", signLabel)}{{/if}}` : "";
+    // On phones the bar keeps only the logo and the menu button; search, dark mode, sign in and subscribe move into the menu panel (hidden on larger screens).
+    const subLabel = s.subscribeLabel === "Subscribe" ? ctx.t("Subscribe") : s.subscribeLabel;
+    const mSearch = s.showSearch ? `<button class="gb-nav-act" type="button" data-ghost-search>${esc(ctx.t("Search"))}</button>` : "";
+    const mToggle = ctx.design.darkMode === "toggle" ? `<button class="gb-nav-act" type="button" data-gb-theme-toggle>${esc(ctx.t("Toggle dark mode"))}</button>` : "";
+    const mSign = s.showSignIn ? `{{#if @member}}<a class="gb-nav-act" href="#/portal/account" data-portal="account">${esc(ctx.t("Account"))}</a>{{else}}<a class="gb-nav-act" href="#/portal/signin" data-portal="signin">${esc(signLabel)}</a>{{/if}}` : "";
+    const mSub = s.showSubscribe ? `{{#unless @member}}${button({ label: subLabel, url: "#/portal/signup", icon: s.subscribeIcon, pos: s.subscribeIconPos, ghost: s.subscribeStyle === "outline", extra: 'data-portal="signup"' })}{{/unless}}` : "";
+    const mActs = [mSearch, mToggle, mSign, mSub].some(Boolean) ? `<div class="gb-nav-actions">${mSearch}${mToggle}${mSign}${mSub}</div>` : "";
     const ann = s.announcement ? `<div class="gb-announce gb-an-${s.announcementTone}" data-gb-announce="${hash(s.announcement)}"><p class="gb-announce-text">${s.announcementUrl ? `<a href="${url(s.announcementUrl)}">${esc(s.announcement)}</a>` : esc(s.announcement)}</p>${s.announcementDismiss ? `<button type="button" class="gb-announce-x" data-gb-ann-close hidden aria-label="${esc(ctx.t("Close"))}">×</button>` : ""}</div>` : "";
     const cls = ["gb-header", `gb-h-${s.height}`, `gb-hl-${s.layout}`, s.sticky && !s.overlay ? "gb-sticky" : "", `gb-hbg-${s.bg}`, `gb-hbd-${s.border}`, `gb-hsh-${s.shape}`, `gb-hw-${s.contentWidth}`, s.overlay ? "gb-hov" : "", s.lightText ? "gb-hlt" : "", `gb-hma-${s.menuAlign}`, `gb-hms-${s.menuStyle}`, `gb-hmz-${s.menuSize}`, s.menuUppercase ? "gb-hmu" : "", `gb-hsb-${s.subscribeStyle}`, s.tagline ? "gb-htag" : ""].filter(Boolean).join(" ");
     // The announcement normally sits above the header (and scrolls away); when the header overlays the page it travels with it.
     return `${s.overlay ? "" : ann}<header class="${cls}" ${ctx.preview ? 'data-gb-id="header" data-gb-type="header"' : ""}>${s.overlay ? ann : ""}
 <div class="gb-header-inner"><a class="gb-brand" href="{{@site.url}}">${logo}${s.tagline ? `{{#if @site.description}}<span class="gb-brand-tag">{{@site.description}}</span>{{/if}}` : ""}</a>
 <button class="gb-menu-btn" type="button" aria-expanded="false" aria-controls="gb-nav" data-gb-menu>☰<span class="gb-sr">Menu</span></button>
-<nav id="gb-nav" class="gb-nav" aria-label="Main">{{navigation}}</nav>
+<nav id="gb-nav" class="gb-nav" aria-label="Main">{{navigation}}${mActs}</nav>
 <div class="gb-actions">${search}${toggle}${signin}${sub}</div></div></header>`;
   },
   css: `.gb-header{background:var(--gb-bg);border-bottom:1px solid var(--gb-line);z-index:20}.gb-sticky{position:sticky;top:0}
@@ -74,7 +81,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
 .gb-nav .gb-sub{display:none;position:absolute;top:100%;inset-inline-start:0;flex-direction:column;gap:.1rem;min-width:11rem;margin-top:.4rem;padding:.4rem;background:var(--gb-bg);border:1px solid var(--gb-line);border-radius:var(--gb-radius);box-shadow:var(--gb-shadow);z-index:30}
 .gb-nav .gb-sub a{display:block;padding:.4rem .6rem;border-radius:calc(var(--gb-radius)/2)}.gb-nav .gb-sub a:hover{background:var(--gb-surface)}.gb-has-sub.open>.gb-sub{display:flex}.gb-has-sub.open>.gb-sub-btn span:first-child{display:inline-block;transform:rotate(180deg)}
 @media(hover:hover) and (min-width:961px){.gb-has-sub:hover>.gb-sub,.gb-has-sub:focus-within>.gb-sub{display:flex}.gb-nohover .gb-has-sub>.gb-sub{display:none}}
-.gb-nav a{color:var(--gb-text);text-decoration:none}.gb-nav a:hover,.gb-nav .nav-current a{color:var(--gb-link)}
+.gb-nav a:not(.gb-btn){color:var(--gb-text);text-decoration:none}.gb-nav a:not(.gb-btn):hover,.gb-nav .nav-current a{color:var(--gb-link)}.gb-nav .gb-btn{text-decoration:none}
 .gb-actions{display:flex;flex:none;gap:.5rem;align-items:center}.gb-menu-btn{display:none;margin-inline-start:auto}
 .gb-icon-btn,.gb-menu-btn{background:none;border:0;color:var(--gb-text);font-size:1.2rem;cursor:pointer;padding:.4rem;min-width:36px;min-height:36px;border-radius:var(--gb-radius)}
 @media(max-width:960px){.gb-header-inner{gap:.5rem;padding-inline:.75rem}.gb-brand{flex:1}.gb-menu-btn{display:block;margin-inline-start:0;order:3}.gb-actions{order:2}.gb-actions .gb-btn{padding:.3rem .7rem;font-size:.85rem;white-space:nowrap}.gb-nav{display:none;position:absolute;top:100%;inset-inline:0;background:var(--gb-bg);border-bottom:1px solid var(--gb-line);padding:1rem 1.25rem;margin:0}
@@ -101,7 +108,8 @@ export const header: SectionDef<typeof HeaderSchema> = {
 .gb-announce-x{position:absolute;inset-inline-end:.5rem;inset-block-start:50%;transform:translateY(-50%);width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:inherit;font-size:1.3rem;line-height:1;cursor:pointer}.gb-announce-x:hover{background:color-mix(in srgb,currentColor 18%,transparent)}.gb-announce-x[hidden]{display:none}
 .gb-hov .gb-announce{position:relative}
 @media(max-width:960px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}}
-@media(max-width:720px){.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin,.gb-signin-btn{display:none}}`,
+.gb-nav-actions{display:none}
+@media(max-width:720px){.gb-hsh-floating{width:calc(100% - 1rem)}.gb-actions{display:none}.gb-nav-actions{display:flex;flex-direction:column;align-items:stretch;gap:.5rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--gb-line)}.gb-nav-act{display:flex;align-items:center;width:100%;padding:.55rem 0;border:0;background:none;color:var(--gb-text);font:inherit;text-align:start;text-decoration:none;cursor:pointer;min-height:44px}.gb-nav-act:hover{color:var(--gb-link)}.gb-nav-actions .gb-btn{justify-content:center;text-align:center;width:100%}}`,
 };
 
 const SOCIALS = ["twitter", "facebook", "instagram", "youtube", "linkedin", "github", "mastodon", "tiktok", "twitch", "dribbble", "email", "website"] as const;
