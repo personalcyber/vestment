@@ -78,11 +78,21 @@ export const DesignSystem = z.object({
 });
 export type DesignSystem = z.infer<typeof DesignSystem>;
 
-export const Section = z.object({
+/** Section types renamed to match Ghost's own wording ("tags", not "topics"). Saved themes and API calls that still use the old ids keep working. */
+export const LEGACY_TYPES: Record<string, string> = { topics: "tags", "topic-spotlight": "tag-spotlight" };
+const migrateSection = (v: unknown): unknown => {
+  if (!v || typeof v !== "object") return v; const s = v as { type?: unknown; settings?: any };
+  let out: any = s;
+  if (typeof s.type === "string" && LEGACY_TYPES[s.type]) out = { ...out, type: LEGACY_TYPES[s.type] };
+  if (out.type === "post-sidebar" && Array.isArray(out.settings?.widgets) && out.settings.widgets.some((w: any) => w?.type === "topics"))
+    out = { ...out, settings: { ...out.settings, widgets: out.settings.widgets.map((w: any) => (w?.type === "topics" ? { ...w, type: "tags" } : w)) } };
+  return out;
+};
+export const Section = z.preprocess(migrateSection, z.object({
   id: z.string().min(1),
   type: z.string().min(1),
   settings: z.record(z.unknown()),
-});
+}));
 export type Section = z.infer<typeof Section>;
 
 /** `dropdown` puts the link in a dropdown under the link above it. Ghost menus are flat, so it is stored as a "- " label prefix (see flattenMenu). */

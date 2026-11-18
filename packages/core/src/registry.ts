@@ -1,3 +1,4 @@
+import { LEGACY_TYPES } from "./model.ts";
 import type { SectionDef } from "./sections/types.ts";
 import { header, footer } from "./sections/chrome.ts";
 import { hero, features, pricing, faq, cta } from "./sections/marketing.ts";
@@ -27,7 +28,7 @@ import { postFeed, postHeader, postContent, archiveHeader, notFound } from "./se
 const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, testimonials, stats, logos, steps, newsletter, gallery, split, team, timeline, video, comparison, text, spacer, banner, form, contact, waitlist, postFeed, postHeader, postContent, postSidebar, archiveHeader, notFound, ...EXTRA_SECTIONS, ...EXTRA2_SECTIONS, ...EVENT_SECTIONS, ...COMMUNITY_SECTIONS, ...INFO_SECTIONS, ...EXTRA3_SECTIONS, ...COMMERCE_SECTIONS, ...PORTFOLIO_SECTIONS, ...DOCS_SECTIONS, ...MORE2_SECTIONS, ...INTERACTIVE_SECTIONS, ...POST_EXTRA_SECTIONS, ...BLOG_EXTRA_SECTIONS, ...MORE_EXTRA_SECTIONS, ...MORE_EXTRA2_SECTIONS, ...HOME_FX_SECTIONS];
 export const registry = new Map<string, SectionDef<any>>(ALL.map((d) => [d.type, d]));
 export function getDef(type: string): SectionDef<any> {
-  const d = registry.get(type);
+  const d = registry.get(LEGACY_TYPES[type] ?? type);
   if (!d) throw new Error(`Unknown section type "${type}"`);
   return d;
 }

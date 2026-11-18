@@ -15,8 +15,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     // ---------------- sidebar layout
     let p = await open("sb-tall"); const art = await box(p, ".gb-post-layout article"), side = await box(p, ".gb-sidebar");
     assert(side.x > art.x + art.w && Math.abs(side.w - 304) <= 4, `desktop: article on the left, a 19rem sidebar on the right (${side.w}px wide)`);
-    for (const w of ["about", "toc", "recent", "topics", "subscribe", "share"]) assert((await p.locator(`.gb-widget-${w}`).count()) === 1, `widget: ${w}`);
-    assert((await p.locator(".gb-widget-recent li").count()) >= 3 && (await p.locator(".gb-tagcloud a").count()) >= 1, "recent posts and topics are filled from the site's data");
+    for (const w of ["about", "toc", "recent", "tags", "subscribe", "share"]) assert((await p.locator(`.gb-widget-${w}`).count()) === 1, `widget: ${w}`);
+    assert((await p.locator(".gb-widget-recent li").count()) >= 3 && (await p.locator(".gb-tagcloud a").count()) >= 1, "recent posts and tags are filled from the site's data");
     assert((await p.locator(".gb-form-stack input").evaluate((e) => getComputedStyle(e).borderTopWidth)) === "1px" && (await p.locator(".gb-ok").evaluate((e) => getComputedStyle(e).display)) === "none", "the subscribe box is styled (even without a Newsletter section)");
     // a sidebar taller than the screen must NOT be pinned (or its lower widgets would be unreachable)
     assert(await p.locator(".gb-sidebar").evaluate((e) => e.classList.contains("gb-unstick") && getComputedStyle(e).position === "static"), "a sidebar taller than the screen scrolls with the page instead of being pinned");

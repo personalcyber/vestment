@@ -4,7 +4,7 @@ import { wrap, F } from "./helpers.ts";
 import { esc } from "../util.ts";
 import { head, lvl, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, tagPill } from "./kit.ts";
 
-// More ways to show a publication's posts and the people and topics behind them. Ghost fills them from the site, so they stay current.
+// More ways to show a publication's posts and the people and tags behind them. Ghost fills them from the site, so they stay current.
 export const get = (limit: number, s: { featuredOnly?: boolean; tag?: string; author?: string }, inner: string, order = "") => { const f = postFilter(s); return `{{#get "posts" limit="${limit}"${f ? ` filter="${f}"` : ""}${order ? ` order="${order}"` : ""} include="authors,tags"}}${inner}{{/get}}`; };
 export const dateMeta = `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>`;
 export const alt = `alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}"`;
@@ -70,18 +70,18 @@ export const authorSpotlight: SectionDef<typeof AuthorSpotSchema> = {
 @media(max-width:640px){.gb-as{grid-template-columns:1fr;text-align:center}.gb-as-img{margin-inline:auto}.gb-as-facts,.gb-as-posts li{justify-content:center}}`,
 };
 
-// ---- Topic spotlight ----
-const TopicSpotSchema = Common.extend({
+// ---- Tag spotlight ----
+const TagSpotSchema = Common.extend({
   tag: z.string().regex(/^[a-z0-9-]*$/, "the tag's slug").default("").describe("The tag's slug (the last part of its address). Empty shows the tag with the most posts."),
-  eyebrow: z.string().default("Topic"), posts: z.number().int().min(0).max(6).default(3), buttonLabel: z.string().default("See everything"),
+  eyebrow: z.string().default("Tag"), posts: z.number().int().min(0).max(6).default(3), buttonLabel: z.string().default("See everything"),
 });
-export const topicSpotlight: SectionDef<typeof TopicSpotSchema> = {
-  type: "topic-spotlight", label: "Topic spotlight", category: "Blog", pages: ["*"], schema: TopicSpotSchema,
+export const tagSpotlight: SectionDef<typeof TagSpotSchema> = {
+  type: "tag-spotlight", label: "Tag spotlight", category: "Blog", pages: ["*"], schema: TagSpotSchema,
   render(s, ctx, id) {
     const posts = s.posts ? `{{#get "posts" limit="${s.posts}" filter="tag:{{slug}}"}}<ul class="gb-ts-posts">{{#foreach posts}}<li><a href="{{url}}">{{#if feature_image}}<img ${responsiveSrc("feature_image", "(min-width:900px) 20vw, 50vw", "m")} alt="" width="320" height="200" loading="lazy">{{/if}}<span>{{title}}</span></a></li>{{/foreach}}</ul>{{/get}}` : "";
     const body = `<div class="gb-ts"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}><div class="gb-ts-head">{{#if feature_image}}<img class="gb-ts-ico" src="{{feature_image}}" alt="" width="56" height="56" loading="lazy">{{/if}}<div>${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h2 class="gb-ts-name">{{name}}</h2>{{#if description}}<p class="gb-ts-desc">{{description}}</p>{{/if}}</div><a class="gb-btn" href="{{url}}">${esc(s.buttonLabel)}</a></div>${posts}</div>`;
     const q = s.tag ? `filter="slug:${s.tag}" limit="1"` : `order="count.posts desc" limit="1"`;
-    return wrap("topic-spotlight", s, ctx, `{{#get "tags" ${q}}}{{#foreach tags}}${body}{{/foreach}}{{/get}}`, id);
+    return wrap("tag-spotlight", s, ctx, `{{#get "tags" ${q}}}{{#foreach tags}}${body}{{/foreach}}{{/get}}`, id);
   },
   css: `.gb-ts{padding:1.5rem;border-radius:var(--gb-radius);border:1px solid color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 45%,transparent);background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 9%,transparent)}.gb-ts-head{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem}.gb-ts-head>div{flex:1 1 16rem;min-width:0}.gb-ts-ico{width:56px;height:56px;border-radius:50%;object-fit:cover}.gb-ts-name{margin:0}.gb-ts-desc{margin:.25rem 0 0;color:var(--gb-muted)}
 .gb-ts-posts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem}.gb-ts-posts a{display:flex;flex-direction:column;gap:.5rem;color:var(--gb-text);text-decoration:none;font-weight:600}.gb-ts-posts a:hover{color:var(--gb-link)}.gb-ts-posts img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:calc(var(--gb-radius)/1.5)}`,
@@ -175,4 +175,4 @@ export const barChart: SectionDef<typeof BarSchema> = {
 @media(max-width:560px){.gb-bc-row{grid-template-columns:1fr auto}.gb-bc-bar{grid-column:1/-1;grid-row:2}}`,
 };
 
-export const BLOG_EXTRA_SECTIONS = [postList, editorialGrid, authorSpotlight, topicSpotlight, headlineTicker, postStrip, imageCompare, prosCons, barChart];
+export const BLOG_EXTRA_SECTIONS = [postList, editorialGrid, authorSpotlight, tagSpotlight, headlineTicker, postStrip, imageCompare, prosCons, barChart];

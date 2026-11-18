@@ -24,6 +24,6 @@ const serve = (pg, page, css) => pg.route("**/*", (r) => { const u = new URL(r.r
     await pg.screenshot({ path: `/tmp/claude-0/m15-${name}.png`, fullPage: true });
   }
   const pg = await (await b.newContext({ viewport: { width: 800, height: 700 } })).newPage(); await serve(pg, "err.html", "screen-err.css"); await pg.goto("http://x.test/");
-  ok(await pg.locator(".gb-eh").count() === 1 && (await pg.locator(".gb-eh-tags li").count()) >= 1, "error-help renders with topics");
+  ok(await pg.locator(".gb-eh").count() === 1 && (await pg.locator(".gb-eh-tags li").count()) >= 1, "error-help renders with tags");
   await b.close(); console.log(fails.length ? "E2E-M15 FAIL " + fails.join("; ") : "E2E-M15 PASS"); process.exit(fails.length ? 1 : 0);
 })();

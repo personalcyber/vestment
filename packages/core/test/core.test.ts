@@ -262,11 +262,11 @@ describe("post sidebar", () => {
     return applyCommand(applyCommand(b, { op: "removeSection", page: "post", id: pc.id }), { op: "addSection", page: "post", type: "post-sidebar", settings });
   };
   it("renders the article and a labelled sidebar inside the post context, with every widget type", () => {
-    const t = withSidebar({ widgets: [{ type: "about" }, { type: "recent", title: "Recent" }, { type: "topics", title: "Topics" }, { type: "subscribe", title: "Join", text: "Weekly", label: "Go" }, { type: "share", title: "Share" }, { type: "toc" }, { type: "note", text: "A <b>note</b>" }, { type: "button", label: "Buy", url: "javascript:alert(1)" }] });
+    const t = withSidebar({ widgets: [{ type: "about" }, { type: "recent", title: "Recent" }, { type: "tags", title: "Tags" }, { type: "subscribe", title: "Join", text: "Weekly", label: "Go" }, { type: "share", title: "Share" }, { type: "toc" }, { type: "note", text: "A <b>note</b>" }, { type: "button", label: "Buy", url: "javascript:alert(1)" }] });
     const post = buildTheme(t).files.get("post.hbs") as string;
     expect(post).toContain("{{#post}}"); expect(post).toMatch(/<aside class="gb-sidebar" aria-label="Sidebar">/); expect(post).toContain("{{content}}");
-    for (const w of ["about", "recent", "topics", "subscribe", "share", "toc", "note", "button"]) expect(post, w).toContain(`gb-widget-${w}`);
-    expect(post).toContain('{{#get "posts" limit="5" filter="id:-{{id}}"}}'); expect(post).toContain('{{#get "tags" limit="12" order="count.posts desc"}}'); expect(post).toContain("data-members-form"); expect(post).toContain("{{@site.title}}");
+    for (const w of ["about", "recent", "tags", "subscribe", "share", "toc", "note", "button"]) expect(post, w).toContain(`gb-widget-${w}`);
+    expect(post).toContain('{{#get "posts" limit="5" filter="id:-{{id}}"}}'); expect(post).toContain('{{#get "tags" limit="12" include="count.posts" order="count.posts desc"}}'); expect(post).toContain("data-members-form"); expect(post).toContain("{{@site.title}}");
     for (const n of ["X", "LinkedIn", "Facebook", "Threads", "Bluesky", "Reddit"]) expect(post, n).toContain(`>${n}</a>`);
     expect(post).toContain("A &lt;b&gt;note&lt;/b&gt;"); expect(post).not.toContain("<b>note</b>"); expect(post).toContain('href="#"'); expect(post).not.toContain("javascript:"); // hostile text/URLs neutralised
     expect(post.match(/<h2 class="gb-w-title">/g)!.length).toBe(4); // only widgets given a title get a heading; the TOC uses its own summary
@@ -283,7 +283,7 @@ describe("post sidebar", () => {
     expect(css).toContain(".gb-sticky-side .gb-sidebar{position:sticky;top:5.5rem}"); expect(css).toContain(".gb-unstick{position:static}"); expect(css).not.toMatch(/gb-sidebar\{[^}]*max-height/); // never clip a tall sidebar behind an invisible scrollbar expect(css).toMatch(/@media\(max-width:900px\)\{\.gb-post-layout,\.gb-side-left\{grid-template-columns:minmax\(0,1fr\)/); expect(css).toContain(".gb-side-hide-phone .gb-sidebar{display:none}");
     const html = renderPage(t, "post"); expect(html).not.toMatch(/\{\{/); expect(html).toContain("Recent posts"); expect(html).toContain("Welcome to the new site"); expect(html).toContain("My Publication"); expect(html).toContain("Updates"); // sample recent posts, site name, topics
     expect(html).toContain("gb-post-layout");
-    const tag = renderPage(withSidebar({ widgets: [{ type: "topics", title: "Topics" }] }), "post"); expect(tag).toContain('class="gb-tagcloud"'); expect(tag).toContain("/tag/updates/");
+    const tag = renderPage(withSidebar({ widgets: [{ type: "tags", title: "Tags" }] }), "post"); expect(tag).toContain('class="gb-tagcloud"'); expect(tag).toContain("/tag/updates/");
   });
   it("is used by the Blog and Magazine starters", () => {
     for (const id of ["blog", "magazine"]) { const t = createFromTemplate(id, "T", "t"); expect(t.pages.post.map((s) => s.type), id).toEqual(["post-header", "post-sidebar"]); }
