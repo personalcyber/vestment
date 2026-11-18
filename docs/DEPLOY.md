@@ -79,3 +79,11 @@ npm test                      # unit and API tests
 node scripts/sweep.cjs        # every section x phone/tablet/desktop x light/dark: overflow, contrast, tap targets
 node scripts/e2e-m5.cjs       # browser tests (see the README for the full list)
 ```
+
+## Accounts, sign-in and audit log
+
+- **Accounts:** the first person to open the editor creates the owner. Owners and admins invite others from **Admin → Users** (a one-time link; there is no email service). Each user gets viewer, editor or manager on each site.
+- **Passkeys need HTTPS** (or `localhost`) and a domain name, not an IP address. Put a TLS proxy in front and set `GHOSTBUILDER_PUBLIC_URL`. Override with `GHOSTBUILDER_RP_ID` and `GHOSTBUILDER_ORIGIN` if the proxy changes the host. On a plain-http LAN address the passkey option explains why it is unavailable; passwords and authenticator-app codes still work.
+- **`GHOSTBUILDER_AUDIT_STDOUT=1`** prints one JSON line per audit event for a log shipper.
+- **Locked out?** Run `npx tsx apps/server/src/main.ts --reset-owner <username>` on the server. It clears that owner's password, app code and passkeys and prints a one-time link.
+- **Back up** `ghostbuilder.db` (it now holds users, passkeys, grants, tokens and the chained audit log) and `kek.key`.

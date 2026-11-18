@@ -60,6 +60,9 @@ export const ROUTE_RULES: Rule[] = [
   R("ANY", /^\/api\/audit(\/.*)?$/, "none", "admin.audit"),
 ];
 
+/** The rule that decides a request, or undefined when none does (the middleware then refuses it). Exported so a test can prove every route has one. */
+export const ruleFor = (method: string, path: string): Rule | undefined => { const write = !['GET', 'HEAD', 'OPTIONS'].includes(method); return ROUTE_RULES.find((r) => (r.m === "ANY" || (r.m === "GET") === !write) && r.re.test(path)); };
+
 export function createAccess(deps: { db: DatabaseSync; formSite: (formId: string) => string | null | undefined; onDenied?: (p: Principal, info: { method: string; path: string; status: number; perm: string }) => void }) {
   const { db } = deps; const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as any | undefined;
   const isAdmin = (p: Principal) => p.role === "owner" || p.role === "admin";

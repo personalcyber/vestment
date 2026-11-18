@@ -20,7 +20,7 @@ npx tsx scripts/css-collisions.ts       # CSS classes defined by more than one s
 
 Browser scripts (`scripts/e2e-*.cjs`) need Playwright, which is **not** a repo dependency: run with `NODE_PATH=/opt/node-tools/node_modules node scripts/<name>.cjs`. Two kinds:
 - **Fresh-server** scripts (`e2e`, `m1`, `m1b`, `m2`, `m2b`, `m3`, `m4`, `m9`, `m16`, `m18`, `m25`, `m26`, `m28`, `m29`, `m30`, `m33`, `m34`) expect an empty server already running on :4747 and create the owner account themselves. Start one per script: `rm -rf /tmp/x; GHOSTBUILDER_DATA=/tmp/x PORT=4747 npx tsx apps/server/src/main.ts &`, run the script, kill it.
-- **Self-contained** scripts (`m5`–`m8`, `m10`–`m15`, `m17`, `m19`–`m24`, `m27`, `m31`, `m32`, `m35`, `m36`, `m37`, `m38`, `m39`) spawn their own server/mocks or render generated theme output directly.
+- **Self-contained** scripts (`m5`–`m8`, `m10`–`m15`, `m17`, `m19`–`m24`, `m27`, `m31`, `m32`, `m35`, `m36`, `m37`, `m38`, `m39`, `m40`, `m41`) spawn their own server/mocks or render generated theme output directly.
 Run them from the repo root. Rebuild the web app (`npm run build:web`) before UI scripts. To run a script in another engine: `GB_BROWSER=webkit|firefox NODE_OPTIONS="-r ./scripts/pw-browser.cjs" NODE_PATH=… node scripts/<name>.cjs` (`sweep.cjs` takes `GB_SWEEP_DIR` for its fixtures: `npx tsx scripts/fixtures-sweep.ts <dir>`).
 
 ## Architecture
@@ -54,3 +54,4 @@ Rules that bite when adding or changing sections:
 - Tests build real theme output and assert on it; browser scripts use generated fixtures (`scripts/fixtures-*.ts`) rather than mocks of the engine.
 - Env vars are listed in `docs/DEPLOY.md` (`GHOSTBUILDER_PUBLIC_URL` is required for forms/RSVP/404 reports to work on deployed themes).
 - Commit trailers used in this repo: `Co-Authored-By` and `Claude-Session`; develop on the branch given by the environment and push it directly.
+- Accounts: `auth.ts` (principals, sessions), `access.ts` (`ROUTE_RULES` decides every `/api` route; add one for any new route, a test enforces it), `userRoutes.ts`, `mfaRoutes.ts`, `passkeyRoutes.ts`, `tokenRoutes.ts`, `auditlog.ts` (hash chain). `e2e-m40` needs `http://localhost:4747`.

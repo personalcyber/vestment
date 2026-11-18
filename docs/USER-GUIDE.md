@@ -259,3 +259,7 @@ On the dashboard, each connected site has **SEO audit** and **Speed test**.
 
 - **Checks you can run:** `npm test` (unit, API and Ghost-validator tests); `node scripts/sweep.cjs` (every section on phone, tablet and desktop in light and dark, for overflow, contrast and tap targets); the browser scripts in `scripts/` (listed in the README).
 - **Regenerating these screenshots:** `NODE_PATH=<playwright location> node scripts/docs-screenshots.cjs` starts its own server with stand-in Ghost, PageSpeed and model servers and rewrites `docs/img`.
+
+## People, roles and security
+
+**Roles.** Instance roles: *owner* (everything), *admin* (all sites and users, not owners), *user* (only granted sites). Per-site roles: *viewer* reads; *editor* also edits themes and sees form entries; *manager* also deploys, replaces the live theme and changes the site. Under **Admin** you can invite people, set site access, set the security policy (require an authenticator app or passkey, session length, lockout, audit retention) and read the audit log (filter, verify the chain, export). **Security** (top right) holds your own authenticator app, recovery codes, passkeys, sessions, API tokens and recent activity. API tokens act as their owner and can be read-only.
