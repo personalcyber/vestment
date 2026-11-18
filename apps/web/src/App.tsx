@@ -103,21 +103,26 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
         </section>
         <section className="card">
           <h2>Ghost sites</h2>
-          <ul className="list">{sites.map((s) => (
-            <li key={s.id} className="siterow"><span className="sitename"><b>{s.name}</b><span className="muted small">{s.ghostUrl}</span></span><span className="sitebtns">
-              {siteRole(s.id) === "manager" && <><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button>{sites.length > 1 && <button onClick={() => setCopySite(s)}>Copy content in…</button>}</>}
-              {siteRole(s.id) !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
-              {siteRole(s.id) === "manager" && <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button>}</span></li>))}
+          <ul className="sitelist">{sites.map((s) => { const role = siteRole(s.id); const mine = themes.filter((t) => t.siteId === s.id); const live = themes.find((t) => t.liveOn.some((x) => x.id === s.id)); let host = s.ghostUrl; try { host = new URL(s.ghostUrl).host; } catch { /* keep as typed */ }
+            return (
+            <li key={s.id} className="sitecard">
+              <div className="sitehead"><b className="sitetitle" title={s.name}>{s.name}</b>{role && <span className={`rolebadge ${role}`}>{role}</span>}</div>
+              <a className="siteurl small" href={s.ghostUrl} target="_blank" rel="noreferrer noopener" title={s.ghostUrl}>{host}</a>
+              <p className="muted small sitefacts">{mine.length} theme{mine.length === 1 ? "" : "s"}{live ? <> · live: <b className="live">{live.name}</b></> : " · nothing deployed from here"}</p>
+              <div className="siteacts">
+                {role !== "viewer" && <span className="actgroup" role="group" aria-label={`Check ${s.name}`}><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></span>}
+                {role === "manager" && <span className="actgroup" role="group" aria-label={`Manage ${s.name}`}><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button>{sites.length > 1 && <button onClick={() => setCopySite(s)}>Copy content in…</button>}<button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button></span>}
+              </div></li>); })}
             {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
           </ul>
-          {canCreateSite && <form onSubmit={addSite} className="stack">
+          {canCreateSite && <details className="connect" open={!sites.length}><summary>+ Connect a site</summary><form onSubmit={addSite} className="stack">
             <input placeholder="Name" value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} required />
             <input placeholder="https://your-site.ghost.io" value={site.ghostUrl} onChange={(e) => setSite({ ...site, ghostUrl: e.target.value })} required />
             <input placeholder="Admin API key (id:secret)" type="password" autoComplete="off" value={site.adminKey} onChange={(e) => setSite({ ...site, adminKey: e.target.value })} required />
             <input placeholder="Staff token (optional)" type="password" autoComplete="off" value={site.staffToken} onChange={(e) => setSite({ ...site, staffToken: e.target.value })} />
             <button className="primary">Connect site</button>
             <p className="muted small">Keys are encrypted at rest and never shown again.</p>
-          </form>}
+          </form></details>}
         </section>
       </div>
       {gallery && <TemplateGallery templates={templates} sites={sites} onClose={() => setGallery(false)} onCreate={createTheme} />}

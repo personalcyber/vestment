@@ -150,3 +150,10 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 
 .imeta .clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 label.inline{display:flex;flex-direction:row;align-items:center;gap:.4rem}label.inline input{width:auto}
+.sitelist{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.7rem}
+.sitecard{border:1px solid var(--line);border-radius:8px;padding:.75rem .85rem;display:grid;gap:.2rem;min-width:0}
+.sitehead{display:flex;align-items:center;gap:.5rem;min-width:0}.sitetitle{font-size:1rem;overflow-wrap:anywhere;min-width:0}
+.rolebadge{flex:none;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;padding:.05rem .4rem;border:1px solid var(--line);border-radius:999px;color:var(--muted)}.rolebadge.manager{color:var(--brand);border-color:currentColor}
+.siteurl{color:var(--muted);overflow-wrap:anywhere;text-decoration:none}.siteurl:hover{text-decoration:underline;color:var(--brand)}.sitefacts{margin:.1rem 0 .2rem}
+.siteacts{display:flex;flex-direction:column;gap:.4rem;margin-top:.3rem}.actgroup{display:flex;flex-wrap:wrap;gap:.35rem}.siteacts button{padding:.25rem .6rem;font-size:.85rem}
+details.connect{border-top:1px solid var(--line);padding-top:.7rem}details.connect>summary{cursor:pointer;font-weight:600;color:var(--brand);list-style:none}details.connect>summary::-webkit-details-marker{display:none}details.connect[open]>summary{margin-bottom:.4rem}
