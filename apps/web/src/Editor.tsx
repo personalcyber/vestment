@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
@@ -579,6 +580,25 @@ function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo;
   return <label>{label}{long ? <textarea rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} /> : <input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft)} />}</label>;
 }
 
+/** A drop-down of system fonts, Ghost's own fonts and any uploaded ones, with "Custom…" for a hand-written font list. */
+function FontSelect({ label, role, value, uploads, onPick }: { label: string; role: "heading" | "body"; value: string; uploads: { family: string }[]; onPick: (v: string) => void }) {
+  const ups = [...new Set(uploads.map((u) => u.family))].map((f) => ({ label: f, value: uploadedStack(f) }));
+  const ghost = ghostFonts(role);
+  const known = [...SYSTEM_FONTS, ...ghost, ...ups].some((o) => o.value === value);
+  const [custom, setCustom] = useState(!known);
+  const sel = custom || !known ? "__custom" : value;
+  return <div className="fontsel">
+    <label>{label}<select value={sel} onChange={(e) => { if (e.target.value === "__custom") setCustom(true); else { setCustom(false); onPick(e.target.value); } }}>
+      <optgroup label="System fonts">{SYSTEM_FONTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
+      <optgroup label="Ghost fonts (set on Ghost when you deploy)">{ghost.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
+      {ups.length > 0 && <optgroup label="Uploaded fonts">{ups.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>}
+      <option value="__custom">Custom…</option>
+    </select></label>
+    {sel === "__custom" && <label className="small">Font list<input defaultValue={value} placeholder='"My Font", Georgia, serif' onBlur={(e) => { if (e.target.value.trim()) onPick(e.target.value.trim()); }} /></label>}
+    <p className="small muted fontprev" style={{ fontFamily: value, margin: ".1rem 0 .4rem" }}>The quick brown fox jumps over the lazy dog</p>
+  </div>;
+}
+
 function FontUploads({ design, onChange }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void }) {
   const fonts: { family: string; file: string; weight: number; style: string }[] = design.fonts ?? [];
   const [err, setErr] = useState("");
@@ -629,10 +649,10 @@ function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<
         <label>Corner radius ({design.radius}px)<input type="range" min={0} max={32} value={design.radius} onChange={(e) => onChange({ radius: Number(e.target.value) })} /></label>
         {seg("spacing", "Spacing", ["compact", "normal", "relaxed"])}{seg("shadow", "Shadow", ["none", "soft", "strong"])}{seg("cardImage", "Card image", ["top", "left", "right", "cover"])}</details>
       <details><summary>Fonts</summary>
-        <label>Heading<input defaultValue={design.fontHeading} onBlur={(e) => onChange({ fontHeading: e.target.value })} /></label>
-        <label>Body<input defaultValue={design.fontBody} onBlur={(e) => onChange({ fontBody: e.target.value })} /></label>
+        <FontSelect label="Heading" role="heading" value={design.fontHeading} uploads={design.fonts ?? []} onPick={(v) => onChange({ fontHeading: v })} />
+        <FontSelect label="Body" role="body" value={design.fontBody} uploads={design.fonts ?? []} onPick={(v) => onChange({ fontBody: v })} />
         <FontUploads design={design} onChange={onChange} />
-        <p className="hint">Ghost Admin's own font pickers (Design → Brand) override these when the site owner chooses a font there.</p></details>
+        <p className="hint">Ghost fonts are saved to the site's Typography settings when you deploy, and Ghost loads them for visitors (the editor preview shows a similar fallback). System fonts need nothing. A font chosen in Ghost Admin (Design → Typography) overrides these.</p></details>
       <details><summary>SEO</summary>
         <AltText themeId={themeId} onRefresh={onRefresh} />
         <label className="check"><input type="checkbox" checked={design.seo?.breadcrumbs ?? true} onChange={(e) => onChange({ seo: { ...design.seo, breadcrumbs: e.target.checked } })} /> Breadcrumb data on posts, pages and tag pages</label>
