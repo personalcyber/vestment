@@ -638,6 +638,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const files = buildTheme(cdoc, { assets: readAsset, preview: true }).files;
     let data; // ?data=site renders with the linked Ghost site's real posts/menu; falls back to samples on any failure
     if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = await liveData(sid); } catch { data = undefined; } } }
+    // Sample mode still wears the linked site's identity (logo, title, description) so the header previews as it will look live.
+    else { const sid = row_site(c.req.param("id")); if (sid) { try { data = { site: (await liveData(sid)).site }; } catch { data = undefined; } } }
     const html = renderPage(cdoc, page, { files, assetBase: base, data });
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
     if (c.req.query("thumb") === "1") { // dashboard thumbnail: a picture, so no executable scripts at all
