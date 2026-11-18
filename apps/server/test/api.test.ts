@@ -40,7 +40,7 @@ beforeAll(async () => {
     if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
     if (req.url?.includes("/images/upload")) { rec.raw = body.toString("latin1"); return res.end(JSON.stringify({ images: [{ url: `${mockUrl}/content/images/uploaded.png` }] })); }
     if (req.url?.includes("/redirects/upload")) return res.end("{}");
-    if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "description", value: "A real description" }, { key: "accent_color", value: "#123456" }, { key: "twitter", value: "@real" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
+    if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "logo", value: "https://cdn.example/real-logo.png" }, { key: "description", value: "A real description" }, { key: "accent_color", value: "#123456" }, { key: "twitter", value: "@real" }, { key: "navigation", value: JSON.stringify([{ label: "Real Nav", url: "http://x/real/" }]) }] }));
     if (req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ id: "p1", url: "http://x/p1/", status: rec.body?.posts?.[0]?.status }] }));
     if (req.url?.includes("/site/")) return res.end(JSON.stringify({ site: { title: "Mock Ghost", version: "5.0" } }));
     res.end(JSON.stringify({ themes: [{ name: "ok" }] }));
@@ -191,6 +191,7 @@ describe("live Ghost data in the preview", () => {
     expect(post).toContain("<p>Hello</p>"); expect(post).not.toMatch(/<script>alert|onerror|javascript:alert/);
     const sample = await (await req("GET", `/api/themes/${t.id}/preview/home`)).text();
     expect(sample).toContain("Welcome to the new site");
+    expect(sample).toContain("https://cdn.example/real-logo.png"); // sample mode still wears the linked site's logo
     // unreachable site -> falls back to samples instead of failing the preview
     const dead = await (await req("POST", "/api/sites", { name: "Dead", ghostUrl: "http://127.0.0.1:1", adminKey: ADMIN_KEY })).json();
     const fb = await req("GET", `/api/themes/${t.id}/preview/home?data=site&siteId=${dead.id}`);

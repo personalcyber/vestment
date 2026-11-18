@@ -52,6 +52,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [strOpen, setStrOpen] = useState(false);
   const [imgOpen, setImgOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
@@ -262,41 +263,42 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
       )}
       <div className="body">
         <aside className="left">
+          <div className="lscroll">
           <h3>Pages</h3>
           <ul className="pages">{PAGES.map((p) => (
-            <li key={p}><button aria-current={p === page} className={p === page ? "on" : ""} onClick={() => { setPage(p); setSel(null); }}><span>{PAGE_INFO[p].label}</span><span className="muted small">{PAGE_INFO[p].addr}</span></button></li>))}</ul>
-          <h3>Templates</h3>
+            <li key={p}><button aria-current={p === page} className={p === page ? "on" : ""} onClick={() => { setPage(p); setSel(null); }}><span className="pi">{PAGE_ICON[p]}</span><span className="pl">{PAGE_INFO[p].label}</span><span className="muted small">{PAGE_INFO[p].addr}</span></button></li>))}</ul>
+          <h3>Templates{customs.length > 0 && <span className="count">{customs.length}</span>}</h3>
           <ul className="pages">{customs.map(([slug, m]) => (
-            <li key={slug}><button aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span>{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
-            <li><button className="link" onClick={async () => { const name = prompt("Name this page template (for example “Landing page”)"); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li></ul>
+            <li key={slug}><button aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span className="pi">{LI.tpl}</span><span className="pl">{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
+            <li><button className="chip" onClick={async () => { const name = prompt("Name this page template (for example “Landing page”)"); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li></ul>
           {tplMeta && <div className="tplbar"><label className="color">Own accent colour<input type="color" value={tplMeta.brand || t.design.brand} onChange={(e) => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: e.target.value }])} /></label>
             {tplMeta.brand && <button className="link small" onClick={() => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: "" }])}>Use the theme colour</button>}
             <button className="link small" onClick={async () => { const n = prompt("Rename template", tplMeta.name); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</button>
             <button className="link small danger" onClick={async () => { if (confirm(`Delete the template “${tplMeta.name}” and its sections? (Undo with Ctrl+Z.)`)) { if (await send([{ op: "removeTemplate", slug: tplSlug }])) { setPage("home"); setSel(null); } } }}>Delete</button>
             <p className="hint small">Choose it for a page or post in Ghost Admin: <i>Page settings → Template</i>. After you deploy, Ghost lists it as “{tplSlug.split("-").map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ")}” (named from its file, custom-{tplSlug}.hbs).</p></div>}
-          <label className="check small" title="Blog, tag and author pages use one layout so it never jumps between them"><input type="checkbox" checked={t.archive === "shared"} onChange={(e) => void send([{ op: "setArchive", mode: e.target.checked ? "shared" : "own" }])} /> Tag &amp; author pages share the Blog layout</label>
+          <label className="check small leftopt" title="Blog, tag and author pages use one layout so it never jumps between them"><input type="checkbox" checked={t.archive === "shared"} onChange={(e) => void send([{ op: "setArchive", mode: e.target.checked ? "shared" : "own" }])} /> Tag &amp; author pages share the Blog layout</label>
           <h3>Global</h3>
           <ul className="sections">
             <SectionRow s={t.header} meta={meta} active={selected?.id === t.header.id} onClick={() => setSel({ kind: "section", id: t.header.id })} />
             <SectionRow s={t.footer} meta={meta} active={selected?.id === t.footer.id} onClick={() => setSel({ kind: "section", id: t.footer.id })} />
           </ul>
-          <h3>Sections</h3>
+          <h3>Sections<span className="count">{list.length}</span></h3>
           <ul className="sections">
             {sharedHere && <li className="muted small">Everything below the header follows the Blog layout. Edit it on the Blog page.</li>}
             {(sharedHere ? list.filter((x) => x.type === "archive-header") : list).map((s, i) => (<Fragment key={s.id}>
               <SectionRow s={s} meta={meta} active={selected?.id === s.id} onClick={() => setSel({ kind: "section", id: s.id })} onContext={(e) => { e.preventDefault(); setSel({ kind: "section", id: s.id }); setMenu({ x: e.clientX, y: e.clientY, id: s.id }); }}
                 drag={{ dragging: dragId === s.id, onStart: () => setDragId(s.id), onEnd: () => setDragId(null), onDrop: () => { if (dragId && dragId !== s.id) void send([{ op: "moveSection", page, id: dragId, index: i }]); setDragId(null); } }}>
-                <button disabled={i === 0} title="Move up" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i - 1 }]); }}>↑</button>
-                <button disabled={i === list.length - 1} title="Move down" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i + 1 }]); }}>↓</button>
-                <button title="Duplicate" onClick={(e) => { e.stopPropagation(); void send([{ op: "duplicateSection", page, id: s.id }]); }}>⧉</button>
-                <button title="Delete (undo with Ctrl+Z)" onClick={(e) => { e.stopPropagation(); void send([{ op: "removeSection", page, id: s.id }]); }}>✕</button>
+                <button className="ib" aria-label="Move up" disabled={i === 0} title="Move up" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i - 1 }]); }}>{LI.up}</button>
+                <button className="ib" aria-label="Move down" disabled={i === list.length - 1} title="Move down" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i + 1 }]); }}>{LI.down}</button>
+                <button className="ib" aria-label="Duplicate" title="Duplicate" onClick={(e) => { e.stopPropagation(); void send([{ op: "duplicateSection", page, id: s.id }]); }}>{LI.dup}</button>
+                <button className="ib danger" aria-label="Delete" title="Delete (undo with Ctrl+Z)" onClick={(e) => { e.stopPropagation(); void send([{ op: "removeSection", page, id: s.id }]); }}>{LI.del}</button>
               </SectionRow>
               {selected?.id === s.id && <Layers section={s} meta={meta.find((m) => m.type === s.type)} label={itemLabel} onItems={(k, items) => setItems(s, k, items)} />}
             </Fragment>))}
             {!list.length && !sharedHere && <li className="muted">Empty page.</li>}
           </ul>
-          {!sharedHere && <button className="primary pk-open" onClick={() => setPickerOpen(true)}>▦ Browse sections…</button>}
-          {!sharedHere && <details className="add"><summary>+ Add section</summary>
+          {!sharedHere && <details className="add" open={addOpen} onToggle={(e) => setAddOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>+ Add section</summary>
+            {addOpen && <>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
             <p className="muted small add-hint">Double-click (or tap +) to add {addAt.label}.</p>
@@ -307,8 +309,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
                 {items.map((m) => <div key={m.type} className="add-row"><button title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</button><button className="add-plus" aria-label={`Add ${m.label} ${addAt.label}`} title={`Add ${addAt.label}`} onClick={() => insertAt(m.type, undefined, addAt.index)}>+</button></div>)}
               </details>)}
             </>; })()}
+            </>}
           </details>}
-          <button className="link" onClick={() => setSel({ kind: "design" })}>Design system…</button>
+          </div>
+          <div className="lfoot">
+            {!sharedHere && <button className="primary pk-open" onClick={() => setPickerOpen(true)}>{LI.grid} Browse sections…</button>}
+            <button className={sel?.kind === "design" ? "on" : ""} onClick={() => setSel({ kind: "design" })}>{LI.palette} Design system…</button>
+          </div>
         </aside>
         <main className="center-pane">
           <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
@@ -387,7 +394,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
 
 function SectionRow({ s, meta, active, onClick, onContext, children, drag }: { s: Section; meta: SectionMeta[]; active: boolean; onClick: () => void; onContext?: (e: React.MouseEvent) => void; children?: React.ReactNode; drag?: { dragging: boolean; onStart: () => void; onEnd: () => void; onDrop: () => void } }) {
   return <li className={(active ? "active " : "") + (drag?.dragging ? "dragging" : "")} onClick={onClick} onContextMenu={onContext} draggable={!!drag} onDragStart={drag?.onStart} onDragEnd={drag?.onEnd}
-    onDragOver={drag ? (e) => e.preventDefault() : undefined} onDrop={drag ? (e) => { e.preventDefault(); drag.onDrop(); } : undefined}>{drag && <span className="grip" aria-hidden="true">⋮⋮</span>}<span>{meta.find((m) => m.type === s.type)?.label ?? s.type}</span><span className="acts">{children}</span></li>;
+    onDragOver={drag ? (e) => e.preventDefault() : undefined} onDrop={drag ? (e) => { e.preventDefault(); drag.onDrop(); } : undefined}>{drag && <span className="grip" aria-hidden="true">⋮⋮</span>}<span><i className="ri" aria-hidden="true">{s.type === "header" ? LI.header : s.type === "footer" ? LI.footer : CAT_ICON[meta.find((m) => m.type === s.type)?.category ?? ""] ?? LI.section}</i>{meta.find((m) => m.type === s.type)?.label ?? s.type}</span><span className="acts">{children}</span></li>;
 }
 
 function Layers({ section, meta, label, onItems }: { section: Section; meta?: SectionMeta; label: (it: Record<string, any>, i: number) => string; onItems: (key: string, items: unknown[]) => void }) {
@@ -450,6 +457,22 @@ const GLYPH = {
   wNarrow: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="5.5" y="5" width="5" height="6" rx="1" /></>), wNormal: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="4" y="5" width="8" height="6" rx="1" /></>), wWide: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="2.8" y="5" width="10.4" height="6" rx="1" /></>), wFull: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="1.5" y="5" width="13" height="6" /></>),
   contained: svg16(<><rect x="1.5" y="2.5" width="13" height="11" rx="1" opacity=".5" /><rect x="4" y="5" width="8" height="6" rx="1.5" fill="currentColor" opacity=".4" /></>),
 };
+/** Icons for the left panel: pages, section kinds and row actions. */
+const LI = {
+  home: svg16(<path d="M2.5 7.5 8 3l5.5 4.5v6h-11zM6.5 13.5v-4h3v4" />), posts: svg16(<path d="M3 3h10M3 6.5h10M3 10h6M3 13h4" />),
+  post: svg16(<><rect x="3" y="2" width="10" height="12" rx="1.5" /><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3" /></>), page: svg16(<path d="M4 2h5l3 3v9H4zM9 2v3h3" />),
+  tag: svg16(<><path d="M2.5 8.5 8 3h5v5l-5.5 5.5z" /><circle cx="10.5" cy="5.5" r=".8" /></>), author: svg16(<><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c.5-3 2.5-4 5-4s4.5 1 5 4" /></>),
+  error: svg16(<><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.5M8 11h.01" /></>), tpl: svg16(<><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M2.5 6h11M6 6v7.5" /></>),
+  header: svg16(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M2.5 6h11" /></>), footer: svg16(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M2.5 10h11" /></>),
+  section: svg16(<><rect x="2.5" y="3.5" width="11" height="9" rx="1.5" /><path d="M5 7h6M5 9.5h4" /></>), media: svg16(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><circle cx="6" cy="6.5" r="1" /><path d="m3 12 3.5-3 2.5 2 2-1.5 2.5 2.5" /></>),
+  grid: svg16(<><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></>),
+  price: svg16(<path d="M8 2.5v11M10.5 5H7a1.8 1.8 0 0 0 0 3.5h2A1.8 1.8 0 0 1 9 12H5.5" />), event: svg16(<><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 7h11M5.5 2v3M10.5 2v3" /></>),
+  up: svg16(<path d="M8 13V3M4 7l4-4 4 4" />), down: svg16(<path d="M8 3v10M4 9l4 4 4-4" />), dup: svg16(<><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></>),
+  del: svg16(<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />), plus: svg16(<path d="M8 3v10M3 8h10" />),
+  palette: svg16(<path d="M8 2.5a5.5 5.5 0 1 0 0 11c1 0 1.2-.8.7-1.5-.5-.8 0-1.8 1-1.8h1.8A2.5 2.5 0 0 0 14 7.7 5.5 5.5 0 0 0 8 2.5z" />),
+};
+const CAT_ICON: Record<string, React.ReactNode> = { Media: LI.media, Features: LI.grid, Blog: LI.posts, Post: LI.post, Pricing: LI.price, Commerce: LI.price, Events: LI.event, Portfolio: LI.media };
+const PAGE_ICON: Record<string, React.ReactNode> = { home: LI.home, posts: LI.posts, post: LI.post, page: LI.page, tag: LI.tag, author: LI.author, error: LI.error };
 const LABELS: Record<string, string> = { valign: "Vertical align", colAlign: "Column align", minHeight: "Min height", phoneText: "Phone text size", hideOn: "Hide on" };
 const SIZE_TXT: Record<string, string> = { small: "S", normal: "M", medium: "M", large: "L", full: "F", auto: "A", xl: "XL", compact: "S", relaxed: "L", roomy: "L" };
 /** A picture for one option of a setting, where there is a common one (alignment, picture position, width…). */
