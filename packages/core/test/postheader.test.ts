@@ -30,3 +30,14 @@ describe("post header layouts", () => {
     expect(header({ layout: "cover-center" }).html).toContain("gb-bg-image gb-has-bgm"); expect(header({ layout: "framed" }).html).toContain("gb-ph-frame"); expect(header({}).tpl).not.toContain("custom_excerpt");
   });
 });
+
+describe("post header in page previews", () => {
+  it("shows on page and custom templates in the preview", async () => {
+    const { createFromTemplate, applyCommand, renderPage } = await import("../src/index.ts");
+    const t = createFromTemplate("starter", "x", "x");
+    expect(renderPage(t, "page")).toContain("gb-post-header");
+    const r: any = applyCommand(t, { op: "addTemplate", name: "Menu" } as any);
+    const t2 = r.theme ?? r; const k = Object.keys(t2.pages).find((x) => x.startsWith("custom-")) as `custom-${string}`;
+    expect(renderPage(t2, k)).toContain("gb-post-header");
+  });
+});

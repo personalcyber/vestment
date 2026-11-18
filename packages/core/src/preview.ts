@@ -104,7 +104,7 @@ export function renderPage(theme: Theme, page: PageType | `custom-${string}`, op
   if (page === "post" || page === "page" || isCustomPage(page)) ctx.post = first;
   if (page === "tag") ctx.tag = first.primary_tag ?? sample.posts[0].primary_tag;
   if (page === "author") ctx.author = first.primary_author ?? sample.posts[0].primary_author;
-  const data = { site: d.site, custom: { brand_color: theme.design.brand }, member: null };
+  const data = { site: d.site, custom: { brand_color: theme.design.brand }, member: null, page: { show_title_and_feature_image: true } };
   ctx.body = hb.compile(tpl)(ctx, { data });
   return hb.compile(files.get("default.hbs") as string)(ctx, { data });
 }
