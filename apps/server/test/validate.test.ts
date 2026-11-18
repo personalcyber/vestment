@@ -131,3 +131,11 @@ describe("the three event feed sections", () => {
   });
 });
 
+describe("the five media sections", () => {
+  it("pass gscan on home, blog and error pages", async () => {
+    let t = createTheme("M", "m");
+    for (const type of ["photo-deck", "story-circles", "vinyl-player", "contact-sheet", "image-scrubber"]) for (const page of ["home", "posts", "error"]) t = applyCommand(t, { op: "addSection", page, type, settings: {} } as any);
+    const r = await validateTheme(buildTheme(t).files); expect(r.errors).toEqual([]);
+  });
+});
+
