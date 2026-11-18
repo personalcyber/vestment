@@ -834,7 +834,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       const full = (d: any) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global,
         fields: describeFields(d.schema).map((f) => ({ key: f.key, kind: f.kind, options: f.options, min: f.min, max: f.max, item: f.item ? { max: f.item.max, min: f.item.min, fields: f.item.fields.map((x) => ({ key: x.key, kind: x.kind, options: x.options })) } : undefined })) });
       if (type) { const d = registry.get(type); if (!d) throw new Error(`Unknown section type "${type}". Call list_section_types without arguments to see them.`); return full(d); }
-      const common = new Set(Object.keys((registry.get("text")!.schema as any).shape).filter((k) => ["width", "background", "paddingTop", "paddingBottom", "anchor", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText", "reveal", "hideOn"].includes(k)));
+      const keys = (d: any) => Object.keys(d.schema.shape ?? {}); const pageDefs = [...registry.values()].filter((d) => !d.global);
+      const common = new Set(keys(pageDefs[0]).filter((k) => pageDefs.every((d) => keys(d).includes(k)))); // settings every section shares (width, background, padding, …) are described once, not per section
       return [...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, settings: Object.keys((d.schema as any).shape ?? {}).filter((k) => !common.has(k) || !!d.global) }));
     },
     createTheme: (name, siteId, template, by) => { const v = createThemeRecord(name, siteId, template, by); return { id: v.id, theme: v.theme }; },

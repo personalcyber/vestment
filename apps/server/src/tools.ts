@@ -140,6 +140,7 @@ export function inputSchema(tool: Tool): Record<string, unknown> {
 
 /** Keep tool results small enough for a model's context. */
 export function toText(result: unknown, max = 60_000): string {
-  const s = JSON.stringify(result, null, 1);
+  let s = JSON.stringify(result, null, 1);
+  if (s.length > max) s = JSON.stringify(result); // compact before cutting: a cut-off JSON string is unusable
   return s.length > max ? s.slice(0, max) + `\n…[truncated ${s.length - max} characters]` : s;
 }
