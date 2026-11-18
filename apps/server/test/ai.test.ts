@@ -189,6 +189,29 @@ describe("AI assistant", () => {
     // a bad value never becomes a suggestion
     const bad = await ask({ accent_color: "red" }); expect(bad.proposals).toHaveLength(0); expect(bad.steps.find((x: any) => x.tool === "propose_site_settings").ok).toBe(false);
   });
+  it("asks Ollama not to spend long reasoning (reasoning_effort), and sends nothing extra to other providers", async () => {
+    const { call, theme } = await withLlm(); llmBehave = () => ({ content: "ok" });
+    await call("PUT", "/api/ai/config", { provider: "ollama", baseUrl: llmUrl, model: "llama3.1:8b" }); await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("hi")); expect(llmSeen.at(-1)!.body.reasoning_effort).toBe("none");
+    await call("PUT", "/api/ai/config", { provider: "custom", baseUrl: llmUrl, model: "llama3.1:8b" }); await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("hi")); expect(llmSeen.at(-1)!.body.reasoning_effort).toBeUndefined();
+  });
+  it("understands tool calls a model prints as text (Qwen3-Coder and Hermes styles)", async () => {
+    const { textToolCalls } = await import("../src/llm.ts");
+    const a = textToolCalls("I will check.\n<tool_call>\n<function=get_theme>\n</function>\n</tool_call>"); expect(a.calls.map((c) => c.function.name)).toEqual(["get_theme"]); expect(a.rest).toBe("I will check.");
+    const b = textToolCalls('<function=edit_theme>\n<parameter=commands>\n[{"op":"rename","name":"X"}]\n</parameter>\n<parameter=note>\nhi\n</parameter>\n</function>'); expect(JSON.parse(b.calls[0].function.arguments)).toEqual({ commands: [{ op: "rename", name: "X" }], note: "hi" });
+    const c = textToolCalls('<tool_call>{"name":"get_theme","arguments":{"x":1}}</tool_call>'); expect(JSON.parse(c.calls[0].function.arguments)).toEqual({ x: 1 }); expect(textToolCalls("plain words").calls).toEqual([]);
+    const { call, theme } = await withLlm(); llmBehave = (_r, n) => n === 1 ? { content: "<tool_call>\n<function=get_theme>\n</function>\n</tool_call>" } : { content: "Looked." };
+    const r = await (await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("look"))).json() as any; expect(r.steps.map((x: any) => x.tool)).toEqual(["get_theme"]); expect(r.reply).toBe("Looked.");
+  });
+  it("asks a model that only announces what it will do, or answers nothing, to carry on (twice at most)", async () => {
+    const { call, theme } = await withLlm();
+    llmBehave = (_r, n) => n === 1 ? { content: "I'll help you with that. First, let me check the theme." } : n === 2 ? { content: "" } : n === 3 ? toolCall("get_theme", {}) : { content: "Done: I checked the theme." };
+    const r = await (await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("change something"))).json() as any;
+    expect(r.reply).toBe("Done: I checked the theme."); expect(r.steps.map((x: any) => x.tool)).toEqual(["get_theme"]);
+    expect(llmSeen[1].body.messages.at(-1)).toMatchObject({ role: "user" }); expect(String(llmSeen[1].body.messages.at(-1).content)).toContain("Carry on");
+    // a plain answer is left alone, and a model that keeps stalling is not nagged forever
+    llmSeen.length = 0; llmBehave = () => ({ content: "There are four sections on the home page." }); const ok = await (await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("how many sections?"))).json() as any; expect(ok.reply).toContain("four sections"); expect(llmSeen).toHaveLength(1);
+    llmSeen.length = 0; llmBehave = () => ({ content: "Let me think about it." }); const stall = await (await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("do it"))).json() as any; expect(llmSeen).toHaveLength(3); expect(stall.reply).toContain("Let me think");
+  });
   it("passes attached pictures to the model as images, checks them by their bytes, and rejects anything else", async () => {
     const { call, theme } = await withLlm(); llmBehave = () => ({ content: "I can see a menu." });
     const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="; const ok = `data:image/png;base64,${PNG}`;

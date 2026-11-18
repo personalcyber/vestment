@@ -15,11 +15,14 @@ export const PROVIDERS: Record<string, { label: string; baseUrl: string; needsKe
   custom: { label: "Custom OpenAI-compatible", baseUrl: "", needsKey: false, model: "" },
 };
 
+/** Local reasoning models (Qwen, Gemma and friends on Ollama) can spend minutes "thinking" before answering; for editing a theme that only slows things down. Ollama accepts reasoning_effort on its OpenAI-compatible API; OLLAMA_REASONING changes it (e.g. "low"), or set it empty to send nothing. */
+export const reasoningParam = (cfg: LlmConfig): Record<string, string> => { if ((cfg as any).provider !== "ollama") return {}; const v = process.env.OLLAMA_REASONING ?? "none"; return v ? { reasoning_effort: v } : {}; };
+
 async function complete(cfg: LlmConfig, body: unknown, fetchImpl: typeof fetch): Promise<any> {
-  let res: Response;
+  let res: Response; body = { ...(body as object), ...reasoningParam(cfg) };
   try {
     res = await fetchImpl(`${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST", signal: AbortSignal.timeout(180_000),
+      method: "POST", signal: AbortSignal.timeout(300_000),
       headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) }, body: JSON.stringify(body),
     });
   } catch (e) { throw new LlmError(`Could not reach the AI model at ${new URL(cfg.baseUrl).host} (${(e as any).cause?.code ?? (e as Error).message}). Is it running?`); }
@@ -27,21 +30,43 @@ async function complete(cfg: LlmConfig, body: unknown, fetchImpl: typeof fetch):
   let j: any; try { j = JSON.parse(text); } catch { j = {}; }
   if (!res.ok) throw new LlmError(`The AI model returned ${res.status}${j?.error?.message ? `: ${String(j.error.message).slice(0, 200)}` : ""}`);
   if (!j?.choices?.[0]?.message) throw new LlmError("The AI model returned an unexpected response");
+  if (process.env.GHOSTBUILDER_LLM_DEBUG) console.error("[llm]", JSON.stringify({ finish: j.choices[0].finish_reason, content: String(j.choices[0].message.content ?? "").slice(0, 300), reasoning: String(j.choices[0].message.reasoning ?? j.choices[0].message.reasoning_content ?? "").slice(0, 200), tools: (j.choices[0].message.tool_calls ?? []).map((c: any) => c.function?.name) }));
   return j.choices[0].message;
 }
 
 const parseArgs = (raw: unknown): unknown => { if (typeof raw !== "string") return raw ?? {}; try { return JSON.parse(raw || "{}"); } catch { return undefined; } };
+
+/** Some local models print their tool calls as text instead of using the API's tool_calls field (Qwen3-Coder's <function=…><parameter=…> blocks, or Hermes-style <tool_call>{json}</tool_call>). Read those so they still work. */
+export function textToolCalls(content: string): { calls: { function: { name: string; arguments: string } }[]; rest: string } {
+  const calls: { function: { name: string; arguments: string } }[] = []; let rest = content;
+  for (const m of content.matchAll(/<function=([\w.-]{1,60})>([\s\S]*?)<\/function>/g)) {
+    const args: Record<string, unknown> = {};
+    for (const p of m[2].matchAll(/<parameter=([\w.-]{1,60})>([\s\S]*?)<\/parameter>/g)) { const raw = p[2].replace(/^\n|\n$/g, ""); try { args[p[1]] = JSON.parse(raw); } catch { args[p[1]] = raw; } }
+    calls.push({ function: { name: m[1], arguments: JSON.stringify(args) } }); rest = rest.replace(m[0], "");
+  }
+  for (const m of content.matchAll(/<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/g)) {
+    try { const j = JSON.parse(m[1]); if (typeof j?.name === "string") { calls.push({ function: { name: j.name.slice(0, 60), arguments: JSON.stringify(j.arguments ?? j.parameters ?? {}) } }); rest = rest.replace(m[0], ""); } } catch { /* not a tool call */ }
+  }
+  return { calls, rest: rest.replace(/<\/?tool_call>/g, "").trim() };
+}
 
 /** Tool-calling loop. Tool errors go back to the model as tool results so it can correct itself. */
 export async function runChat(o: { config: LlmConfig; system: string; messages: ChatMsg[]; tools: Tool[]; by: string; maxSteps?: number; fetchImpl?: typeof fetch }): Promise<{ reply: string; steps: StepLog[]; stoppedEarly: boolean }> {
   const fetchImpl = o.fetchImpl ?? fetch; const max = o.maxSteps ?? 8;
   const convo: ChatMsg[] = [{ role: "system", content: o.system }, ...o.messages];
   const toolDefs = o.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: inputSchema(t) } }));
-  const steps: StepLog[] = [];
+  const steps: StepLog[] = []; let nudges = 0;
   for (let i = 0; i < max; i++) {
     const m = await complete(o.config, { model: o.config.model, messages: convo, tools: toolDefs, temperature: 0.2, stream: false }, fetchImpl);
-    const calls: any[] = Array.isArray(m.tool_calls) ? m.tool_calls : [];
-    if (!calls.length) return { reply: String(m.content ?? "").trim() || "(no reply)", steps, stoppedEarly: false };
+    let calls: any[] = Array.isArray(m.tool_calls) ? m.tool_calls : [];
+    if (!calls.length && typeof m.content === "string" && /<function=|<tool_call>/.test(m.content)) { const t = textToolCalls(m.content); if (t.calls.length) { calls = t.calls; m.content = t.rest; } }
+    if (!calls.length) {
+      const said = String(m.content ?? "").trim();
+      // Some models stop after announcing what they will do ("Let me check…") or after reading the theme, without ever calling the tool that does it. Ask them, twice at most, to carry on.
+      const announced = !steps.some((x) => x.tool === "edit_theme" && x.ok) && /\b(let me|i'll|i will|i am going to|i'm going to|first,|next,)\b/i.test(said);
+      if (nudges < 2 && (!said || announced)) { nudges++; convo.push({ role: "assistant", content: said || "(no answer)" }, { role: "user", content: "Carry on: call the tools now to make the change, then tell me in a sentence or two what you changed. Do not describe what you will do." }); continue; }
+      return { reply: said || (steps.length ? "The model stopped without finishing or telling me what it did. Some models cannot use the editing tools reliably: if this keeps happening, pick a different model in AI & agents (Qwen 3 models worked well in testing). Anything it already changed is kept; Ctrl+Z undoes it." : "The model did not answer. If it keeps happening, pick a different model in AI & agents."), steps, stoppedEarly: false };
+    }
     const withIds = calls.map((c, k) => ({ ...c, id: c.id ?? `call_${i}_${k}`, type: "function" }));
     convo.push({ role: "assistant", content: m.content ?? null, tool_calls: withIds });
     for (const c of withIds) {

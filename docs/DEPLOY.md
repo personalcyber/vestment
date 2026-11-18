@@ -46,6 +46,8 @@ Then set `GHOSTBUILDER_SECURE_COOKIES=1` (session cookies get the Secure flag) a
 | `GHOSTBUILDER_PSI_KEY` / `GHOSTBUILDER_PSI_API` | none | Google PageSpeed key (higher quota) / a mirror of its API. |
 | `GHOSTBUILDER_PLAYWRIGHT` / `GHOSTBUILDER_CHROMIUM` / `GHOSTBUILDER_CHROMIUM_NOSANDBOX` | none | Optional page screenshots: path to a Playwright install (otherwise `npm install playwright` in the project), a Chromium binary, and `1` to run Chromium without its sandbox (needed as root in a container). Not part of the Docker image. |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | `http://127.0.0.1:11434/v1` / `llama3.1` | The default assistant model. Change provider in *AI & agents*. Inside Docker use `host.docker.internal` to reach a model on the host. |
+| `OLLAMA_REASONING` | `none` | Sent to Ollama as `reasoning_effort`. `none` stops reasoning models (Qwen 3, Gemma, …) from thinking for minutes before each answer; set `low` or `medium` to allow some, or leave it empty to send nothing. |
+| `GHOSTBUILDER_LLM_DEBUG` | off | Set to `1` to log a short summary of every model reply (what it said and which tools it called) to the server log, for working out why a model misbehaves. |
 
 API keys for photo and logo search live in the dashboard (*Integrations*), not in the environment.
 
