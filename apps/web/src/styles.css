@@ -112,9 +112,9 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 .pages .chip{border:1px dashed var(--line);padding:.3rem .5rem;width:100%;justify-content:flex-start}.pages .chip:hover{border-color:var(--brand)}
 
 /* Top bar: one tidy row; labels collapse to icons (with tooltips) when the window is narrower, so nothing runs off the edge */
-.editor .bar{container-type:inline-size;flex-wrap:wrap;row-gap:.4rem;column-gap:.4rem;min-width:0}
+.editor .bar{container-type:inline-size;flex-wrap:nowrap;align-items:flex-start;gap:.4rem;min-width:0}.bar-main{flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}.bar-end{flex:none;display:flex;align-items:center;gap:.4rem}
 .bar .name{margin-left:.25rem;min-width:0;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar>button:first-child{flex:none}
 .bar .vr{align-self:stretch;width:1px;margin:.15rem .2rem;background:var(--line)}
 .bar .tool{position:relative;display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}.bar .tool svg{flex:none}.bar .primary{flex:none;font-weight:600}
-@container (max-width:1700px){.bar .tool .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.bar .tool{padding:.35rem .5rem;min-width:2.1rem;justify-content:center}}
+@container (max-width:1950px){.bar .tool .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.bar .tool{padding:.35rem .5rem;min-width:2.1rem;justify-content:center}}
 @container (max-width:720px){.bar .name{max-width:12ch}.bar .vr{display:none}.bar select{max-width:7.5rem}}

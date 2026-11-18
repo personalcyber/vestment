@@ -228,6 +228,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   return (
     <div className="editor">
       <header className="bar">
+        <div className="bar-main">
         <button onClick={onBack}>← Themes</button>
         <b className="name">{t.name}</b>
         <span className="sp" />
@@ -252,8 +253,11 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <i className="vr" aria-hidden="true" />
         <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
         <button className="tool" onClick={() => setPhoneOpen(true)} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
+        </div>
+        <div className="bar-end">
         <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
         <button className="primary" onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</button>
+        </div>
       </header>
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       {report && (
