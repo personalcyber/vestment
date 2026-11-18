@@ -14,7 +14,7 @@ function Thumb({ themeId, type, page, rev, scale }: { themeId: string; type: str
   }, []);
   return (
     <div className="pk-thumb" ref={box} aria-hidden="true">
-      {on && <iframe title="" tabIndex={-1} sandbox="allow-same-origin" src={`/api/themes/${themeId}/section-preview/${encodeURIComponent(type)}?page=${encodeURIComponent(page)}&v=${rev}`} style={{ width: PW, height: PH, transform: `scale(${scale})` }} />}
+      {on && <iframe title="" tabIndex={-1} sandbox="allow-same-origin allow-scripts" src={`/api/themes/${themeId}/section-preview/${encodeURIComponent(type)}?page=${encodeURIComponent(page)}&v=${rev}`} style={{ width: PW, height: PH, transform: `scale(${scale})` }} />}
     </div>);
 }
 
