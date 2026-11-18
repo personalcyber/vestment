@@ -104,6 +104,9 @@ export const headlineTicker: SectionDef<typeof TickerSchema> = {
 @keyframes gb-tk{to{transform:translateX(-50%)}}[dir=rtl] .gb-tk-track{animation-direction:reverse}@media(prefers-reduced-motion:reduce){.gb-tk-track{animation:none}.gb-tk-view{overflow-x:auto;mask-image:none}.gb-tk-list[aria-hidden]{display:none}}`,
 };
 
+/** Previous / next buttons the theme script adds to any [data-gb-strip] row. */
+export const STRIP_BTN_CSS = `.gb-ps-btn{position:absolute;inset-block-start:38%;z-index:2;width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid var(--gb-line);background:var(--gb-bg);color:var(--gb-text);box-shadow:var(--gb-shadow);font-size:1.2rem;line-height:1;cursor:pointer}.gb-ps-prev{inset-inline-start:-.5rem}.gb-ps-next{inset-inline-end:-.5rem}.gb-ps-btn:disabled{opacity:0;pointer-events:none}@media(max-width:720px){.gb-ps-btn{display:none}}`;
+
 // ---- Post strip: a row of posts to swipe through ----
 const StripSchema = Common.extend({
   title: z.string().default("More to read"), titleLevel: lvl.default(2), limit: z.number().int().min(4).max(16).default(8), featuredOnly: FeaturedOnly, tag: TagFilter, author: AuthorFilter,
@@ -117,7 +120,7 @@ export const postStrip: SectionDef<typeof StripSchema> = {
   },
   css: `.gb-ps{position:relative}.gb-ps-track{display:flex;gap:1rem;list-style:none;margin:0;padding:.25rem .1rem 1rem;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;overscroll-behavior-x:contain}.gb-ps-card{flex:0 0 var(--gb-psw,17rem);scroll-snap-align:start;padding:0;overflow:hidden;display:flex;flex-direction:column}.gb-psw-small{--gb-psw:13rem}.gb-psw-medium{--gb-psw:17rem}.gb-psw-large{--gb-psw:22rem}
 .gb-ps-img img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}.gb-ps-body{padding:.9rem 1rem 1rem}.gb-ps-tag{margin:0 0 .4rem}.gb-ps-title{margin:0;font-size:1.05rem;line-height:1.25}.gb-ps-title a{color:var(--gb-text);text-decoration:none}.gb-ps-title a:hover{color:var(--gb-link)}.gb-ps-ex{margin:.4rem 0 0;color:var(--gb-muted);font-size:.9rem}.gb-ps .gb-meta{margin:.5rem 0 0}
-.gb-ps-btn{position:absolute;inset-block-start:38%;z-index:2;width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid var(--gb-line);background:var(--gb-bg);color:var(--gb-text);box-shadow:var(--gb-shadow);font-size:1.2rem;line-height:1;cursor:pointer}.gb-ps-prev{inset-inline-start:-.5rem}.gb-ps-next{inset-inline-end:-.5rem}.gb-ps-btn:disabled{opacity:0;pointer-events:none}@media(max-width:720px){.gb-ps-btn{display:none}}`,
+${STRIP_BTN_CSS}`,
 };
 
 // ---- Before / after picture ----

@@ -23,7 +23,7 @@ export const testimonials: SectionDef<typeof TestimonialsSchema> = {
     return wrap("testimonials", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-tml-${s.layout} gb-cols-${s.layout === "big" ? 1 : Math.min(3, Math.max(1, s.items.length))}">${items}</ul>`, id);
   },
   css: `.gb-card blockquote{margin:0 0 1rem;font-size:1.05rem}.gb-who{display:flex;gap:.75rem;align-items:center;margin:0}.gb-who img,.gb-who-ini{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.gb-who-ini{display:grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-weight:700}
-.gb-tm{list-style:none;display:flex;flex-direction:column}.gb-tm blockquote{margin:0 0 1rem;flex:1}.gb-tm-stars{color:#f59e0b;letter-spacing:.1em;margin-bottom:.5rem}.gb-tm-off{color:var(--gb-line)}.gb-tm-q{position:relative}.gb-tm-q blockquote::before{content:"“";display:block;font-family:var(--gb-font-h);font-size:3rem;line-height:.8;color:var(--gb-brand);margin-bottom:.25rem}
+.gb-tm{list-style:none;display:flex;flex-direction:column}.gb-tm blockquote{margin:0 0 1rem;flex:1}.gb-tm-stars{color:var(--gb-text);letter-spacing:.1em;margin-bottom:.5rem}.gb-tm-off{color:var(--gb-line)}.gb-tm-q{position:relative}.gb-tm-q blockquote::before{content:"“";display:block;font-family:var(--gb-font-h);font-size:3rem;line-height:.8;color:var(--gb-brand);margin-bottom:.25rem}
 .gb-tml-big{max-width:46rem;margin-inline:auto}.gb-tml-big .gb-tm{text-align:center;align-items:center}.gb-tml-big blockquote{font-size:calc(1.5rem*var(--gb-ts,1));font-family:var(--gb-font-h);line-height:1.35}.gb-tml-plain .gb-tm blockquote{font-size:1.1rem}.gb-tml-cards{--gb-tml:cards}`,
 };
 
