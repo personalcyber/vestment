@@ -95,7 +95,7 @@ export const Section = z.preprocess(migrateSection, z.object({
 }));
 export type Section = z.infer<typeof Section>;
 
-/** `dropdown` puts the link in a dropdown under the link above it. Ghost menus are flat, so it is stored as a "- " label prefix (see flattenMenu). */
+/** `dropdown` puts the link in a dropdown under the link above it. Ghost menus are flat, so it is stored as a label prefix such as "- ", "> " or "| " (see flattenMenu). */
 export const MenuLink = z.object({ label: z.string().trim().min(1).max(58), url: z.string().trim().min(1).max(500), dropdown: z.boolean().default(false) });
 export const Redirect = z.object({
   from: z.string().trim().regex(/^\/[^\s?#]*$/, "must be a path starting with /").max(300),
@@ -124,7 +124,7 @@ export const Theme = z.object({
   /** Settings exposed in Ghost Admin (FR-GH-09). */
   ghostSettings: z.array(z.enum(["brand_color"])).default(["brand_color"]),
   /** Ghost navigation to push on deploy (null = leave Ghost's menu alone). FR-MN-01. */
-  menu: z.object({ navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30) }).nullable().default(null),
+  menu: z.object({ navigation: z.array(MenuLink).max(30), secondary: z.array(MenuLink).max(30), /** The prefix written to Ghost for a dropdown child; the theme understands all of them. */ marker: z.enum(["-", ">", "|"]).default("-") }).nullable().default(null),
   /** "shared": tag and author pages reuse the Blog page layout (only their header differs), so the layout never jumps between them. */
   archive: z.enum(["own", "shared"]).default("own"),
   /** Redirects uploaded to Ghost on deploy; the step is skipped when empty. */

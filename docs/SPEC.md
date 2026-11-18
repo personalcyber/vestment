@@ -130,7 +130,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 
 ### 5.5 Menus & headers
 
-- **FR-MN-01 Menu panel.** Edit the Ghost menu beside the page: add, rename, reorder links; pick pages, posts and tags from the site; drag a link right to nest it in a dropdown; a link can just open its dropdown. Changes save straight to Ghost **on deploy** (no separate save button); undo puts it back as it is in Ghost.
+- **FR-MN-01 Menu panel.** Edit the Ghost menu beside the page: add, rename, reorder links; pick pages, posts and tags from the site; drag a link right to nest it in a dropdown; a link can just open its dropdown. A dropdown child is recognised by a label prefix (`>`, `|`, `»` or `- `) so menus edited in Ghost Admin work too. Changes save straight to Ghost **on deploy** (no separate save button); undo puts it back as it is in Ghost.
 - **FR-MN-02 Menu icons.** Any menu link can have an icon (with or without its label, in three sizes).
 - **FR-MN-03 Menu spacing.** Tight / normal / wide.
 - **FR-MN-04 Phone menus.** Every header has a menu button that opens the full menu on phones; dropdowns/mega-menus in masthead headers are not cut off.
