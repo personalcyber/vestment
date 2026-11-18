@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
+import { SectionPicker } from "./Picker.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
 
@@ -50,6 +51,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [formsOpen, setFormsOpen] = useState(false);
   const [strOpen, setStrOpen] = useState(false);
   const [imgOpen, setImgOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
@@ -293,6 +295,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             </Fragment>))}
             {!list.length && !sharedHere && <li className="muted">Empty page.</li>}
           </ul>
+          {!sharedHere && <button className="primary pk-open" onClick={() => setPickerOpen(true)}>▦ Browse sections…</button>}
           {!sharedHere && <details className="add"><summary>+ Add section</summary>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
@@ -335,6 +338,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
+      {pickerOpen && !sharedHere && <SectionPicker themeId={themeId} page={page} rev={view.head} sections={addable} groups={libraryGroups(addable)} mine={mine} where={addAt.label} onAdd={(type, settings) => void insertAt(type, settings, addAt.index)} onClose={() => setPickerOpen(false)} />}
       {imgOpen && <ImagesModal siteId={view.siteId} onClose={() => setImgOpen(false)} />}
       {strOpen && <StringsModal strings={t.strings} onClose={() => setStrOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setStrOpen(false); toast.ok("Words updated"); } }} />}
       {formsOpen && <FormsModal themeId={themeId} onClose={() => setFormsOpen(false)} />}
