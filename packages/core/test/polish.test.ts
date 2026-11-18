@@ -1,0 +1,44 @@
+import { describe, it, expect } from "vitest";
+import { createTheme, applyCommand, buildTheme, renderPage } from "../src/index.ts";
+
+const out = (type: string, settings: object = {}, page: any = "home") => {
+  let t = createTheme("P", "p"); for (const s of [...(t.pages[page as "home"] as any[])]) t = applyCommand(t, { op: "removeSection", page, id: s.id } as any);
+  t = applyCommand(t, { op: "addSection", page, type, settings } as any); const files = buildTheme(t, { preview: true }).files;
+  return { html: renderPage(t, page, { files }), tpl: String(files.get(page === "home" ? "home.hbs" : `${page}.hbs`) ?? "") };
+};
+describe("the original sections, polished", () => {
+  it("section headings can carry an eyebrow and a sentence, and sit left or centred, in every section that has a title", () => {
+    for (const type of ["features", "pricing", "faq", "testimonials", "steps", "logos", "gallery", "team", "timeline", "comparison", "checklist", "social-links", "contact-info", "cards", "stats", "video"]) {
+      const h = out(type, { title: "A title", eyebrow: "Eyebrow here", subtitle: "A sentence here.", headAlign: "start" }).html;
+      expect(h, type).toContain("Eyebrow here"); expect(h, type).toContain('class="gb-sub"'); expect(h, type).toContain("gb-sh gb-align-start");
+    }
+    expect(out("faq", { title: "T" }).html).toMatch(/<h2 class="gb-title gb-align-center"/); // no eyebrow or sentence: the heading is as before
+  });
+  it("features: icons from the icon set (letters and emoji still work), layouts and shapes", () => {
+    const f = out("features", {}).html; expect(f).toContain("<svg"); expect(f).toContain("gb-fis-circle");
+    const e = out("features", { layout: "row", iconStyle: "square", items: [{ markIcon: "", icon: "★", title: "A", text: "b" }] }).html; expect(e).toContain("★"); expect(e).toContain("gb-fl-row"); expect(e).toContain("gb-fis-square"); expect(e).not.toContain("<svg");
+  });
+  it("pricing, faq, cta, newsletter", () => {
+    const p = out("pricing", { plans: [{ name: "X", description: "For one", price: "$1", period: "", features: ["a"], buttonLabel: "Go", badge: "Top" }] }).html; expect(p).toContain("gb-plan-hl"); expect(p).toContain("For one");
+    const q = out("faq", { style: "boxed", columns: 2, openFirst: true }).html; expect(q).toContain("gb-faqs-boxed"); expect(q).toContain("gb-faqc-2"); expect(q).toMatch(/<details class="gb-faq-item" open>/); expect((q.match(/class="gb-faq-item"/g) ?? []).length + 1).toBeGreaterThanOrEqual(4);
+    const c = out("cta", { layout: "split", secondaryLabel: "More", eyebrow: "E" }).html; expect(c).toContain("gb-ctl-split"); expect(c).toContain("gb-btn-ghost"); expect(c).toContain("gb-eyebrow");
+    const n = out("newsletter", { layout: "panel", note: "No spam." }).html; expect(n).toContain("gb-ctl-panel"); expect(n).toContain("No spam."); expect(n).toContain("data-members-form");
+  });
+  it("testimonials, stats, steps", () => {
+    const t = out("testimonials", { quoteMark: true, showStars: true, layout: "big", items: [{ quote: "Q", name: "Ann", role: "", avatar: "", stars: 4 }] }).html; expect(t).toContain("gb-tml-big"); expect(t).toContain("gb-tm-q"); expect(t).toContain('aria-label="4 / 5"'); expect(t).toContain("gb-who-ini");
+    const s = out("stats", { layout: "cards", items: [{ value: "9", label: "L", note: "n" }] }).html; expect(s).toContain("gb-stl-cards"); expect(s).toContain("gb-st-note");
+    expect(out("steps", { layout: "line" }).html).toContain("gb-stp-line");
+  });
+  it("gallery, split, team, timeline, comparison, text, banner, form, quote, callout, image, divider, social links, checklist, contact details", () => {
+    const g = out("gallery", { ratio: "square", gap: "large", captions: true, items: [{ image: "https://x.test/a.jpg", alt: "A", caption: "Cap" }] }).html; expect(g).toContain("gb-gar-square"); expect(g).toContain("gb-gag-large"); expect(g).toContain("Cap"); expect(out("gallery", {}).html).toContain("gb-gal-ph");
+    const sp = out("split", { points: ["One", "Two"], secondaryLabel: "S", imageShape: "round", copyAlign: "top", buttonLabel: "B" }).html; expect(sp).toContain("gb-split-pts"); expect(sp).toContain("gb-sps-round"); expect(sp).toContain("gb-spa-top"); expect(sp).toContain("gb-btn-ghost");
+    const tm = out("team", { items: [{ name: "A", role: "", photo: "", bio: "", x: "https://x.com/a", linkedin: "", website: "", email: "a@b.co" }] }).html; expect(tm).toContain("https://x.com/a"); expect(tm).toContain("mailto:a@b.co");
+    expect(out("timeline", { layout: "alternating" }).html).toContain("gb-tll-alternating");
+    const c = out("comparison", { zebra: true }).html; expect(c).toContain("gb-table-zebra"); expect(c).toContain("gb-cmp-hl");
+    expect(out("text", { columns: 2, size: "large" }).html).toMatch(/gb-txs-large gb-txc-2/); expect(out("banner", { tone: "dark" }).html).toContain("gb-bnt-dark");
+    expect(out("form", { style: "card", align: "center" }).html).toContain("gb-fms-card");
+    const qu = out("quote", { style: "bar", size: "large", photo: "https://x.test/p.jpg" }).html; expect(qu).toContain("gb-pqs-bar"); expect(qu).toContain("gb-pq-ph");
+    expect(out("callout", { kind: "warning" }).html).toContain("<svg"); expect(out("image", {}).html).toContain("gb-fig-ph"); expect(out("image", { image: "https://x.test/a.jpg", ratio: "1:1", shadow: true }).html).toMatch(/gb-fir-1x1[^"]*gb-fig-sh|gb-fig-sh[^"]*gb-fir-1x1/);
+    expect(out("divider", { style: "ornament" }).html).toContain("gb-div-ornament"); expect(out("social-links", { display: "icons" }).html).toContain('<span class="gb-sr">X</span>'); expect(out("checklist", { marker: "dot" }).html).toContain("gb-ckm-dot"); const ci = out("contact-info", {}).html; expect(ci).toContain("gb-ci-ico"); expect(ci).toMatch(/<div class="gb-ci-cell"><dt>/); // dt and dd are direct children of the cell: valid for a definition list
+  });
+});

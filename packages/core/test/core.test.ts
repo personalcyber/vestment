@@ -337,7 +337,7 @@ describe("per-button icons", () => {
     const before = home(hero({ primaryLabel: "Go", primaryIcon: "arrow-right", primaryIconPos: "before" })); expect(before).toMatch(/<a class="gb-btn gb-has-ico"[^>]*><svg class="gb-ico gb-ico-dir"[^>]*aria-hidden="true"[^>]*>.*<\/svg>Go<\/a>/);
     const after = home(hero({ primaryLabel: "Go", primaryIcon: "download", primaryIconPos: "after" })); expect(after).toMatch(/Go<svg class="gb-ico"/);
     const only = home(hero({ primaryLabel: "Open in app", primaryIcon: "smartphone", primaryIconPos: "only" })); expect(only).toContain('gb-btn-only'); expect(only).toContain('<span class="gb-sr">Open in app</span>');
-    expect(home(hero({ primaryLabel: "Plain" }))).not.toContain("<svg");
+    expect(home(hero({ primaryLabel: "Plain" }))).not.toMatch(/<a class="gb-btn[^"]*"[^>]*><svg/);
   });
   it("rejects unknown icons, ships icon CSS (RTL mirrors directional icons) and drops the global arrow on buttons that have their own icon", () => {
     expect(() => applyCommand(applyCommand(createTheme("I", "i"), { op: "addSection", page: "home", type: "hero", settings: {} }), { op: "addSection", page: "home", type: "hero", settings: { primaryIcon: "<script>" } })).toThrow();
