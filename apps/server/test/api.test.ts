@@ -162,6 +162,20 @@ describe("theme editing", () => {
   });
 });
 
+describe("section pictures for the Add section picker", () => {
+  it("draws one section on the theme's own styles, without scripts, header or footer, and refuses unknown or global sections", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "Pics" })).json();
+    const r = await req("GET", `/api/themes/${t.id}/section-preview/faq?page=home`); expect(r.status).toBe(200);
+    const html = await r.text(); expect(html).toContain("gb-s-faq"); expect(html).toContain("display:none!important"); expect(html).not.toMatch(/<script\b(?![^>]*ld\+json)/);
+    expect(html).not.toContain("gb-s-hero"); expect(html).not.toContain("gb-s-cta"); // the page's own sections are not in the picture
+    expect(r.headers.get("content-security-policy")).toContain("default-src 'none'");
+    for (const [type, status] of [["nope", 404], ["header", 404], ["footer", 404]] as const) expect((await req("GET", `/api/themes/${t.id}/section-preview/${type}`)).status, type).toBe(status);
+    expect(await (await req("GET", `/api/themes/${t.id}/section-preview/post-header?page=home`)).text()).toContain("gb-s-post-header"); // a post-only section is drawn on a post page whatever page was asked for
+    expect((await req("GET", `/api/themes/nope/section-preview/faq`)).status).toBe(404);
+  });
+});
+
 describe("live Ghost data in the preview", () => {
   it("renders the site's real posts, menu and title; sanitizes post HTML; falls back to samples", async () => {
     const { req } = setup();

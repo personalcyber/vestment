@@ -645,6 +645,22 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     }
     return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org https://calendly.com https://cal.com; script-src 'self'; connect-src 'self'; form-action 'self'` });
   });
+  // A picture of one section for the "Add section" picker: the section with its defaults, on a page of this theme, so it wears the theme's own colours and fonts.
+  app.get("/api/themes/:id/section-preview/:type", async (c) => {
+    const { doc } = loadTheme(c.req.param("id")); const type = c.req.param("type"); const def = registry.get(type);
+    if (!def || def.global) return fail(404, "Unknown section");
+    const want = c.req.query("page") ?? ""; const custom = isCustomPage(want) && (doc.pages as Record<string, unknown>)[want];
+    const allowed = (p: string) => def.pages.includes("*") || def.pages.includes((isCustomPage(p) ? "page" : p) as any);
+    const page = ((PAGE_TYPES.includes(want as PageType) || custom) && allowed(want) ? want : (def.pages.includes("*") ? "home" : def.pages[0])) as PageType;
+    let t: Theme = doc;
+    const cmds: any[] = [...(((t.pages as Record<string, Section[]>)[page] ?? []).map((x) => ({ op: "removeSection", page, id: x.id })))];
+    try { for (const cm of cmds) t = applyCommand(t, cm); t = applyCommand(t, { op: "addSection", page, type, settings: {} } as any); } catch (e) { return fail(422, (e as Error).message); }
+    const files = buildTheme(t, { assets: readAsset, preview: true }).files;
+    const html = renderPage(t, page, { files, assetBase: `/api/themes/${c.req.param("id")}/preview-assets/` })
+      .replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, "")
+      .replace("</head>", "<style>.gb-header,.gb-footer,.gb-announce,.gb-consent,.gb-progress{display:none!important}html,body{margin:0;overflow:hidden}.gb-reveal-up,.gb-reveal-fade,.gb-reveal-zoom{opacity:1!important;transform:none!important}.gb-main{margin:0}</style></head>");
+    return c.html(html, 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:", "Cache-Control": "private, max-age=120" });
+  });
   app.get("/api/themes/:id/preview-assets/*", (c) => {
     const { doc } = loadTheme(c.req.param("id"));
     const path = c.req.path.split("/preview-assets/")[1] ?? "";
