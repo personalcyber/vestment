@@ -45,3 +45,25 @@ describe("NFR-06 compatibility: right-to-left", () => {
     for (const def of registry.values()) { const css = def.css ?? ""; const m = BAD.exec(css); expect(m, `${def.type}: ${m?.[0]}`).toBeNull(); }
   });
 });
+
+import { boot as bootAuth } from "./helpers.ts";
+import { ruleFor } from "../src/access.ts";
+
+describe("every route is guarded", () => {
+  const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\/(setup|login|login\/mfa|status)$/, /^\/api\/auth\/passkeys\/(status|login\/(options|verify))$/, /^\/api\/invites\//];
+  const routes = () => { const { app } = bootAuth(); return (app as any).routes as { method: string; path: string }[]; };
+  const sample = (path: string) => path.replace(/:[A-Za-z]+\??/g, "x").replace(/\*/g, "x");
+  it("has an access rule for every /api route, so a new route cannot ship unguarded", () => {
+    const missing = routes().filter((r) => r.path.startsWith("/api/") && r.method !== "ALL" && !PUBLIC.some((p) => p.test(sample(r.path))) && !ruleFor(r.method, sample(r.path))).map((r) => `${r.method} ${r.path}`);
+    expect([...new Set(missing)], "add a rule to ROUTE_RULES in access.ts").toEqual([]);
+  });
+  it("answers 401 to every non-public /api route and /mcp without a session", async () => {
+    const { app } = bootAuth(); const bad: string[] = [];
+    for (const r of (app as any).routes as { method: string; path: string }[]) {
+      if (!(r.path.startsWith("/api/") || r.path === "/mcp") || r.method === "ALL" || PUBLIC.some((p) => p.test(sample(r.path)))) continue;
+      const res = await app.request(sample(r.path), { method: r.method, headers: { "content-type": "application/json" }, body: ["GET", "HEAD", "OPTIONS"].includes(r.method) ? undefined : "{}" });
+      if (res.status !== 401) bad.push(`${r.method} ${r.path} -> ${res.status}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});

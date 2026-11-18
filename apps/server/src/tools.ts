@@ -144,3 +144,16 @@ export function toText(result: unknown, max = 60_000): string {
   if (s.length > max) s = JSON.stringify(result); // compact before cutting: a cut-off JSON string is unusable
   return s.length > max ? s.slice(0, max) + `\n…[truncated ${s.length - max} characters]` : s;
 }
+
+/** What each tool needs from the caller. `arg` says which argument names the site or theme the tool acts on. */
+export type ToolNeed = { perm: "authenticated" | "site.view" | "theme.edit" | "theme.deploy" | "site.manage" | "library.write"; arg?: "siteId" | "themeId" };
+export const TOOL_ACCESS: Record<string, ToolNeed> = {
+  list_sites: { perm: "authenticated" }, list_themes: { perm: "authenticated" }, list_templates: { perm: "authenticated" }, list_section_types: { perm: "authenticated" },
+  create_theme: { perm: "theme.edit", arg: "siteId" },
+  get_theme: { perm: "site.view", arg: "themeId" }, validate_theme: { perm: "site.view", arg: "themeId" },
+  edit_theme: { perm: "theme.edit", arg: "themeId" }, undo_theme: { perm: "theme.edit", arg: "themeId" },
+  deploy_theme: { perm: "theme.deploy", arg: "themeId" },
+  run_site_audit: { perm: "theme.edit", arg: "siteId" }, run_speed_test: { perm: "theme.edit", arg: "siteId" },
+  list_missing_pages: { perm: "site.view", arg: "siteId" }, get_site_menu: { perm: "site.view", arg: "siteId" },
+  get_site_settings: { perm: "site.manage", arg: "siteId" }, update_site_settings: { perm: "site.manage", arg: "siteId" }, add_menu_link: { perm: "site.manage", arg: "siteId" }, create_post: { perm: "site.manage", arg: "siteId" },
+};

@@ -153,6 +153,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const setClosedGroups = (v: Set<string> | ((p: Set<string>) => Set<string>)) => setClosedGroupsRaw((p) => { const n = typeof v === "function" ? v(p) : v; try { localStorage.setItem("gb-closed-groups", JSON.stringify([...n])); } catch { /* storage unavailable */ } return n; });
   if (!view) return <div className="center">Loading…</div>;
   const t = view.theme;
+  const access = view.access ?? "manager"; const canEdit = access !== "viewer"; const canDeploy = access === "manager"; // the server enforces this too; the controls just do not offer what would be refused
   const customs = Object.entries((t as any).customTemplates ?? {}) as [string, { name: string; brand: string }][]; const isCustom = page.startsWith("custom-"); const tplSlug = isCustom ? page.slice(7) : ""; const tplMeta = isCustom ? (t as any).customTemplates?.[tplSlug] as { name: string; brand: string } | undefined : undefined;
   const list: Section[] = (t.pages as Record<string, Section[]>)[page] ?? [];
   const allSections = [t.header, t.footer, ...Object.values(t.pages).flat()];
@@ -233,8 +234,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <button onClick={onBack}>← Themes</button>
         <b className="name">{t.name}</b>
         <span className="sp" />
-        <button disabled={!view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
-        <button disabled={!view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
+        <button disabled={!canEdit || !view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
+        <button disabled={!canEdit || !view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
         {view.siteId && <select value={dataMode} title="Preview data" onChange={async (e) => {
           const m = e.target.value as "sample" | "site";
           if (m === "site") { try { const r = await api.get<{ posts: number; title: string }>(`/api/sites/${view.siteId}/preview-data`); toast.ok(`Using “${r.title}” — ${r.posts} post(s)`); } catch (x) { toast.err(x); return; } }
@@ -242,14 +243,14 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         }}><option value="sample">Sample data</option><option value="site">Live site data</option></select>}
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
-        <button className="tool" title="Assistant" onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>{T(LI.spark, "✨ Assistant")}</button>
+        {canEdit && <button className="tool" title="Assistant" onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>{T(LI.spark, "✨ Assistant")}</button>}
         <i className="vr" aria-hidden="true" />
-        <button className="tool" title="Images" onClick={() => setImgOpen(true)}>{T(LI.media, "Images")}</button>
+        {canEdit && <><button className="tool" title="Images" onClick={() => setImgOpen(true)}>{T(LI.media, "Images")}</button>
         <button className="tool" title="Forms" onClick={() => setFormsOpen(true)}>{T(LI.form, "Forms")}</button>
         <button className="tool" title="Words" onClick={() => setStrOpen(true)}>{T(LI.words, "Words")}</button>
-        <button className="tool" title="Menu & redirects" onClick={() => setSiteOpen(true)}>{T(LI.menu, "Menu & redirects")}</button>
-        {view.siteId && <button className="tool" title="Ghost settings" onClick={() => setGsOpen(true)}>{T(LI.gear, "Ghost settings")}</button>}
-        <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>
+        <button className="tool" title="Menu & redirects" onClick={() => setSiteOpen(true)}>{T(LI.menu, "Menu & redirects")}</button></>}
+        {view.siteId && canDeploy && <button className="tool" title="Ghost settings" onClick={() => setGsOpen(true)}>{T(LI.gear, "Ghost settings")}</button>}
+        {canEdit && <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>}
         <button className="tool" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{LI.help}</button>
         <i className="vr" aria-hidden="true" />
         <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
@@ -257,9 +258,10 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         </div>
         <div className="bar-end">
         <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
-        <button className="primary" onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</button>
+        <button className="primary" disabled={!canDeploy} title={canDeploy ? undefined : "Ask a site manager to deploy"} onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</button>
         </div>
       </header>
+      {!canEdit && <div className="banner bad ro-banner" role="status">You can look at this theme but not change it.</div>}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
       {report && (
         <div className={report.ok ? "banner ok" : "banner bad"}>
@@ -269,7 +271,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         </div>
       )}
       <div className="body">
-        <aside className="left">
+        <aside className={"left" + (canEdit ? "" : " ro")}>
           <div className="lscroll">
           <h3>Pages</h3>
           <ul className="pages">{PAGES.map((p) => (
@@ -277,13 +279,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           <h3>Templates{customs.length > 0 && <span className="count">{customs.length}</span>}</h3>
           <ul className="pages">{customs.map(([slug, m]) => (
             <li key={slug}><button aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span className="pi">{LI.tpl}</span><span className="pl">{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
-            <li><button className="chip" onClick={async () => { const name = prompt("Name this page template (for example “Landing page”)"); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li></ul>
-          {tplMeta && <div className="tplbar"><label className="color">Own accent colour<input type="color" value={tplMeta.brand || t.design.brand} onChange={(e) => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: e.target.value }])} /></label>
+            {canEdit && <li><button className="chip" onClick={async () => { const name = prompt("Name this page template (for example “Landing page”)"); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li>}</ul>
+          {canEdit && tplMeta && <div className="tplbar"><label className="color">Own accent colour<input type="color" value={tplMeta.brand || t.design.brand} onChange={(e) => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: e.target.value }])} /></label>
             {tplMeta.brand && <button className="link small" onClick={() => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: "" }])}>Use the theme colour</button>}
             <button className="link small" onClick={async () => { const n = prompt("Rename template", tplMeta.name); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</button>
             <button className="link small danger" onClick={async () => { if (confirm(`Delete the template “${tplMeta.name}” and its sections? (Undo with Ctrl+Z.)`)) { if (await send([{ op: "removeTemplate", slug: tplSlug }])) { setPage("home"); setSel(null); } } }}>Delete</button>
             <p className="hint small">Choose it for a page or post in Ghost Admin: <i>Page settings → Template</i>. After you deploy, Ghost lists it as “{tplSlug.split("-").map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ")}” (named from its file, custom-{tplSlug}.hbs).</p></div>}
-          <label className="check small leftopt" title="Blog, tag and author pages use one layout so it never jumps between them"><input type="checkbox" checked={t.archive === "shared"} onChange={(e) => void send([{ op: "setArchive", mode: e.target.checked ? "shared" : "own" }])} /> Tag &amp; author pages share the Blog layout</label>
+          <label className="check small leftopt" hidden={!canEdit} title="Blog, tag and author pages use one layout so it never jumps between them"><input type="checkbox" checked={t.archive === "shared"} onChange={(e) => void send([{ op: "setArchive", mode: e.target.checked ? "shared" : "own" }])} /> Tag &amp; author pages share the Blog layout</label>
           <h3>Global</h3>
           <ul className="sections">
             <SectionRow s={t.header} meta={meta} active={selected?.id === t.header.id} onClick={() => setSel({ kind: "section", id: t.header.id })} />
@@ -294,7 +296,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {sharedHere && <li className="muted small">Everything below the header follows the Blog layout. Edit it on the Blog page.</li>}
             {(sharedHere ? list.filter((x) => x.type === "archive-header") : list).map((s, i) => (<Fragment key={s.id}>
               <SectionRow s={s} meta={meta} active={selected?.id === s.id} onClick={() => setSel({ kind: "section", id: s.id })} onContext={(e) => { e.preventDefault(); setSel({ kind: "section", id: s.id }); setMenu({ x: e.clientX, y: e.clientY, id: s.id }); }}
-                drag={{ dragging: dragId === s.id, onStart: () => setDragId(s.id), onEnd: () => setDragId(null), onDrop: () => { if (dragId && dragId !== s.id) void send([{ op: "moveSection", page, id: dragId, index: i }]); setDragId(null); } }}>
+                drag={!canEdit ? undefined : { dragging: dragId === s.id, onStart: () => setDragId(s.id), onEnd: () => setDragId(null), onDrop: () => { if (dragId && dragId !== s.id) void send([{ op: "moveSection", page, id: dragId, index: i }]); setDragId(null); } }}>
                 <button className="ib" aria-label="Move up" disabled={i === 0} title="Move up" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i - 1 }]); }}>{LI.up}</button>
                 <button className="ib" aria-label="Move down" disabled={i === list.length - 1} title="Move down" onClick={(e) => { e.stopPropagation(); void send([{ op: "moveSection", page, id: s.id, index: i + 1 }]); }}>{LI.down}</button>
                 <button className="ib" aria-label="Duplicate" title="Duplicate" onClick={(e) => { e.stopPropagation(); void send([{ op: "duplicateSection", page, id: s.id }]); }}>{LI.dup}</button>
@@ -304,7 +306,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             </Fragment>))}
             {!list.length && !sharedHere && <li className="muted">Empty page.</li>}
           </ul>
-          {!sharedHere && <details className="add" open={addOpen} onToggle={(e) => setAddOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>+ Add section</summary>
+          {!sharedHere && canEdit && <details className="add" open={addOpen} onToggle={(e) => setAddOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>+ Add section</summary>
             {addOpen && <>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
@@ -320,7 +322,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </details>}
           </div>
           <div className="lfoot">
-            {!sharedHere && <button className="primary pk-open" onClick={() => setPickerOpen(true)}>{LI.grid} Browse sections…</button>}
+            {!sharedHere && canEdit && <button className="primary pk-open" onClick={() => setPickerOpen(true)}>{LI.grid} Browse sections…</button>}
             <button className={sel?.kind === "design" ? "on" : ""} onClick={() => setSel({ kind: "design" })}>{LI.palette} Design system…</button>
           </div>
         </aside>
@@ -328,11 +330,11 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
             src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
         </main>
-        <aside className="right">
+        <aside className="right"><fieldset disabled={!canEdit} className="ro-set">
           {sel?.kind === "design" && <DesignPanel design={t.design} themeId={themeId} onRefresh={async () => setView(await api.get<ThemeView>(`/api/themes/${themeId}`))} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
           {selected && <SettingsPanel key={selected.id + ":" + panelGen.current} siteId={view.siteId} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={async (settings) => { panelEdit.current = true; const ok = await send([{ op: "updateSection", id: selected.id, settings }]); if (!ok) panelEdit.current = false; return ok; }} />}
-          {!sel && <p className="muted pad">Click a section in the preview or the list to edit it.</p>}
-        </aside>
+          {!sel && <p className="muted pad">Click a section in the preview or the list to {canEdit ? "edit" : "look at"} it.</p>}
+        </fieldset></aside>
       </div>
       {menu && (() => {
         const sec = allSections.find((x) => x.id === menu.id); const pg = pageOf(menu.id); const isPage = !!pg && sec;

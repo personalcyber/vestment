@@ -211,7 +211,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 - **FR-SEC-01 Encrypted key & token storage.** Ghost Admin API keys and staff tokens are stored **encrypted at rest (AES-256-GCM)** and **never returned to the browser**. *Self-hosted: the app's own keyring/KMS or an operator-provided KEK; migrate legacy keys.*
 - **FR-SEC-02 Optional staff token.** Changing **Ghost's own settings** requires a staff token, which is optional; without it, content/menu operations use the normal Admin API key.
 - **FR-SEC-03 Token transport.** The API token (shared with the AI connector) is the single credential for the public API/MCP; it can be rotated.
-- **FR-SEC-04 Audit logging.** Deploys, key changes and API/MCP calls are logged for the operator.
+- **FR-SEC-04 Audit logging.** Structured, hash-chained log of sign-ins, access changes, deploys, key changes and API/MCP calls; per-site visibility, filters, export, retention.
 
 ### 5.15 Automation & API
 
@@ -244,7 +244,8 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 
 ### 5.19 Auth & account (single user, multi-site)
 
-- **FR-AC-01 Auth.** **Username + password** for the single owner user (local auth, no SSO); password reset via a self-owned token/email.
+- **FR-AC-01 Accounts and sign-in.** Multiple users (owner, admin, user) invited by one-time link; sign-in by password, password + TOTP, or passkey; optional policy requiring a second factor; per-user sessions and API tokens. *(Revised: was single owner.)*
+- **FR-AC-06 Roles and site access.** Per-site viewer, editor and manager roles; unseen resources answer 404.
 - **FR-AC-02 Multi-site dashboard.** A local dashboard listing the user's sites/themes with live thumbnails, which site each theme is live on, plus sorting, search and favorites (heart icon).
 - **FR-AC-03 Theme starters.** *(Revised by the owner, replacing the Ghost-free-themes catalog.)* A **portfolio of designed starter themes** ships with the product, each a complete, fully editable theme built from the editor's own sections, plus a **Blank** theme for starting from scratch. A "New theme" gallery shows live previews. No importing of third-party Ghost themes; no per-theme guides.
 - **FR-AC-04 Account actions.** Change password and delete account (local).

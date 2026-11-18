@@ -17,8 +17,18 @@ import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
 import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { createAccess } from "./access.ts";
+import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
+import { mountMfaRoutes } from "./mfaRoutes.ts";
+import { mountTokenRoutes } from "./tokenRoutes.ts";
+import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeSecurityPolicy } from "./policy.ts";
+import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
+import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
+import { createAuditLog, type AuditFilter, type AuditScope } from "./auditlog.ts";
+import { HttpError, fail } from "./errors.ts";
+import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
-import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
+import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, TOOL_ACCESS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
 import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, optimizeImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
@@ -26,7 +36,7 @@ import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Re
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -45,7 +55,7 @@ const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders, speed, shooter: shooterDep, fetchIcs }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -57,39 +67,21 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const q = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
   const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
-  const audit = (actor: string, action: string, detail: unknown = null) =>
-    run("INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)", now(), actor, action, detail == null ? null : JSON.stringify(detail));
-
-  // ---------- auth ----------
-  const failures = new Map<string, { n: number; until: number }>();
-  const tooMany = (k: string) => { const f = failures.get(k); return !!f && f.n >= 5 && f.until > now(); };
-  const noteFail = (k: string) => { const f = failures.get(k); failures.set(k, { n: (f && f.until > now() ? f.n : 0) + 1, until: now() + 15 * 60_000 }); };
-
-  const issueSession = (c: Context) => {
-    const token = newToken("gbs_");
-    run("INSERT INTO sessions(token_hash,expires) VALUES(?,?)", sha256(token), now() + SESSION_TTL_MS);
-    setCookie(c, "gb_session", token, { httpOnly: true, sameSite: "Strict", secure: secureCookies, path: "/", maxAge: SESSION_TTL_MS / 1000 });
+  const auditLog = createAuditLog({ db, now: clock, stdout: process.env.GHOSTBUILDER_AUDIT_STDOUT === "1" });
+  const audit = (actor: string, action: string, detail: unknown = null, outcome: "ok" | "denied" | "failed" = "ok") => {
+    const ctx = requestContext.getStore(); const d = (detail ?? {}) as Record<string, any>;
+    auditLog.append({ outcome, ts: now(), actor, actorUserId: ctx?.principal?.userId ?? null, action, detail, siteId: typeof d.siteId === "string" ? d.siteId : action.startsWith("site.") && typeof d.id === "string" ? d.id : null,
+      themeId: typeof d.themeId === "string" ? d.themeId : action.startsWith("theme.") && typeof d.id === "string" ? d.id : null, ipHash: ctx ? auth.ipHash(ctx.info.ip) : null, ua: ctx?.info.ua ?? null });
   };
 
-  // Auth middleware for everything under /api except the public auth endpoints.
-  const authMw = async (c: Context, next: () => Promise<void>) => {
-    const p = c.req.path;
-    if (p === "/api/health" || p === "/api/auth/setup" || p === "/api/auth/login" || p === "/api/auth/status") return next();
-    const bearer = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "")?.[1];
-    if (bearer) {
-      const row = one("SELECT token_hash FROM api_token WHERE id=1");
-      if (row && row.token_hash === sha256(bearer)) { c.set("actor" as never, "api" as never); return next(); }
-      return c.json({ error: "Invalid API token" }, 401);
-    }
-    const sess = getCookie(c, "gb_session");
-    const row = sess ? one("SELECT expires FROM sessions WHERE token_hash=?", sha256(sess)) : undefined;
-    if (!row || row.expires < now()) return c.json({ error: "Not authenticated" }, 401);
-    // CSRF defence in depth on top of SameSite=Strict: mutating cookie requests must carry a custom header.
-    if (!["GET", "HEAD"].includes(c.req.method) && c.req.header("x-gb-csrf") !== "1") return c.json({ error: "Missing CSRF header" }, 403);
-    c.set("actor" as never, "owner" as never);
-    return next();
-  };
+  // ---------- auth (users, sessions, API tokens: see auth.ts) ----------
+  const auth = createAuth({ db, secureCookies, trustProxy, now: clock, policy: () => toAuthPolicy(readSecurityPolicy(db)), ipSalt: () => ipSalt() });
+  const authMw = auth.middleware;
+  const deniedAt = new Map<string, number>();
+  const access = createAccess({ db, onDenied: (p, i) => { const k = `${p.userId}|${i.method}|${i.path}`; const t = now(); if (t - (deniedAt.get(k) ?? 0) < 60_000) return; deniedAt.set(k, t); if (deniedAt.size > 2000) deniedAt.clear();
+      audit(p.username, "access.denied", { method: i.method, path: i.path.replace(/[?#].*$/, "").slice(0, 200), need: i.perm, status: i.status }, "denied"); }, formSite: (id) => { const f = findForm(id); return f ? (f.siteId ?? null) : undefined; } });
   app.use("/api/*", authMw);
+  app.use("/api/*", access.scopeMw);
   // MCP: refuse browser requests from other origins (DNS-rebinding protection), then require the API token or a session.
   app.use("/mcp", async (c, next) => {
     const origin = c.req.header("origin");
@@ -97,7 +89,13 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return next();
   });
   app.use("/mcp", authMw);
-  const actor = (c: Context) => (c.get("actor" as never) as string) ?? "anon";
+  const principalOf = (c: Context) => c.get("principal" as never) as Principal;
+  const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
+
+  const userRoutes = mountUserRoutes({ app, db, auth, access, audit, principalOf, publicBase });
+  mountPasskeyRoutes({ app, db, auth, audit, principalOf, publicUrl: publicBase, env: { rpId: process.env.GHOSTBUILDER_RP_ID, origin: process.env.GHOSTBUILDER_ORIGIN } });
+  mountTokenRoutes({ app, db, auth, audit, principalOf });
+  const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Ghostbuilder" });
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
@@ -108,70 +106,93 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     }
     if (err instanceof HttpError) {
       try { const j = JSON.parse(err.message); if (j && typeof j === "object" && j.code) return c.json({ error: j.message ?? j.code, ...j }, err.status as any); } catch { /* plain message */ }
-      return c.json({ error: err.message }, err.status as any);
+      return c.json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status as any);
     }
     console.error(err);
     return c.json({ error: "Internal error" }, 500);
   });
-  class HttpError extends Error { constructor(public status: number, m: string) { super(m); } }
-  const fail = (status: number, m: string): never => { throw new HttpError(status, m); };
 
   app.get("/api/health", (c) => c.json({ ok: true }));
-  app.get("/api/auth/status", (c) => c.json({ setupRequired: !one("SELECT 1 FROM owner") }));
+  app.get("/api/auth/status", (c) => c.json({ setupRequired: !one("SELECT 1 FROM users") }));
 
   const Creds = z.object({ username: z.string().min(3).max(64), password: z.string().min(10).max(256) });
+  const newApiToken = (userId: string, name: string, scope: "full" | "read" = "full") => { const tok = newToken("gbt_"); run("INSERT INTO api_tokens(id,user_id,name,token_hash,scope,created) VALUES(?,?,?,?,?,?)", newId("t"), userId, name, sha256(tok), scope, now()); return tok; };
   app.post("/api/auth/setup", async (c) => {
-    if (one("SELECT 1 FROM owner")) return c.json({ error: "Already set up" }, 409);
-    const b = Creds.parse(await c.req.json());
-    run("INSERT INTO owner(id,username,pw_hash,created) VALUES(1,?,?,?)", b.username, await hashPassword(b.password), now());
-    const tok = newToken("gbt_");
-    run("INSERT OR REPLACE INTO api_token(id,token_hash,created) VALUES(1,?,?)", sha256(tok), now());
-    audit("owner", "setup");
-    issueSession(c);
+    if (one("SELECT 1 FROM users")) return c.json({ error: "Already set up" }, 409);
+    const b = Creds.parse(await c.req.json()); const id = newId("u");
+    run("INSERT INTO users(id,username,display_name,role,pw_hash,status,created) VALUES(?,?,?,?,?,?,?)", id, b.username, b.username, "owner", await hashPassword(b.password), "active", now());
+    const tok = newApiToken(id, "Default");
+    const p = auth.issueSession(c, id, "password"); auth.markAuthed(p.sessionId!);
+    requestContext.run({ principal: p, info: auth.reqInfo(c) }, () => audit(b.username, "setup"));
     return c.json({ ok: true, apiToken: tok }); // shown once
   });
+  const loginDone = (c: Context, userId: string, method: Method) => { const p = auth.issueSession(c, userId, method); auth.markAuthed(p.sessionId!); requestContext.run({ principal: p, info: auth.reqInfo(c) }, () => audit(p.username, "auth.login", { method })); return p; };
   app.post("/api/auth/login", async (c) => {
-    const b = z.object({ username: z.string(), password: z.string() }).parse(await c.req.json());
-    const key = `${c.req.header("x-forwarded-for") ?? "local"}|${b.username.toLowerCase()}`;
-    if (tooMany(key)) return c.json({ error: "Too many attempts, try again later" }, 429);
-    const o = one("SELECT * FROM owner WHERE id=1");
-    const ok = !!o && o.username.toLowerCase() === b.username.toLowerCase() && (await verifyPassword(b.password, o.pw_hash));
-    if (!ok) { noteFail(key); audit("anon", "login.failed", { username: b.username.slice(0, 64) }); return c.json({ error: "Invalid credentials" }, 401); }
-    failures.delete(key);
-    issueSession(c); audit("owner", "login");
+    const b = z.object({ username: z.string(), password: z.string() }).parse(await c.req.json()); const info = auth.reqInfo(c);
+    const r = await auth.startLogin(b.username, b.password, info);
+    if (r.status === "denied") { audit("anon", "auth.login.failed", { username: b.username.slice(0, 64) }); return r.locked ? c.json({ error: "Too many attempts, try again later" }, 429) : c.json({ error: "Invalid credentials" }, 401); }
+    if (r.status === "mfa") return c.json({ mfaRequired: true, challenge: r.challenge, methods: r.methods });
+    loginDone(c, r.userId, "password");
     return c.json({ ok: true });
   });
-  app.post("/api/auth/logout", (c) => {
-    const s = getCookie(c, "gb_session"); if (s) run("DELETE FROM sessions WHERE token_hash=?", sha256(s));
-    deleteCookie(c, "gb_session", { path: "/" }); return c.json({ ok: true });
+  app.post("/api/auth/logout", (c) => { const p = c.get("principal" as never) as Principal | undefined; if (p) audit(p.username, "auth.logout"); auth.logout(c); return c.json({ ok: true }); });
+  app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, method: p.method, actor: actor(c), needsEnrolment: !!p.needsEnrolment, ...access.describe(p) }); });
+  app.get("/api/settings/security", (c) => c.json(readSecurityPolicy(db)));
+  app.put("/api/settings/security", async (c) => {
+    const p = principalOf(c); auth.requireRecentAuth(p); const cur = readSecurityPolicy(db); const next = SecurityPolicy.parse({ ...cur, ...(await c.req.json()) });
+    const problem = policyProblem(db, next); if (problem) return c.json({ error: problem }, 409);
+    writeSecurityPolicy(db, next); const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => next[k] !== cur[k]);
+    audit(p.username, "policy.changed", { keys: changed }); return c.json(next);
   });
-  app.get("/api/auth/me", (c) => c.json({ username: one("SELECT username FROM owner WHERE id=1")?.username, actor: actor(c) }));
+  /** Prove who you are again before a sensitive action (the recent-sign-in window restarts). */
+  app.post("/api/auth/reauth", async (c) => {
+    const p = principalOf(c); const b = z.object({ password: z.string(), code: z.string().max(20).optional(), recoveryCode: z.string().max(30).optional() }).parse(await c.req.json()); if (!p.sessionId) return c.json({ error: "Sign in with a session to do this" }, 400);
+    if (auth.isLocked(p.username, "reauth")) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "reauth"); audit(p.username, "auth.reauth.failed"); return c.json({ error: "That is not your password" }, 403); }
+    if (mfa.hasSecondFactor(p.userId) && !mfa.checkSecondFactor(p.userId, b)) { auth.noteFailure(p.username, "reauth"); return c.json({ error: "Enter a code from your authenticator app", code: "mfa_required" }, 403); }
+    auth.markAuthed(p.sessionId); audit(p.username, "auth.reauth"); return c.json({ ok: true });
+  });
   app.post("/api/auth/password", async (c) => {
-    const b = z.object({ current: z.string(), next: z.string().min(10).max(256) }).parse(await c.req.json());
-    const o = one("SELECT pw_hash FROM owner WHERE id=1")!;
-    if (!(await verifyPassword(b.current, o.pw_hash))) return c.json({ error: "Current password is wrong" }, 403);
-    run("UPDATE owner SET pw_hash=? WHERE id=1", await hashPassword(b.next));
-    run("DELETE FROM sessions"); // invalidate every session
+    const p = c.get("principal" as never) as Principal; const b = z.object({ current: z.string(), next: z.string().min(10).max(256) }).parse(await c.req.json());
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.current, u.pw_hash))) return c.json({ error: "Current password is wrong" }, 403);
+    run("UPDATE users SET pw_hash=? WHERE id=?", await hashPassword(b.next), p.userId);
+    auth.revokeAll(p.userId); // every session of this user, here and elsewhere
     audit(actor(c), "password.changed");
-    issueSession(c);
+    const np = auth.issueSession(c, p.userId, p.method === "token" ? "password" : p.method); auth.markAuthed(np.sessionId!);
     return c.json({ ok: true });
   });
-  /** Delete the owner account and every piece of local data (FR-AC-04). Requires the password and a typed confirmation. */
+  /** Delete the signed-in account only. The last active owner cannot (use Erase all data). */
   app.post("/api/account/delete", async (c) => {
+    const p = principalOf(c); const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
+    if (auth.isLocked(p.username, "delete")) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "delete"); return c.json({ error: "Wrong password" }, 403); }
+    lastOwnerGuard(db, p.userId, { deleting: true });
+    audit(p.username, "user.deleted", { userId: p.userId, self: true }); userRoutes.removeUser(p.userId); deleteCookie(c, "gb_session", { path: "/" });
+    return c.json({ ok: true });
+  });
+  /** Erase every piece of local data and return to first-run (FR-AC-04). Owners only; needs the password, a typed confirmation and a recent sign-in. */
+  app.post("/api/account/erase", async (c) => {
+    const p = principalOf(c); if (p.role !== "owner") return c.json({ error: "Only an owner can erase everything" }, 403);
     const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
-    if (tooMany("delete")) return c.json({ error: "Too many attempts, try again later" }, 429);
-    const o = one("SELECT pw_hash FROM owner WHERE id=1");
-    if (!o || !(await verifyPassword(b.password, o.pw_hash))) { noteFail("delete"); return c.json({ error: "Wrong password" }, 403); }
+    if (auth.isLocked(p.username, "erase")) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "erase"); return c.json({ error: "Wrong password" }, 403); }
     db.exec("BEGIN");
-    try { for (const t of ["sessions", "api_token", "submissions", "deploys", "audits", "versions", "history", "themes", "my_sections", "sites", "assets", "kv", "audit", "owner"]) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
+    try { for (const t of ["sessions", "api_tokens", "api_token", "login_challenges", "invites", "recovery_codes", "passkeys", "site_members", "submissions", "deploys", "audits", "versions", "history", "themes", "my_sections", "sites", "assets", "kv", "audit", "users", "owner"]) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
     catch (e) { db.exec("ROLLBACK"); throw e; }
     for (const f of readdirSync(assetDir)) { try { unlinkSync(join(assetDir, f)); } catch { /* already gone */ } }
     deleteCookie(c, "gb_session", { path: "/" });
     return c.json({ ok: true });
   });
+  /** Replace the caller's API token (kept for existing clients): the token used, or the one named Default. */
   app.post("/api/token/rotate", (c) => {
-    const tok = newToken("gbt_");
-    run("INSERT OR REPLACE INTO api_token(id,token_hash,created) VALUES(1,?,?)", sha256(tok), now());
+    const p = c.get("principal" as never) as Principal;
+    const cur = p.tokenId ? one("SELECT id,name,scope FROM api_tokens WHERE id=?", p.tokenId) : one("SELECT id,name,scope FROM api_tokens WHERE user_id=? AND revoked=0 ORDER BY created LIMIT 1", p.userId);
+    if (cur) run("UPDATE api_tokens SET revoked=1 WHERE id=?", cur.id);
+    const tok = newApiToken(p.userId, cur?.name ?? "Default", cur?.scope ?? "full");
     audit(actor(c), "token.rotated");
     return c.json({ apiToken: tok });
   });
@@ -183,7 +204,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return { url: r.ghost_url, adminKey: decrypt(kek, r.admin_key_enc, `site:${r.id}:admin`), staffToken: r.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${r.id}:staff`) : undefined };
   };
   const SiteIn = z.object({ name: z.string().min(1).max(80), ghostUrl: z.string().min(1), adminKey: z.string().regex(/^[0-9a-f]+:[0-9a-f]+$/i, "Admin API key looks like <id>:<secret>"), staffToken: z.string().max(512).optional() });
-  app.get("/api/sites", (c) => c.json(q("SELECT * FROM sites ORDER BY created").map(siteView)));
+  app.get("/api/sites", (c) => { const ok = new Set(access.visibleSiteIds(principalOf(c))); return c.json(q("SELECT * FROM sites ORDER BY created").filter((r) => ok.has(r.id)).map(siteView)); });
   app.post("/api/sites", async (c) => {
     const b = SiteIn.parse(await c.req.json());
     const id = uid();
@@ -327,7 +348,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const h = one("SELECT doc FROM history WHERE theme_id=? AND seq=?", id, row.head) ?? fail(500, "History missing");
     return { row, doc: Theme.parse(JSON.parse(h.doc)) };
   };
-  const themeView = (row: Row, doc: Theme) => ({ id: row.id, siteId: row.site_id, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
+  const themeAccess = (row: Row): string => { const p = requestContext.getStore()?.principal; if (!p) return "manager"; if (row.site_id) return access.siteRole(p, row.site_id) ?? "viewer"; return access.isAdmin(p) ? "manager" : "editor"; };
+  const themeView = (row: Row, doc: Theme) => ({ access: themeAccess(row), id: row.id, siteId: row.site_id, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
   const pushDoc = (id: string, doc: Theme) => {
     const row = one("SELECT head FROM themes WHERE id=?", id)!;
     const seq = row.head + 1;
@@ -350,12 +372,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return latest;
   };
   app.get("/api/themes", (c) => {
-    const live = liveMap(); const siteNames = new Map(q("SELECT id,name FROM sites").map((r) => [r.id, r.name]));
-    return c.json(q("SELECT id,site_id,name,updated,favorite FROM themes ORDER BY updated DESC").map((r) => {
+    const live = liveMap(); const p = principalOf(c); const okSites = new Set(access.visibleSiteIds(p)); const siteNames = new Map(q("SELECT id,name FROM sites").filter((r) => okSites.has(r.id)).map((r) => [r.id, r.name]));
+    return c.json(q("SELECT id,site_id,name,updated,favorite,created_by FROM themes ORDER BY updated DESC").filter((r) => access.themeVisible(p, { site_id: r.site_id, created_by: r.created_by })).map((r) => {
       const last = one("SELECT status,created FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 1", r.id);
       return { id: r.id, siteId: r.site_id, name: r.name, updated: r.updated, favorite: !!r.favorite,
         lastDeploy: last ? { status: last.status, at: last.created } : null,
-        liveOn: [...live.entries()].filter(([, v]) => v.themeId === r.id).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
+        liveOn: [...live.entries()].filter(([sid, v]) => v.themeId === r.id && okSites.has(sid)).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     }));
   });
   const createThemeRecord = (name: string, siteId: string | undefined, template: string, by: string) => {
@@ -363,13 +385,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (siteId) one("SELECT 1 FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "theme";
     const id = uid(); const doc = createFromTemplate(template, name, slug);
-    run("INSERT INTO themes(id,site_id,name,head,created,updated) VALUES(?,?,?,0,?,?)", id, siteId ?? null, name, now(), now());
+    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by) VALUES(?,?,?,0,?,?,?)", id, siteId ?? null, name, now(), now(), requestContext.getStore()?.principal?.userId ?? null);
     run("INSERT INTO history(theme_id,seq,doc) VALUES(?,0,?)", id, JSON.stringify(doc));
     audit(by, "theme.created", { id });
     const l = loadTheme(id); return themeView(l.row, l.doc);
   };
   app.post("/api/themes", async (c) => {
     const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional(), template: z.string().default("starter") }).parse(await c.req.json());
+    const p = principalOf(c); if (b.siteId) access.assert(p, "theme.edit", b.siteId); else access.assert(p, "library.write");
     return c.json(createThemeRecord(b.name, b.siteId, b.template, actor(c)), 201);
   });
   // Images in the theme that have no description (FR-SEO-06): count them, and write them with a model that can see pictures.
@@ -617,8 +640,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return usage;
   };
   app.get("/api/images", (c) => {
-    const use = assetUsage(); const term = (c.req.query("q") ?? "").trim().toLowerCase();
-    return c.json(q("SELECT * FROM assets WHERE mime LIKE 'image/%' ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: use.get(r.file) ?? [] })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
+    const use = assetUsage(); const term = (c.req.query("q") ?? "").trim().toLowerCase(); const seen = new Set(access.visibleThemeIds(principalOf(c))); // where a picture is used is only shown for themes the caller can see
+    return c.json(q("SELECT * FROM assets WHERE mime LIKE 'image/%' ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: (use.get(r.file) ?? []).filter((u) => seen.has(u.themeId)) })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
   });
   const fileParam = (c: Context) => { const f = c.req.param("file") ?? ""; if (!/^[a-f0-9]{8,64}\.[a-z0-9]{2,5}$/.test(f) || !one("SELECT 1 FROM assets WHERE file=? AND mime LIKE 'image/%'", f)) fail(404, "Image not found"); return f; };
   app.patch("/api/images/:file", async (c) => { const f = fileParam(c); const b = z.object({ alt: z.string().max(300) }).parse(await c.req.json()); run("UPDATE assets SET alt=? WHERE file=?", b.alt.trim(), f); return c.json(assetView(one("SELECT * FROM assets WHERE file=?", f)!)); });
@@ -824,7 +847,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const DeployIn = z.object({ siteId: z.string().optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), applyRoutes: z.boolean().default(false), createPages: z.boolean().default(false), wait: z.boolean().default(true) });
   const deployView = (r: Row) => ({ id: r.id, themeId: r.theme_id, siteId: r.site_id, status: r.status, steps: JSON.parse(r.steps), error: r.error, created: r.created });
   const handleDeploy = async (c: Context) => {
-    const b = DeployIn.parse(await c.req.json().catch(() => ({})));
+    const b = DeployIn.parse(await c.req.json().catch(() => ({}))); const p = principalOf(c);
+    const target = b.siteId ?? (one("SELECT site_id FROM themes WHERE id=?", c.req.param("id")!)?.site_id as string | undefined);
+    if (target) { access.assert(p, "theme.deploy", target); if (b.confirmReplace) access.assert(p, "site.manage", target); }
     const d = await startDeploy(c.req.param("id")!, b.siteId, b.activate, b.confirmReplace, actor(c), b.applyRoutes, b.createPages);
     if (!b.wait) { d.done.catch(() => {}); return c.json(deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!), 202); }
     await d.done;
@@ -835,7 +860,16 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/deploys/:id", (c) => c.json(deployView(one("SELECT * FROM deploys WHERE id=?", c.req.param("id")) ?? fail(404, "Deploy not found"))));
   app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
   app.get("/api/sites/:id/routes-backup", (c) => { conn(c.req.param("id")); const v = kvGet(`routes_backup:${c.req.param("id")}`); return v ? c.json(JSON.parse(v)) : fail(404, "No routes backup for this site"); });
-  app.get("/api/audit", (c) => c.json(q("SELECT id,ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT 200")));
+  // ---------- audit log: filtered, paged, verifiable, exportable ----------
+  const auditFilter = (c: Context): AuditFilter => { const n = (k: string) => (c.req.query(k) !== undefined && c.req.query(k) !== "" ? Number(c.req.query(k)) : undefined); return { siteId: c.req.query("site") || undefined, userId: c.req.query("user") || undefined, action: c.req.query("action") || undefined, outcome: c.req.query("outcome") || undefined, from: n("from"), to: n("to"), before: n("before"), limit: n("limit") }; };
+  app.get("/api/audit", (c) => c.json(auditLog.query({ kind: "all" }, auditFilter(c))));
+  app.get("/api/audit/verify", (c) => c.json(auditLog.verify()));
+  app.get("/api/audit/export", (c) => { const p = principalOf(c); auth.requireRecentAuth(p); const fmt = c.req.query("format") === "json" ? "json" : "csv"; const body = auditLog.export({ kind: "all" }, auditFilter(c), fmt); audit(p.username, "audit.exported", { format: fmt });
+    return new Response(body, { headers: { "Content-Type": fmt === "json" ? "application/json" : "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="audit.${fmt}"`, "X-Content-Type-Options": "nosniff" } }); });
+  app.get("/api/sites/:id/audit-log", (c) => c.json(auditLog.query({ kind: "sites", ids: [c.req.param("id")] }, { ...auditFilter(c), siteId: undefined })));
+  app.get("/api/auth/activity", (c) => c.json(auditLog.query({ kind: "user", userId: principalOf(c).userId }, { ...auditFilter(c), userId: undefined, siteId: undefined })));
+  const runPurge = () => { try { const days = readSecurityPolicy(db).auditRetentionDays; const n = auditLog.purge(days); if (n) audit("system", "audit.purged", { rows: n, olderThanDays: days }); return n; } catch { return 0; } };
+  runPurge(); setInterval(runPurge, 24 * 3600_000).unref();
 
 
   // ---------- one set of services behind every automation surface ----------
@@ -853,8 +887,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const validateById = async (id: string) => { const { doc, row } = loadTheme(id); const b = build(doc, row.site_id); return { ...(await validateTheme(b.files)), buildWarnings: b.warnings }; };
   const readable = (e: unknown) => { if (e instanceof HttpError) { try { const j = JSON.parse(e.message); if (j?.message) return new Error(j.message); } catch { /* plain */ } } return e as Error; };
   const svc: Services = {
-    listSites: () => q("SELECT * FROM sites ORDER BY created").map(siteView),
-    listThemes: themeList,
+    listSites: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleSiteIds(p)) : null; return q("SELECT * FROM sites ORDER BY created").filter((r) => !ok || ok.has(r.id)).map(siteView); },
+    listThemes: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleThemeIds(p)) : null; return themeList().filter((t: any) => !ok || ok.has(t.id)); },
     listTemplates: () => templateInfos(),
     listSectionTypes: (type) => {
       const full = (d: any) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global,
@@ -892,7 +926,19 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     runAudit: async (sid, by) => { const a = startAudit(sid, by); await a.done; const r = loadAudit(a.id).report; if (!r) throw new Error(loadAudit(a.id).error ?? "Audit failed"); return { auditId: a.id, summary: r.summary, notes: r.notes, issues: r.issues.slice(0, 60).map((i) => ({ severity: i.severity, code: i.code, url: i.url, message: i.message })), truncated: r.issues.length > 60 }; },
     createPost: async (sid, p, by) => { const r = await ghost.createPost(conn(sid), { title: p.title, html: p.html, status: p.publish ? "published" : "draft", tags: p.tags }); audit(by, "post.created", { siteId: sid, published: p.publish }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
   };
-  const tools = buildTools(svc);
+  /** Every tool call is checked against the caller (the user behind the session or token) before it runs: same rules as the REST routes. */
+  const enforceTool = (p: Principal, t: Tool, a: any) => {
+    const spec = TOOL_ACCESS[t.name]; if (!spec) throw new HttpError(403, "This tool is not available");
+    if (p.method === "token" && p.tokenScope === "read" && !t.readOnly) throw new HttpError(403, "This API token is read-only");
+    if (spec.perm === "authenticated") return;
+    let siteId: string | null = null;
+    if (spec.arg === "themeId") { const row = one("SELECT site_id, created_by FROM themes WHERE id=?", a.themeId); if (!row || !access.themeVisible(p, row as any)) throw new HttpError(404, "Theme not found"); siteId = row.site_id ?? null; }
+    else if (spec.arg === "siteId" && a.siteId) siteId = a.siteId;
+    if (t.name === "deploy_theme") { const target = a.siteId ?? siteId; if (!target) throw new HttpError(400, "Choose a site to deploy to"); access.assert(p, "theme.deploy", target); if (a.confirmReplace) access.assert(p, "site.manage", target); return; }
+    if (t.name === "create_theme" && !a.siteId) return access.assert(p, "library.write");
+    if (siteId) access.assert(p, spec.perm as any, siteId); else if (spec.arg === "siteId") access.assert(p, spec.perm as any, a.siteId ?? "none");
+  };
+  const tools = buildTools(svc).map((t): Tool => ({ ...t, run: (a, by) => { const p = requestContext.getStore()?.principal; if (p) enforceTool(p, t, a); return t.run(a, by); } }));
 
 
   // ---------- SEO / site audit (FR-SEO-01..04) ----------
@@ -1205,7 +1251,7 @@ Rules:
   const missingFor = (sid: string, since = 0, limit = 100) => q("SELECT path,count,first,last,referrer,kind,page FROM missing WHERE site_id=? AND last>? ORDER BY count DESC, last DESC LIMIT ?", sid, since, Math.min(Math.max(limit, 1), 500));
   app.get("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json(missingFor(sid, 0, Number(c.req.query("limit") ?? 50) || 50)); });
   app.delete("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); const path = c.req.query("path"); if (path) run("DELETE FROM missing WHERE site_id=? AND path=?", sid, path); else run("DELETE FROM missing WHERE site_id=?", sid); audit(actor(c), "missing.cleared", { siteId: sid, one: !!path }); return c.json({ ok: true }); });
-  app.get("/api/v1/missing-pages", (c) => { const sid = c.req.query("siteId") ?? ""; one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json({ items: missingFor(sid, Number(c.req.query("since") ?? 0) || 0, Number(c.req.query("limit") ?? 100) || 100) }); });
+  app.get("/api/v1/missing-pages", (c) => { const sid = c.req.query("siteId") ?? ""; access.assert(principalOf(c), "site.view", sid); one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json({ items: missingFor(sid, Number(c.req.query("since") ?? 0) || 0, Number(c.req.query("limit") ?? 100) || 100) }); });
   app.options("/f/:formId/count", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
 
   const readFormBody = async (c: Context): Promise<Record<string, string> | { error: string; status: number }> => {
@@ -1307,8 +1353,8 @@ Rules:
   app.get("/api/v1/openapi.json", (c) => c.json(buildOpenApi(tools)));
   app.post("/api/v1/themes/:id/deploy", handleDeploy);
   app.get("/api/v1/deploys", (c) => {
-    const since = Number(c.req.query("since") ?? 0) || 0;
-    return c.json(q("SELECT * FROM deploys WHERE created>? ORDER BY created DESC LIMIT 100", since).map(deployView));
+    const since = Number(c.req.query("since") ?? 0) || 0; const ok = new Set(access.visibleSiteIds(principalOf(c)));
+    return c.json(q("SELECT * FROM deploys WHERE created>? ORDER BY created DESC LIMIT 100", since).filter((r) => r.site_id && ok.has(r.site_id)).map(deployView));
   });
   app.post("/api/v1/sites/:id/posts", async (c) => {
     const b = z.object({ title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.boolean().default(false), tags: z.array(z.string().max(80)).max(20).optional() }).parse(await c.req.json());
