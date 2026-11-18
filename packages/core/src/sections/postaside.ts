@@ -16,9 +16,13 @@ const FEED = {
   sidebarSide: z.enum(["end", "start"]).default("end").describe("end: the sidebar on the right (the left in right-to-left languages). start: on the other side."),
   sticky: z.boolean().default(true).describe("Keep the sidebar in view while the post list scrolls past (large screens only)."),
 };
-const EVENTS = z.array(z.object({ date: DateStr, time: z.string().max(40).default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default("") })).max(12);
+export const EVENTS = z.array(z.object({ date: DateStr, time: z.string().max(40).default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default("") })).max(100);
+export const EVENT_OPTS = {
+  eventCount: z.number().int().min(1).max(12).default(4).describe("The most upcoming events to show. Past events are hidden automatically."),
+  useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one)."),
+};
 const PICKS = z.array(z.object({ kind: z.string().max(30).default("Book"), title: z.string(), by: z.string().max(80).default(""), note: z.string().max(200).default(""), url: z.string().default("") })).max(10);
-const DEF_EVENTS = [{ date: "2026-12-05", time: "10:00", title: "Winter market", place: "Town square", url: "" }, { date: "2026-12-12", time: "18:30", title: "Open mic night", place: "The Reading Room", url: "" }, { date: "2026-12-19", time: "14:00", title: "Community potluck", place: "Library hall", url: "" }];
+export const DEF_EVENTS = [{ date: "2026-12-05", time: "10:00", title: "Winter market", place: "Town square", url: "" }, { date: "2026-12-12", time: "18:30", title: "Open mic night", place: "The Reading Room", url: "" }, { date: "2026-12-19", time: "14:00", title: "Community potluck", place: "Library hall", url: "" }];
 const DEF_PICKS = [{ kind: "Book", title: "The Long Way Home", by: "A. Writer", note: "Slow, kind and quietly funny.", url: "" }, { kind: "Podcast", title: "Small Hours", by: "Night Shift Radio", note: "Best on a late walk.", url: "" }, { kind: "Tool", title: "A good notebook", by: "", note: "We have bought three this year.", url: "" }];
 
 /** The wide/narrow two column frame, with the sidebar on either side. `p` is the section's class prefix. */
@@ -31,9 +35,9 @@ const meta = (s: any, ctx: any) => { const m = [dateMeta, s.showAuthor ? `{{#pri
 const thumb = (c: string) => `{{#if feature_image}}<a class="${c}" href="{{url}}" tabindex="-1" aria-hidden="true"><img ${responsiveSrc("feature_image", "9rem", "s")} ${alt} width="144" height="144" loading="lazy"></a>{{/if}}`;
 
 // ---- Reusable sidebar widgets (each one's classes use the calling section's prefix) ----
-const eventsHtml = (p: string, items: any[]) => `<ul class="gb-${p}-ev">${items.map((e) => `<li class="gb-${p}-evi"><time class="gb-${p}-d" datetime="${esc(e.date)}"><span>${esc(fmt(e.date, { month: "short" }))}</span><b>${esc(fmt(e.date, { day: "numeric" }))}</b></time><div class="gb-${p}-evb"><p class="gb-${p}-evt">${e.url ? `<a href="${url(e.url)}">${esc(e.title)}</a>` : esc(e.title)}</p><p class="gb-${p}-evm">${[fmt(e.date, { weekday: "long" }), e.time, e.place].filter(Boolean).map(esc).join(" · ")}</p></div></li>`).join("")}</ul>`;
+const eventsHtml = (p: string, items: any[], max: number) => `<ul class="gb-${p}-ev" data-gb-hidepast data-gb-max="${max}">${[...items].sort((a, b) => a.date.localeCompare(b.date)).map((e) => `<li class="gb-${p}-evi" data-gb-date="${esc(e.date)}"><time class="gb-${p}-d" datetime="${esc(e.date)}"><span>${esc(fmt(e.date, { month: "short" }))}</span><b>${esc(fmt(e.date, { day: "numeric" }))}</b></time><div class="gb-${p}-evb"><p class="gb-${p}-evt">${e.url ? `<a href="${url(e.url)}">${esc(e.title)}</a>` : esc(e.title)}</p><p class="gb-${p}-evm">${[fmt(e.date, { weekday: "long" }), e.time, e.place].filter(Boolean).map(esc).join(" · ")}</p></div></li>`).join("")}</ul>`;
 const eventsCss = (p: string) => `.gb-${p}-ev{list-style:none;margin:0;padding:0;display:grid;gap:.9rem}.gb-${p}-evi{display:flex;gap:.8rem;align-items:center}.gb-${p}-d{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;inline-size:3.4rem;padding-block:.35rem;border-radius:var(--gb-radius);background:var(--gb-surface);border:1px solid var(--gb-line);line-height:1}.gb-${p}-d span{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--gb-muted)}.gb-${p}-d b{font-family:var(--gb-font-h);font-size:1.4rem;margin-block-start:.15rem}
-.gb-${p}-evb{min-width:0}.gb-${p}-evt{margin:0;font-weight:700;overflow-wrap:anywhere}.gb-${p}-evt a{color:var(--gb-text);text-decoration:none}.gb-${p}-evt a:hover{color:var(--gb-link);text-decoration:underline}.gb-${p}-evm{margin:.1rem 0 0;font-size:.85rem;color:var(--gb-muted)}`;
+.gb-${p}-evi[hidden]{display:none}.gb-${p}-evb{min-width:0}.gb-${p}-evt{margin:0;font-weight:700;overflow-wrap:anywhere}.gb-${p}-evt a{color:var(--gb-text);text-decoration:none}.gb-${p}-evt a:hover{color:var(--gb-link);text-decoration:underline}.gb-${p}-evm{margin:.1rem 0 0;font-size:.85rem;color:var(--gb-muted)}`;
 const picksHtml = (p: string, items: any[]) => `<ol class="gb-${p}-pk">${items.map((x, i) => `<li class="gb-${p}-pki"><span class="gb-${p}-n" aria-hidden="true">${i + 1}</span><div class="gb-${p}-pkb"><p class="gb-${p}-pkk">${esc(x.kind)}</p><p class="gb-${p}-pkt">${x.url ? `<a href="${url(x.url)}">${esc(x.title)}</a>` : esc(x.title)}</p>${x.by ? `<p class="gb-${p}-pkw">${esc(x.by)}</p>` : ""}${x.note ? `<p class="gb-${p}-pkn">${esc(x.note)}</p>` : ""}</div></li>`).join("")}</ol>`;
 const picksCss = (p: string) => `.gb-${p}-pk{list-style:none;margin:0;padding:0;display:grid;gap:1rem}.gb-${p}-pki{display:flex;gap:.8rem;align-items:flex-start}.gb-${p}-n{flex:none;min-inline-size:1.8rem;font-family:var(--gb-font-h);font-size:1.9rem;font-weight:900;line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--gb-muted)}
 .gb-${p}-pkb{min-width:0}.gb-${p}-pkk{margin:0;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--gb-muted)}.gb-${p}-pkt{margin:.1rem 0 0;font-weight:700;line-height:1.3;overflow-wrap:anywhere}.gb-${p}-pkt a{color:var(--gb-text);text-decoration:none}.gb-${p}-pkt a:hover{color:var(--gb-link);text-decoration:underline}.gb-${p}-pkw{margin:0;font-size:.85rem;color:var(--gb-muted)}.gb-${p}-pkn{margin:.25rem 0 0;font-size:.9rem;font-style:italic}`;
@@ -47,7 +51,7 @@ const widgetCss = (p: string) => `.gb-${p}-wt{margin:0 0 .9rem;font-family:var(-
 // ---- 1. Posts + what's on ----
 const EvSchema = Common.extend({
   ...SecHead, title: z.string().default("Latest from the blog"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
-  eventsTitle: z.string().max(60).default("What's on"), events: EVENTS.default(DEF_EVENTS), moreLabel: z.string().max(40).default("All events"), moreUrl: z.string().default(""),
+  eventsTitle: z.string().max(60).default("What's on"), events: EVENTS.default(DEF_EVENTS), ...EVENT_OPTS, moreLabel: z.string().max(40).default("All events"), moreUrl: z.string().default(""),
   ctaTitle: z.string().max(80).default("Never miss a post"), ctaText: z.string().max(200).default("One short email when something new goes up."), ctaLabel: z.string().max(40).default("Subscribe"), ctaUrl: z.string().default("#/portal/signup"),
 });
 export const feedEventsAside: SectionDef<typeof EvSchema> = {
@@ -55,7 +59,7 @@ export const feedEventsAside: SectionDef<typeof EvSchema> = {
   render(s, ctx, id) {
     const li = `<li class="gb-pe-item">${thumb("gb-pe-thumb")}<div class="gb-pe-body">{{#primary_tag}}<span class="gb-pe-tag">{{name}}</span>{{/primary_tag}}<h3 class="gb-pe-t"><a href="{{url}}">{{title}}</a></h3>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-pe-ex">{{excerpt words="24"}}</p>{{/if}}` : ""}${meta(s, ctx)}</div></li>`;
     const feed = get(s.limit, s, `<ul class="gb-pe-list">{{#foreach posts}}${li}{{/foreach}}</ul>`);
-    const aside = `<div class="gb-pe-card">${widgetTitle("pe", s.eventsTitle, ctx)}${s.events.length ? eventsHtml("pe", s.events) : ""}${s.moreLabel && s.moreUrl ? `<a class="gb-pe-more" href="${url(s.moreUrl)}">${esc(s.moreLabel)}</a>` : ""}</div>${s.ctaLabel ? `<div class="gb-pe-ctawrap">${ctaHtml("pe", { title: s.ctaTitle, text: s.ctaText, label: s.ctaLabel, url: s.ctaUrl })}</div>` : ""}`;
+    const aside = `<div class="gb-pe-card">${widgetTitle("pe", s.eventsTitle, ctx)}${s.events.length ? eventsHtml("pe", s.events, s.eventCount) : ""}${s.moreLabel && s.moreUrl ? `<a class="gb-pe-more" href="${url(s.moreUrl)}">${esc(s.moreLabel)}</a>` : ""}</div>${s.ctaLabel ? `<div class="gb-pe-ctawrap">${ctaHtml("pe", { title: s.ctaTitle, text: s.ctaText, label: s.ctaLabel, url: s.ctaUrl })}</div>` : ""}`;
     return wrap("feed-events-aside", s, ctx, frame("pe", s, ctx, feed, aside), id);
   },
   css: `${frameCss("pe")}${widgetCss("pe")}${eventsCss("pe")}${ctaCss("pe")}
@@ -136,7 +140,7 @@ export const feedNoticeboardAside: SectionDef<typeof NbSchema> = {
 // ---- 5. Posts as cards + a sidebar with tabs (events / reading / join), no script needed ----
 const TbSchema = Common.extend({
   ...SecHead, title: z.string().default("Read, then join in"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
-  tabEvents: z.string().max(24).default("Events"), events: EVENTS.default(DEF_EVENTS), tabPicks: z.string().max(24).default("Reading list"), picks: PICKS.default(DEF_PICKS),
+  tabEvents: z.string().max(24).default("Events"), events: EVENTS.default(DEF_EVENTS), ...EVENT_OPTS, tabPicks: z.string().max(24).default("Reading list"), picks: PICKS.default(DEF_PICKS),
   tabJoin: z.string().max(24).default("Join"), ctaTitle: z.string().max(80).default("Get involved"), ctaText: z.string().max(240).default("Tell us you are in and we will do the rest."), ctaLabel: z.string().max(40).default("Count me in"), ctaUrl: z.string().default("#/portal/signup"),
 });
 export const feedTabsAside: SectionDef<typeof TbSchema> = {
@@ -144,7 +148,7 @@ export const feedTabsAside: SectionDef<typeof TbSchema> = {
   render(s, ctx, id) {
     const card = `<li class="gb-ftb-card"><a class="gb-ftb-img" href="{{url}}" tabindex="-1" aria-hidden="true">{{#if feature_image}}<img ${responsiveSrc("feature_image", "(min-width:860px) 16rem, 90vw", "m")} ${alt} width="600" height="375" loading="lazy">{{/if}}</a><div class="gb-ftb-body">{{#primary_tag}}<span class="gb-ftb-tag">{{name}}</span>{{/primary_tag}}<h3 class="gb-ftb-t"><a href="{{url}}">{{title}}</a></h3>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-ftb-ex">{{excerpt words="18"}}</p>{{/if}}` : ""}${meta(s, ctx)}</div></li>`;
     const feed = get(s.limit, s, `<ul class="gb-ftb-grid">{{#foreach posts}}${card}{{/foreach}}</ul>`);
-    const n = `gb-ftb-${String(id ?? "x").replace(/[^\w-]/g, "")}`; const tabs = ([[s.tabEvents, s.events.length ? eventsHtml("ftb", s.events) : ""], [s.tabPicks, s.picks.length ? picksHtml("ftb", s.picks) : ""], [s.tabJoin, ctaHtml("ftb", { title: s.ctaTitle, text: s.ctaText, label: s.ctaLabel, url: s.ctaUrl })]] as [string, string][]).filter((t) => t[0]);
+    const n = `gb-ftb-${String(id ?? "x").replace(/[^\w-]/g, "")}`; const tabs = ([[s.tabEvents, s.events.length ? eventsHtml("ftb", s.events, s.eventCount) : ""], [s.tabPicks, s.picks.length ? picksHtml("ftb", s.picks) : ""], [s.tabJoin, ctaHtml("ftb", { title: s.ctaTitle, text: s.ctaText, label: s.ctaLabel, url: s.ctaUrl })]] as [string, string][]).filter((t) => t[0]);
     const aside = `<div class="gb-ftb-tabs">${tabs.map((_, i) => `<input class="gb-ftb-r gb-ftb-r${i + 1}" type="radio" name="${n}" id="${n}-${i + 1}"${i === 0 ? " checked" : ""}>`).join("")}<div class="gb-ftb-bar">${tabs.map((t, i) => `<label for="${n}-${i + 1}">${esc(t[0])}</label>`).join("")}</div>${tabs.map((t, i) => `<div class="gb-ftb-p gb-ftb-p${i + 1}">${t[1]}</div>`).join("")}</div>`;
     return wrap("feed-tabs-aside", s, ctx, frame("ftb", s, ctx, feed, aside), id);
   },

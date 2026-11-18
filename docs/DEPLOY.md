@@ -1,6 +1,6 @@
-# Running Ghost-Editor
+# Running GhostBuilder
 
-Ghost-Editor is a single Node.js process (Node 22.17 or newer) with a SQLite file and a folder of uploaded images. One person owns the install; it can manage several Ghost sites.
+GhostBuilder is a single Node.js process (Node 22.17 or newer) with a SQLite file and a folder of uploaded images. One person owns the install; it can manage several Ghost sites.
 
 ## Quick start (Docker)
 

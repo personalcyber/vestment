@@ -176,4 +176,12 @@ export const DESCRIPTIONS: Record<string, string> = {
   "feed-join-aside": "Your posts as a ledger with giant outlined numerals, beside a sign-up card with perks and a list of other ways to help.",
   "feed-noticeboard-aside": "Posts with the date in the margin, beside a cork board of pinned, slightly tilted notes for events, news and calls to action.",
   "feed-tabs-aside": "Posts as picture cards, with a sidebar that switches between Events, a reading list and a join card. Works without scripts.",
+  "event-ticker": "A slim strip of upcoming events that scrolls past like a news ticker, with a Pause button. Stops on hover and when motion is switched off.",
+  "event-up-next": "The very next event in a big brand-coloured card with a countdown (Today, Tomorrow, In 3 days), then the following events in a list.",
+  "event-tickets": "Upcoming events as a row of ticket stubs with a perforated date block, scrolling sideways.",
+  "photo-deck": "A pile of photos with a caption each. Tap Next and the top one flies off to the back of the pile. A plain grid without scripts.",
+  "story-circles": "A row of ringed circles, like story highlights. Tap one to open a full-screen viewer with progress bars, captions and left/right taps.",
+  "vinyl-player": "A turntable with a record that spins and a tonearm that drops while the audio plays, with the track, the artist and a standard audio control.",
+  "contact-sheet": "A photographer's contact sheet: a strip of numbered frames with film edge text and red grease-pencil circles round your favourites. Tap a frame to enlarge it.",
+  "image-scrubber": "Drag across a picture, or use the slider, to turn through a set of images: a product from every side, a before-to-after, or the steps of a process.",
 };

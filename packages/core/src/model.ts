@@ -73,6 +73,11 @@ export const DesignSystem = z.object({
     /** Shipped as robots.txt in the theme when not empty. %SITE_URL% becomes the linked Ghost site's address. */
     robots: z.string().max(4000).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/, "Plain text only").default(""),
   }).default({}),
+  /** A public Google Calendar shared by every section that lists events (event list, month calendar, the posts + sidebar events lists). Each section can switch it off, or use a calendar of its own. */
+  calendar: z.object({
+    google: z.string().max(400).default(""),
+    limit: z.number().int().min(1).max(100).default(10),
+  }).default({}),
   headCode: z.string().max(20000).default(""),
   footCode: z.string().max(20000).default(""),
 });
@@ -141,7 +146,7 @@ export const DEFAULT_STRINGS: Record<string, string> = {
   "Read more": "Read more", "Subscribe": "Subscribe", "Sign in": "Sign in",
   "Older posts": "Older posts", "Newer posts": "Newer posts", "Page": "Page", "of": "of", "min read": "min read",
   "Page not found": "Page not found", "Back to home": "Back to home",
-  "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By", "Sidebar": "Sidebar",
+  "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By", "Sidebar": "Sidebar", "In {n} days": "In {n} days", "Pause": "Pause", "Resume": "Resume", "Tomorrow": "Tomorrow",
   "Load more": "Load more", "Copy": "Copy", "Copied": "Copied", "Share": "Share",
   "Close": "Close", "Account": "Account", "Follow": "Follow", "month": "month", "year": "year", "up": "up", "down": "down", "Timeline": "Timeline", "Compare": "Compare", "Latest": "Latest", "Updated": "Updated", "Copy link": "Copy link", "Link copied": "Link copied", "Load content": "Load content", "This content comes from another site. It loads after you accept cookies, or when you choose.": "This content comes from another site. It loads after you accept cookies, or when you choose.", "Previous month": "Previous month", "Next month": "Next month", "Back to top": "Back to top", "Previous slide": "Previous slide", "Next slide": "Next slide", "Pause slideshow": "Pause slideshow", "Play slideshow": "Play slideshow", "Go to slide": "Go to slide", "Previous": "Previous", "Next": "Next", "Image viewer": "Image viewer", "On this page": "On this page", "Show submenu": "Show submenu", "No upcoming events": "No upcoming events", "Days": "Days", "Hours": "Hours", "Minutes": "Minutes", "Seconds": "Seconds", "Filter": "Filter", "No matches": "No matches", "Sold out": "Sold out", "New": "New", "Important": "Important", "Today": "Today", "Thanks": "Thanks", "Operational": "Operational", "Degraded": "Degraded", "Outage": "Outage", "Maintenance": "Maintenance",
 };

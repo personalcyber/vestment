@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Logo } from "./Logo.tsx";
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { api, ApiError } from "./api.ts";
 
@@ -52,7 +53,7 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
       <button className="primary" onClick={onDone}>I've saved it — continue</button>
     </div></div>
   );
-  if (invite && inv === "bad") return <div className="center auth"><div className="card narrow"><h1 className="brand"><span className="logo" aria-hidden="true">G</span>Ghost-Editor</h1><p className="error" role="alert">This invitation is not valid any more. Ask the person who invited you for a new link.</p><a className="btn" href={location.pathname}>Go to sign in</a></div></div>;
+  if (invite && inv === "bad") return <div className="center auth"><div className="card narrow"><h1 className="brand"><Logo size={44} />GhostBuilder</h1><p className="error" role="alert">This invitation is not valid any more. Ask the person who invited you for a new link.</p><a className="btn" href={location.pathname}>Go to sign in</a></div></div>;
   if (step) return (
     <div className="center auth"><form className="card narrow" onSubmit={second}>
       <h1>Two-step verification</h1>
@@ -66,7 +67,7 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
   const joining = invite && inv && inv !== "bad";
   return (
     <div className="center auth"><form className="card narrow" onSubmit={submit}>
-      <h1 className="brand"><span className="logo" aria-hidden="true">G</span>Ghost-Editor</h1>
+      <h1 className="brand"><Logo size={44} />GhostBuilder</h1>
       <p className="muted">{joining ? (inv.reset ? `Choose a new password for ${inv.username}.` : "You have been invited. Choose a username and password.") : mode === "setup" ? "Create the owner account (username + password, min 10 characters)." : "Sign in"}</p>
       {!(joining && inv.reset) && <label>Username<input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" required minLength={3} /></label>}
       <label>{joining && inv.reset ? "New password" : "Password"}<input type="password" value={password} onChange={(e) => setP(e.target.value)} autoComplete={mode === "setup" || joining ? "new-password" : "current-password"} required minLength={mode === "setup" || joining ? 10 : 1} /></label>

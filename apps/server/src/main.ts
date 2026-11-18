@@ -34,4 +34,4 @@ if (existsSync(webDist)) {
   root.use("/*", serveStatic({ root: webDist.replace(process.cwd() + "/", "./") }));
   root.get("*", serveStatic({ path: join(webDist, "index.html").replace(process.cwd() + "/", "./") }));
 }
-serve({ fetch: root.fetch, port, hostname: host }, (i) => console.log(`Ghost-Editor listening on http://${host}:${i.port} (data: ${dataDir})`));
+serve({ fetch: root.fetch, port, hostname: host }, (i) => console.log(`GhostBuilder listening on http://${host}:${i.port} (data: ${dataDir})`));
