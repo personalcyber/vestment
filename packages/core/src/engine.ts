@@ -229,8 +229,8 @@ const MAIN_JS = `(function(){
   var S=function(k,f){return(B&&B.dataset[k])||f};
 
   // dark / light switch
-  var t=d.querySelector("[data-gb-theme-toggle]");
-  on(t,"click",function(){var cur=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");var n=cur==="dark"?"light":"dark";r.setAttribute("data-theme",n);try{localStorage.setItem("gb-theme",n)}catch(e){}});
+  d.querySelectorAll("[data-gb-theme-toggle]").forEach(function(t){
+  on(t,"click",function(){var cur=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");var n=cur==="dark"?"light":"dark";r.setAttribute("data-theme",n);try{localStorage.setItem("gb-theme",n)}catch(e){}})});
 
   // phone menu
   var m=d.querySelector("[data-gb-menu]"),nav=d.getElementById("gb-nav");
@@ -468,7 +468,6 @@ const MAIN_JS = `(function(){
     var feeds=[].slice.call(d.querySelectorAll("[data-gb-feed]")),idx=feeds.indexOf(feed),busy=false;var inf=btn.hasAttribute("data-infinite");function near(){var q=btn.getBoundingClientRect();return q.top<innerHeight+400}
     btn.hidden=false;
     function load(){
-      if(btn.hasAttribute("data-gb-demo")){var dn=(+btn.dataset.demo||0)+1;btn.dataset.demo=dn;[].slice.call(feed.children).slice(0,6).forEach(function(li){feed.appendChild(li.cloneNode(true))});if(dn>=2)btn.parentNode.removeChild(btn);return}
       var next=btn.dataset.next;if(busy||!next)return;var u;try{u=new URL(next,location.href)}catch(e){return}
       if(u.origin!==location.origin)return;busy=true;btn.disabled=true;
       fetch(u.href,{credentials:"same-origin"}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){
@@ -476,7 +475,10 @@ const MAIN_JS = `(function(){
         [].slice.call(src.children).forEach(function(li){if(li.tagName!=="LI")return;li.querySelectorAll("script").forEach(function(x){x.remove()});feed.appendChild(d.importNode(li,true))});
         var nb=doc.querySelectorAll("[data-gb-more]")[idx];
         if(nb&&nb.dataset.next){btn.dataset.next=nb.dataset.next;btn.disabled=false;busy=false;if(btn._sched)btn._sched()}else{btn.parentNode.removeChild(btn)}
-      }).catch(function(){btn.disabled=false;busy=false;btn.textContent=S("sMore","Load more")+" ↻"})}
+      }).catch(function(){btn.disabled=false;busy=false;
+        // the editor preview has no next page to fetch: show a sample batch so Load more can be judged
+        if(btn.hasAttribute("data-gb-demo")){var dn=(+btn.dataset.demo||0)+1;btn.dataset.demo=dn;[].slice.call(feed.children).slice(0,6).forEach(function(li){feed.appendChild(li.cloneNode(true))});if(dn>=2)btn.parentNode.removeChild(btn);if(btn._sched)btn._sched();return}
+        btn.textContent=S("sMore","Load more")+" ↻"})}
     on(btn,"click",load);
     // infinite scroll: check on every scroll/resize (one check per frame) and after each load, so it can never stall
     var tick=false;function check(){tick=false;if(inf&&btn.isConnected&&!busy&&near())load()}function sched(){if(inf&&!tick){tick=true;requestAnimationFrame(check)}}
