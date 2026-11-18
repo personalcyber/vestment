@@ -141,3 +141,10 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 .admin .tablewrap{max-height:none;margin-top:.8rem}.admin td .row.wrap{flex-wrap:nowrap;gap:.35rem}.admin td button{white-space:nowrap}.admin td select{width:auto}.admin .gb-sub th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.admin form.stack{max-width:42rem}.admin form.card.stack{margin:.8rem 0;padding:1rem}
 .filters{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.6rem}.filters select,.filters input{width:auto;min-width:9rem;flex:0 1 auto}.filters input{flex:1 1 14rem}.filters-end{display:flex;gap:.4rem;margin-inline-start:auto;flex-wrap:wrap}
 .admin .actcell{text-align:end;white-space:nowrap}.admin .actflex{display:inline-flex;gap:.35rem;justify-content:flex-end}.admin fieldset{border:1px solid var(--line);border-radius:8px;padding:.4rem .9rem .6rem;margin:.4rem 0 .8rem}.admin fieldset legend{padding-inline:.35rem}.admin label.row{flex-direction:row;align-items:center;justify-content:space-between;gap:1rem;margin:.35rem 0}.admin label.row select{width:13rem}
+.list li.themerow{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"heart thumb body" ". . acts";column-gap:.7rem;row-gap:.45rem;align-items:center;padding-block:.7rem}
+.themerow>.heart{grid-area:heart}.themerow>.thumbbtn{grid-area:thumb}.themerow .thebody{grid-area:body;display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.themerow .thename{font-weight:600;font-size:1rem;line-height:1.25;overflow-wrap:anywhere}
+.list .themerow .themeta{flex:none;overflow:visible;white-space:normal;text-overflow:clip;overflow-wrap:anywhere;font-size:.85rem;line-height:1.35}
+.themerow .theacts{grid-area:acts;display:flex;flex-wrap:wrap;gap:.35rem}.themerow .theacts button{padding:.25rem .65rem;font-size:.85rem}
+.themerow .theacts:empty{display:none}
+
