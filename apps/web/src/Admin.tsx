@@ -14,8 +14,8 @@ export function Admin({ me, onClose }: { me: Me; onClose: () => void }) {
   const run = async (fn: () => Promise<unknown>, ok?: string) => { setMsg(null); try { await fn(); if (ok) setMsg({ ok: true, text: ok }); await load(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } };
   return (
     <div className="modal" onClick={onClose}><div className="card gallery admin" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Administration">
-      <div className="row"><h2 style={{ flex: 1 }}>Administration</h2><button onClick={onClose}>Close</button></div>
-      <div className="tabs row wrap" role="tablist">{(["users", "access", "security", "audit"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{{ users: "Users", access: "Site access", security: "Security policy", audit: "Audit log" }[t]}</button>)}</div>
+      <div className="adminhead"><h2>Administration</h2><button onClick={onClose}>Close</button></div>
+      <div className="tabs" role="tablist">{(["users", "access", "security", "audit"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{{ users: "Users", access: "Site access", security: "Security policy", audit: "Audit log" }[t]}</button>)}</div>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       {tab === "users" && <Users me={me} users={users} sites={sites} run={run} />}
       {tab === "access" && <Access users={users} sites={sites} run={run} />}
@@ -43,10 +43,10 @@ function Users({ me, users, sites, run }: { me: Me; users: User[]; sites: Site[]
           <td><select aria-label={`Role for ${u.username}`} value={u.role} disabled={locked} onChange={(e) => confirm(`Change ${u.username} to ${e.target.value}? They will be signed out.`) && void run(() => api.patch(`/api/users/${u.id}`, { role: e.target.value }), "Role changed.")}>
             {(me.role === "owner" ? ["owner", "admin", "user"] : ["admin", "user", ...(u.role === "owner" ? ["owner"] : [])]).map((r) => <option key={r}>{r}</option>)}</select></td>
           <td className="small">{[u.methods.password && "password", u.methods.totp && "app code", u.methods.passkeys > 0 && `${u.methods.passkeys} passkey${u.methods.passkeys > 1 ? "s" : ""}`].filter(Boolean).join(" · ") || "none"}</td><td className="small">{when(u.lastLogin)}</td>
-          <td className="row wrap">{!locked && <>
+          <td className="actcell"><div className="actflex">{!locked && <>
             <button onClick={() => run(() => api.patch(`/api/users/${u.id}`, { status: u.status === "disabled" ? "active" : "disabled" }), u.status === "disabled" ? "Account enabled." : "Account disabled.")}>{u.status === "disabled" ? "Enable" : "Disable"}</button>
             <button onClick={() => confirm(`Reset sign-in for ${u.username}? Their password, app code and passkeys are cleared and you get a link to send.`) && void run(async () => setLink((await api.post<{ inviteUrl: string }>(`/api/users/${u.id}/reset`)).inviteUrl))}>Reset sign-in</button>
-            <button className="danger" onClick={() => confirm(`Delete ${u.username}? Their history stays in the audit log.`) && void run(() => api.del(`/api/users/${u.id}`), "User deleted.")}>Delete</button></>}</td></tr>); })}
+            <button className="danger" onClick={() => confirm(`Delete ${u.username}? Their history stays in the audit log.`) && void run(() => api.del(`/api/users/${u.id}`), "User deleted.")}>Delete</button></>}</div></td></tr>); })}
     </tbody></table></div></>);
 }
 

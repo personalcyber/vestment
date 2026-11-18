@@ -72,7 +72,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   return (
     <div className="page">
-      <header className="top"><h1>Ghost-Editor</h1><span className="row"><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
+      <header className="top"><h1><span className="logo" aria-hidden="true">G</span>Ghost-Editor</h1><span className="row topbtns"><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
       {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
       {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
@@ -83,7 +83,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
       {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
-      {notice && <div className="warnbox" role="status" data-testid="accounts-notice"><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> and <b>Security</b>. <button onClick={dismissNotice}>Got it</button></div>}
+      {notice && <div className="warnbox" role="status" data-testid="accounts-notice"><span><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> and <b>Security</b>.</span><button onClick={dismissNotice}>Got it</button></div>}
       <div className="cols">
         <section className="card">
           <h2>Themes</h2>
@@ -102,10 +102,10 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
         <section className="card">
           <h2>Ghost sites</h2>
           <ul className="list">{sites.map((s) => (
-            <li key={s.id}><b>{s.name}</b><span className="muted">{s.ghostUrl}</span>
+            <li key={s.id} className="siterow"><span className="sitename"><b>{s.name}</b><span className="muted small">{s.ghostUrl}</span></span><span className="sitebtns">
               {siteRole(s.id) === "manager" && <><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button></>}
               {siteRole(s.id) !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
-              {siteRole(s.id) === "manager" && <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button>}</li>))}
+              {siteRole(s.id) === "manager" && <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button>}</span></li>))}
             {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
           </ul>
           {canCreateSite && <form onSubmit={addSite} className="stack">

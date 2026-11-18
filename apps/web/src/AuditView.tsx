@@ -21,12 +21,12 @@ export function AuditView({ endpoint, admin, users = [] }: { endpoint: string; a
   };
   return (
     <div className="auditv">
-      <div className="row wrap">
+      <div className="filters">
         {admin && <select aria-label="User" value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })}><option value="">Everyone</option>{users.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}</select>}
         <input aria-label="Action starts with" placeholder="Action (for example auth. or user.)" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} />
         <select aria-label="Outcome" value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })}><option value="">Any outcome</option><option value="ok">ok</option><option value="denied">denied</option><option value="failed">failed</option></select>
         <select aria-label="Period" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })}><option value="1">Last day</option><option value="7">Last week</option><option value="30">Last 30 days</option><option value="365">Last year</option><option value="">All time</option></select>
-        {admin && <><button onClick={verify}>Verify chain</button><button onClick={() => download("csv")}>Export CSV</button><button onClick={() => download("json")}>Export JSON</button></>}
+        {admin && <span className="filters-end"><button onClick={verify}>Verify chain</button><button onClick={() => download("csv")}>Export CSV</button><button onClick={() => download("json")}>Export JSON</button></span>}
       </div>
       {note && <p className="small" role="status">{note}</p>}
       <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th></tr></thead><tbody>
