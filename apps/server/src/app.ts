@@ -17,6 +17,10 @@ import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
 import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
+import { appendAudit } from "./auditlog.ts";
+import { HttpError, fail } from "./errors.ts";
+import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
@@ -57,38 +61,15 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const q = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
   const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
-  const audit = (actor: string, action: string, detail: unknown = null) =>
-    run("INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)", now(), actor, action, detail == null ? null : JSON.stringify(detail));
-
-  // ---------- auth ----------
-  const failures = new Map<string, { n: number; until: number }>();
-  const tooMany = (k: string) => { const f = failures.get(k); return !!f && f.n >= 5 && f.until > now(); };
-  const noteFail = (k: string) => { const f = failures.get(k); failures.set(k, { n: (f && f.until > now() ? f.n : 0) + 1, until: now() + 15 * 60_000 }); };
-
-  const issueSession = (c: Context) => {
-    const token = newToken("gbs_");
-    run("INSERT INTO sessions(token_hash,expires) VALUES(?,?)", sha256(token), now() + SESSION_TTL_MS);
-    setCookie(c, "gb_session", token, { httpOnly: true, sameSite: "Strict", secure: secureCookies, path: "/", maxAge: SESSION_TTL_MS / 1000 });
+  const audit = (actor: string, action: string, detail: unknown = null) => {
+    const ctx = requestContext.getStore(); const d = (detail ?? {}) as Record<string, any>;
+    appendAudit(db, { ts: now(), actor, actorUserId: ctx?.principal?.userId ?? null, action, detail, siteId: typeof d.siteId === "string" ? d.siteId : action.startsWith("site.") && typeof d.id === "string" ? d.id : null,
+      themeId: typeof d.themeId === "string" ? d.themeId : action.startsWith("theme.") && typeof d.id === "string" ? d.id : null, ipHash: ctx ? auth.ipHash(ctx.info.ip) : null, ua: ctx?.info.ua ?? null });
   };
 
-  // Auth middleware for everything under /api except the public auth endpoints.
-  const authMw = async (c: Context, next: () => Promise<void>) => {
-    const p = c.req.path;
-    if (p === "/api/health" || p === "/api/auth/setup" || p === "/api/auth/login" || p === "/api/auth/status") return next();
-    const bearer = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "")?.[1];
-    if (bearer) {
-      const row = one("SELECT token_hash FROM api_token WHERE id=1");
-      if (row && row.token_hash === sha256(bearer)) { c.set("actor" as never, "api" as never); return next(); }
-      return c.json({ error: "Invalid API token" }, 401);
-    }
-    const sess = getCookie(c, "gb_session");
-    const row = sess ? one("SELECT expires FROM sessions WHERE token_hash=?", sha256(sess)) : undefined;
-    if (!row || row.expires < now()) return c.json({ error: "Not authenticated" }, 401);
-    // CSRF defence in depth on top of SameSite=Strict: mutating cookie requests must carry a custom header.
-    if (!["GET", "HEAD"].includes(c.req.method) && c.req.header("x-gb-csrf") !== "1") return c.json({ error: "Missing CSRF header" }, 403);
-    c.set("actor" as never, "owner" as never);
-    return next();
-  };
+  // ---------- auth (users, sessions, API tokens: see auth.ts) ----------
+  const auth = createAuth({ db, secureCookies, trustProxy, ipSalt: () => ipSalt() });
+  const authMw = auth.middleware;
   app.use("/api/*", authMw);
   // MCP: refuse browser requests from other origins (DNS-rebinding protection), then require the API token or a session.
   app.use("/mcp", async (c, next) => {
@@ -97,7 +78,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return next();
   });
   app.use("/mcp", authMw);
-  const actor = (c: Context) => (c.get("actor" as never) as string) ?? "anon";
+  const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
@@ -108,70 +89,66 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     }
     if (err instanceof HttpError) {
       try { const j = JSON.parse(err.message); if (j && typeof j === "object" && j.code) return c.json({ error: j.message ?? j.code, ...j }, err.status as any); } catch { /* plain message */ }
-      return c.json({ error: err.message }, err.status as any);
+      return c.json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status as any);
     }
     console.error(err);
     return c.json({ error: "Internal error" }, 500);
   });
-  class HttpError extends Error { constructor(public status: number, m: string) { super(m); } }
-  const fail = (status: number, m: string): never => { throw new HttpError(status, m); };
 
   app.get("/api/health", (c) => c.json({ ok: true }));
-  app.get("/api/auth/status", (c) => c.json({ setupRequired: !one("SELECT 1 FROM owner") }));
+  app.get("/api/auth/status", (c) => c.json({ setupRequired: !one("SELECT 1 FROM users") }));
 
   const Creds = z.object({ username: z.string().min(3).max(64), password: z.string().min(10).max(256) });
+  const newApiToken = (userId: string, name: string, scope: "full" | "read" = "full") => { const tok = newToken("gbt_"); run("INSERT INTO api_tokens(id,user_id,name,token_hash,scope,created) VALUES(?,?,?,?,?,?)", newId("t"), userId, name, sha256(tok), scope, now()); return tok; };
   app.post("/api/auth/setup", async (c) => {
-    if (one("SELECT 1 FROM owner")) return c.json({ error: "Already set up" }, 409);
-    const b = Creds.parse(await c.req.json());
-    run("INSERT INTO owner(id,username,pw_hash,created) VALUES(1,?,?,?)", b.username, await hashPassword(b.password), now());
-    const tok = newToken("gbt_");
-    run("INSERT OR REPLACE INTO api_token(id,token_hash,created) VALUES(1,?,?)", sha256(tok), now());
-    audit("owner", "setup");
-    issueSession(c);
+    if (one("SELECT 1 FROM users")) return c.json({ error: "Already set up" }, 409);
+    const b = Creds.parse(await c.req.json()); const id = newId("u");
+    run("INSERT INTO users(id,username,display_name,role,pw_hash,status,created) VALUES(?,?,?,?,?,?,?)", id, b.username, b.username, "owner", await hashPassword(b.password), "active", now());
+    const tok = newApiToken(id, "Default");
+    const p = auth.issueSession(c, id, "password"); auth.markAuthed(p.sessionId!);
+    requestContext.run({ principal: p, info: auth.reqInfo(c) }, () => audit(b.username, "setup"));
     return c.json({ ok: true, apiToken: tok }); // shown once
   });
+  const loginDone = (c: Context, userId: string, method: Method) => { const p = auth.issueSession(c, userId, method); auth.markAuthed(p.sessionId!); requestContext.run({ principal: p, info: auth.reqInfo(c) }, () => audit(p.username, "auth.login", { method })); return p; };
   app.post("/api/auth/login", async (c) => {
-    const b = z.object({ username: z.string(), password: z.string() }).parse(await c.req.json());
-    const key = `${c.req.header("x-forwarded-for") ?? "local"}|${b.username.toLowerCase()}`;
-    if (tooMany(key)) return c.json({ error: "Too many attempts, try again later" }, 429);
-    const o = one("SELECT * FROM owner WHERE id=1");
-    const ok = !!o && o.username.toLowerCase() === b.username.toLowerCase() && (await verifyPassword(b.password, o.pw_hash));
-    if (!ok) { noteFail(key); audit("anon", "login.failed", { username: b.username.slice(0, 64) }); return c.json({ error: "Invalid credentials" }, 401); }
-    failures.delete(key);
-    issueSession(c); audit("owner", "login");
+    const b = z.object({ username: z.string(), password: z.string() }).parse(await c.req.json()); const info = auth.reqInfo(c);
+    const r = await auth.startLogin(b.username, b.password, info);
+    if (r.status === "denied") { audit("anon", "auth.login.failed", { username: b.username.slice(0, 64) }); return r.locked ? c.json({ error: "Too many attempts, try again later" }, 429) : c.json({ error: "Invalid credentials" }, 401); }
+    if (r.status === "mfa") return c.json({ mfaRequired: true, challenge: r.challenge, methods: r.methods });
+    loginDone(c, r.userId, "password");
     return c.json({ ok: true });
   });
-  app.post("/api/auth/logout", (c) => {
-    const s = getCookie(c, "gb_session"); if (s) run("DELETE FROM sessions WHERE token_hash=?", sha256(s));
-    deleteCookie(c, "gb_session", { path: "/" }); return c.json({ ok: true });
-  });
-  app.get("/api/auth/me", (c) => c.json({ username: one("SELECT username FROM owner WHERE id=1")?.username, actor: actor(c) }));
+  app.post("/api/auth/logout", (c) => { const p = c.get("principal" as never) as Principal | undefined; if (p) audit(p.username, "auth.logout"); auth.logout(c); return c.json({ ok: true }); });
+  app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, role: p.role, method: p.method, actor: actor(c) }); });
   app.post("/api/auth/password", async (c) => {
-    const b = z.object({ current: z.string(), next: z.string().min(10).max(256) }).parse(await c.req.json());
-    const o = one("SELECT pw_hash FROM owner WHERE id=1")!;
-    if (!(await verifyPassword(b.current, o.pw_hash))) return c.json({ error: "Current password is wrong" }, 403);
-    run("UPDATE owner SET pw_hash=? WHERE id=1", await hashPassword(b.next));
-    run("DELETE FROM sessions"); // invalidate every session
+    const p = c.get("principal" as never) as Principal; const b = z.object({ current: z.string(), next: z.string().min(10).max(256) }).parse(await c.req.json());
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.current, u.pw_hash))) return c.json({ error: "Current password is wrong" }, 403);
+    run("UPDATE users SET pw_hash=? WHERE id=?", await hashPassword(b.next), p.userId);
+    auth.revokeAll(p.userId); // every session of this user, here and elsewhere
     audit(actor(c), "password.changed");
-    issueSession(c);
+    const np = auth.issueSession(c, p.userId, p.method === "token" ? "password" : p.method); auth.markAuthed(np.sessionId!);
     return c.json({ ok: true });
   });
-  /** Delete the owner account and every piece of local data (FR-AC-04). Requires the password and a typed confirmation. */
+  /** Delete the signed-in account and every piece of local data (FR-AC-04). Requires the password and a typed confirmation. */
   app.post("/api/account/delete", async (c) => {
-    const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
-    if (tooMany("delete")) return c.json({ error: "Too many attempts, try again later" }, 429);
-    const o = one("SELECT pw_hash FROM owner WHERE id=1");
-    if (!o || !(await verifyPassword(b.password, o.pw_hash))) { noteFail("delete"); return c.json({ error: "Wrong password" }, 403); }
+    const p = c.get("principal" as never) as Principal; const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
+    if (auth.isLocked(p.username, "delete")) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "delete"); return c.json({ error: "Wrong password" }, 403); }
     db.exec("BEGIN");
-    try { for (const t of ["sessions", "api_token", "submissions", "deploys", "audits", "versions", "history", "themes", "my_sections", "sites", "assets", "kv", "audit", "owner"]) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
+    try { for (const t of ["sessions", "api_tokens", "api_token", "login_challenges", "invites", "recovery_codes", "passkeys", "site_members", "submissions", "deploys", "audits", "versions", "history", "themes", "my_sections", "sites", "assets", "kv", "audit", "users", "owner"]) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
     catch (e) { db.exec("ROLLBACK"); throw e; }
     for (const f of readdirSync(assetDir)) { try { unlinkSync(join(assetDir, f)); } catch { /* already gone */ } }
     deleteCookie(c, "gb_session", { path: "/" });
     return c.json({ ok: true });
   });
+  /** Replace the caller's API token (kept for existing clients): the token used, or the one named Default. */
   app.post("/api/token/rotate", (c) => {
-    const tok = newToken("gbt_");
-    run("INSERT OR REPLACE INTO api_token(id,token_hash,created) VALUES(1,?,?)", sha256(tok), now());
+    const p = c.get("principal" as never) as Principal;
+    const cur = p.tokenId ? one("SELECT id,name,scope FROM api_tokens WHERE id=?", p.tokenId) : one("SELECT id,name,scope FROM api_tokens WHERE user_id=? AND revoked=0 ORDER BY created LIMIT 1", p.userId);
+    if (cur) run("UPDATE api_tokens SET revoked=1 WHERE id=?", cur.id);
+    const tok = newApiToken(p.userId, cur?.name ?? "Default", cur?.scope ?? "full");
     audit(actor(c), "token.rotated");
     return c.json({ apiToken: tok });
   });
