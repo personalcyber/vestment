@@ -643,9 +643,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const html = renderPage(cdoc, page, { files, assetBase: base, data });
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
     if (c.req.query("thumb") === "1") { // dashboard thumbnail: a picture, so no executable scripts at all
-      return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:" });
+      return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:" });
     }
-    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org https://calendly.com https://cal.com; script-src 'self'; connect-src 'self'; form-action 'self'` });
+    return c.html(html, 200, { "Content-Security-Policy": `default-src 'none'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org https://calendly.com https://cal.com; script-src 'self'; connect-src 'self'; form-action 'self'` });
   });
   // A picture of one section for the "Add section" picker: the section with its defaults, on a page of this theme, so it wears the theme's own colours and fonts.
   app.get("/api/themes/:id/section-preview/:type", async (c) => {

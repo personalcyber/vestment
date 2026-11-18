@@ -5,35 +5,37 @@ import { button, iconSvg, bgParts, IconField, IconPosField } from "./helpers.ts"
 import { ratio } from "../contrast.ts";
 
 const HeaderSchema = z.object({
+  /** Content: logo, then the buttons (each button's switch, label, icon and look together), then the announcement. */
   logoText: z.string().default(""),
-  logoHeight: z.number().min(16).max(96).default(32),
-  height: z.enum(["slim", "normal", "tall"]).default("normal"),
+  tagline: z.boolean().default(false).describe("Show the site description under the logo."),
   showSearch: z.boolean().default(true),
   showSubscribe: z.boolean().default(true),
-  subscribeLabel: z.string().default("Subscribe"), subscribeIcon: IconField, subscribeIconPos: IconPosField,
-  sticky: z.boolean().default(true),
-  /** left: logo then menu; center: menu | logo | actions; stacked: logo above a centred menu. */
-  layout: z.enum(["left", "center", "stacked"]).default("left"),
-  /** Look of the bar. */
-  bg: z.enum(["solid", "surface", "brand", "glass", "transparent"]).default("solid").describe("solid: the page colour. surface: the soft panel colour. brand: your brand colour. glass: see-through with a blur. transparent: no background (use with Overlay on a hero picture)."),
-  border: z.enum(["line", "none", "shadow"]).default("line").describe("What separates the header from the page."),
-  shape: z.enum(["bar", "floating"]).default("bar").describe("bar: edge to edge. floating: a rounded, inset bar with a shadow."),
-  contentWidth: z.enum(["contained", "full"]).default("contained").describe("contained: lines up with the page content. full: logo and menu reach the screen edges."),
-  overlay: z.boolean().default(false).describe("Lay the header over the top of the page (over a hero picture) instead of above it. It scrolls away with the page, so Sticky is ignored."),
-  lightText: z.boolean().default(false).describe("White header text, for a transparent header over a dark picture."),
-  /** Menu. */
-  menuAlign: z.enum(["end", "start", "center"]).default("end").describe("Where the menu sits in the bar (left layout)."),
-  menuStyle: z.enum(["plain", "underline", "pill"]).default("plain").describe("How the current and hovered menu item is marked."),
-  menuSize: z.enum(["small", "normal", "large"]).default("normal"),
-  menuUppercase: z.boolean().default(false),
-  /** Logo and buttons. */
-  tagline: z.boolean().default(false).describe("Show the site description under the logo."),
-  subscribeStyle: z.enum(["filled", "outline", "link"]).default("filled"),
   showSignIn: z.boolean().default(false).describe("A Sign in link for visitors, and an Account link for signed-in members."),
+  subscribeLabel: z.string().default("Subscribe"), subscribeIcon: IconField,
+  subscribeStyle: z.enum(["filled", "outline", "link"]).default("filled"), subscribeIconPos: IconPosField,
+  signInLabel: z.string().default("Sign in"),
+  signInStyle: z.enum(["link", "button"]).default("link").describe("link: plain text in the menu's font. button: the same look as the Subscribe button."),
   /** A bar above the header for a short announcement. */
   announcement: z.string().max(200).default("").describe("A short message in a bar above the header. Leave empty for none."),
   announcementUrl: z.string().default(""), announcementTone: z.enum(["brand", "dark", "light"]).default("brand"),
   announcementDismiss: z.boolean().default(true).describe("Let visitors close the bar; their browser remembers it."),
+  /** Style: the bar's look, then the menu's. */
+  bg: z.enum(["solid", "surface", "brand", "glass", "transparent"]).default("solid").describe("solid: the page colour. surface: the soft panel colour. brand: your brand colour. glass: see-through with a blur. transparent: no background (use with Overlay on a hero picture)."),
+  border: z.enum(["line", "none", "shadow"]).default("line").describe("What separates the header from the page."),
+  shape: z.enum(["bar", "floating"]).default("bar").describe("bar: edge to edge. floating: a rounded, inset bar with a shadow."),
+  lightText: z.boolean().default(false).describe("White header text, for a transparent header over a dark picture."),
+  logoHeight: z.number().min(16).max(96).default(32),
+  menuStyle: z.enum(["plain", "underline", "pill"]).default("plain").describe("How the current and hovered menu item is marked."),
+  menuSize: z.enum(["small", "normal", "large"]).default("normal"),
+  menuUppercase: z.boolean().default(false),
+  /** Layout: where things sit. */
+  /** left: logo then menu; center: menu | logo | actions; stacked: logo above a centred menu. */
+  layout: z.enum(["left", "center", "stacked"]).default("left"),
+  height: z.enum(["slim", "normal", "tall"]).default("normal"),
+  contentWidth: z.enum(["contained", "full"]).default("contained").describe("contained: lines up with the page content. full: logo and menu reach the screen edges."),
+  menuAlign: z.enum(["end", "start", "center"]).default("end").describe("Where the menu sits in the bar (left layout)."),
+  sticky: z.boolean().default(true),
+  overlay: z.boolean().default(false).describe("Lay the header over the top of the page (over a hero picture) instead of above it. It scrolls away with the page, so Sticky is ignored."),
 });
 const hash = (t: string) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
 export const header: SectionDef<typeof HeaderSchema> = {
@@ -45,7 +47,11 @@ export const header: SectionDef<typeof HeaderSchema> = {
       ? `<button class="gb-icon-btn" type="button" data-gb-theme-toggle aria-label="${esc(ctx.t("Toggle dark mode"))}">◐</button>` : "";
     const search = s.showSearch ? `<button class="gb-icon-btn" type="button" data-ghost-search aria-label="${esc(ctx.t("Search"))}">⌕</button>` : "";
     const sub = s.showSubscribe ? `{{#unless @member}}${button({ label: s.subscribeLabel === "Subscribe" ? ctx.t("Subscribe") : s.subscribeLabel, url: "#/portal/signup", icon: s.subscribeIcon, pos: s.subscribeIconPos, ghost: s.subscribeStyle === "outline", extra: 'data-portal="signup"' })}{{/unless}}` : "";
-    const signin = s.showSignIn ? `{{#if @member}}<a class="gb-signin" href="#/portal/account" data-portal="account">${esc(ctx.t("Account"))}</a>{{else}}<a class="gb-signin" href="#/portal/signin" data-portal="signin">${esc(ctx.t("Sign in"))}</a>{{/if}}` : "";
+    const signLabel = s.signInLabel === "Sign in" ? ctx.t("Sign in") : s.signInLabel;
+    const signLink = (href: string, portal: string, label: string) => s.signInStyle === "button"
+      ? button({ label, url: href, ghost: s.subscribeStyle === "outline", extra: `data-portal="${portal}"` }).replace('class="gb-btn', 'class="gb-signin-btn gb-btn')
+      : `<a class="gb-signin" href="${href}" data-portal="${portal}">${esc(label)}</a>`;
+    const signin = s.showSignIn ? `{{#if @member}}${signLink("#/portal/account", "account", ctx.t("Account"))}{{else}}${signLink("#/portal/signin", "signin", signLabel)}{{/if}}` : "";
     const ann = s.announcement ? `<div class="gb-announce gb-an-${s.announcementTone}" data-gb-announce="${hash(s.announcement)}"><p class="gb-announce-text">${s.announcementUrl ? `<a href="${url(s.announcementUrl)}">${esc(s.announcement)}</a>` : esc(s.announcement)}</p>${s.announcementDismiss ? `<button type="button" class="gb-announce-x" data-gb-ann-close hidden aria-label="${esc(ctx.t("Close"))}">×</button>` : ""}</div>` : "";
     const cls = ["gb-header", `gb-h-${s.height}`, `gb-hl-${s.layout}`, s.sticky && !s.overlay ? "gb-sticky" : "", `gb-hbg-${s.bg}`, `gb-hbd-${s.border}`, `gb-hsh-${s.shape}`, `gb-hw-${s.contentWidth}`, s.overlay ? "gb-hov" : "", s.lightText ? "gb-hlt" : "", `gb-hma-${s.menuAlign}`, `gb-hms-${s.menuStyle}`, `gb-hmz-${s.menuSize}`, s.menuUppercase ? "gb-hmu" : "", `gb-hsb-${s.subscribeStyle}`, s.tagline ? "gb-htag" : ""].filter(Boolean).join(" ");
     // The announcement normally sits above the header (and scrolls away); when the header overlays the page it travels with it.
@@ -86,12 +92,12 @@ export const header: SectionDef<typeof HeaderSchema> = {
 .gb-hmz-small .gb-nav a{font-size:.85rem}.gb-hmz-large .gb-nav a{font-size:1.1rem}.gb-hmu .gb-nav a{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem}.gb-hmu.gb-hmz-large .gb-nav a{font-size:.95rem}
 .gb-htag .gb-brand{display:flex;flex-direction:column;justify-content:center;line-height:1.15}.gb-brand-tag{font-family:var(--gb-font-b);font-weight:400;font-size:.75rem;color:var(--gb-muted);overflow:hidden;text-overflow:ellipsis}
 .gb-hsb-link .gb-actions .gb-btn{background:none;border:0;box-shadow:none;padding-inline:.4rem;color:var(--gb-link);text-decoration:underline}
-.gb-signin{color:var(--gb-text);text-decoration:none;font-size:.95rem;white-space:nowrap}.gb-signin:hover{color:var(--gb-link);text-decoration:underline}
+.gb-signin{color:var(--gb-text);text-decoration:none;font:inherit;font-size:1rem;white-space:nowrap}.gb-signin:hover{color:var(--gb-link)}.gb-hmz-small .gb-signin{font-size:.85rem}.gb-hmz-large .gb-signin{font-size:1.1rem}.gb-hmu .gb-signin{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem}.gb-hmu.gb-hmz-large .gb-signin{font-size:.95rem}.gb-signin-btn{white-space:nowrap}
 .gb-announce{position:relative;display:flex;align-items:center;justify-content:center;gap:.75rem;padding:.55rem 2.75rem;text-align:center;font-size:.9rem}.gb-announce[hidden]{display:none}.gb-announce-text{margin:0}.gb-announce a{color:inherit;text-decoration:underline}
 .gb-an-brand{background:var(--gb-brand);color:var(--gb-on-brand)}.gb-an-dark{background:#111827;color:#fff}.gb-an-light{background:var(--gb-surface);color:var(--gb-text)}
 .gb-announce-x{position:absolute;inset-inline-end:.5rem;inset-block-start:50%;transform:translateY(-50%);width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:inherit;font-size:1.3rem;line-height:1;cursor:pointer}.gb-announce-x:hover{background:color-mix(in srgb,currentColor 18%,transparent)}.gb-announce-x[hidden]{display:none}
 .gb-hov .gb-announce{position:relative}
-@media(max-width:720px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin{display:none}}`,
+@media(max-width:720px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin,.gb-signin-btn{display:none}}`,
 };
 
 const SOCIALS = ["twitter", "facebook", "instagram", "youtube", "linkedin", "github", "mastodon", "tiktok", "twitch", "dribbble", "email", "website"] as const;
