@@ -233,6 +233,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <div className="bar-main">
         <button onClick={onBack}>← Themes</button>
         <b className="name">{t.name}</b>
+        {canEdit && <button className="link small" title="Rename theme" aria-label="Rename theme" onClick={async () => { const n = prompt("Rename theme", t.name); if (n?.trim() && n.trim() !== t.name) await send([{ op: "rename", name: n.trim().slice(0, 80) }]); }}>Rename</button>}
         <span className="sp" />
         <button disabled={!canEdit || !view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!canEdit || !view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
