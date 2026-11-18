@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { imageInfo } from "@ghost-editor/core";
 
 export interface ImageProviders {
@@ -106,4 +107,29 @@ export function cleanAlt(raw: string): string {
   if (s) s = s[0].toUpperCase() + s.slice(1);
   if (s.length > 125) { s = s.slice(0, 126); s = s.slice(0, Math.max(s.lastIndexOf(" "), 80)).replace(/[\s,;:–-]+$/, ""); }
   return s;
+}
+
+/** Longest side kept for a web page: more than a full-width hero needs, a fraction of a camera original. */
+export const WEB_MAX_SIDE = 2000;
+export type Optimized = { bytes: Uint8Array; before: number; after: number; changed: boolean; resized: boolean };
+
+/**
+ * Shrink an image for the web: apply the camera's rotation, fit inside 2000×2000 (never enlarging), drop metadata and recompress
+ * (JPEG q82 with mozjpeg, PNG and WebP at their best settings). Animated GIFs and anything small enough are left alone, and the
+ * result is only used when it is meaningfully smaller or had to be resized. Never throws: an image sharp cannot read comes back unchanged.
+ */
+export async function optimizeImage(buf: Uint8Array): Promise<Optimized> {
+  const same: Optimized = { bytes: buf, before: buf.length, after: buf.length, changed: false, resized: false };
+  const info = imageInfo(buf); if (!info || info.kind === "gif") return same;
+  try {
+    const meta = await sharp(buf, { failOn: "none", limitInputPixels: 120_000_000 }).metadata();
+    const resized = Math.max(meta.width ?? 0, meta.height ?? 0) > WEB_MAX_SIDE;
+    if (!resized && buf.length < 60 * 1024) return same; // already small
+    let pipe = sharp(buf, { failOn: "none", limitInputPixels: 120_000_000 }).rotate();
+    if (resized) pipe = pipe.resize({ width: WEB_MAX_SIDE, height: WEB_MAX_SIDE, fit: "inside", withoutEnlargement: true });
+    pipe = info.kind === "jpg" ? pipe.jpeg({ quality: 82, mozjpeg: true }) : info.kind === "webp" ? pipe.webp({ quality: 82, effort: 5 }) : pipe.png({ compressionLevel: 9, effort: 7 });
+    const out = new Uint8Array(await pipe.toBuffer());
+    if (!resized && out.length > buf.length * 0.95) return same; // not worth swapping
+    return { bytes: out, before: buf.length, after: out.length, changed: true, resized };
+  } catch { return same; }
 }

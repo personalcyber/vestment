@@ -210,3 +210,43 @@ describe("font uploads", () => {
     const big = new Uint8Array(3 * 1024 * 1024 + 1); big.set([0x77, 0x4f, 0x46, 0x32]); expect((await api("POST", "/api/fonts", big)).status).toBe(413);
   });
 });
+
+describe("web-sized images", () => {
+  it("shrinks big pictures, leaves small ones and unreadable files alone", async () => {
+    const { default: sharp } = await import("sharp"); const { optimizeImage, WEB_MAX_SIDE } = await import("../src/images.ts");
+    const noise = Buffer.alloc(4000 * 3000 * 3); for (let i = 0; i < noise.length; i++) noise[i] = (i * 31 + (i >> 7)) & 255;
+    const big = new Uint8Array(await sharp(noise, { raw: { width: 4000, height: 3000, channels: 3 } }).jpeg({ quality: 100 }).toBuffer());
+    const o = await optimizeImage(big); const meta = await sharp(o.bytes).metadata();
+    expect(o.changed && o.resized).toBe(true); expect(Math.max(meta.width!, meta.height!)).toBe(WEB_MAX_SIDE); expect(o.after).toBeLessThan(o.before / 2);
+    const small = new Uint8Array(await sharp({ create: { width: 200, height: 100, channels: 3, background: "#c33" } }).png().toBuffer());
+    expect((await optimizeImage(small)).changed).toBe(false);
+    expect((await optimizeImage(new Uint8Array([1, 2, 3, 4]))).changed).toBe(false);
+  });
+  it("optimizes on upload and says what it saved", async () => {
+    const { default: sharp } = await import("sharp"); const { api } = await boot();
+    const noise = Buffer.alloc(3000 * 2000 * 3); for (let i = 0; i < noise.length; i++) noise[i] = (i * 17 + (i >> 5)) & 255;
+    const big = await sharp(noise, { raw: { width: 3000, height: 2000, channels: 3 } }).jpeg({ quality: 100 }).toBuffer();
+    const r = await api("POST", "/api/assets", new Uint8Array(big)); expect(r.status).toBe(201); const a = await r.json();
+    expect(a.width).toBe(2000); expect(a.height).toBe(1333); expect(a.optimized.before).toBe(big.length); expect(a.size).toBeLessThan(big.length / 2);
+  });
+});
+
+describe("importing from a Ghost site whose public address differs", () => {
+  it("accepts its public /content images and the pictures listed in its settings, nothing else", async () => {
+    let ghostSrv: Server; await new Promise<void>((r) => { ghostSrv = createServer((req, res) => { const u = req.url ?? "";
+      if (u.startsWith("/ghost/api/admin/site/")) { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ site: { title: "S", url: "https://public.example" } })); }
+      if (u.startsWith("/ghost/api/admin/settings/")) { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ settings: [{ key: "cover_image", value: `${cdnBase}/photo/7` }] })); }
+      if (u.startsWith("/content/images/")) { res.setHeader("content-type", "image/png"); return res.end(Buffer.from(png(900, 600, 4))); }
+      res.statusCode = 404; res.end("nf"); }).listen(0, "127.0.0.1", r); });
+    try {
+      const gb = `http://127.0.0.1:${(ghostSrv! as any).address().port}`;
+      const { api } = await boot(); const site = await (await api("POST", "/api/sites", { name: "P", ghostUrl: gb, adminKey: "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32) })).json();
+      const imp = (url: string) => api("POST", "/api/images/import", { provider: "ghost", siteId: site.id, url });
+      expect((await imp("https://public.example/content/images/2026/01/logo.png")).status).toBe(201); // public address -> fetched through the reachable one
+      expect((await imp(`${cdnBase}/photo/7`)).status).toBe(201);   // an address Ghost lists (cover on another host)
+      expect((await imp(`${cdnBase}/photo/8`)).status).toBe(400);    // not listed
+      expect((await imp("https://public.example/private/x.png")).status).toBe(400); // public host but not an image path
+      expect((await imp("https://evil.example/content/images/x.png")).status).toBe(400);
+    } finally { ghostSrv!.close(); }
+  });
+});

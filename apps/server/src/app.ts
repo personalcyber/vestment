@@ -21,7 +21,7 @@ import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
-import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
+import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, optimizeImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
 import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Report } from "./audit.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
@@ -498,8 +498,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const assetView = (r: Row) => ({ file: r.file, ref: `asset:${r.file}`, mime: r.mime, size: r.size, width: r.width ?? 0, height: r.height ?? 0, alt: r.alt ?? "", credit: r.credit ?? "", source: r.source ?? "", created: r.created });
   app.post("/api/assets", async (c) => {
     const alt = (c.req.query("alt") ?? "").slice(0, 300);
-    const r = storeAsset(new Uint8Array(await c.req.arrayBuffer()), { alt, source: "upload" });
-    return c.json(r, 201);
+    const raw = new Uint8Array(await c.req.arrayBuffer());
+    if (raw.length > 25 * 1024 * 1024) return fail(413, "Image too large (25 MB max)");
+    const opt = await optimizeImage(raw); // camera originals are shrunk for the web before they are stored
+    const r = storeAsset(opt.bytes, { alt, source: "upload" });
+    return c.json({ ...r, optimized: opt.changed ? { before: opt.before, after: opt.after, resized: opt.resized } : undefined }, 201);
   });
   const serveAsset = (file: string) => {
     const a = readAsset(file); if (!a) return new Response("Not found", { status: 404 });
@@ -578,13 +581,23 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     } else if (b.provider === "ghost") {
       const site = one("SELECT ghost_url FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found"); const origin = new URL(site.ghost_url).origin;
       let target: URL; try { target = new URL(b.url); } catch { return fail(400, "Invalid image URL"); }
-      if (target.origin !== origin) return fail(400, "That image is not on this Ghost site"); url = b.url; allow = (u) => u.origin === origin; credit = "";
+      // Ghost stores image addresses with the site's public address (and some, like a cover, may live on another host), which can differ
+      // from the address this editor reaches Ghost on. Accept the site's own pictures, and any address Ghost itself lists in its settings.
+      const gc = conn(b.siteId); const known = new Set<string>(); let publicOrigin = "";
+      try { const st = await ghost.settings(gc); for (const k of ["logo", "icon", "cover_image", "og_image", "twitter_image"]) { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; if (typeof v === "string" && v) known.add(v); } } catch { /* settings unreadable: only the site's own origin is accepted */ }
+      try { const si = await ghost.site(gc); publicOrigin = new URL(si?.site?.url).origin; } catch { /* no public address */ }
+      if (target.origin === origin) { url = b.url; allow = (u) => u.origin === origin; }
+      else if (!!publicOrigin && target.origin === publicOrigin && /^\/content\/(images|media)\//.test(target.pathname)) { url = origin + target.pathname + target.search; allow = (u) => u.origin === origin; } // fetch through the address we can reach
+      else if (known.has(b.url) && /^https?:$/.test(target.protocol)) { url = b.url; allow = (u) => u.origin === target.origin; }
+      else return fail(400, "That image is not on this Ghost site");
+      credit = "";
     } else {
       url = b.url; allow = (u) => providers.allowedHosts.includes(u.hostname); credit = b.author ? `Photo by ${b.author} on ${b.provider === "unsplash" ? "Unsplash" : "Pexels"}` : "";
       if (!allow(new URL(url))) return fail(400, "That image host is not allowed");
     }
     let bytes: Uint8Array; try { bytes = await downloadImage(url, allow); } catch (e) { if (e instanceof DownloadError) return fail(e.status, e.message); throw e; }
-    const stored = storeAsset(bytes, { alt: b.alt, credit, source });
+    const opt = await optimizeImage(bytes);
+    const stored = { ...storeAsset(opt.bytes, { alt: b.alt, credit, source }), optimized: opt.changed ? { before: opt.before, after: opt.after, resized: opt.resized } : undefined };
     if (b.provider === "unsplash" && b.downloadLocation) { // Unsplash asks API users to report each use (non-fatal)
       const k = integKey("unsplash"); try { const u = new URL(b.downloadLocation); if (k && u.origin === new URL(providers.unsplashApi).origin) await fetch(u.href, { headers: { Authorization: `Client-ID ${k}` }, signal: AbortSignal.timeout(5000) }); } catch { /* best effort */ }
     }

@@ -177,6 +177,8 @@ ${design.footCode}
   }
   const cssText = `${faces.join("\n")}${faces.length ? "\n" : ""}${baseCss(design)}\n${[...cssParts].join("\n")}\n`;
   files.set("assets/css/screen.css", opts.minify ? minifyCss(cssText, warnings) : cssText);
+  // Ghost's {{pagination}} helper renders partials/pagination.hbs when the theme has one: styled Newer / Older buttons with the page number.
+  files.set("partials/pagination.hbs", `<div class="gb-pager">{{#if prev}}<a class="gb-pg gb-pg-prev" href="{{page_url prev}}" rel="prev"><span aria-hidden="true">←</span> ${esc(ctx.t("Newer posts"))}</a>{{else}}<span class="gb-pg gb-pg-prev gb-pg-off" aria-hidden="true">←</span>{{/if}}<span class="gb-pg-info">${esc(ctx.t("Page"))} {{page}} ${esc(ctx.t("of"))} {{pages}}</span>{{#if next}}<a class="gb-pg gb-pg-next" href="{{page_url next}}" rel="next">${esc(ctx.t("Older posts"))} <span aria-hidden="true">→</span></a>{{else}}<span class="gb-pg gb-pg-next gb-pg-off" aria-hidden="true">→</span>{{/if}}</div>`);
   files.set("assets/js/main.js", opts.minify ? minifyJs(MAIN_JS, warnings) : MAIN_JS);
   // robots.txt (FR-SEO-10): a theme-level file Ghost serves instead of its default.
   if (design.seo.robots.trim()) {
@@ -466,6 +468,7 @@ const MAIN_JS = `(function(){
     var feeds=[].slice.call(d.querySelectorAll("[data-gb-feed]")),idx=feeds.indexOf(feed),busy=false;var inf=btn.hasAttribute("data-infinite");function near(){var q=btn.getBoundingClientRect();return q.top<innerHeight+400}
     btn.hidden=false;
     function load(){
+      if(btn.hasAttribute("data-gb-demo")){var dn=(+btn.dataset.demo||0)+1;btn.dataset.demo=dn;[].slice.call(feed.children).slice(0,6).forEach(function(li){feed.appendChild(li.cloneNode(true))});if(dn>=2)btn.parentNode.removeChild(btn);return}
       var next=btn.dataset.next;if(busy||!next)return;var u;try{u=new URL(next,location.href)}catch(e){return}
       if(u.origin!==location.origin)return;busy=true;btn.disabled=true;
       fetch(u.href,{credentials:"same-origin"}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){
