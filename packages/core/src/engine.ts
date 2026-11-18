@@ -421,6 +421,44 @@ const MAIN_JS = `(function(){
   // numbers that count up when they scroll into view
   var cu=d.querySelectorAll("[data-gb-countup]");
   if(cu.length&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){var io3=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;io3.unobserve(e.target);var el=e.target,to=parseFloat(el.getAttribute("data-gb-countup")),dec=parseInt(el.getAttribute("data-dec")||"0",10),t0=null;function step(t){if(t0===null)t0=t;var k=Math.min(1,(t-t0)/1200),v=to*(1-Math.pow(1-k,3));el.textContent=v.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec});if(k<1)requestAnimationFrame(step)}el.textContent=(0).toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec});requestAnimationFrame(step)})},{threshold:.4});cu.forEach(function(el){io3.observe(el)})}
+  // typewriter headline: types each word, holds it, deletes it
+  d.querySelectorAll("[data-gb-type]").forEach(function(el){
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    var ws=(el.getAttribute("data-gb-type")||"").split("|").filter(Boolean);if(ws.length<2)return;
+    var sp={slow:1.6,normal:1,fast:.6}[el.getAttribute("data-speed")]||1,i=0,n=ws[0].length,del=true;
+    function tick(){if(!el.isConnected)return;var w=ws[i];
+      if(!del){n++;el.textContent=w.slice(0,n);if(n>=w.length){del=true;setTimeout(tick,1700*sp)}else setTimeout(tick,75*sp)}
+      else{n--;el.textContent=w.slice(0,n);if(n<=0){del=false;i=(i+1)%ws.length;setTimeout(tick,300*sp)}else setTimeout(tick,40*sp)}}
+    setTimeout(tick,1700*sp)});
+  // flip cards: tap to flip on touch screens (hover and focus work on their own)
+  d.querySelectorAll(".gb-flp-item").forEach(function(li){
+    on(li,"click",function(e){if(e.target.closest&&e.target.closest("a"))return;li.classList.toggle("is-flipped")});
+    on(li,"keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target===li){e.preventDefault();li.classList.toggle("is-flipped")}})});
+  // sequences (chat bubbles): appear one after another when scrolled into view
+  d.querySelectorAll("[data-gb-seq]").forEach(function(ol){
+    if(!("IntersectionObserver" in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    [].slice.call(ol.children).forEach(function(c,i){c.style.setProperty("--i",i)});ol.classList.add("gb-seq-wait");
+    var io=new IntersectionObserver(function(es){if(!es[0].isIntersecting)return;io.disconnect();ol.classList.remove("gb-seq-wait");ol.classList.add("gb-seq-go")},{threshold:.25});io.observe(ol)});
+  // progress rings: fill from zero when scrolled into view
+  d.querySelectorAll("[data-gb-ring]").forEach(function(r){
+    if(!("IntersectionObserver" in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    var to=r.getAttribute("data-gb-ring");r.style.setProperty("--p","0");
+    var io=new IntersectionObserver(function(es){if(!es[0].isIntersecting)return;io.disconnect();requestAnimationFrame(function(){r.style.setProperty("--p",to)})},{threshold:.4});io.observe(r)});
+  // words that light up as the section scrolls past
+  d.querySelectorAll("[data-gb-reveal]").forEach(function(box){
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    var ws=[].slice.call(box.querySelectorAll(".gb-srv-w"));if(!ws.length)return;box.classList.add("gb-srv-js");var tick=false;
+    function upd(){tick=false;var r=box.getBoundingClientRect(),vh=innerHeight,p=Math.max(0,Math.min(1,(vh*.85-r.top)/(r.height+vh*.25))),n=Math.round(p*ws.length);if(innerHeight+scrollY>=d.documentElement.scrollHeight-2)n=ws.length;ws.forEach(function(w,i){w.classList.toggle("on",i<n)})}
+    function sched(){if(!tick){tick=true;requestAnimationFrame(upd)}}
+    on(window,"scroll",sched,{passive:true});on(window,"resize",sched);upd()});
+  // terminal: type the commands, print the output
+  d.querySelectorAll("[data-gb-term]").forEach(function(box){
+    if(!("IntersectionObserver" in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    var ls=[].slice.call(box.querySelectorAll(".gb-trm-l")),body=box.querySelector(".gb-trm-body");if(!ls.length||!body)return;
+    var sp={slow:1.7,normal:1,fast:.55}[box.getAttribute("data-speed")]||1;body.style.minHeight=body.offsetHeight+"px";ls.forEach(function(l){l.hidden=true});
+    function run(i){if(i>=ls.length)return;var l=ls[i];l.hidden=false;var t=l.classList.contains("gb-trm-cmd")&&l.querySelector(".gb-trm-t");
+      if(t){var full=t.textContent,n=0;t.textContent="";(function ty(){n++;t.textContent=full.slice(0,n);if(n<full.length)setTimeout(ty,45*sp);else setTimeout(function(){run(i+1)},350*sp)})()}else setTimeout(function(){run(i+1)},280*sp)}
+    var io=new IntersectionObserver(function(es){if(!es[0].isIntersecting)return;io.disconnect();run(0)},{threshold:.3});io.observe(box)});
   // promo code: copy the code on request
   [].forEach.call(d.querySelectorAll("[data-gb-copy]"),function(b){on(b,"click",function(){var text=b.getAttribute("data-gb-copy")||"",old=b.textContent;function done(){b.textContent=b.getAttribute("data-done")||old;setTimeout(function(){b.textContent=old},1800)}
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,function(){});else{var ta=d.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";d.body.appendChild(ta);ta.select();try{d.execCommand("copy");done()}catch(e){}ta.remove()}})});

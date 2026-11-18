@@ -45,7 +45,7 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "") {
   hb.registerHelper("foreach", function (this: any, ctx: any[], opts: any) {
     if (!Array.isArray(ctx)) return opts.inverse(this);
     const lim = Number(opts.hash?.limit); const list = lim > 0 ? ctx.slice(0, lim) : ctx;
-    return list.map((item, i) => opts.fn(item, { data: { ...opts.data, first: i === 0, last: i === list.length - 1, index: i } })).join("");
+    return list.map((item, i) => opts.fn(item, { data: { ...opts.data, first: i === 0, last: i === list.length - 1, index: i, number: i + 1 } })).join("");
   });
   hb.registerHelper("date", function (this: any, ...args: any[]) { const o = args.pop(); const first = args[0]; return fmtDate(typeof first === "string" && first ? first : (this.published_at ?? new Date().toISOString()), o.hash.format ?? "MMM D, YYYY"); });
   hb.registerHelper("link_class", function (this: any, o: any) { return o?.hash?.for && o.hash.for === d.posts[0]?.url ? "nav-current" : ""; });
