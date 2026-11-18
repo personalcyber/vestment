@@ -18,6 +18,7 @@ import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
 import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
+import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { appendAudit } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
@@ -31,7 +32,7 @@ import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Re
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -50,7 +51,7 @@ const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, imageProviders, speed, shooter: shooterDep, fetchIcs }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -69,7 +70,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   };
 
   // ---------- auth (users, sessions, API tokens: see auth.ts) ----------
-  const auth = createAuth({ db, secureCookies, trustProxy, ipSalt: () => ipSalt() });
+  const auth = createAuth({ db, secureCookies, trustProxy, now: clock, ipSalt: () => ipSalt() });
   const authMw = auth.middleware;
   const access = createAccess({ db, formSite: (id) => { const f = findForm(id); return f ? (f.siteId ?? null) : undefined; } });
   app.use("/api/*", authMw);
@@ -83,6 +84,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.use("/mcp", authMw);
   const principalOf = (c: Context) => c.get("principal" as never) as Principal;
   const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
+
+  const userRoutes = mountUserRoutes({ app, db, auth, access, audit, principalOf, publicBase });
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
@@ -124,6 +127,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
   app.post("/api/auth/logout", (c) => { const p = c.get("principal" as never) as Principal | undefined; if (p) audit(p.username, "auth.logout"); auth.logout(c); return c.json({ ok: true }); });
   app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, method: p.method, actor: actor(c), ...access.describe(p) }); });
+  /** Prove who you are again before a sensitive action (the recent-sign-in window restarts). */
+  app.post("/api/auth/reauth", async (c) => {
+    const p = principalOf(c); const b = z.object({ password: z.string() }).parse(await c.req.json()); if (!p.sessionId) return c.json({ error: "Sign in with a session to do this" }, 400);
+    if (auth.isLocked(p.username, "reauth")) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "reauth"); audit(p.username, "auth.reauth.failed"); return c.json({ error: "That is not your password" }, 403); }
+    auth.markAuthed(p.sessionId); audit(p.username, "auth.reauth"); return c.json({ ok: true });
+  });
   app.post("/api/auth/password", async (c) => {
     const p = c.get("principal" as never) as Principal; const b = z.object({ current: z.string(), next: z.string().min(10).max(256) }).parse(await c.req.json());
     const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
@@ -134,12 +145,23 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const np = auth.issueSession(c, p.userId, p.method === "token" ? "password" : p.method); auth.markAuthed(np.sessionId!);
     return c.json({ ok: true });
   });
-  /** Delete the signed-in account and every piece of local data (FR-AC-04). Requires the password and a typed confirmation. */
+  /** Delete the signed-in account only. The last active owner cannot (use Erase all data). */
   app.post("/api/account/delete", async (c) => {
-    const p = c.get("principal" as never) as Principal; const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
+    const p = principalOf(c); const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
     if (auth.isLocked(p.username, "delete")) return c.json({ error: "Too many attempts, try again later" }, 429);
     const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
     if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "delete"); return c.json({ error: "Wrong password" }, 403); }
+    lastOwnerGuard(db, p.userId, { deleting: true });
+    audit(p.username, "user.deleted", { userId: p.userId, self: true }); userRoutes.removeUser(p.userId); deleteCookie(c, "gb_session", { path: "/" });
+    return c.json({ ok: true });
+  });
+  /** Erase every piece of local data and return to first-run (FR-AC-04). Owners only; needs the password, a typed confirmation and a recent sign-in. */
+  app.post("/api/account/erase", async (c) => {
+    const p = principalOf(c); if (p.role !== "owner") return c.json({ error: "Only an owner can erase everything" }, 403);
+    const b = z.object({ password: z.string(), confirm: z.literal("DELETE") }).parse(await c.req.json());
+    if (auth.isLocked(p.username, "erase")) return c.json({ error: "Too many attempts, try again later" }, 429);
+    const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
+    if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "erase"); return c.json({ error: "Wrong password" }, 403); }
     db.exec("BEGIN");
     try { for (const t of ["sessions", "api_tokens", "api_token", "login_challenges", "invites", "recovery_codes", "passkeys", "site_members", "submissions", "deploys", "audits", "versions", "history", "themes", "my_sections", "sites", "assets", "kv", "audit", "users", "owner"]) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
     catch (e) { db.exec("ROLLBACK"); throw e; }

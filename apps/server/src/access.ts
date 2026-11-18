@@ -21,6 +21,8 @@ export const ROUTE_RULES: Rule[] = [
   // ---- sign-in, own account (the handlers check the caller themselves) ----
   R("ANY", /^\/api\/(auth|account|token|tokens)(\/|$)/, "none", "authenticated"),
   // ---- one site ----
+  R("GET", /^\/api\/sites\/([^/]+)\/members$/, "site", "site.manage"),
+  R("WRITE", /^\/api\/users\/[^/]+\/sites\/([^/]+)$/, "site", "site.manage"),
   R("GET", /^\/api\/sites\/([^/]+)\/(ghost-settings|routes-backup)$/, "site", "site.manage"),
   R("GET", /^\/api\/sites\/([^/]+)(\/(preview-data|missing|audits|speed|menu|sample-content))?$/, "site", "site.view"),
   R("WRITE", /^\/api\/sites\/([^/]+)\/(audit|speed)$/, "site", "theme.edit"),

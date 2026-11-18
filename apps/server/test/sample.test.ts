@@ -84,10 +84,10 @@ describe("account deletion", () => {
     const png = new Uint8Array(30); png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const up = await app.request("/api/assets", { method: "POST", headers: { cookie: "x" }, body: png }); void up;
     await call("POST", "/api/themes", { name: "T" }); await call("PUT", "/api/ai/config", { provider: "custom", baseUrl: "http://127.0.0.1:1/v1", model: "m", apiKey: "k" });
-    expect((await call("POST", "/api/account/delete", { password: "wrong password!!", confirm: "DELETE" })).status).toBe(403);
-    expect((await call("POST", "/api/account/delete", { password: "correct horse battery", confirm: "delete" })).status).toBe(400); // typed confirmation is exact
+    expect((await call("POST", "/api/account/erase", { password: "wrong password!!", confirm: "DELETE" })).status).toBe(403);
+    expect((await call("POST", "/api/account/erase", { password: "correct horse battery", confirm: "delete" })).status).toBe(400); // typed confirmation is exact
     expect((await call("GET", "/api/themes")).status).toBe(200); // still intact after refusals
-    const ok = await call("POST", "/api/account/delete", { password: "correct horse battery", confirm: "DELETE" }); expect(ok.status).toBe(200);
+    const ok = await call("POST", "/api/account/erase", { password: "correct horse battery", confirm: "DELETE" }); expect(ok.status).toBe(200);
     expect((await call("GET", "/api/themes")).status).toBe(401);
     expect(await (await app.request("/api/auth/status")).json()).toEqual({ setupRequired: true });
     expect(readdirSync(join(dataDir, "assets"))).toEqual([]);
@@ -96,7 +96,7 @@ describe("account deletion", () => {
   });
   it("rate-limits password guessing on delete", async () => {
     const { call } = await boot();
-    for (let i = 0; i < 5; i++) expect((await call("POST", "/api/account/delete", { password: "wrong password!!", confirm: "DELETE" })).status).toBe(403);
-    expect((await call("POST", "/api/account/delete", { password: "correct horse battery", confirm: "DELETE" })).status).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await call("POST", "/api/account/erase", { password: "wrong password!!", confirm: "DELETE" })).status).toBe(403);
+    expect((await call("POST", "/api/account/erase", { password: "correct horse battery", confirm: "DELETE" })).status).toBe(429);
   });
 });
