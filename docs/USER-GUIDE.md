@@ -163,7 +163,7 @@ A few things worth knowing:
 
 ![The image library](img/11-images.png)
 
-The tabs search free photos (Unsplash, Pexels) and logos (Logo.dev) once you've added keys under *Integrations* on the dashboard; **Ghost** reuses pictures already on your site. Photo credits are stored and can be shown under images. Write alt text by hand, or let a vision-capable AI model describe images (Design → SEO shows how many images still lack it).
+The tabs search free photos (Unsplash, Pexels) and logos (Logo.dev) once you've added keys under *Integrations* on the dashboard; **Ghost** reuses pictures already on your site: its logo, icon and cover, plus every picture used by its posts, pages, tags, authors and settings (searchable; Ghost has no list of every uploaded file, so a picture nothing uses will not appear). *Use* links one to the image setting you are editing and *Save* copies it into Your images for any theme. Photo credits are stored and can be shown under images. Write alt text by hand, or let a vision-capable AI model describe images (Design → SEO shows how many images still lack it).
 
 ## 8. Menu, redirects and words
 

@@ -61,6 +61,24 @@ export const ghost = {
   },
   posts: (c: GhostConn, limit = 9) => call(c, `/posts/?limit=${limit}&include=authors,tags&formats=html&filter=${encodeURIComponent("status:published")}&order=${encodeURIComponent("published_at desc")}`),
   settings: (c: GhostConn) => call(c, "/settings/"),
+  /** Pictures already on the site, gathered from what uses them: Ghost's Admin API has no media-library listing. Each entry says where it is used. */
+  async library(c: GhostConn): Promise<{ url: string; alt: string; where: string }[]> {
+    const found = new Map<string, { url: string; alt: string; where: string }>();
+    const add = (url: unknown, alt: unknown, where: string) => { if (typeof url === "string" && /^https?:\/\//.test(url) && !found.has(url)) found.set(url, { url, alt: typeof alt === "string" ? alt : "", where }); };
+    const get = async (path: string) => { try { return await call(c, path); } catch { return {}; } }; // one unreadable kind must not hide the rest
+    const [posts, pages, tags, users, st] = await Promise.all([
+      get(`/posts/?limit=100&formats=html&fields=title,feature_image,feature_image_alt,og_image,twitter_image,html&order=${encodeURIComponent("published_at desc")}`),
+      get(`/pages/?limit=50&formats=html&fields=title,feature_image,feature_image_alt,og_image,twitter_image,html`),
+      get(`/tags/?limit=100&fields=name,feature_image,og_image,twitter_image`), get(`/users/?limit=50&fields=name,profile_image,cover_image`), this.settings(c).catch(() => ({}))]);
+    for (const [kind, list] of [["Post", posts.posts], ["Page", pages.pages]] as const) for (const e of list ?? []) {
+      add(e.feature_image, e.feature_image_alt, `${kind}: ${e.title}`); add(e.og_image, "", `${kind} social image: ${e.title}`); add(e.twitter_image, "", `${kind} social image: ${e.title}`);
+      for (const m of String(e.html ?? "").matchAll(/<img\b[^>]*>/gi)) { const src = /\bsrc="([^"]+)"/i.exec(m[0])?.[1]; const alt = /\balt="([^"]*)"/i.exec(m[0])?.[1]; add(src, alt, `${kind}: ${e.title}`); }
+    }
+    for (const t of tags.tags ?? []) { add(t.feature_image, "", `Tag: ${t.name}`); add(t.og_image, "", `Tag: ${t.name}`); add(t.twitter_image, "", `Tag: ${t.name}`); }
+    for (const u of users.users ?? []) { add(u.profile_image, u.name, `Author: ${u.name}`); add(u.cover_image, "", `Author: ${u.name}`); }
+    for (const k of ["logo", "icon", "cover_image", "og_image", "twitter_image"]) add(((st as any)?.settings ?? []).find((x: any) => x.key === k)?.value, "", `Site ${k.replace(/_/g, " ")}`);
+    return [...found.values()];
+  },
   /** Upload an image to Ghost's media storage; returns the public URL. */
   async uploadImage(c: GhostConn, bytes: Uint8Array, filename: string, mime: string, purpose: "image" | "icon" = "image"): Promise<string> {
     const fd = new FormData();

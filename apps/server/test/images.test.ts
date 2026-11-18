@@ -250,3 +250,27 @@ describe("importing from a Ghost site whose public address differs", () => {
     } finally { ghostSrv!.close(); }
   });
 });
+
+describe("pictures already on a Ghost site", () => {
+  it("lists what posts, pages, tags, authors and settings use, only the site's own images, and they can be saved", async () => {
+    let base = ""; let ghostSrv: Server; await new Promise<void>((r) => { ghostSrv = createServer((req, res) => { const u = req.url ?? ""; const j = (o: unknown) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
+      if (u.startsWith("/ghost/api/admin/site/")) return j({ site: { title: "S", url: "https://public.example" } });
+      if (u.startsWith("/ghost/api/admin/settings/")) return j({ settings: [{ key: "logo", value: "https://public.example/content/images/2026/01/logo.png" }] });
+      if (u.startsWith("/ghost/api/admin/posts/")) return j({ posts: [{ title: "Hello", feature_image: "https://public.example/content/images/2026/01/hero.jpg", feature_image_alt: "A hero", html: '<p><img src="https://public.example/content/images/2026/01/inline.png" alt="Inline one"><img src="https://elsewhere.example/x.png"></p>' }] });
+      if (u.startsWith("/ghost/api/admin/pages/")) return j({ pages: [] });
+      if (u.startsWith("/ghost/api/admin/tags/")) return j({ tags: [{ name: "News", feature_image: "https://public.example/content/images/2026/01/hero.jpg" }] });
+      if (u.startsWith("/ghost/api/admin/users/")) { res.statusCode = 403; return j({ errors: [{ message: "nope" }] }); } // one unreadable kind must not hide the rest
+      if (u.startsWith("/content/images/")) { res.setHeader("content-type", "image/png"); return res.end(Buffer.from(png(900, 600, 4))); }
+      res.statusCode = 404; res.end("nf"); }).listen(0, "127.0.0.1", r); });
+    try {
+      base = `http://127.0.0.1:${(ghostSrv! as any).address().port}`;
+      const { api } = await boot(); const site = await (await api("POST", "/api/sites", { name: "P", ghostUrl: base, adminKey: "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32) })).json();
+      const list = await (await api("GET", `/api/sites/${site.id}/ghost-library`)).json() as { url: string; alt: string; where: string }[];
+      expect(list.map((i) => i.url).sort()).toEqual(["https://public.example/content/images/2026/01/hero.jpg", "https://public.example/content/images/2026/01/inline.png", "https://public.example/content/images/2026/01/logo.png"]);
+      expect(list.find((i) => i.url.endsWith("hero.jpg"))).toMatchObject({ alt: "A hero", where: "Post: Hello" }); // once, with the first place it is used
+      expect((await (await api("GET", `/api/sites/${site.id}/ghost-library?q=inline`)).json() as unknown[]).length).toBe(1);
+      expect((await api("POST", "/api/images/import", { provider: "ghost", siteId: site.id, url: list[0].url, alt: list[0].alt })).status).toBe(201);
+    } finally { ghostSrv!.close(); }
+  });
+});
+
