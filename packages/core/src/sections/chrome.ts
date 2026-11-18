@@ -69,16 +69,17 @@ export const header: SectionDef<typeof HeaderSchema> = {
 /* A tall logo keeps its breathing room: the bar grows with it instead of clipping */
 .gb-h-slim .gb-brand{padding-block:8px}.gb-h-normal .gb-brand{padding-block:16px}.gb-h-tall .gb-brand{padding-block:26px}
 .gb-brand{display:flex;align-items:center;font-family:var(--gb-font-h);font-weight:700;text-decoration:none;color:var(--gb-text);font-size:1.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.gb-nav{margin-inline-start:auto}.gb-nav ul{display:flex;gap:1.5rem;list-style:none;margin:0;padding:0}
+.gb-nav{margin-inline-start:auto;min-width:0}.gb-nav ul{display:flex;flex-wrap:wrap;gap:.2rem 1.5rem;list-style:none;margin:0;padding:0}.gb-nav>ul>li>a{white-space:nowrap}
 .gb-nav li{position:relative}.gb-has-sub{display:flex;align-items:center;gap:.15rem}.gb-sub-btn{background:none;border:0;color:var(--gb-text);cursor:pointer;padding:.2rem .3rem;font:inherit;line-height:1}
 .gb-nav .gb-sub{display:none;position:absolute;top:100%;inset-inline-start:0;flex-direction:column;gap:.1rem;min-width:11rem;margin-top:.4rem;padding:.4rem;background:var(--gb-bg);border:1px solid var(--gb-line);border-radius:var(--gb-radius);box-shadow:var(--gb-shadow);z-index:30}
 .gb-nav .gb-sub a{display:block;padding:.4rem .6rem;border-radius:calc(var(--gb-radius)/2)}.gb-nav .gb-sub a:hover{background:var(--gb-surface)}.gb-has-sub.open>.gb-sub{display:flex}.gb-has-sub.open>.gb-sub-btn span:first-child{display:inline-block;transform:rotate(180deg)}
-@media(hover:hover) and (min-width:721px){.gb-has-sub:hover>.gb-sub,.gb-has-sub:focus-within>.gb-sub{display:flex}.gb-nohover .gb-has-sub>.gb-sub{display:none}}
+@media(hover:hover) and (min-width:961px){.gb-has-sub:hover>.gb-sub,.gb-has-sub:focus-within>.gb-sub{display:flex}.gb-nohover .gb-has-sub>.gb-sub{display:none}}
 .gb-nav a{color:var(--gb-text);text-decoration:none}.gb-nav a:hover,.gb-nav .nav-current a{color:var(--gb-link)}
-.gb-actions{display:flex;gap:.5rem;align-items:center}.gb-menu-btn{display:none;margin-inline-start:auto}
+.gb-actions{display:flex;flex:none;gap:.5rem;align-items:center}.gb-menu-btn{display:none;margin-inline-start:auto}
 .gb-icon-btn,.gb-menu-btn{background:none;border:0;color:var(--gb-text);font-size:1.2rem;cursor:pointer;padding:.4rem;min-width:36px;min-height:36px;border-radius:var(--gb-radius)}
-@media(max-width:720px){.gb-header-inner{gap:.5rem;padding-inline:.75rem}.gb-brand{flex:1}.gb-menu-btn{display:block;margin-inline-start:0;order:3}.gb-actions{order:2}.gb-actions .gb-btn{padding:.3rem .7rem;font-size:.85rem;white-space:nowrap}.gb-nav{display:none;position:absolute;top:100%;inset-inline:0;background:var(--gb-bg);border-bottom:1px solid var(--gb-line);padding:1rem 1.25rem;margin:0}
+@media(max-width:960px){.gb-header-inner{gap:.5rem;padding-inline:.75rem}.gb-brand{flex:1}.gb-menu-btn{display:block;margin-inline-start:0;order:3}.gb-actions{order:2}.gb-actions .gb-btn{padding:.3rem .7rem;font-size:.85rem;white-space:nowrap}.gb-nav{display:none;position:absolute;top:100%;inset-inline:0;background:var(--gb-bg);border-bottom:1px solid var(--gb-line);padding:1rem 1.25rem;margin:0}
 .gb-nav.open{display:block}.gb-nav ul{flex-direction:column;gap:.75rem}.gb-nav .gb-sub{position:static;margin:.4rem 0 0;padding:0;padding-inline-start:.75rem;border:0;box-shadow:none;background:none;min-width:0}.gb-has-sub{flex-wrap:wrap}.gb-has-sub>.gb-sub{flex-basis:100%}.gb-actions{margin-inline-start:0}}
+@media(max-width:960px){.gb-hl-center .gb-header-inner{display:flex}.gb-hl-center .gb-menu-btn{display:block;order:3}.gb-hl-center .gb-brand{justify-self:auto}}
 /* Header options */
 .gb-hbg-solid{background:var(--gb-bg)}.gb-hbd-line{border-bottom:1px solid var(--gb-line)}.gb-hsh-bar{border-radius:0}.gb-hw-contained .gb-header-inner{max-width:var(--gb-page)}.gb-hma-end:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline-start:auto}.gb-hms-plain .gb-nav a{text-decoration:none}.gb-hmz-normal .gb-nav a{font-size:1rem}.gb-hsb-filled .gb-actions .gb-btn{white-space:nowrap}
 .gb-hbg-surface{background:var(--gb-surface)}.gb-hbg-brand{background:var(--gb-brand);--gb-text:var(--gb-on-brand);--gb-muted:color-mix(in srgb,var(--gb-on-brand) 88%,transparent);--gb-link:var(--gb-on-brand);--gb-line:color-mix(in srgb,var(--gb-on-brand) 35%,transparent);--gb-bg:var(--gb-brand);--gb-surface:color-mix(in srgb,var(--gb-on-brand) 14%,transparent)}.gb-hbg-brand .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}.gb-hbg-brand .gb-btn-ghost{background:transparent;color:var(--gb-on-brand)}
@@ -99,7 +100,8 @@ export const header: SectionDef<typeof HeaderSchema> = {
 .gb-an-brand{background:var(--gb-brand);color:var(--gb-on-brand)}.gb-an-dark{background:#111827;color:#fff}.gb-an-light{background:var(--gb-surface);color:var(--gb-text)}
 .gb-announce-x{position:absolute;inset-inline-end:.5rem;inset-block-start:50%;transform:translateY(-50%);width:2rem;height:2rem;border:0;border-radius:50%;background:none;color:inherit;font-size:1.3rem;line-height:1;cursor:pointer}.gb-announce-x:hover{background:color-mix(in srgb,currentColor 18%,transparent)}.gb-announce-x[hidden]{display:none}
 .gb-hov .gb-announce{position:relative}
-@media(max-width:720px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin,.gb-signin-btn{display:none}}`,
+@media(max-width:960px){.gb-hlt .gb-nav{background:#111}.gb-hbg-brand .gb-nav,.gb-hbg-surface .gb-nav,.gb-hbg-glass .gb-nav,.gb-hbg-transparent .gb-nav{background:var(--gb-bg)}.gb-hbg-surface .gb-nav{background:var(--gb-surface)}}
+@media(max-width:720px){.gb-hsh-floating{width:calc(100% - 1rem)}.gb-signin,.gb-signin-btn{display:none}}`,
 };
 
 const SOCIALS = ["twitter", "facebook", "instagram", "youtube", "linkedin", "github", "mastodon", "tiktok", "twitch", "dribbble", "email", "website"] as const;
