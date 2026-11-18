@@ -259,6 +259,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     for (const k of [...GS_KEYS, "icon", "logo", "cover_image"]) { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; out[k] = typeof v === "string" ? v : ""; }
     return c.json(out);
   });
+  /** Pictures already on the Ghost site (posts, pages, tags, authors, settings), newest first, so they can be saved to the library and reused. */
+  app.get("/api/sites/:id/ghost-library", async (c) => {
+    const id = c.req.param("id"); const gc = conn(id); const items = await ghost.library(gc);
+    let publicOrigin = ""; try { publicOrigin = new URL((await ghost.site(gc))?.site?.url).origin; } catch { /* no public address */ }
+    const own = new Set([new URL(gc.url).origin, publicOrigin].filter(Boolean)); const term = (c.req.query("q") ?? "").trim().toLowerCase();
+    return c.json(items.filter((i) => { try { return own.has(new URL(i.url).origin) && /^\/content\/(images|media)\//.test(new URL(i.url).pathname); } catch { return false; } })
+      .filter((i) => /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(i.url)).filter((i) => !term || `${i.where} ${i.alt} ${i.url}`.toLowerCase().includes(term)).slice(0, 300));
+  });
   // Publication icon, logo and cover (FR-GH-10). The file is checked here (magic bytes, size, icon shape) before Ghost sees it.
   const IMG_KEYS = { icon: "icon", logo: "logo", cover: "cover_image" } as const;
   app.post("/api/sites/:id/ghost-images/:kind", async (c) => {

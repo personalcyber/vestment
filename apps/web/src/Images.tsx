@@ -161,11 +161,19 @@ function Logos({ pick, onDone, setNote }: { pick: boolean; onDone: (a: { ref: st
 function GhostImages({ siteId, pick, onDone, setNote }: { siteId: string | null; pick: boolean; onDone: (a: { ref: string; alt: string }, saved: string) => void; setNote: SetNote }) {
   const [v, setV] = useState<Record<string, string> | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => { if (!siteId) return; api.get<Record<string, string>>(`/api/sites/${siteId}/ghost-settings`).then(setV).catch((e) => setErr(e.message)); }, [siteId]);
+  const [lib, setLib] = useState<{ url: string; alt: string; where: string }[] | null>(null); const [lq, setLq] = useState(""); const [lerr, setLerr] = useState("");
+  useEffect(() => { if (!siteId) return; const h = setTimeout(() => { api.get<{ url: string; alt: string; where: string }[]>(`/api/sites/${siteId}/ghost-library${lq.trim() ? `?q=${encodeURIComponent(lq.trim())}` : ""}`).then((r) => { setLib(r); setLerr(""); }).catch((e) => setLerr(e.message)); }, lq ? 300 : 0); return () => clearTimeout(h); }, [siteId, lq]);
   if (!siteId) return <p className="muted">Link this theme to a Ghost site (when you create it, or on the dashboard) to use that site's logo, icon and cover here.</p>;
   const rows: [string, string][] = [["logo", "Logo"], ["icon", "Icon"], ["cover_image", "Cover image"]];
   const take = async (key: string, label: string, use: boolean) => {
     setBusy(true); setNote(null);
     try { const a = await api.post<{ ref: string; alt: string }>("/api/images/import", { provider: "ghost", siteId, url: v![key], alt: `${label} of the site` }); if (use) onDone({ ref: a.ref, alt: a.alt || label }, "Saved."); else setNote({ ok: true, text: `${label} saved to Your images.` }); }
+    catch (e) { setNote({ ok: false, text: e instanceof ApiError ? e.message : "Could not copy that image" }); }
+    setBusy(false);
+  };
+  const takeUrl = async (i: { url: string; alt: string; where: string }, use: boolean) => {
+    setBusy(true); setNote(null);
+    try { const a = await api.post<{ ref: string; alt: string }>("/api/images/import", { provider: "ghost", siteId, url: i.url, alt: i.alt || "" }); if (use) onDone({ ref: a.ref, alt: a.alt || i.alt }, "Saved."); else setNote({ ok: true, text: "Saved to Your images, ready to reuse." }); }
     catch (e) { setNote({ ok: false, text: e instanceof ApiError ? e.message : "Could not copy that image" }); }
     setBusy(false);
   };
@@ -175,6 +183,14 @@ function GhostImages({ siteId, pick, onDone, setNote }: { siteId: string | null;
         <li key={k} className="itile"><span className="ithumb logo">{v[k] ? <img src={v[k]} alt={label} /> : <span className="muted small">Not set in Ghost</span>}</span>
           <div className="imeta small"><b>{label}</b><div className="row wrap">{pick && <button className="primary" disabled={busy || !v[k]} onClick={() => take(k, label, true)}>Use</button>}<button disabled={busy || !v[k]} onClick={() => take(k, label, false)}>Save</button></div></div></li>))}</ul>
       <p className="muted small">Change these under “Ghost settings → Images”.</p>
+      <h3 className="small">Pictures on the site</h3>
+      <input aria-label="Search the site's pictures" placeholder="Search by post, tag or alt text" value={lq} onChange={(e) => setLq(e.target.value)} />
+      {lerr && <p className="error">{lerr}</p>}{!lib && !lerr && <p className="muted">Loading the site's pictures…</p>}
+      {lib && !lib.length && <p className="muted small">{lq ? "No pictures match." : "No pictures found in the site's posts, pages, tags or authors yet."}</p>}
+      <ul className="igrid">{lib?.map((i) => (
+        <li key={i.url} className="itile"><span className="ithumb"><img src={i.url} alt={i.alt} loading="lazy" /></span>
+          <div className="imeta small"><span title={i.where} className="clip">{i.where}</span><div className="row wrap">{pick && <button className="primary" disabled={busy} onClick={() => takeUrl(i, true)}>Use</button>}<button disabled={busy} onClick={() => takeUrl(i, false)}>Save</button></div></div></li>))}</ul>
+      <p className="muted small">Gathered from posts, pages, tags, authors and settings; Ghost has no list of every uploaded file. “Save” copies a picture into Your images so it can be used in any theme's image setting.</p>
     </div>
   );
 }

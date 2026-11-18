@@ -148,3 +148,4 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 .themerow .theacts{grid-area:acts;display:flex;flex-wrap:wrap;gap:.35rem}.themerow .theacts button{padding:.25rem .65rem;font-size:.85rem}
 .themerow .theacts:empty{display:none}
 
+.imeta .clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
