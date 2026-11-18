@@ -105,3 +105,13 @@ describe("Tags section layouts", () => {
     const r = await validateTheme(buildTheme(t).files); expect(r.errors).toEqual([]);
   });
 });
+
+describe("the ten playful sections", () => {
+  it("pass gscan on home, blog and error pages", async () => {
+    let t = createTheme("W", "w");
+    for (const type of ["hero-typewriter", "flip-cards", "receipt", "boarding-pass", "chat-thread", "ring-gauges", "expanding-panels", "scroll-reveal-text", "terminal", "film-strip"])
+      for (const page of ["home", "posts", "error"]) { try { t = applyCommand(t, { op: "addSection", page, type, settings: {} } as any); } catch { /* hero-typewriter is not offered on error pages */ } }
+    const r = await validateTheme(buildTheme(t).files); expect(r.errors).toEqual([]);
+  });
+});
+
