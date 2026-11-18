@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { migrateLegacyOwner } from "./users.ts";
 
 export function openDb(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -21,11 +22,24 @@ CREATE INDEX IF NOT EXISTS submissions_form ON submissions(form_id, created);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS missing(site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, path TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, first INTEGER NOT NULL, last INTEGER NOT NULL, referrer TEXT NOT NULL DEFAULT '', PRIMARY KEY(site_id, path));
 CREATE TABLE IF NOT EXISTS my_sections(id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, settings TEXT NOT NULL, created INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);`);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, display_name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL CHECK(role IN ('owner','admin','user')), pw_hash TEXT, status TEXT NOT NULL CHECK(status IN ('active','disabled','invited')), totp_secret_enc TEXT, totp_last_step INTEGER, created INTEGER NOT NULL, last_login INTEGER);
+CREATE TABLE IF NOT EXISTS passkeys(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, credential_id TEXT NOT NULL UNIQUE, public_key BLOB NOT NULL, counter INTEGER NOT NULL DEFAULT 0, transports TEXT, name TEXT NOT NULL DEFAULT 'Passkey', created INTEGER NOT NULL, last_used INTEGER);
+CREATE TABLE IF NOT EXISTS recovery_codes(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, code_hash));
+CREATE TABLE IF NOT EXISTS site_members(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK(role IN ('viewer','editor','manager')), PRIMARY KEY(user_id, site_id));
+CREATE TABLE IF NOT EXISTS invites(id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, user_id TEXT REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL, grants TEXT NOT NULL DEFAULT '[]', created_by TEXT, expires INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS login_challenges(id TEXT PRIMARY KEY, user_id TEXT, kind TEXT NOT NULL, expires INTEGER NOT NULL, data TEXT, tries INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS api_tokens(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, scope TEXT NOT NULL CHECK(scope IN ('full','read')), expires INTEGER, created INTEGER NOT NULL, last_used INTEGER, revoked INTEGER NOT NULL DEFAULT 0);
+`);
   // Lightweight migrations for columns added after the first release.
   const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
   for (const [col, ddl] of [["alt", "TEXT"], ["credit", "TEXT"], ["source", "TEXT"], ["width", "INTEGER"], ["height", "INTEGER"]] as const) if (!cols("assets").includes(col)) db.exec(`ALTER TABLE assets ADD COLUMN ${col} ${ddl}`);
   for (const [col, ddl] of [["kind", "TEXT NOT NULL DEFAULT 'page'"], ["page", "TEXT NOT NULL DEFAULT ''"]] as const) if (!cols("missing").includes(col)) db.exec(`ALTER TABLE missing ADD COLUMN ${col} ${ddl}`);
   if (!cols("themes").includes("favorite")) db.exec("ALTER TABLE themes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0");
+  for (const [t, col, ddl] of [["sessions", "id", "TEXT"], ["sessions", "user_id", "TEXT"], ["sessions", "created", "INTEGER"], ["sessions", "last_seen", "INTEGER"], ["sessions", "ua", "TEXT"], ["sessions", "ip_hash", "TEXT"], ["sessions", "method", "TEXT"], ["themes", "created_by", "TEXT"],
+    ["audit", "actor_user_id", "TEXT"], ["audit", "site_id", "TEXT"], ["audit", "theme_id", "TEXT"], ["audit", "ip_hash", "TEXT"], ["audit", "ua", "TEXT"], ["audit", "outcome", "TEXT"], ["audit", "prev_hash", "TEXT"], ["audit", "hash", "TEXT"]] as const)
+    if (!cols(t).includes(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${ddl}`);
+  db.exec("CREATE INDEX IF NOT EXISTS audit_site ON audit(site_id, id); CREATE INDEX IF NOT EXISTS audit_user ON audit(actor_user_id, id); CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);");
+  migrateLegacyOwner(db);
   return db;
 }
