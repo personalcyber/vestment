@@ -79,6 +79,11 @@ export const newsletter: SectionDef<typeof NewsletterSchema> = {
   css: "",
 };
 
+/** The picture viewer opened by the theme script from any [data-gb-lightbox] list (shared by every section that offers it). */
+export const LIGHTBOX_CSS = `.gb-gallery li{list-style:none}.gb-gallery img{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:var(--gb-radius)}.gb-lb{display:block;cursor:zoom-in}
+.gb-lightbox{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center}.gb-lightbox figure{margin:0;max-width:92vw;max-height:92vh;display:flex;flex-direction:column;align-items:center;gap:.6rem}.gb-lightbox img{max-width:92vw;max-height:84vh;width:auto;height:auto;object-fit:contain;border-radius:4px}.gb-lightbox figcaption{color:#e5e7eb;font-size:.9rem;text-align:center}
+.gb-lb-btn{position:absolute;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:50%;width:2.75rem;height:2.75rem;font-size:1.5rem;cursor:pointer}.gb-lb-btn:hover,.gb-lb-btn:focus-visible{background:rgba(255,255,255,.28);outline:2px solid #fff}.gb-lb-close{top:1rem;inset-inline-end:1rem}.gb-lb-prev{inset-inline-start:1rem;top:50%}.gb-lb-next{inset-inline-end:1rem;top:50%}`;
+
 const GallerySchema = Common.extend({
   title: z.string().default(""), titleLevel: lvl.default(2), columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
   lightbox: z.boolean().default(true),
@@ -93,7 +98,5 @@ export const gallery: SectionDef<typeof GallerySchema> = {
     }).join("");
     return wrap("gallery", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${s.columns} gb-gallery"${s.lightbox ? " data-gb-lightbox" : ""}>${items || `<li class="gb-muted">Add images in the settings panel.</li>`}</ul>`, id);
   },
-  css: `.gb-gallery li{list-style:none}.gb-gallery img{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:var(--gb-radius)}.gb-lb{display:block;cursor:zoom-in}
-.gb-lightbox{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center}.gb-lightbox figure{margin:0;max-width:92vw;max-height:92vh;display:flex;flex-direction:column;align-items:center;gap:.6rem}.gb-lightbox img{max-width:92vw;max-height:84vh;width:auto;height:auto;object-fit:contain;border-radius:4px}.gb-lightbox figcaption{color:#e5e7eb;font-size:.9rem;text-align:center}
-.gb-lb-btn{position:absolute;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:50%;width:2.75rem;height:2.75rem;font-size:1.5rem;cursor:pointer}.gb-lb-btn:hover,.gb-lb-btn:focus-visible{background:rgba(255,255,255,.28);outline:2px solid #fff}.gb-lb-close{top:1rem;inset-inline-end:1rem}.gb-lb-prev{inset-inline-start:1rem;top:50%}.gb-lb-next{inset-inline-end:1rem;top:50%}`,
+  css: LIGHTBOX_CSS,
 };

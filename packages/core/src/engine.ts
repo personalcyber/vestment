@@ -408,6 +408,12 @@ const MAIN_JS = `(function(){
   var toc=d.querySelector("[data-gb-toc]");
   if(toc){var hs=toc.querySelectorAll("h2,h3");if(hs.length){var ul=d.createElement("ul");ul.className="gb-toc";hs.forEach(function(h){if(!h.id)h.id=h.textContent.toLowerCase().replace(/[^a-z0-9]+/g,"-");var li=d.createElement("li"),a=d.createElement("a");a.href="#"+h.id;a.textContent=h.textContent;li.appendChild(a);ul.appendChild(li)});toc.parentNode.insertBefore(ul,toc)}}
 
+  // sticky bar: appears after the reader has scrolled a little; closing it is remembered
+  [].forEach.call(d.querySelectorAll("[data-gb-sticky]"),function(bar){var k="gb-sc-"+bar.getAttribute("data-gb-sticky"),st=null;try{st=localStorage.getItem(k)}catch(e){}if(st)return;var after=+bar.getAttribute("data-after")||0,x=bar.querySelector("[data-gb-sticky-close]"),gone=false;
+    function chk(){if(gone)return;bar.hidden=(window.pageYOffset||r.scrollTop)<after}on(window,"scroll",chk,{passive:true});chk();if(x)on(x,"click",function(){gone=true;bar.hidden=true;try{localStorage.setItem(k,"1")}catch(e){}})});
+  // code in tabs: copy the code of the visible tab
+  [].forEach.call(d.querySelectorAll("[data-gb-copycode]"),function(b){on(b,"click",function(){var pre=b.closest(".gb-ct-panel")&&b.closest(".gb-ct-panel").querySelector("pre"),text=pre?pre.textContent:"",old=b.textContent;function done(){b.textContent=b.getAttribute("data-done")||old;setTimeout(function(){b.textContent=old},1500)}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,function(){});else{var ta=d.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";d.body.appendChild(ta);ta.select();try{d.execCommand("copy");done()}catch(e){}ta.remove()}})});
   // post strip: previous / next buttons for the swipe row (it scrolls on its own without them)
   [].forEach.call(d.querySelectorAll("[data-gb-strip]"),function(box){var tr=box.querySelector(".gb-ps-track");if(!tr)return;var pv=d.createElement("button"),nx=d.createElement("button");pv.type=nx.type="button";pv.className="gb-ps-btn gb-ps-prev";nx.className="gb-ps-btn gb-ps-next";pv.textContent="‹";nx.textContent="›";pv.setAttribute("aria-label",box.getAttribute("data-prev")||"Previous");nx.setAttribute("aria-label",box.getAttribute("data-next")||"Next");
     var rm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;function step(dir){var w=tr.clientWidth*0.8*(getComputedStyle(tr).direction==="rtl"?-1:1);tr.scrollBy({left:dir*w,behavior:rm?"auto":"smooth"})}
