@@ -45,7 +45,10 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
 const PostHeaderSchema = Common.extend({
   showTags: z.boolean().default(true), showAuthor: z.boolean().default(true), showImage: z.boolean().default(true),
   align: z.enum(["left", "center"]).default("left"),
-  layout: z.enum(["classic", "image-top", "split", "cover", "card", "minimal"]).default("classic").describe("classic: text, then the picture. image-top: the picture first. split: text beside the picture. cover: the picture behind the title. card: the title on a card over the picture's lower edge. minimal: title only, no picture."),
+  layout: z.enum(["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal"]).default("classic").describe("classic: text, then the picture. image-top: the picture first. split / split-left: text beside the picture (picture on the right / left). cover: the picture behind the title, text at the bottom. cover-center: the same with the text in the middle. card: the title on a card over the picture's lower edge. tinted: the title in a soft coloured panel. dark: the title in a dark panel with the picture inside. magazine: a very large title between rules. framed: the picture like a printed photo. minimal: title only, no picture."),
+  titleSize: z.enum(["normal", "large", "xl"]).default("normal").describe("How big the title is."),
+  dek: z.boolean().default(false).describe("Show the post's excerpt (written in Ghost's post settings) as an intro line under the title."),
+  byline: z.enum(["text", "avatar"]).default("text").describe("text: By Alex · date. avatar: the author's picture and name, with the date under."),
   imageShape: z.enum(["wide", "cinema", "standard"]).default("wide").describe("Picture proportions (classic, image-top, card): wide 16:9, cinema 21:9, standard 3:2."),
   coverHeight: z.enum(["medium", "large", "full"]).default("large").describe("Cover layout: how tall the picture area is."),
   overlay: z.number().int().min(0).max(90).default(60).describe("Cover layout: darkening over the picture so the title stays readable."),
@@ -58,15 +61,22 @@ export const postHeader: SectionDef<typeof PostHeaderSchema> = {
   render(s, ctx, id) {
     const L = s.layout; const showImg = s.showImage && L !== "minimal";
     const tag = s.showTags ? (s.tagStyle === "pill" ? `<p class="gb-ph-tag">${tagPill(s.tagIcon)}</p>` : `{{#primary_tag}}<a class="gb-eyebrow gb-ph-eb${s.tagIcon ? " gb-ph-eb-i" : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagIcon ? `{{#if feature_image}}<img class="gb-ph-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/primary_tag}}`) : "";
-    const text = `<div class="gb-ph-text">${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></nav>` : ""}${tag}<h1 class="gb-hero-title">{{title}}</h1><p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} <a href="{{url}}">{{name}}</a>{{/primary_author}} · ` : ""}<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>{{#if reading_time}} · {{reading_time}}{{/if}}</p></div>`;
+    const dateLine = `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>{{#if reading_time}} · {{reading_time}}{{/if}}`;
+    const by = s.byline === "avatar" && s.showAuthor ? `<div class="gb-ph-byline">{{#primary_author}}<a class="gb-ph-by" href="{{url}}">{{#if profile_image}}<img class="gb-ph-av" src="{{img_url profile_image size="xs"}}" alt="" width="40" height="40" loading="lazy">{{/if}}<span class="gb-ph-by-name">{{name}}</span></a>{{/primary_author}}<span class="gb-meta">${dateLine}</span></div>` : `<p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} <a href="{{url}}">{{name}}</a>{{/primary_author}} · ` : ""}${dateLine}</p>`;
+    const dek = s.dek ? `{{#if custom_excerpt}}<p class="gb-ph-dek">{{custom_excerpt}}</p>{{/if}}` : "";
+    const text = `<div class="gb-ph-text">${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></nav>` : ""}${tag}<h1 class="gb-hero-title">{{title}}</h1>${dek}${by}</div>`;
     const alt = `alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}"`;
     const img = showImg ? `{{#if feature_image}}<img class="gb-hero-img gb-phs-${s.imageShape}" ${responsiveSrc("feature_image", L === "split" ? "(min-width:720px) 50vw, 100vw" : "(min-width:1240px) 1200px, 100vw", "l")} ${alt} width="1200" height="675" fetchpriority="high">{{/if}}` : "";
-    const cls = `gb-post-header gb-align-${s.align} gb-phl-${L}`;
+    const cls = `gb-post-header gb-align-${L === "cover-center" || L === "magazine" && s.align === "center" ? "center" : s.align} gb-phl-${L} gb-pht-${s.titleSize}`;
     let inner: string;
     if (L === "image-top") inner = `<header class="${cls}">${img}${text}</header>`;
     else if (L === "split") inner = `<header class="${cls}"><div class="gb-ph-grid">${text}<div class="gb-ph-media">${img}</div></div></header>`;
+    else if (L === "split-left") inner = `<header class="${cls}"><div class="gb-ph-grid"><div class="gb-ph-media">${img}</div>${text}</div></header>`;
+    else if (L === "tinted") inner = `<header class="${cls}"><div class="gb-ph-panel">${text}</div>${img}</header>`;
+    else if (L === "dark") inner = `<header class="${cls}"><div class="gb-ph-panel gb-ph-dark">${text}${img}</div></header>`;
+    else if (L === "framed") inner = `<header class="${cls}">${text}<div class="gb-ph-frame">${img}</div></header>`;
     else if (L === "card") inner = `<header class="${cls}"><div class="gb-ph-media">${img}</div><div class="gb-ph-cardbox">${text}</div></header>`;
-    else if (L === "cover") inner = `<header class="${cls} gb-ph-ch-${s.coverHeight} {{#if feature_image}}gb-bg-image gb-has-bgm{{else}}gb-bg-brand{{/if}}" style="--gb-brand:#111111;--gb-on-brand:#ffffff;--gb-ov:${s.overlay / 100}">${showImg ? `{{#if feature_image}}<div class="gb-bgm" aria-hidden="true"><img class="gb-bgm-img" ${responsiveSrc("feature_image", "100vw", "xl")} alt="" width="1600" height="900" fetchpriority="high"><div class="gb-bgm-shade"></div></div>{{/if}}` : ""}<div class="gb-ph-cover-in">${text}</div></header>`;
+    else if (L === "cover" || L === "cover-center") inner = `<header class="${cls} gb-ph-ch-${s.coverHeight} {{#if feature_image}}gb-bg-image gb-has-bgm{{else}}gb-bg-brand{{/if}}" style="--gb-brand:#111111;--gb-on-brand:#ffffff;--gb-ov:${s.overlay / 100}">${showImg ? `{{#if feature_image}}<div class="gb-bgm" aria-hidden="true"><img class="gb-bgm-img" ${responsiveSrc("feature_image", "100vw", "xl")} alt="" width="1600" height="900" fetchpriority="high"><div class="gb-bgm-shade"></div></div>{{/if}}` : ""}<div class="gb-ph-cover-in">${text}</div></header>`;
     else inner = `<header class="${cls}">${text}${img}</header>`;
     // On Ghost pages, honour the editor's "show title and feature image" setting (gscan GS110).
     const body = ctx.page === "page" ? `{{#if @page.show_title_and_feature_image}}${inner}{{/if}}` : inner;
@@ -78,7 +88,16 @@ export const postHeader: SectionDef<typeof PostHeaderSchema> = {
 .gb-ph-grid{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:center}.gb-ph-text{min-width:0}.gb-phl-split .gb-hero-img{aspect-ratio:4/3}@media(max-width:720px){.gb-ph-grid{grid-template-columns:1fr;gap:1.25rem}}
 .gb-phl-card .gb-ph-cardbox{position:relative;margin-block-start:-4.5rem;margin-inline:auto;max-width:44rem;padding:1.5rem 1.75rem;background:var(--gb-bg);border:1px solid var(--gb-line);border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}.gb-phl-card .gb-ph-cardbox .gb-meta{margin-block-end:0}.gb-phl-card .gb-hero-img{border-radius:var(--gb-radius)}
 .gb-phl-cover{display:grid;align-items:end;padding:0;border-radius:var(--gb-radius);overflow:hidden}.gb-ph-ch-medium{min-height:22rem}.gb-ph-ch-large{min-height:34rem}.gb-ph-ch-full{min-height:min(100vh,56rem)}.gb-ph-cover-in{width:100%;padding:4rem 1.5rem 2.25rem}.gb-phl-cover .gb-crumbs a{color:inherit}.gb-phl-cover .gb-meta{color:inherit;margin-block-end:0}.gb-phl-cover.gb-align-center .gb-ph-cover-in{text-align:center}
-.gb-phl-minimal{padding-block:1rem}.gb-phl-minimal .gb-hero-title{font-size:clamp(1.8rem,4vw,2.6rem)}`,
+.gb-phl-minimal{padding-block:1rem}
+.gb-pht-normal{--gb-pht:1}.gb-pht-large .gb-hero-title{font-size:calc(clamp(2.4rem,5vw,3.6rem)*var(--gb-ts,1));line-height:1.1}.gb-pht-xl .gb-hero-title{font-size:calc(clamp(2.8rem,7vw,5rem)*var(--gb-ts,1));line-height:1.03;letter-spacing:-.02em}
+.gb-ph-dek{margin:.25rem 0 1rem;font-size:1.25rem;line-height:1.5;color:var(--gb-muted);max-width:44rem}.gb-align-center .gb-ph-dek{margin-inline:auto}
+.gb-ph-byline{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.75rem 0 1.5rem}.gb-align-center .gb-ph-byline{justify-content:center}.gb-ph-by{display:inline-flex;align-items:center;gap:.6rem;color:var(--gb-text);text-decoration:none;font-weight:700}.gb-ph-by:hover{color:var(--gb-link)}.gb-ph-av{width:40px;height:40px;border-radius:50%;object-fit:cover}.gb-ph-byline .gb-meta{margin:0}
+.gb-phl-split-left .gb-hero-img{aspect-ratio:4/3}.gb-phl-cover-center .gb-ph-cover-in{align-self:center}.gb-phl-cover-center.gb-phl-cover{align-items:center}
+.gb-ph-panel{padding:2.5rem 2rem;border-radius:calc(var(--gb-radius)*1.5);background:color-mix(in srgb,var(--gb-brand) 9%,var(--gb-bg));border:1px solid color-mix(in srgb,var(--gb-brand) 28%,transparent);margin-block-end:1.5rem}.gb-phl-tinted .gb-ph-panel .gb-meta{margin-bottom:0}
+.gb-ph-dark{background:#111827;border-color:#111827;--gb-text:#f9fafb;--gb-muted:#cbd5e1;--gb-link:#fff;--gb-line:rgba(255,255,255,.25);--gb-bg:#111827;color:#f9fafb;margin-block-end:0}.gb-ph-dark .gb-hero-img{margin-block-start:1.5rem;border-radius:var(--gb-radius)}.gb-ph-dark .gb-meta,.gb-ph-dark .gb-crumbs a{color:#cbd5e1}.gb-ph-dark .gb-ph-by{color:#fff}
+.gb-phl-magazine .gb-hero-title{font-size:calc(clamp(2.8rem,7vw,5rem)*var(--gb-ts,1));line-height:1.02;letter-spacing:-.02em;margin-block:.5rem}.gb-phl-magazine .gb-eyebrow{text-transform:uppercase;letter-spacing:.12em}.gb-phl-magazine .gb-meta,.gb-phl-magazine .gb-ph-byline{padding-block:.75rem;border-block:1px solid var(--gb-line);margin-block:1.25rem 1.75rem}.gb-phl-magazine .gb-ph-byline .gb-meta{border:0;padding:0;margin:0}
+.gb-ph-frame{margin-block-start:2rem;padding:.75rem;overflow:hidden}.gb-phl-framed .gb-hero-img{border:12px solid #fff;border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.28);transform:rotate(-.8deg);background:#fff}@media(prefers-reduced-motion:reduce){.gb-phl-framed .gb-hero-img{transform:none}}
+.gb-phl-minimal .gb-hero-title{font-size:clamp(1.8rem,4vw,2.6rem)}`,
 };
 
 /** Prose + code-block styles, shared by every section that renders a post body (identical text is emitted once). */

@@ -8,7 +8,7 @@ const header = (settings: object, page: any = "post") => {
 };
 describe("post header layouts", () => {
   it("every layout builds with the title, details and (except minimal) the picture", () => {
-    for (const layout of ["classic", "image-top", "split", "cover", "card", "minimal"]) {
+    for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal"]) {
       const { html } = header({ layout }); expect(html, layout).toContain(`gb-phl-${layout}`); expect(html, layout).toContain("Welcome to the new site"); expect(html, layout).toContain("Alex Rivera");
       expect(/<img[^>]*(gb-hero-img|gb-bgm-img)/.test(html), layout).toBe(layout !== "minimal");
     }
@@ -22,5 +22,11 @@ describe("post header layouts", () => {
   it("picture shape and a switched-off picture are honoured; pages keep Ghost's own show-title check", () => {
     expect(header({ imageShape: "cinema" }).html).toContain("gb-phs-cinema"); expect(/<img[^>]*gb-hero-img/.test(header({ layout: "classic", showImage: false }).html)).toBe(false); expect(/<img[^>]*gb-bgm-img/.test(header({ layout: "cover", showImage: false }).html)).toBe(false);
     expect(header({ layout: "cover" }, "page").tpl).toContain("{{#if @page.show_title_and_feature_image}}");
+  });
+  it("title size, intro line and avatar byline work in any layout", () => {
+    const h = header({ layout: "magazine", titleSize: "xl", dek: true, byline: "avatar" }); expect(h.html).toContain("gb-pht-xl"); expect(h.tpl).toContain("{{#if custom_excerpt}}"); expect(h.html).toContain("gb-ph-byline"); expect(h.html).toContain("gb-ph-av");
+    const d = header({ layout: "dark" }).html; expect(d).toContain("gb-ph-dark"); expect(d).toMatch(/gb-ph-dark[^]*<img[^>]*gb-hero-img/);
+    expect(header({ layout: "split-left" }).tpl.indexOf("gb-ph-media")).toBeLessThan(header({ layout: "split-left" }).tpl.indexOf("gb-ph-text"));
+    expect(header({ layout: "cover-center" }).html).toContain("gb-bg-image gb-has-bgm"); expect(header({ layout: "framed" }).html).toContain("gb-ph-frame"); expect(header({}).tpl).not.toContain("custom_excerpt");
   });
 });
