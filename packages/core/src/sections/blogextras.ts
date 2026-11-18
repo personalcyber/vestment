@@ -5,9 +5,9 @@ import { esc } from "../util.ts";
 import { head, lvl, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, tagPill } from "./kit.ts";
 
 // More ways to show a publication's posts and the people and topics behind them. Ghost fills them from the site, so they stay current.
-const get = (limit: number, s: { featuredOnly?: boolean; tag?: string; author?: string }, inner: string, order = "") => { const f = postFilter(s); return `{{#get "posts" limit="${limit}"${f ? ` filter="${f}"` : ""}${order ? ` order="${order}"` : ""} include="authors,tags"}}${inner}{{/get}}`; };
-const dateMeta = `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>`;
-const alt = `alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}"`;
+export const get = (limit: number, s: { featuredOnly?: boolean; tag?: string; author?: string }, inner: string, order = "") => { const f = postFilter(s); return `{{#get "posts" limit="${limit}"${f ? ` filter="${f}"` : ""}${order ? ` order="${order}"` : ""} include="authors,tags"}}${inner}{{/get}}`; };
+export const dateMeta = `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>`;
+export const alt = `alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}"`;
 
 // ---- Compact post list ----
 const PostListSchema = Common.extend({
