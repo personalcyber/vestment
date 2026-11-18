@@ -20,6 +20,7 @@ import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMe
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
+import { mountTokenRoutes } from "./tokenRoutes.ts";
 import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeSecurityPolicy } from "./policy.ts";
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
@@ -27,7 +28,7 @@ import { appendAudit } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
 import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
-import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
+import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, TOOL_ACCESS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
 import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, optimizeImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
@@ -90,6 +91,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   const userRoutes = mountUserRoutes({ app, db, auth, access, audit, principalOf, publicBase });
   mountPasskeyRoutes({ app, db, auth, audit, principalOf, publicUrl: publicBase, env: { rpId: process.env.GHOSTBUILDER_RP_ID, origin: process.env.GHOSTBUILDER_ORIGIN } });
+  mountTokenRoutes({ app, db, auth, audit, principalOf });
   const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Ghostbuilder" });
 
   app.onError((err, c) => {
@@ -873,8 +875,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const validateById = async (id: string) => { const { doc, row } = loadTheme(id); const b = build(doc, row.site_id); return { ...(await validateTheme(b.files)), buildWarnings: b.warnings }; };
   const readable = (e: unknown) => { if (e instanceof HttpError) { try { const j = JSON.parse(e.message); if (j?.message) return new Error(j.message); } catch { /* plain */ } } return e as Error; };
   const svc: Services = {
-    listSites: () => q("SELECT * FROM sites ORDER BY created").map(siteView),
-    listThemes: themeList,
+    listSites: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleSiteIds(p)) : null; return q("SELECT * FROM sites ORDER BY created").filter((r) => !ok || ok.has(r.id)).map(siteView); },
+    listThemes: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleThemeIds(p)) : null; return themeList().filter((t: any) => !ok || ok.has(t.id)); },
     listTemplates: () => templateInfos(),
     listSectionTypes: (type) => {
       const full = (d: any) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global,
@@ -912,7 +914,19 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     runAudit: async (sid, by) => { const a = startAudit(sid, by); await a.done; const r = loadAudit(a.id).report; if (!r) throw new Error(loadAudit(a.id).error ?? "Audit failed"); return { auditId: a.id, summary: r.summary, notes: r.notes, issues: r.issues.slice(0, 60).map((i) => ({ severity: i.severity, code: i.code, url: i.url, message: i.message })), truncated: r.issues.length > 60 }; },
     createPost: async (sid, p, by) => { const r = await ghost.createPost(conn(sid), { title: p.title, html: p.html, status: p.publish ? "published" : "draft", tags: p.tags }); audit(by, "post.created", { siteId: sid, published: p.publish }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
   };
-  const tools = buildTools(svc);
+  /** Every tool call is checked against the caller (the user behind the session or token) before it runs: same rules as the REST routes. */
+  const enforceTool = (p: Principal, t: Tool, a: any) => {
+    const spec = TOOL_ACCESS[t.name]; if (!spec) throw new HttpError(403, "This tool is not available");
+    if (p.method === "token" && p.tokenScope === "read" && !t.readOnly) throw new HttpError(403, "This API token is read-only");
+    if (spec.perm === "authenticated") return;
+    let siteId: string | null = null;
+    if (spec.arg === "themeId") { const row = one("SELECT site_id, created_by FROM themes WHERE id=?", a.themeId); if (!row || !access.themeVisible(p, row as any)) throw new HttpError(404, "Theme not found"); siteId = row.site_id ?? null; }
+    else if (spec.arg === "siteId" && a.siteId) siteId = a.siteId;
+    if (t.name === "deploy_theme") { const target = a.siteId ?? siteId; if (!target) throw new HttpError(400, "Choose a site to deploy to"); access.assert(p, "theme.deploy", target); if (a.confirmReplace) access.assert(p, "site.manage", target); return; }
+    if (t.name === "create_theme" && !a.siteId) return access.assert(p, "library.write");
+    if (siteId) access.assert(p, spec.perm as any, siteId); else if (spec.arg === "siteId") access.assert(p, spec.perm as any, a.siteId ?? "none");
+  };
+  const tools = buildTools(svc).map((t): Tool => ({ ...t, run: (a, by) => { const p = requestContext.getStore()?.principal; if (p) enforceTool(p, t, a); return t.run(a, by); } }));
 
 
   // ---------- SEO / site audit (FR-SEO-01..04) ----------
