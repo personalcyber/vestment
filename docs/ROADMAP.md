@@ -1,4 +1,4 @@
-# Ghost-Editor — Optimized Roadmap (v2)
+# GhostBuilder — Optimized Roadmap (v2)
 
 Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by dependency, not by Ectobuilder's ship dates.
 

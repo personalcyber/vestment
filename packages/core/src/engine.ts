@@ -204,9 +204,9 @@ ${design.footCode}
   const custom: Record<string, unknown> = {};
   if (theme.ghostSettings.includes("brand_color")) custom.brand_color = { type: "color", default: design.brand, group: "site", description: "Main brand colour" };
   files.set("package.json", JSON.stringify({
-    name: theme.slug, description: `${theme.name} — built with Ghost-Editor`, version: theme.version,
+    name: theme.slug, description: `${theme.name} — built with GhostBuilder`, version: theme.version,
     engines: { ghost: ">=5.0.0" }, license: "MIT",
-    author: { name: "Ghost-Editor", email: opts.authorEmail ?? "theme@example.com" },
+    author: { name: "GhostBuilder", email: opts.authorEmail ?? "theme@example.com" },
     keywords: ["ghost-theme"],
     config: { posts_per_page: 12, card_assets: true, image_sizes: { xxs: { width: 30 }, xs: { width: 100 }, s: { width: 300 }, m: { width: 600 }, l: { width: 1000 }, xl: { width: 2000 } }, custom },
   }, null, 2));

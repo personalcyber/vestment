@@ -1438,7 +1438,7 @@ function buildOpenApi(tools: Tool[]) {
   } };
 }
 const openapi = {
-  openapi: "3.0.3", info: { title: "Ghost-Editor API", version: "1.0.0" },
+  openapi: "3.0.3", info: { title: "GhostBuilder API", version: "1.0.0" },
   components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } }, security: [{ bearer: [] }],
   paths: {
     "/api/v1/themes/{id}/deploy": { post: { summary: "Deploy a theme to its Ghost site", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { content: { "application/json": { schema: { type: "object", properties: { siteId: { type: "string" }, activate: { type: "boolean", default: true } } } } } }, responses: { "200": { description: "Deployed" }, "502": { description: "Deploy failed (see steps)" } } } },

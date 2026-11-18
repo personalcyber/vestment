@@ -1,4 +1,4 @@
-# Ghost-Editor — Suggested Build Phases
+# GhostBuilder — Suggested Build Phases
 
 Phasing derived from the Ectobuilder changelog (`references/ectobuilder-changelog-2026.txt`) — roughly the order Ectobuilder shipped capabilities, reframed for a self-hosted build. Each phase should leave a deployable, theme-validating result.
 

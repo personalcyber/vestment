@@ -1,4 +1,4 @@
-# Ghost-Editor — Master Specification
+# GhostBuilder — Master Specification
 
 **Version:** 0.1 (planning draft) **Source of truth:** Ectobuilder changelog, first version April 2026 → Nov 12 2026 (`references/ectobuilder-changelog-2026.txt`). **Goal:** a *self-hosted* visual CMS/theme editor for Ghost that reproduces Ectobuilder's capabilities. Every capability below is a **Functional Requirement (FR)** with a short description and acceptance criteria, grouped by domain. A capability is *complete* when its acceptance criteria pass.
 
