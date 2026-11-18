@@ -13,9 +13,10 @@ export function Logo({ size = 32 }: { size?: number }) {
       <circle cx="52" cy="62.5" r="2.2" fill="#fff" /><circle cx="80" cy="62.5" r="2.2" fill="#fff" />
       <ellipse cx="64" cy="84" rx="5" ry="6" fill="#1e1b4b" />
       <circle cx="39" cy="79" r="5" fill="#f9a8d4" opacity=".6" /><circle cx="89" cy="79" r="5" fill="#f9a8d4" opacity=".6" />
-      <path d="M32 42C32 24 46 14 64 14s32 10 32 28z" fill="url(#gbl-hat)" />
-      <rect x="58" y="9" width="12" height="30" rx="4" fill="#fbbf24" stroke="#d97706" strokeWidth="1.5" />
-      <rect x="23" y="39" width="82" height="9" rx="4.5" fill="#f59e0b" /><rect x="23" y="39" width="82" height="3.5" rx="1.75" fill="#fff" opacity=".35" />
+      <path d="M21 46C21 20 40 6 64 6s43 14 43 40z" fill="url(#gbl-hat)" />
+      <path d="M30 42C31 26 43 15 58 12 44 17 35 28 34 42z" fill="#fff" opacity=".35" />
+      <rect x="56" y="1" width="16" height="42" rx="6" fill="#fbbf24" stroke="#d97706" strokeWidth="2" />
+      <rect x="9" y="41" width="110" height="12" rx="6" fill="#f59e0b" /><rect x="9" y="41" width="110" height="4.5" rx="2.25" fill="#fff" opacity=".35" />
     </svg>
   );
 }
