@@ -16,13 +16,13 @@ const FEED = {
   sidebarSide: z.enum(["end", "start"]).default("end").describe("end: the sidebar on the right (the left in right-to-left languages). start: on the other side."),
   sticky: z.boolean().default(true).describe("Keep the sidebar in view while the post list scrolls past (large screens only)."),
 };
-const EVENTS = z.array(z.object({ date: DateStr, time: z.string().max(40).default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default("") })).max(100);
-const EVENT_OPTS = {
+export const EVENTS = z.array(z.object({ date: DateStr, time: z.string().max(40).default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default("") })).max(100);
+export const EVENT_OPTS = {
   eventCount: z.number().int().min(1).max(12).default(4).describe("The most upcoming events to show. Past events are hidden automatically."),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one)."),
 };
 const PICKS = z.array(z.object({ kind: z.string().max(30).default("Book"), title: z.string(), by: z.string().max(80).default(""), note: z.string().max(200).default(""), url: z.string().default("") })).max(10);
-const DEF_EVENTS = [{ date: "2026-12-05", time: "10:00", title: "Winter market", place: "Town square", url: "" }, { date: "2026-12-12", time: "18:30", title: "Open mic night", place: "The Reading Room", url: "" }, { date: "2026-12-19", time: "14:00", title: "Community potluck", place: "Library hall", url: "" }];
+export const DEF_EVENTS = [{ date: "2026-12-05", time: "10:00", title: "Winter market", place: "Town square", url: "" }, { date: "2026-12-12", time: "18:30", title: "Open mic night", place: "The Reading Room", url: "" }, { date: "2026-12-19", time: "14:00", title: "Community potluck", place: "Library hall", url: "" }];
 const DEF_PICKS = [{ kind: "Book", title: "The Long Way Home", by: "A. Writer", note: "Slow, kind and quietly funny.", url: "" }, { kind: "Podcast", title: "Small Hours", by: "Night Shift Radio", note: "Best on a late walk.", url: "" }, { kind: "Tool", title: "A good notebook", by: "", note: "We have bought three this year.", url: "" }];
 
 /** The wide/narrow two column frame, with the sidebar on either side. `p` is the section's class prefix. */

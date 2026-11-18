@@ -264,7 +264,7 @@ const MAIN_JS = `(function(){
   // live bits: past events, countdowns, directory filter, today's opening hours
   [].forEach.call(d.querySelectorAll("[data-gb-hidepast]"),function(ol){
     var t=new Date(),today=t.getFullYear()+"-"+("0"+(t.getMonth()+1)).slice(-2)+"-"+("0"+t.getDate()).slice(-2),shown=0,max=parseInt(ol.getAttribute("data-gb-max"),10)||0;
-    [].forEach.call(ol.children,function(li){if(li.getAttribute("data-gb-date")<today)li.hidden=true;else if(max&&shown>=max)li.hidden=true;else shown++});
+    [].forEach.call(ol.children,function(li){if(li.getAttribute("data-gb-date")<today)li.hidden=true;else if(max&&shown>=max)li.hidden=true;else{if(!shown)li.setAttribute("data-gb-next","");shown++;var r=li.querySelector("[data-gb-rel]");if(r){var n=Math.round((new Date(li.getAttribute("data-gb-date")+"T00:00:00")-new Date(today+"T00:00:00"))/864e5);r.textContent=n<=0?ol.getAttribute("data-t-today"):n===1?ol.getAttribute("data-t-tomorrow"):(ol.getAttribute("data-t-in")||"").replace("{n}",n)}}});
     var e=ol.parentNode.querySelector(".gb-ev-empty");if(e&&!shown)e.hidden=false});
   [].forEach.call(d.querySelectorAll("[data-gb-countdown]"),function(el){
     var end=new Date(el.getAttribute("data-gb-countdown")).getTime(),cells={},iv;if(isNaN(end))return;

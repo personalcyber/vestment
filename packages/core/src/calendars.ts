@@ -4,7 +4,7 @@ import { googleIcsUrl, type FeedEvent } from "./ics.ts";
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 /** Section types that list events, and so can take them from a Google Calendar. */
-const TYPES = new Set(["calendar-month", "event-list", "feed-events-aside", "feed-tabs-aside"]);
+const TYPES = new Set(["calendar-month", "event-list", "feed-events-aside", "feed-tabs-aside", "event-ticker", "event-up-next", "event-tickets"]);
 /** The Google Calendar a section uses: its own if it has one, else the theme's (Design → Events calendar) unless the section opts out. */
 const sourceFor = (theme: Theme, s: { type: string; settings: Record<string, any> }): string => {
   if (!TYPES.has(s.type)) return "";

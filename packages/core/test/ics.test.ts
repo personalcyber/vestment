@@ -62,7 +62,7 @@ describe("one Google Calendar for the whole theme (Design → Events calendar)",
   const FEED = [{ date: "2027-03-12", endDate: "2027-03-12", time: "7:00 pm", title: "Quiz night", place: "Pub", url: "https://x.example/q" }, { date: "2027-03-20", endDate: "2027-03-20", time: "", title: "Hand listed", place: "", url: "" }];
   const make = () => {
     let t: any = createTheme("S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { calendar: { google: "club@gmail.com", limit: 5 } } } as any);
-    for (const type of ["event-list", "calendar-month", "feed-events-aside", "feed-tabs-aside"]) t = applyCommand(t, { op: "addSection", page: "home", type, settings: type === "calendar-month" ? { year: 2027, month: 3 } : {} } as any);
+    for (const type of ["event-list", "calendar-month", "feed-events-aside", "feed-tabs-aside", "event-ticker", "event-up-next", "event-tickets"]) t = applyCommand(t, { op: "addSection", page: "home", type, settings: type === "calendar-month" ? { year: 2027, month: 3 } : {} } as any);
     return t;
   };
   const seen: string[] = []; const feed = (src: string) => { seen.push(src); return FEED; };
@@ -76,6 +76,7 @@ describe("one Google Calendar for the whole theme (Design → Events calendar)",
     expect(by("event-list").items.map((e: any) => e.title)).toContain("Quiz night"); expect(by("calendar-month").events).toContain("2027-03-12 | Quiz night | https://x.example/q");
     expect(by("feed-events-aside").events.map((e: any) => e.title)).toEqual(["Hand listed", "Quiz night"]); // not Hand listed twice
     expect(by("feed-tabs-aside").events.map((e: any) => e.title)).toContain("Quiz night");
+    for (const type of ["event-ticker", "event-up-next", "event-tickets"]) expect(by(type).events.map((e: any) => e.title)).toContain("Quiz night");
     expect(new Set(seen)).toEqual(new Set(["club@gmail.com"]));
   });
   it("a section can switch it off or use its own calendar, and the limit comes from Design", () => {
