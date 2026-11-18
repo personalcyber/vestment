@@ -29,6 +29,8 @@ export interface SectionDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
   global?: boolean;
   /** Needs the editor's public endpoint at runtime (forms, waitlists). */
   needsEndpoint?: boolean;
+  /** One plain-language line shown on hover in Browse sections (see descriptions.ts). */
+  description?: string;
   schema: T;
   render(s: z.infer<T>, ctx: RenderCtx, id?: string): string;
   css?: string;
