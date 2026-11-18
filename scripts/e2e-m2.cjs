@@ -37,18 +37,18 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
 
   // motion + advanced groups; hide on phone
   await fr.locator(".gb-s-features").first().click({ position: { x: 5, y: 5 } });
-  const groups = await p.locator(".panel > details > summary").allInnerTexts();
+  const groups = await p.locator(".panel [role=tab]").allInnerTexts();
   assert(JSON.stringify(groups.slice(0, 5)) === JSON.stringify(["Content", "Style", "Layout", "Motion", "Advanced"]), "settings groups are ordered Content → Style → Layout → Motion → Advanced");
-  await p.locator(".panel > details", { hasText: "Advanced" }).locator("summary").click();
-  await p.locator(".panel > details", { hasText: "Advanced" }).locator("select").selectOption("phone"); await p.waitForTimeout(600);
+  await p.click(".panel [role=tab]:has-text('Advanced')");
+  await p.click(".panel [role=radio][aria-label='Hide On: phone']"); await p.waitForTimeout(600);
   assert(await fr.locator(".gb-s-features").first().isVisible(), "hide-on-phone leaves the section visible on desktop");
   await p.selectOption(".bar select:has(option[value=phone])", "phone"); await p.waitForTimeout(600);
   assert(!(await fr.locator(".gb-s-features").first().isVisible()), "hide-on-phone hides the section in the phone preview");
   await p.selectOption(".bar select:has(option[value=phone])", "desktop"); await p.waitForTimeout(400);
 
   // copy style from features, paste onto the CTA via the right-click menu
-  await p.locator(".panel > details", { hasText: "Layout" }).locator("summary").click();
-  await p.locator(".panel > details", { hasText: "Layout" }).locator("label:has-text('Width') select").selectOption("wide"); await p.waitForTimeout(500);
+  await p.click(".panel [role=tab]:has-text('Layout')");
+  await p.click(".panel [role=radio][aria-label='Width: wide']"); await p.waitForTimeout(500);
   await p.click("button:has-text('Copy style')");
   await p.locator(".sections").nth(1).locator("> li:not(.layers-wrap)", { hasText: "Call to action" }).click({ button: "right" }); await p.click(".ctx >> text=Paste style"); await p.waitForTimeout(600);
   const w = await p.evaluate(async () => { const id = location.hash.split("/").pop(); const t = (await (await fetch(`/api/themes/${id}`)).json()).theme; const c = t.pages.home.find((s) => s.type === "cta").settings; return [c.width, c.hideOn]; });

@@ -46,7 +46,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   assert(true, "editor stays usable while the deploy runs");
   await p.click(".bar button:has-text('Deploy')"); await p.waitForSelector("text=Deployed.", { timeout: 15000 });
   const steps = await p.locator(".steps li").allInnerTexts();
-  assert(steps.length === 9 && steps.every((t) => /^[✓–]/.test(t)), "all 9 pipeline steps finished: " + steps.map((t) => t.split(" ")[1]).join(","));
+  assert(steps.length === 10 && steps.every((t) => /^[✓–]/.test(t)), "all 10 pipeline steps finished: " + steps.map((t) => t.split(" ")[1]).join(","));
   const put = (k) => seen.find((r) => r.m === "PUT" && r.u.includes("/settings/") && r.body.includes(`"${k}"`));
   assert(put("navigation") && put("navigation").body.includes("https://docs.example.com"), "navigation pushed to Ghost with normalised URL");
   assert(seen.some((r) => r.u.includes("/redirects/upload") && r.body.includes("/new/")), "redirects uploaded");

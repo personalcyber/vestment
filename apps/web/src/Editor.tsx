@@ -433,6 +433,7 @@ function ItemField({ f, value, onChange, onBlur, onNow, onNowMany, siteId, item,
   if (IMAGE_KEYS.has(f.key) && f.kind === "string") return <ImageInput label={label} value={String(value ?? "")} siteId={siteId ?? null} onChange={(v, alt) => { const patch: Record<string, unknown> = { [f.key]: v }; if (alt && hasAlt && !String(item?.alt ?? "").trim()) patch.alt = alt; if (onNowMany) onNowMany(patch); else onNow(v); }} />;
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onNow(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onNow(v)} />;
+  if (f.kind === "enum" && segmented(f)) return <Seg label={label} value={value} f={f} onPick={(v) => onNow(v)} />;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onNow(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)}>{String(o)}</option>)}</select></label>;
   if (f.kind === "number") return <label>{label}<input type="number" value={value ?? 0} min={f.min} max={f.max} onChange={(e) => onChange(Number(e.target.value))} onBlur={onBlur} /></label>;
   if (f.kind === "lines") return <label>{label} <span className="muted small">(one per line)</span><textarea rows={3} value={(value ?? []).join("\n")} onChange={(e) => onChange(e.target.value.split("\n"))} onBlur={() => { onChange((value ?? []).filter((x: string) => x.trim())); onBlur(); }} /></label>;
@@ -440,10 +441,61 @@ function ItemField({ f, value, onChange, onBlur, onNow, onNowMany, siteId, item,
   return <label>{label}{long ? <textarea rows={3} value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} /> : <input value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />}</label>;
 }
 
+const svg16 = (d: React.ReactNode) => <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const GLYPH = {
+  left: svg16(<path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8" />), center: svg16(<path d="M2 3h12M4 6.5h8M2 10h12M4 13.5h8" />), right: svg16(<path d="M2 3h12M6 6.5h8M2 10h12M6 13.5h8" />),
+  vtop: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" /><path d="M5 5h6" strokeWidth="2.2" /></>), vmid: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" /><path d="M5 8h6" strokeWidth="2.2" /></>), vbot: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" /><path d="M5 11h6" strokeWidth="2.2" /></>),
+  imgTop: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" /><rect x="3.5" y="3.5" width="9" height="4.5" fill="currentColor" stroke="none" opacity=".45" /><path d="M4 11h8" /></>), imgLeft: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" /><rect x="3.5" y="3.5" width="4.5" height="9" fill="currentColor" stroke="none" opacity=".45" /><path d="M10 6h2.5M10 9h2.5" /></>),
+  imgRight: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" /><rect x="8" y="3.5" width="4.5" height="9" fill="currentColor" stroke="none" opacity=".45" /><path d="M3.8 6h2.5M3.8 9h2.5" /></>), cover: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" fill="currentColor" opacity=".3" /><path d="M5 10h6M5 12.2h4" /></>),
+  wNarrow: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="5.5" y="5" width="5" height="6" rx="1" /></>), wNormal: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="4" y="5" width="8" height="6" rx="1" /></>), wWide: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="2.8" y="5" width="10.4" height="6" rx="1" /></>), wFull: svg16(<><path d="M1.5 3v10M14.5 3v10" /><rect x="1.5" y="5" width="13" height="6" /></>),
+  contained: svg16(<><rect x="1.5" y="2.5" width="13" height="11" rx="1" opacity=".5" /><rect x="4" y="5" width="8" height="6" rx="1.5" fill="currentColor" opacity=".4" /></>),
+};
+const LABELS: Record<string, string> = { valign: "Vertical align", colAlign: "Column align", minHeight: "Min height", phoneText: "Phone text size", hideOn: "Hide on" };
+const SIZE_TXT: Record<string, string> = { small: "S", normal: "M", medium: "M", large: "L", full: "F", auto: "A", xl: "XL", compact: "S", relaxed: "L", roomy: "L" };
+/** A picture for one option of a setting, where there is a common one (alignment, picture position, width…). */
+function optGlyph(key: string, opt: string | number): React.ReactNode | undefined {
+  const o = String(opt); const k = key;
+  if (/^(align|textAlign|menuAlign|contentAlign)$/.test(k)) return o === "left" || o === "start" ? GLYPH.left : o === "center" ? GLYPH.center : o === "right" || o === "end" ? GLYPH.right : undefined;
+  if (/^(valign|colAlign)$/.test(k)) return o === "top" ? GLYPH.vtop : o === "middle" || o === "center" ? GLYPH.vmid : o === "bottom" ? GLYPH.vbot : undefined;
+  if (/^(imageSide|cardImage|layout|imagePosition)$/.test(k)) return o === "left" || o === "image-left" ? GLYPH.imgLeft : o === "right" || o === "image-right" ? GLYPH.imgRight : o === "top" || o === "stacked" || o === "image-top" ? GLYPH.imgTop : o === "cover" || o === "background" ? GLYPH.cover : undefined;
+  if (k === "width" || k === "contentWidth") return o === "narrow" ? GLYPH.wNarrow : o === "normal" || o === "contained" ? GLYPH.wNormal : o === "wide" ? GLYPH.wWide : o === "full" ? GLYPH.wFull : undefined;
+  if (k === "frame") return o === "full" ? GLYPH.wFull : o === "contained" ? GLYPH.contained : undefined;
+  if (/^titleLevel$|^eyebrowLevel$/.test(k)) return <span className="seg-t">H{o}</span>;
+  return undefined;
+}
+/** Should this enum be a row of buttons (icons or short words) instead of a drop-down? */
+function segmented(f: FieldInfo): boolean {
+  const opts = f.options ?? []; if (opts.length < 2 || opts.length > 5) return false;
+  if (opts.every((o) => optGlyph(f.key, o) !== undefined)) return true;
+  if (opts.every((o) => String(o) in SIZE_TXT)) return true;
+  return opts.length <= 4 && opts.every((o) => String(o).length <= 8) && !/Icon$/.test(f.key);
+}
+function Seg({ label, value, f, onPick }: { label: string; value: unknown; f: FieldInfo; onPick: (v: string | number) => void }) {
+  return (
+    <div className="seg-f"><span className="seg-l" id={`seg-${f.key}`}>{label}</span>
+      <div className="seg" role="radiogroup" aria-labelledby={`seg-${f.key}`}>
+        {f.options!.map((o) => { const g = optGlyph(f.key, o); const on = String(o) === String(value);
+          return <button key={String(o)} type="button" role="radio" aria-checked={on} className={on ? "on" : ""} title={String(o)} aria-label={`${label}: ${o}`} onClick={() => onPick(o)}>{g ?? <span className="seg-t">{f.options!.every((x) => String(x) in SIZE_TXT) ? SIZE_TXT[String(o)] : String(o)}</span>}</button>; })}
+      </div>
+    </div>);
+}
+const TAB_ICON: Record<string, React.ReactNode> = {
+  Content: svg16(<path d="M2.5 13.5l.7-3L11 2.7a1.4 1.4 0 012 2L5.5 12.5l-3 1zM9.5 4.2l2.3 2.3" />), Style: svg16(<><circle cx="8" cy="8" r="6" /><path d="M8 2v12" /><path d="M8 5h3M8 8h4M8 11h3" opacity=".6" /></>),
+  Layout: svg16(<><rect x="2" y="2" width="12" height="12" rx="1.5" /><path d="M2 6h12M7 6v8" /></>), Motion: svg16(<path d="M8 1.8l1.3 3.6 3.6 1.3-3.6 1.3L8 11.6 6.7 8 3.1 6.7l3.6-1.3zM12.5 11l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" />),
+  Advanced: svg16(<><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" /></>),
+};
+/** Fields that need the full width of the panel; the rest sit two to a row. */
+const wideField = (f: FieldInfo, value: unknown): boolean => {
+  if (f.kind === "json" || f.kind === "lines" || f.item || IMAGE_KEYS.has(f.key)) return true;
+  if (f.kind === "string") return /^(title|subtitle|text|description|body|caption|lead|message|name|bio|quote|summary|label)$/i.test(f.key) || String(value ?? "").length > 26 || /(Text|Title|Description|Caption)$/.test(f.key);
+  if (f.kind === "enum") { if (/Icon$/.test(f.key)) return false; if (segmented(f)) return (f.options?.length ?? 0) > 3 && !(f.options ?? []).every((o) => optGlyph(f.key, o) !== undefined || String(o) in SIZE_TXT) && (f.options ?? []).some((o) => String(o).length > 5); return (f.options ?? []).some((o) => String(o).length > 14); }
+  return false;
+};
+
 function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteStyle, crumb, siteId }: { siteId: string | null; section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onCopyStyle?: () => void; onPasteStyle?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
   const [err, setErr] = useState("");
-  const [shut, setShut] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("gb-panel-groups") ?? '["Style","Layout","Motion","Advanced"]')); } catch { return new Set(["Style", "Layout", "Motion", "Advanced"]); } });
-  const toggleGroup = (g: string, open: boolean) => setShut((p) => { if (open !== p.has(g)) return p; const n = new Set(p); if (open) n.delete(g); else n.add(g); try { localStorage.setItem("gb-panel-groups", JSON.stringify([...n])); } catch { /* storage unavailable */ } return n; });
+  const [tab, setTab] = useState<string>(() => { try { return localStorage.getItem("gb-panel-tab") ?? "Content"; } catch { return "Content"; } });
+  const pickTab = (g: string) => { setTab(g); try { localStorage.setItem("gb-panel-tab", g); } catch { /* storage unavailable */ } };
   if (!meta) return null;
   const commit = async (key: string, value: unknown) => { setErr(""); const ok = await onChange({ [key]: value }); if (ok === false) setErr(`Could not save “${key}”`); };
   const groups: Record<string, FieldInfo[]> = { Content: [], Style: [], Layout: [], Motion: [], Advanced: [] };
@@ -451,34 +503,33 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
   // The background controls that matter for the chosen background; the rest stay out of the way.
   const bg = String((section.type === "footer" ? section.settings.bg : section.settings.background) ?? "none");
   const colShown = (k: string) => { const m = /^(left|right)(Eyebrow|Title|Text|Items|Cite|ButtonLabel|ButtonUrl|Image|ImageAlt|Boxed)$/.exec(k); if (!m || section.type !== "two-columns") return true; const kind = String(section.settings[m[1] + "Kind"] ?? ""); const x = m[2]; return kind === "image" ? x === "Image" || x === "ImageAlt" || x === "Boxed" : kind === "quote" ? x === "Text" || x === "Cite" || x === "Boxed" : kind === "list" ? x !== "Image" && x !== "ImageAlt" && x !== "Cite" : x !== "Image" && x !== "ImageAlt" && x !== "Items" && x !== "Cite"; };
-  const bgShown = (k: string) => !colShown(k) ? false : k === "bgColor" ? bg === "color" : k === "bgFrom" || k === "bgTo" || k === "bgAngle" ? bg === "gradient-custom" : k === "bgImage" ? bg === "image" : k === "bgVideo" ? bg === "video" : k === "bgPoster" ? bg === "video" : k === "bgOverlay" || k === "bgPosition" ? bg === "image" || bg === "video" : true; const layoutKeys = new Set(["imageShape", "coverHeight", "frame", "colAlign", "ratio", "gap", "reverseOnPhone", "divider", "width", "contentWidth", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
+  const bgShown = (k: string) => !colShown(k) ? false : k === "bgColor" ? bg === "color" : k === "bgFrom" || k === "bgTo" || k === "bgAngle" ? bg === "gradient-custom" : k === "bgImage" ? bg === "image" : k === "bgVideo" ? bg === "video" : k === "bgPoster" ? bg === "video" : k === "bgOverlay" || k === "bgPosition" ? bg === "image" || bg === "video" : true; const layoutKeys = new Set(["align", "layout", "imageSide", "cardImage", "columns", "imageShape", "coverHeight", "frame", "colAlign", "ratio", "gap", "reverseOnPhone", "divider", "width", "contentWidth", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
   for (const f of meta.fields.filter((x) => bgShown(x.key))) (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
-      <p className="crumb muted small">{crumb} › {meta.label}</p>
-      <h2>{meta.label}</h2>
+      <h2>{meta.label}</h2><span className="crumb muted small">{crumb}</span>
       <div className="row wrap">
         {onSave && <button onClick={onSave}>★ Save to My sections</button>}
         {onCopyStyle && <button onClick={onCopyStyle} title="Copy width, background, spacing, motion, visibility">Copy style</button>}
         {onPasteStyle && <button onClick={onPasteStyle}>Paste style</button>}
       </div>
       {err && <p className="error">{err}</p>}
-      {Object.entries(groups).filter(([, f]) => f.length).map(([g, fields]) => (
-        <details key={g} open={!shut.has(g)} onToggle={(e) => toggleGroup(g, (e.currentTarget as HTMLDetailsElement).open)}><summary>{g}</summary>
-          {fields.map((f) => <Field key={f.key} f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} />)}
-        </details>))}
+      {(() => { const have = Object.entries(groups).filter(([, f]) => f.length); const cur = have.find(([g]) => g === tab) ?? have[0]; if (!cur) return null; return <>
+        {have.length > 1 && <div className="ptabs" role="tablist" aria-label="Setting groups">{have.map(([g, f]) => <button key={g} type="button" role="tab" aria-selected={g === cur[0]} className={g === cur[0] ? "on" : ""} title={`${g} (${f.length})`} onClick={() => pickTab(g)}>{TAB_ICON[g]}<span>{g}</span></button>)}</div>}
+        <div className="fgrid" role="tabpanel" aria-label={cur[0]}>{cur[1].map((f) => <div key={f.key} className={wideField(f, section.settings[f.key]) ? "full" : ""}><Field f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} /></div>)}</div></>; })()}
     </div>
   );
 }
 
 function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo; value: any; onCommit: (v: unknown) => void; onMany?: (patch: Record<string, unknown>) => void; siteId?: string | null; settings?: Record<string, any> }) {
-  const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  const label = LABELS[f.key] ?? f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
   const [draft, setDraft] = useState<string>(f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? ""));
   const [bad, setBad] = useState("");
   const saved = f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? "");
   useEffect(() => { setDraft(saved); }, [saved]); // an outside change (undo, paste style) shows up; typing is not saved until blur, so it is never overwritten mid-edit
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onCommit(v)} />;
+  if (f.kind === "enum" && segmented(f)) return <Seg label={label} value={value} f={f} onPick={(v) => onCommit(v)} />;
   if (f.kind === "enum") return <label>{label}<select value={String(value)} onChange={(e) => onCommit(typeof f.options?.[0] === "number" ? Number(e.target.value) : e.target.value)}>{f.options?.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}</select></label>;
   if (f.kind === "string" && (f.key === "bgFrom" || f.key === "bgTo" || f.key === "bgColor")) return <label className="color">{f.key === "bgFrom" ? "Gradient from" : f.key === "bgTo" ? "Gradient to" : "Background colour"}<input type="color" value={/^#[0-9a-fA-F]{6}$/.test(String(value ?? f.value)) ? String(value ?? f.value) : "#4f46e5"} onChange={(e) => onCommit(e.target.value)} /></label>;
   if (f.kind === "number") return <label>{label}<input type="number" min={f.min} max={f.max} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => onCommit(draft === "" ? undefined : Number(draft))} /></label>;
@@ -530,16 +581,17 @@ function AltText({ themeId, onRefresh }: { themeId: string; onRefresh: () => Pro
 function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void; themeId: string; onRefresh: () => Promise<void> }) {
   const color = (k: string, label: string) => <label className="color">{label}<input type="color" value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })} /></label>;
   const sel = (k: string, opts: string[]) => <select value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })}>{opts.map((o) => <option key={o}>{o}</option>)}</select>;
+  const seg = (k: string, label: string, opts: string[]) => <Seg label={label} value={design[k]} f={{ key: k, kind: "enum", options: opts } as any} onPick={(v) => onChange({ [k]: v })} />;
   const btn = (patch: Record<string, unknown>) => onChange({ button: { ...design.button, ...patch } });
   const [css, setCss] = useState<string>(design.customCss);
   return (
     <div className="panel">
       <h2>Design system</h2>
-      <details open><summary>Colors</summary>{color("brand", "Brand")}{color("bg", "Background")}{color("text", "Text")}{color("muted", "Muted")}{color("surface", "Surface")}
+      <details open><summary>Colors</summary><div className="fgrid">{color("brand", "Brand")}{color("bg", "Background")}{color("text", "Text")}{color("muted", "Muted")}{color("surface", "Surface")}</div>
         {(() => { const w = contrastWarnings(design as any); return w.length ? <div className="contrast-warn" role="status"><b>Hard to read for some visitors</b><ul>{w.map((x) => <li key={x.id}>{x.message}</li>)}</ul><p className="hint">Darken the text or muted colour, or lighten the background. 4.5:1 is the WCAG AA minimum for normal text.</p></div> : null; })()}</details>
       <details open><summary>Shape & spacing</summary>
         <label>Corner radius ({design.radius}px)<input type="range" min={0} max={32} value={design.radius} onChange={(e) => onChange({ radius: Number(e.target.value) })} /></label>
-        <label>Spacing {sel("spacing", ["compact", "normal", "relaxed"])}</label><label>Shadow {sel("shadow", ["none", "soft", "strong"])}</label><label>Card image {sel("cardImage", ["top", "left", "right", "cover"])}</label></details>
+        {seg("spacing", "Spacing", ["compact", "normal", "relaxed"])}{seg("shadow", "Shadow", ["none", "soft", "strong"])}{seg("cardImage", "Card image", ["top", "left", "right", "cover"])}</details>
       <details><summary>Fonts</summary>
         <label>Heading<input defaultValue={design.fontHeading} onBlur={(e) => onChange({ fontHeading: e.target.value })} /></label>
         <label>Body<input defaultValue={design.fontBody} onBlur={(e) => onChange({ fontBody: e.target.value })} /></label>
@@ -577,7 +629,7 @@ function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<
         <label className="check"><input type="checkbox" checked={!!design.button.arrow} onChange={(e) => btn({ arrow: e.target.checked })} /> Arrow after label</label>
         <label className="check"><input type="checkbox" checked={design.button.uppercase} onChange={(e) => btn({ uppercase: e.target.checked })} /> Uppercase</label></details>
       <details><summary>Dark mode & direction</summary>
-        <label>Dark mode {sel("darkMode", ["off", "auto", "toggle"])}</label>
+        {seg("darkMode", "Dark mode", ["off", "auto", "toggle"])}
         <label className="check"><input type="checkbox" checked={design.rtl} onChange={(e) => onChange({ rtl: e.target.checked })} /> Right-to-left</label></details>
       <details><summary>Images</summary><label className="check"><input type="checkbox" checked={design.showCredits !== false} onChange={(e) => onChange({ showCredits: e.target.checked })} /> Show photo credits (photographer / source)</label><p className="muted small">Credits are saved with each library image and shown under the picture. Photo providers ask for them.</p></details>
       <details><summary>Custom CSS</summary><textarea rows={8} value={css} onChange={(e) => setCss(e.target.value)} onBlur={() => onChange({ customCss: css })} /></details>

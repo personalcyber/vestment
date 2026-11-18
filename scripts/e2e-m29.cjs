@@ -19,26 +19,27 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await fr.locator(".gb-s-cta .gb-cta, .gb-s-cta").first().click({ position: { x: 5, y: 5 } });
     await p.waitForSelector(".panel h2:has-text('Call to action')");
     const y0 = await scrollY(), t0 = await ctaTop(); assert(y0 > 200, "the preview is scrolled down (" + Math.round(y0) + "px)");
-    // open the Style group, then edit the title and the colour setting
-    await p.click(".panel summary:text-is('Style')"); await p.waitForTimeout(200);
-    const open = () => p.locator(".panel details[open] > summary").allInnerTexts();
-    assert((await open()).includes("Style"), "Style group is open: " + (await open()).join(","));
+    // edit the title on the Content tab, then the background on the Style tab: the tab chosen stays chosen
+    const open = () => p.locator(".panel [role=tab][aria-selected=true]").allInnerTexts();
+    await p.click(".panel [role=tab]:has-text('Content')"); await p.waitForTimeout(200);
+    assert((await open()).join("").includes("Content"), "the Content tab is selected: " + (await open()).join(","));
     const title = p.locator('.panel label:has-text("Title") input').first(); await title.fill("Edited headline"); await title.blur();
     await fr.locator(".gb-cta h2, .gb-cta h1, .gb-cta h3", { hasText: "Edited headline" }).first().waitFor({ timeout: 8000 });
     await p.waitForTimeout(800);
-    assert((await open()).includes("Style") && (await open()).includes("Content"), "groups stay open after the edit: " + (await open()).join(","));
+    assert((await open()).join("").includes("Content"), "the tab stays selected after the edit: " + (await open()).join(","));
     const y1 = await scrollY(), t1 = await ctaTop();
     assert(Math.abs(t1 - t0) < 4, `the selected section stays at the same place on screen (${Math.round(t0)} -> ${Math.round(t1)})`);
     assert(y1 > 200, "the preview did not jump back to the top (" + Math.round(y1) + "px)");
     // a second edit in a different group keeps working and keeps the place
+    await p.click(".panel [role=tab]:has-text('Style')"); await p.waitForTimeout(200);
     await p.selectOption('.panel label:has-text("Background") select', "surface"); await p.waitForTimeout(1200);
-    const t2 = await ctaTop(); assert(Math.abs(t2 - t0) < 4 && (await open()).includes("Style"), "a style change also keeps place and groups (" + Math.round(t2) + ")");
+    const t2 = await ctaTop(); assert(Math.abs(t2 - t0) < 4 && (await open()).join("").includes("Style"), "a style change also keeps place and tab (" + Math.round(t2) + ")");
     // undo is an outside change: the panel shows the restored value
     await p.click(".panel h2"); await p.keyboard.press("Control+z"); await p.waitForTimeout(1200);
     assert((await p.locator('.panel label:has-text("Background") select').inputValue()) === "none", "undo refreshes the panel");
     // list items: the one being edited stays open
     await fr.locator(".gb-s-features").first().click({ position: { x: 5, y: 5 } }); await p.waitForSelector(".panel h2:has-text('Feature grid')");
-    await p.locator(".panel .arr-item > summary").first().click(); await p.waitForTimeout(200);
+    await p.click(".panel [role=tab]:has-text('Content')"); await p.locator(".panel .arr-item > summary").first().click(); await p.waitForTimeout(200);
     const itemTitle = p.locator(".panel .arr-item[open] input").first(); await itemTitle.fill("Renamed item"); await itemTitle.blur(); await p.waitForTimeout(1200);
     assert((await p.locator(".panel .arr-item[open]").count()) === 1, "the list item being edited stays open");
     console.log("E2E-M29 PASS");
