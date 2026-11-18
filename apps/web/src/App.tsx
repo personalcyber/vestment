@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Site } from "./api.ts";
+import { api, setReauthHandler, type Me, type Site } from "./api.ts";
+import { Admin, SiteAccess } from "./Admin.tsx";
+import { Auth, ReauthDialog } from "./Login.tsx";
+import { Security } from "./Security.tsx";
 import { Editor } from "./Editor.tsx";
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
@@ -12,7 +15,10 @@ export const useToast = () => {
 };
 
 export function App() {
-  const [state, setState] = useState<"loading" | "setup" | "login" | "in">("loading");
+  const [state, setState] = useState<"loading" | "setup" | "login" | "in">("loading"); const [me, setMe] = useState<Me | null>(null);
+  const invite = new URLSearchParams(location.search).get("invite");
+  const [reauth, setReauth] = useState<((ok: boolean) => void) | null>(null);
+  useEffect(() => { setReauthHandler(() => new Promise<boolean>((resolve) => setReauth(() => (ok: boolean) => { setReauth(null); resolve(ok); }))); return () => setReauthHandler(null); }, []);
   // The open theme lives in the URL hash so reload and back/forward work.
   const fromHash = () => /^#\/theme\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
   const [openTheme, setOpenThemeState] = useState<string | null>(fromHash);
@@ -23,49 +29,30 @@ export function App() {
   const check = useCallback(async () => {
     try {
       const s = await api.get<{ setupRequired: boolean }>("/api/auth/status");
-      if (s.setupRequired) return setState("setup");
-      await api.get("/api/auth/me"); setState("in");
-    } catch { setState("login"); }
-  }, []);
+      if (s.setupRequired && !invite) return setState("setup");
+      setMe(await api.get<Me>("/api/auth/me")); setState("in");
+    } catch { setMe(null); setState("login"); }
+  }, [invite]);
   useEffect(() => { void check(); }, [check]);
+  const logout = async () => { await api.post("/api/auth/logout"); setMe(null); setState("login"); };
 
-  if (state === "loading") return <div className="center">Loading…</div>;
-  if (state === "setup" || state === "login") return <Auth mode={state} onDone={check} />;
-  if (openTheme) return <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />;
-  return <Dashboard onOpen={setOpenTheme} onLogout={async () => { await api.post("/api/auth/logout"); setState("login"); }} />;
+  let view: React.ReactNode;
+  if (state === "loading") view = <div className="center">Loading…</div>;
+  else if (state === "setup" || state === "login") view = <Auth mode={state} onDone={check} invite={invite} />;
+  else if (me?.needsEnrolment) view = <div className="center"><div className="card wide"><h2>Set up two-step verification</h2><p>Your administrator requires an authenticator app or a passkey before you can continue. Set one up below, then continue.</p>
+      <div className="row"><button className="primary" onClick={check}>I have set one up — continue</button><button onClick={logout}>Sign out</button></div></div><Security me={me} onClose={check} /></div>;
+  else if (openTheme) view = <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />;
+  else view = <Dashboard me={me!} onOpen={setOpenTheme} onLogout={logout} />;
+  return <>{view}{reauth && <ReauthDialog onResult={reauth} />}</>;
 }
 
-function Auth({ mode, onDone }: { mode: "setup" | "login"; onDone: () => void }) {
-  const [username, setU] = useState(""); const [password, setP] = useState("");
-  const [error, setError] = useState(""); const [token, setToken] = useState("");
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setError("");
-    try {
-      const r = await api.post<{ apiToken?: string }>(`/api/auth/${mode}`, { username, password });
-      if (r.apiToken) setToken(r.apiToken); else onDone();
-    } catch (err) { setError((err as Error).message); }
-  };
-  if (token) return (
-    <div className="center"><div className="card narrow">
-      <h2>Save your API token</h2>
-      <p>This token lets scripts and AI assistants call the API and MCP server. It is shown <b>once</b>; you can rotate it later.</p>
-      <code className="token">{token}</code>
-      <button className="primary" onClick={onDone}>I've saved it — continue</button>
-    </div></div>
-  );
-  return (
-    <div className="center"><form className="card narrow" onSubmit={submit}>
-      <h1>Ghost-Editor</h1>
-      <p className="muted">{mode === "setup" ? "Create the owner account (username + password, min 10 characters)." : "Sign in"}</p>
-      <label>Username<input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" required minLength={3} /></label>
-      <label>Password<input type="password" value={password} onChange={(e) => setP(e.target.value)} autoComplete={mode === "setup" ? "new-password" : "current-password"} required minLength={mode === "setup" ? 10 : 1} /></label>
-      {error && <p className="error">{error}</p>}
-      <button className="primary">{mode === "setup" ? "Create account" : "Sign in"}</button>
-    </form></div>
-  );
-}
-
-function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) => void; onLogout: () => void }) {
+function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focus?: Focus) => void; onLogout: () => void }) {
+  const siteRole = (siteId: string | null) => (me.role !== "user" ? "manager" : siteId ? me.sites.find((x) => x.siteId === siteId)?.role ?? "viewer" : "editor");
+  const canCreateSite = me.perms.includes("site.create"); const isAdmin = me.perms.includes("admin.users");
+  const [notice, setNotice] = useState(false); // shown once to a lone owner: accounts now exist
+  useEffect(() => { if (me.role !== "owner") return; try { if (localStorage.getItem("gb-accounts-notice")) return; } catch { /* storage unavailable */ } api.get<unknown[]>("/api/users").then((u) => setNotice(u.length === 1)).catch(() => {}); }, [me.role]);
+  const dismissNotice = () => { setNotice(false); try { localStorage.setItem("gb-accounts-notice", "1"); } catch { /* storage unavailable */ } };
+  const [secOpen, setSecOpen] = useState(false); const [adminOpen, setAdminOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
@@ -85,14 +72,18 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) =
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   return (
     <div className="page">
-      <header className="top"><h1>Ghost-Editor</h1><span className="row"><button onClick={() => setAiOpen(true)}>AI &amp; agents</button><button onClick={() => setIntegOpen(true)}>Integrations</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
+      <header className="top"><h1>Ghost-Editor</h1><span className="row"><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
       {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
+      {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
+      {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
+      {accessSite && <SiteAccess site={accessSite} onClose={() => setAccessSite(null)} />}
       {integOpen && <IntegrationsModal onClose={() => setIntegOpen(false)} />}
-      {acctOpen && <AccountModal onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
+      {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
       {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
       {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
+      {notice && <div className="warnbox" role="status" data-testid="accounts-notice"><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> and <b>Security</b>. <button onClick={dismissNotice}>Got it</button></div>}
       <div className="cols">
         <section className="card">
           <h2>Themes</h2>
@@ -103,7 +94,7 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) =
               <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}><span className="dthumb" aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span></button>
               <button className="link" onClick={() => onOpen(t.id)}>{t.name}</button>
               <span className="muted">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span>
-              <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button></li>))}
+              {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</li>))}
             {!shown.length && <li className="muted">{themes.length ? "No themes match." : "No themes yet."}</li>}
           </ul>
           <button className="primary" onClick={() => setGallery(true)}>+ New theme</button>
@@ -112,21 +103,19 @@ function Dashboard({ onOpen, onLogout }: { onOpen: (id: string, focus?: Focus) =
           <h2>Ghost sites</h2>
           <ul className="list">{sites.map((s) => (
             <li key={s.id}><b>{s.name}</b><span className="muted">{s.ghostUrl}</span>
-              <button onClick={() => setEditSite(s)}>Edit</button>
-              <button onClick={() => test(s.id)}>Test</button>
-              <button onClick={() => setAuditSite(s)}>SEO audit</button>
-              <button onClick={() => setSpeedSite(s)}>Speed test</button>
-              <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button></li>))}
-            {!sites.length && <li className="muted">Connect a Ghost site to deploy to it.</li>}
+              {siteRole(s.id) === "manager" && <><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button></>}
+              {siteRole(s.id) !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
+              {siteRole(s.id) === "manager" && <button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button>}</li>))}
+            {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
           </ul>
-          <form onSubmit={addSite} className="stack">
+          {canCreateSite && <form onSubmit={addSite} className="stack">
             <input placeholder="Name" value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} required />
             <input placeholder="https://your-site.ghost.io" value={site.ghostUrl} onChange={(e) => setSite({ ...site, ghostUrl: e.target.value })} required />
             <input placeholder="Admin API key (id:secret)" type="password" autoComplete="off" value={site.adminKey} onChange={(e) => setSite({ ...site, adminKey: e.target.value })} required />
             <input placeholder="Staff token (optional)" type="password" autoComplete="off" value={site.staffToken} onChange={(e) => setSite({ ...site, staffToken: e.target.value })} />
             <button className="primary">Connect site</button>
             <p className="muted small">Keys are encrypted at rest and never shown again.</p>
-          </form>
+          </form>}
         </section>
       </div>
       {gallery && <TemplateGallery templates={templates} sites={sites} onClose={() => setGallery(false)} onCreate={createTheme} />}
@@ -386,7 +375,7 @@ function PostFix({ auditId, issue, onDone }: { auditId: string; issue: AIssue; o
     </div>);
 }
 
-function AccountModal({ onClose, onDeleted }: { onClose: () => void; onDeleted: () => void }) {
+function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () => void; onDeleted: () => void }) {
   const [pw, setPw] = useState({ current: "", next: "" }); const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [del, setDel] = useState({ password: "", confirm: "" }); const [delErr, setDelErr] = useState("");
   return (
@@ -399,12 +388,12 @@ function AccountModal({ onClose, onDeleted }: { onClose: () => void; onDeleted: 
         <button className="primary">Change password</button>
       </form>
       {pwMsg && <p className={pwMsg.ok ? "okmsg" : "error"} role="status">{pwMsg.text}</p>}
-      <h3>Delete everything</h3>
-      <p className="muted small">Permanently deletes your account, every theme, saved section, uploaded image, Ghost connection, API token and the AI settings from this server. Your Ghost sites are not touched. This cannot be undone.</p>
-      <form onSubmit={async (e) => { e.preventDefault(); setDelErr(""); try { await api.post("/api/account/delete", del); onDeleted(); } catch (x) { setDelErr((x as Error).message); } }}>
+      <h3>{me.role === "owner" ? "Erase everything" : "Delete my account"}</h3>
+      <p className="muted small">{me.role === "owner" ? "Permanently erases every account, theme, saved section, uploaded image, Ghost connection, API token and the AI settings from this server. Your Ghost sites are not touched. This cannot be undone. To remove only your own account, make someone else an owner first and delete yours under Admin." : "Removes your account, sessions, passkeys and API tokens. Themes you created stay. Your history stays in the audit log."}</p>
+      <form onSubmit={async (e) => { e.preventDefault(); setDelErr(""); try { await api.post(me.role === "owner" ? "/api/account/erase" : "/api/account/delete", del); onDeleted(); } catch (x) { setDelErr((x as Error).message); } }}>
         <label>Password<input type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} required /></label>
         <label>Type DELETE to confirm<input value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} autoComplete="off" required /></label>
-        <button className="danger" disabled={del.confirm !== "DELETE" || !del.password}>Delete my account and all data</button>
+        <button className="danger" disabled={del.confirm !== "DELETE" || !del.password}>{me.role === "owner" ? "Erase my account and all data" : "Delete my account"}</button>
       </form>
       {delErr && <p className="error" role="status">{delErr}</p>}
       <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>

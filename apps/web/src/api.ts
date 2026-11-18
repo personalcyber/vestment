@@ -1,7 +1,13 @@
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body: Record<string, any> = {}) { super(message); }
 }
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Who is signed in and what they may do (GET /api/auth/me). */
+export type Me = { userId: string; username: string; role: "owner" | "admin" | "user"; method: string; needsEnrolment: boolean; sites: { siteId: string; role: "viewer" | "editor" | "manager" }[]; perms: string[] };
+/** The app registers one handler that asks for the password again; a request that answers `reauth_required` waits for it, then retries once. */
+let reauthHandler: (() => Promise<boolean>) | null = null;
+export const setReauthHandler = (h: (() => Promise<boolean>) | null) => { reauthHandler = h; };
+export const requireReauth = (): Promise<boolean> => (reauthHandler ? reauthHandler() : Promise.resolve(false));
+async function req<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const res = await fetch(path, {
     method, credentials: "same-origin",
     headers: { "x-gb-csrf": "1", ...(body !== undefined ? { "content-type": "application/json" } : {}) },
@@ -9,6 +15,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   });
   if (!res.ok) {
     const j = await res.json().catch(() => ({} as any));
+    if (res.status === 403 && j.code === "reauth_required" && reauthHandler && !retried && (await reauthHandler())) return req<T>(method, path, body, true);
     const detail = j.issues ? ": " + j.issues.map((i: any) => `${i.path} ${i.message}`).join("; ") : "";
     throw new ApiError(res.status, (j.error ?? `Request failed (${res.status})`) + detail, j);
   }
@@ -40,7 +47,7 @@ export type ThemeDoc = {
   name: string; slug: string; design: Design; header: Section; footer: Section;
   pages: Record<string, Section[]>; strings: Record<string, string>; archive?: "own" | "shared";
 };
-export type ThemeView = { id: string; siteId: string | null; head: number; canUndo: boolean; canRedo: boolean; theme: ThemeDoc };
+export type ThemeView = { id: string; siteId: string | null; access?: "viewer" | "editor" | "manager"; head: number; canUndo: boolean; canRedo: boolean; theme: ThemeDoc };
 export type Site = { id: string; name: string; ghostUrl: string; hasAdminKey: boolean; hasStaffToken: boolean };
 export type Step = { name: string; status: string; ms?: number; note?: string };
 export const PAGES = ["home", "posts", "post", "page", "tag", "author", "error"] as const;

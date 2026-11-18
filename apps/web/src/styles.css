@@ -122,3 +122,7 @@ input[type=checkbox],input[type=radio]{width:auto;flex:none}
 /* Browse sections: hovering (or focusing) a card shows what the section is for */
 .pk-thumbwrap{position:relative;display:block}.pk-desc{position:absolute;inset:0;display:flex;align-items:flex-end;padding:.7rem .8rem;border-radius:6px;background:linear-gradient(to top,rgba(15,18,28,.94) 0,rgba(15,18,28,.88) 62%,rgba(15,18,28,.6));color:#fff;font-size:.8rem;line-height:1.4;opacity:0;transition:opacity .15s;pointer-events:none}.pk-card:hover .pk-desc,.pk-card:focus-visible .pk-desc{opacity:1}
 @media(prefers-reduced-motion:reduce){.pk-desc{transition:none}}
+
+/* Roles: viewers see the theme but are not offered edits */
+.left.ro .sections .acts,.left.ro .grip{display:none!important}fieldset.ro-set{border:0;margin:0;padding:0;min-width:0}.ro-banner{position:static;transform:none;max-width:none;margin:0;border-radius:0;text-align:center}
+.sec h3{margin:1.2rem 0 .4rem}.sec .qr{max-width:11rem}.sec .qr svg{width:100%;height:auto;background:#fff}.admin{max-width:min(70rem,96vw)}.tabs button.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent)}.center-text{text-align:center}

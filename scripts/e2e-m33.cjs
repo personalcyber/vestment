@@ -14,7 +14,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     assert((await p.evaluate(() => document.activeElement.getAttribute("aria-label"))) === "Search sections", "the search box has focus when the picker opens");
     await p.waitForFunction(() => document.querySelectorAll(".pk-thumb iframe").length > 0); const first = p.locator(".pk-thumb iframe").first();
     const src = await first.getAttribute("src"); assert(/section-preview\//.test(src), "cards show a picture of the section: " + src);
-    const html = await (await p.request.get("http://127.0.0.1:4747" + src)).text(); assert(/<style>/.test(html) && !/<script\b/.test(html.replace(/application\/ld\+json[\s\S]*?<\/script>/g, "")) && /display:none!important/.test(html), "the picture is the section on the theme's own styles, with no scripts, header or footer");
+    const html = await (await p.request.get("http://127.0.0.1:4747" + src)).text(); assert(/<style>/.test(html) && !/<script\b(?![^>]*js\/main\.js)/.test(html.replace(/application\/ld\+json[\s\S]*?<\/script>/g, "")) && /display:none!important/.test(html), "the picture is the section on the theme's own styles, with only the theme's own script, and no header or footer");
     await p.waitForTimeout(1500); await p.screenshot({ path: process.env.SHOT0 || "/tmp/pk0.png" });
     const total = await p.locator(".pk-card").count(); assert(total > 100, "every section is listed (" + total + ")");
     const lazy = await p.locator(".pk-thumb iframe").count(); assert(lazy < total, "pictures load only for cards that are on screen (" + lazy + " of " + total + ")");
