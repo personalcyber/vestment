@@ -19,6 +19,7 @@ import { mapLiveData } from "./livedata.ts";
 import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
+import { mountMfaRoutes } from "./mfaRoutes.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { appendAudit } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
@@ -86,6 +87,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
 
   const userRoutes = mountUserRoutes({ app, db, auth, access, audit, principalOf, publicBase });
+  const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Ghostbuilder" });
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
@@ -129,10 +131,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/auth/me", (c) => { const p = c.get("principal" as never) as Principal; return c.json({ userId: p.userId, username: p.username, method: p.method, actor: actor(c), ...access.describe(p) }); });
   /** Prove who you are again before a sensitive action (the recent-sign-in window restarts). */
   app.post("/api/auth/reauth", async (c) => {
-    const p = principalOf(c); const b = z.object({ password: z.string() }).parse(await c.req.json()); if (!p.sessionId) return c.json({ error: "Sign in with a session to do this" }, 400);
+    const p = principalOf(c); const b = z.object({ password: z.string(), code: z.string().max(20).optional(), recoveryCode: z.string().max(30).optional() }).parse(await c.req.json()); if (!p.sessionId) return c.json({ error: "Sign in with a session to do this" }, 400);
     if (auth.isLocked(p.username, "reauth")) return c.json({ error: "Too many attempts, try again later" }, 429);
     const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
     if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "reauth"); audit(p.username, "auth.reauth.failed"); return c.json({ error: "That is not your password" }, 403); }
+    if (mfa.hasSecondFactor(p.userId) && !mfa.checkSecondFactor(p.userId, b)) { auth.noteFailure(p.username, "reauth"); return c.json({ error: "Enter a code from your authenticator app", code: "mfa_required" }, 403); }
     auth.markAuthed(p.sessionId); audit(p.username, "auth.reauth"); return c.json({ ok: true });
   });
   app.post("/api/auth/password", async (c) => {

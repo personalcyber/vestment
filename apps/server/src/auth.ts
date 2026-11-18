@@ -101,6 +101,6 @@ export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; tru
   const requireRecentAuth = (p: Principal, maxAgeMs = 5 * 60_000) => { if (p.method === "token" || now() - p.authedAt > maxAgeMs) throw new HttpError(403, "Please confirm it is you to do this", "reauth_required"); };
   const logout = (c: Context) => { const s = getCookie(c, "gb_session"); if (s) run("DELETE FROM sessions WHERE token_hash=?", sha256(s)); deleteCookie(c, "gb_session", { path: "/" }); };
 
-  return { middleware, startLogin, issueSession, listSessions, revokeSession, revokeAll, requireRecentAuth, markAuthed, logout, reqInfo, ipHash, isLocked, noteFailure, clearFailures };
+  return { now, middleware, startLogin, issueSession, listSessions, revokeSession, revokeAll, requireRecentAuth, markAuthed, logout, reqInfo, ipHash, isLocked, noteFailure, clearFailures };
 }
 export type Auth = ReturnType<typeof createAuth>;
