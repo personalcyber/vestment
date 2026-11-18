@@ -338,7 +338,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   app.get("/api/strings", (c) => c.json(DEFAULT_STRINGS));
   app.get("/api/icons", (c) => c.json({ groups: ICON_GROUPS, icons: ICONS }, 200, { "Cache-Control": "private, max-age=86400" }));
-  app.get("/api/sections", (c) => c.json([...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, defaults: d.schema.parse({}), fields: describeFields(d.schema) }))));
+  app.get("/api/sections", (c) => c.json([...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, description: d.description ?? "", defaults: d.schema.parse({}), fields: describeFields(d.schema) }))));
   /** Which theme is live where: for each site, the most recent deploy that activated a theme. */
   const liveMap = () => {
     const latest = new Map<string, { themeId: string; at: number }>();

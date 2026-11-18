@@ -33,7 +33,7 @@ export const api = {
 };
 
 export type FieldInfo = { key: string; kind: "string" | "number" | "boolean" | "enum" | "lines" | "json"; options?: (string | number)[]; min?: number; max?: number; value: unknown; item?: { fields: FieldInfo[]; blank: Record<string, unknown>; max?: number; min?: number } };
-export type SectionMeta = { type: string; label: string; category: string; pages: string[]; global: boolean; defaults: Record<string, unknown>; fields: FieldInfo[] };
+export type SectionMeta = { type: string; label: string; category: string; description?: string; pages: string[]; global: boolean; defaults: Record<string, unknown>; fields: FieldInfo[] };
 export type Section = { id: string; type: string; settings: Record<string, any> };
 export type Design = Record<string, any>;
 export type ThemeDoc = {

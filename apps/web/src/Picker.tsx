@@ -65,8 +65,8 @@ export function SectionPicker({ themeId, page, rev, sections, groups, mine, wher
             {shown.map(([c, ms]) => (
               <section key={c}><h3 className="pk-h">{c} <span className="count">{ms.length}</span></h3>
                 <div className="pk-grid">{ms.map((m) => (
-                  <button key={m.type} className="pk-card" onClick={() => pick(m.type, undefined, m.label)} aria-label={`Add ${m.label} ${where}`} data-type={m.type}>
-                    <Thumb themeId={themeId} type={m.type} page={page} rev={rev} scale={scale} /><span className="pk-name">{m.label}</span><span className="pk-add" aria-hidden="true">+ Add</span>
+                  <button key={m.type} className="pk-card" onClick={() => pick(m.type, undefined, m.label)} aria-label={`Add ${m.label} ${where}`} aria-describedby={m.description ? `pk-d-${m.type}` : undefined} data-type={m.type}>
+                    <span className="pk-thumbwrap"><Thumb themeId={themeId} type={m.type} page={page} rev={rev} scale={scale} />{m.description && <span className="pk-desc" id={`pk-d-${m.type}`}>{m.description}</span>}</span><span className="pk-name">{m.label}</span><span className="pk-add" aria-hidden="true">+ Add</span>
                   </button>))}</div></section>))}
             {total === 0 && <p className="muted">No section matches “{q}”.</p>}
           </div>
