@@ -17,7 +17,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.fill('input[placeholder="Name"]', "Mock"); await p.fill('input[placeholder^="https://your"]', ghostUrl); await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
     await p.click("button:has-text('New theme')"); await p.click(".tpl:has-text('Blank')"); await p.fill('input[placeholder="Theme name"]', "Forms"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button.primary"); await p.waitForSelector(prev);
     const fr = p.frameLocator(prev);
-    for (const label of ["Waitlist", "Contact (form + details)"]) { await p.locator("details.add").evaluate((e) => { e.open = true; }); await p.click(`.add button:has-text("${label}")`); await p.waitForTimeout(400); }
+    for (const label of ["Waitlist", "Contact (form + details)"]) { await p.locator("details.add").evaluate((e) => { e.open = true; }); await p.dblclick(`.add button:has-text("${label}")`); await p.waitForTimeout(700); }
     // make the waitlist show its count (settings panel)
     await p.locator(".sections").nth(1).locator("> li", { hasText: "Waitlist" }).click(); await p.locator("label.check:has-text('Show Count') input").check().catch(async () => { await p.locator("label:has-text('Show Count') input").click(); }); await p.waitForTimeout(600);
     await fr.locator("form[data-waitlist]").waitFor(); assert((await fr.locator('form[data-waitlist] input[name="_hp"]').count()) === 1, "the waitlist form renders with a hidden spam trap");

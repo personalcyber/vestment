@@ -1,6 +1,7 @@
 // Custom fonts: an uploaded font file is shipped in the theme and really renders in a browser.
 const { chromium } = require("playwright"); const { execFileSync } = require("node:child_process"); const http = require("node:http"); const fs = require("node:fs"); const path = require("node:path");
-const dir = "/tmp/claude-0/gb-m12"; const ttf = "/mnt/skills/examples/canvas-design/canvas-fonts/BigShoulders-Bold.ttf";
+const dir = require("node:path").join(require("node:os").tmpdir(), "gb-m12"); // any TrueType font will do; GB_TTF overrides
+const ttf = [process.env.GB_TTF, "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf"].find((f) => f && fs.existsSync(f)) || (() => { throw new Error("no .ttf font found: set GB_TTF"); })();
 execFileSync("npx", ["tsx", "scripts/fixtures-m12.ts", dir, ttf], { stdio: "inherit" });
 const srv = http.createServer((q, r) => { const p = path.join(dir, q.url === "/" ? "page.html" : q.url.split("?")[0]); if (!fs.existsSync(p) || !fs.statSync(p).isFile()) { r.statusCode = 404; return r.end(); } r.setHeader("content-type", p.endsWith(".css") ? "text/css" : p.endsWith(".ttf") ? "font/ttf" : "text/html"); r.end(fs.readFileSync(p)); });
 (async () => {

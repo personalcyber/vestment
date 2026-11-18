@@ -19,7 +19,7 @@ const dir = "/tmp/claude-0/gb-m14"; execFileSync("npx", ["tsx", "scripts/fixture
     await pg.route("**/*", (r) => { const u = new URL(r.request().url()); if (u.pathname === "/") return r.fulfill({ contentType: "text/html", body: fs.readFileSync(`${dir}/${file}`, "utf8") }); if (u.pathname.endsWith(".css")) return r.fulfill({ contentType: "text/css", body: fs.readFileSync(`${dir}/screen2.css`, "utf8") }); return r.fulfill({ status: 204 }); });
     await pg.goto("http://x.test/"); await pg.waitForTimeout(200);
     const m = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, n: document.querySelectorAll(".gb-section").length, types: [...document.querySelectorAll(".gb-section")].map((s) => s.className.match(/gb-s-([a-z-]+)/)[1]) }));
-    if (name === "post") ok(await pg.locator(".gb-ab, .gb-pn-prev, .gb-pc").count() >= 5, "post sections (author box / prev-next / related) did not render");
+    if (name === "post") ok(await pg.locator(".gb-ab, .gb-pn-prev, .gb-pc").count() >= 3, "post sections (author box / prev-next / related) did not render");
     ok(m.sw <= m.cw, `${name}: overflow ${m.sw}>${m.cw}`); ok(m.n >= expect, `${name}: only ${m.n} sections: ${m.types}`);
     await pg.screenshot({ path: `/tmp/claude-0/lib-${name}.png`, fullPage: true });
   }

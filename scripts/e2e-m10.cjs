@@ -96,7 +96,7 @@ const COLORS = [[220, 60, 50], [50, 160, 90], [60, 100, 220], [230, 170, 40], [1
     await p.screenshot({ path: "images-library.png" }); await p.click(".modal button[aria-label='Close']");
 
     // gallery with a lightbox, filled from the library
-    await p.locator("details.add").evaluate((e) => { e.open = true; }); await p.click('.add button:has-text("Image gallery")'); await p.waitForTimeout(500);
+    await p.locator("details.add").evaluate((e) => { e.open = true; }); await p.dblclick('.add button:has-text("Image gallery")'); await p.waitForTimeout(800); await p.click(".panel [role=tab]:has-text('Content')").catch(() => {});
     await p.locator(".arr button:has-text('+ Add item')").click(); await p.locator(".arr-item summary").last().click(); await p.locator(".arr-item .imginput button:has-text('Choose…')").last().click();
     await p.waitForSelector(`${modal} .itile`); await p.locator(`${modal} .itile button:has-text('Use')`).first().click();
     await p.locator(".arr button:has-text('+ Add item')").click(); await p.locator(".arr-item summary").last().click(); await p.locator(".arr-item .imginput button:has-text('Choose…')").last().click();
