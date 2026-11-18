@@ -21,7 +21,12 @@ export const EVENT_OPTS = {
   eventCount: z.number().int().min(1).max(12).default(4).describe("The most upcoming events to show. Past events are hidden automatically."),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one)."),
 };
-const PICKS = z.array(z.object({ kind: z.string().max(30).default("Book"), title: z.string(), by: z.string().max(80).default(""), note: z.string().max(200).default(""), url: z.string().default("") })).max(10);
+const PICKS = z.array(z.object({ kind: z.string().max(30).default("Book"), title: z.string(), by: z.string().max(80).default(""), note: z.string().max(200).default(""), url: z.string().default("") })).max(40);
+const PICK_OPTS = {
+  picksSource: z.enum(["ghost", "both", "manual"]).default("ghost").describe("Where the list comes from. ghost: your Ghost site's recommendations (Ghost Admin → Settings → Growth → Recommendations), or the list below when the theme is not linked to a site or the site has none. both: the list below, then the Ghost recommendations. manual: only the list below."),
+  pickCount: z.number().int().min(1).max(12).default(5).describe("The most items to show."),
+  recLabel: z.string().max(30).default("Recommended").describe("The small label above each Ghost recommendation."),
+};
 export const DEF_EVENTS = [{ date: "2026-12-05", time: "10:00", title: "Winter market", place: "Town square", url: "" }, { date: "2026-12-12", time: "18:30", title: "Open mic night", place: "The Reading Room", url: "" }, { date: "2026-12-19", time: "14:00", title: "Community potluck", place: "Library hall", url: "" }];
 const DEF_PICKS = [{ kind: "Book", title: "The Long Way Home", by: "A. Writer", note: "Slow, kind and quietly funny.", url: "" }, { kind: "Podcast", title: "Small Hours", by: "Night Shift Radio", note: "Best on a late walk.", url: "" }, { kind: "Tool", title: "A good notebook", by: "", note: "We have bought three this year.", url: "" }];
 
@@ -71,7 +76,7 @@ export const feedEventsAside: SectionDef<typeof EvSchema> = {
 // ---- 2. Posts (one big, the rest compact) + recommendations ----
 const PkSchema = Common.extend({
   ...SecHead, title: z.string().default("Fresh reads"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
-  picksTitle: z.string().max(60).default("We recommend"), picks: PICKS.default(DEF_PICKS), suggestLabel: z.string().max(60).default("Suggest something"), suggestUrl: z.string().default(""),
+  picksTitle: z.string().max(60).default("We recommend"), picks: PICKS.default(DEF_PICKS), ...PICK_OPTS, suggestLabel: z.string().max(60).default("Suggest something"), suggestUrl: z.string().default(""),
 });
 export const feedPicksAside: SectionDef<typeof PkSchema> = {
   type: "feed-picks-aside", label: "Posts + recommendations sidebar", category: "Blog", pages: ["*"], schema: PkSchema,
@@ -79,7 +84,7 @@ export const feedPicksAside: SectionDef<typeof PkSchema> = {
     const lead = `{{#if @first}}<article class="gb-pk-lead">{{#if feature_image}}<a class="gb-pk-img" href="{{url}}" tabindex="-1" aria-hidden="true"><img ${responsiveSrc("feature_image", "(min-width:860px) 40rem, 100vw", "l")} ${alt} width="1000" height="560" loading="lazy"></a>{{/if}}{{#primary_tag}}<span class="gb-pk-tag">{{name}}</span>{{/primary_tag}}<h3 class="gb-pk-lt"><a href="{{url}}">{{title}}</a></h3>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-pk-ex">{{excerpt words="34"}}</p>{{/if}}` : ""}${meta(s, ctx)}</article>{{/if}}`;
     const rest = `{{#if @first}}{{else}}<li class="gb-pk-item"><a class="gb-pk-it" href="{{url}}">{{title}}</a>${meta(s, ctx)}</li>{{/if}}`;
     const feed = get(s.limit, s, `{{#foreach posts}}${lead}{{/foreach}}<ul class="gb-pk-list">{{#foreach posts}}${rest}{{/foreach}}</ul>`);
-    const aside = `<div class="gb-pk-card">${widgetTitle("pk", s.picksTitle, ctx)}${s.picks.length ? picksHtml("pk", s.picks) : ""}${s.suggestLabel && s.suggestUrl ? `<a class="gb-pk-more" href="${url(s.suggestUrl)}">${esc(s.suggestLabel)}</a>` : ""}</div>`;
+    const aside = `<div class="gb-pk-card">${widgetTitle("pk", s.picksTitle, ctx)}${s.picks.length ? picksHtml("pk", s.picks.slice(0, s.pickCount)) : ""}${s.suggestLabel && s.suggestUrl ? `<a class="gb-pk-more" href="${url(s.suggestUrl)}">${esc(s.suggestLabel)}</a>` : ""}</div>`;
     return wrap("feed-picks-aside", s, ctx, frame("pk", s, ctx, feed, aside), id);
   },
   css: `${frameCss("pk")}${widgetCss("pk")}${picksCss("pk")}
@@ -140,7 +145,7 @@ export const feedNoticeboardAside: SectionDef<typeof NbSchema> = {
 // ---- 5. Posts as cards + a sidebar with tabs (events / reading / join), no script needed ----
 const TbSchema = Common.extend({
   ...SecHead, title: z.string().default("Read, then join in"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
-  tabEvents: z.string().max(24).default("Events"), events: EVENTS.default(DEF_EVENTS), ...EVENT_OPTS, tabPicks: z.string().max(24).default("Reading list"), picks: PICKS.default(DEF_PICKS),
+  tabEvents: z.string().max(24).default("Events"), events: EVENTS.default(DEF_EVENTS), ...EVENT_OPTS, tabPicks: z.string().max(24).default("Reading list"), picks: PICKS.default(DEF_PICKS), ...PICK_OPTS,
   tabJoin: z.string().max(24).default("Join"), ctaTitle: z.string().max(80).default("Get involved"), ctaText: z.string().max(240).default("Tell us you are in and we will do the rest."), ctaLabel: z.string().max(40).default("Count me in"), ctaUrl: z.string().default("#/portal/signup"),
 });
 export const feedTabsAside: SectionDef<typeof TbSchema> = {
@@ -148,7 +153,7 @@ export const feedTabsAside: SectionDef<typeof TbSchema> = {
   render(s, ctx, id) {
     const card = `<li class="gb-ftb-card"><a class="gb-ftb-img" href="{{url}}" tabindex="-1" aria-hidden="true">{{#if feature_image}}<img ${responsiveSrc("feature_image", "(min-width:860px) 16rem, 90vw", "m")} ${alt} width="600" height="375" loading="lazy">{{/if}}</a><div class="gb-ftb-body">{{#primary_tag}}<span class="gb-ftb-tag">{{name}}</span>{{/primary_tag}}<h3 class="gb-ftb-t"><a href="{{url}}">{{title}}</a></h3>${s.showExcerpt ? `{{#if excerpt}}<p class="gb-ftb-ex">{{excerpt words="18"}}</p>{{/if}}` : ""}${meta(s, ctx)}</div></li>`;
     const feed = get(s.limit, s, `<ul class="gb-ftb-grid">{{#foreach posts}}${card}{{/foreach}}</ul>`);
-    const n = `gb-ftb-${String(id ?? "x").replace(/[^\w-]/g, "")}`; const tabs = ([[s.tabEvents, s.events.length ? eventsHtml("ftb", s.events, s.eventCount) : ""], [s.tabPicks, s.picks.length ? picksHtml("ftb", s.picks) : ""], [s.tabJoin, ctaHtml("ftb", { title: s.ctaTitle, text: s.ctaText, label: s.ctaLabel, url: s.ctaUrl })]] as [string, string][]).filter((t) => t[0]);
+    const n = `gb-ftb-${String(id ?? "x").replace(/[^\w-]/g, "")}`; const tabs = ([[s.tabEvents, s.events.length ? eventsHtml("ftb", s.events, s.eventCount) : ""], [s.tabPicks, s.picks.length ? picksHtml("ftb", s.picks.slice(0, s.pickCount)) : ""], [s.tabJoin, ctaHtml("ftb", { title: s.ctaTitle, text: s.ctaText, label: s.ctaLabel, url: s.ctaUrl })]] as [string, string][]).filter((t) => t[0]);
     const aside = `<div class="gb-ftb-tabs">${tabs.map((_, i) => `<input class="gb-ftb-r gb-ftb-r${i + 1}" type="radio" name="${n}" id="${n}-${i + 1}"${i === 0 ? " checked" : ""}>`).join("")}<div class="gb-ftb-bar">${tabs.map((t, i) => `<label for="${n}-${i + 1}">${esc(t[0])}</label>`).join("")}</div>${tabs.map((t, i) => `<div class="gb-ftb-p gb-ftb-p${i + 1}">${t[1]}</div>`).join("")}</div>`;
     return wrap("feed-tabs-aside", s, ctx, frame("ftb", s, ctx, feed, aside), id);
   },

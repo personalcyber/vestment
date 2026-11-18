@@ -143,6 +143,11 @@ export const ghost = {
   },
   updateEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", entity: { id: string; updated_at?: string }, patch: Record<string, string>) =>
     call(c, `/${kind}/${entity.id}/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [{ ...patch, ...(entity.updated_at ? { updated_at: entity.updated_at } : {}) }] }) }),
+  /** The site's recommendations (Ghost Admin → Settings → Growth → Recommendations). Needs a Ghost that has the feature (5.x and newer). */
+  async recommendations(c: GhostConn): Promise<{ title: string; url: string; excerpt: string; image: string }[]> {
+    const r = await call(c, "/recommendations/?limit=all&order=" + encodeURIComponent("created_at desc"));
+    return (r?.recommendations ?? []).map((x: any) => ({ title: String(x.title ?? ""), url: String(x.url ?? ""), excerpt: String(x.excerpt ?? x.description ?? ""), image: String(x.featured_image ?? x.favicon ?? "") }));
+  },
   /** Every post, page or tag with its body, tags and status, for copying between sites. */
   async listAll(c: GhostConn, kind: "posts" | "pages" | "tags"): Promise<any[]> {
     const q = kind === "tags" ? "" : "&include=tags&formats=html,lexical"; const out: any[] = [];

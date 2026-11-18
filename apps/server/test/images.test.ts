@@ -313,3 +313,26 @@ describe("copying content between connected sites", () => {
   });
 });
 
+describe("reading lists from Ghost recommendations", () => {
+  it("fills the list from the linked site's recommendations, and falls back to what was typed when Ghost cannot give them", async () => {
+    let fail = false; let srv: Server; await new Promise<void>((r) => { srv = createServer((req, res) => { const u = req.url ?? ""; res.setHeader("content-type", "application/json");
+      if (u.startsWith("/ghost/api/admin/recommendations/")) { if (fail) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "Resource not found" }] })); } return res.end(JSON.stringify({ recommendations: [{ title: "Neighbour Gazette", url: "https://gazette.example/", excerpt: "Local news we trust.", featured_image: null }] })); }
+      if (u.startsWith("/ghost/api/admin/site/")) return res.end(JSON.stringify({ site: { title: "S", url: "http://x" } }));
+      res.statusCode = 404; res.end("{}"); }).listen(0, "127.0.0.1", r); });
+    try {
+      const base = `http://127.0.0.1:${(srv! as any).address().port}`; const { api } = await boot();
+      const site = await (await api("POST", "/api/sites", { name: "R", ghostUrl: base, adminKey: "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32) })).json(); const t = await (await api("POST", "/api/themes", { name: "T", siteId: site.id, template: "blank" })).json();
+      await api("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addSection", page: "home", type: "feed-picks-aside", settings: { picks: [{ kind: "Book", title: "Typed pick", by: "", note: "", url: "" }] } }] });
+      const html = async () => (await api("GET", `/api/themes/${t.id}/preview/home`)).text();
+      let h = await html(); expect(h).toContain("Neighbour Gazette"); expect(h).toContain("gazette.example"); expect(h).not.toContain("Typed pick");
+      await api("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true }); // a deploy refreshes the copy; make Ghost fail afterwards
+      fail = true; await api("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true }); h = await html(); expect(h).toContain("Neighbour Gazette"); // the last good copy is kept
+    } finally { srv!.close(); }
+  });
+  it("shows the typed list when the theme is not linked to a site", async () => {
+    const { api } = await boot(); const t = await (await api("POST", "/api/themes", { name: "T", template: "blank" })).json();
+    await api("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addSection", page: "home", type: "feed-picks-aside", settings: { picks: [{ kind: "Book", title: "Typed pick", by: "", note: "", url: "" }] } }] });
+    expect(await (await api("GET", `/api/themes/${t.id}/preview/home`)).text()).toContain("Typed pick");
+  });
+});
+
