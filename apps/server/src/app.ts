@@ -672,10 +672,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const cmds: any[] = [...(((t.pages as Record<string, Section[]>)[page] ?? []).map((x) => ({ op: "removeSection", page, id: x.id })))];
     try { for (const cm of cmds) t = applyCommand(t, cm); t = applyCommand(t, { op: "addSection", page, type, settings: {} } as any); } catch (e) { return fail(422, (e as Error).message); }
     const files = buildTheme(t, { assets: readAsset, preview: true }).files;
-    const html = renderPage(t, page, { files, assetBase: `/api/themes/${c.req.param("id")}/preview-assets/` })
-      .replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, "")
-      .replace("</head>", "<style>.gb-header,.gb-footer,.gb-announce,.gb-consent,.gb-progress{display:none!important}html,body{margin:0;overflow:hidden}.gb-reveal-up,.gb-reveal-fade,.gb-reveal-zoom{opacity:1!important;transform:none!important}.gb-main{margin:0}</style></head>");
-    return c.html(html, 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:", "Cache-Control": "private, max-age=120" });
+    const assetBase = `/api/themes/${c.req.param("id")}/preview-assets/`;
+    // The temporary theme (this one section on a blank page) has its own CSS, which the theme's stored build does not contain: inline it so the section is drawn with its own styles.
+    const css = String(files.get("assets/css/screen.css") ?? "").replace(/url\((['"]?)\.\.\/fonts\//g, (_m, q) => `url(${q}${assetBase}fonts/`);
+    const html = renderPage(t, page, { files, assetBase })
+      .replace(/<link\b[^>]*rel="stylesheet"[^>]*screen\.css[^>]*>/, () => `<style>${css}</style>`)
+      .replace(/<script\b(?![^>]*(?:application\/ld\+json|js\/main\.js))[^>]*>[\s\S]*?<\/script>/gi, "") // only the theme's own script stays, so tabs, carousels and counters look as they do on a page
+      .replace("</head>", "<style>.gb-header,.gb-footer,.gb-announce,.gb-consent,.gb-progress{display:none!important}.gb-sc,.gb-sc[hidden]{position:static!important;display:flex!important}html,body{margin:0;overflow:hidden}.gb-reveal-up,.gb-reveal-fade,.gb-reveal-zoom{opacity:1!important;transform:none!important}.gb-main{margin:0}</style></head>");
+    return c.html(html, 200, { "Content-Security-Policy": "default-src 'none'; script-src 'self'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:", "Cache-Control": "private, max-age=120" });
   });
   app.get("/api/themes/:id/preview-assets/*", (c) => {
     const { doc } = loadTheme(c.req.param("id"));

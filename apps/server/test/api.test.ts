@@ -167,12 +167,24 @@ describe("section pictures for the Add section picker", () => {
     const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
     const t = await (await req("POST", "/api/themes", { name: "Pics" })).json();
     const r = await req("GET", `/api/themes/${t.id}/section-preview/faq?page=home`); expect(r.status).toBe(200);
-    const html = await r.text(); expect(html).toContain("gb-s-faq"); expect(html).toContain("display:none!important"); expect(html).not.toMatch(/<script\b(?![^>]*ld\+json)/);
+    const html = await r.text(); expect(html).toContain("gb-s-faq"); expect(html).toContain("display:none!important"); expect(html).not.toMatch(/<script\b(?![^>]*(?:ld\+json|js\/main\.js))/);
     expect(html).not.toContain("gb-s-hero"); expect(html).not.toContain("gb-s-cta"); // the page's own sections are not in the picture
     expect(r.headers.get("content-security-policy")).toContain("default-src 'none'");
     for (const [type, status] of [["nope", 404], ["header", 404], ["footer", 404]] as const) expect((await req("GET", `/api/themes/${t.id}/section-preview/${type}`)).status, type).toBe(status);
     expect(await (await req("GET", `/api/themes/${t.id}/section-preview/post-header?page=home`)).text()).toContain("gb-s-post-header"); // a post-only section is drawn on a post page whatever page was asked for
     expect((await req("GET", `/api/themes/nope/section-preview/faq`)).status).toBe(404);
+  });
+});
+
+describe("section browser previews", () => {
+  it("draw a section with its own styles and scripts, not the theme's stored CSS", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "Prev" })).json();
+    const r = await req("GET", `/api/themes/${t.id}/section-preview/stats?page=home`); const html = await r.text();
+    expect(r.status).toBe(200); expect(html).toMatch(/<style>[^<]*\.gb-stat/); // the stats section's CSS is inlined (the starter theme has no stats section to supply it)
+    expect(html).not.toMatch(/<link[^>]*screen\.css/); expect(html).toContain("js/main.js"); // only the theme's own script stays
+    expect(r.headers.get("content-security-policy")).toMatch(/script-src 'self'/);
+    expect((await req("GET", `/api/themes/${t.id}/section-preview/nope`)).status).toBe(404);
   });
 });
 
