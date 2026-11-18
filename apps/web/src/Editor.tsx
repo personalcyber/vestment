@@ -240,17 +240,19 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         }}><option value="sample">Sample data</option><option value="site">Live site data</option></select>}
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
-        <button onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>✨ Assistant</button>
-        <button onClick={() => setImgOpen(true)}>Images</button>
-        <button onClick={() => setFormsOpen(true)}>Forms</button>
-        <button onClick={() => setStrOpen(true)}>Words</button>
-        <button onClick={() => setSiteOpen(true)}>Menu &amp; redirects</button>
-        {view.siteId && <button onClick={() => setGsOpen(true)}>Ghost settings</button>}
-        <button onClick={openVersions}>History</button>
-        <button onClick={() => setHelp(true)} title="Keyboard shortcuts (?)">?</button>
-        <button onClick={validate}>Validate</button>
-        <button onClick={() => setPhoneOpen(true)} title="Check every page at phone size">📱 Phone check</button>
-        <a className="btn" href={`/api/themes/${themeId}/export.zip`} download>Download ZIP</a>
+        <button className="tool" title="Assistant" onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>{T(LI.spark, "✨ Assistant")}</button>
+        <i className="vr" aria-hidden="true" />
+        <button className="tool" title="Images" onClick={() => setImgOpen(true)}>{T(LI.media, "Images")}</button>
+        <button className="tool" title="Forms" onClick={() => setFormsOpen(true)}>{T(LI.form, "Forms")}</button>
+        <button className="tool" title="Words" onClick={() => setStrOpen(true)}>{T(LI.words, "Words")}</button>
+        <button className="tool" title="Menu & redirects" onClick={() => setSiteOpen(true)}>{T(LI.menu, "Menu & redirects")}</button>
+        {view.siteId && <button className="tool" title="Ghost settings" onClick={() => setGsOpen(true)}>{T(LI.gear, "Ghost settings")}</button>}
+        <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>
+        <button className="tool" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{LI.help}</button>
+        <i className="vr" aria-hidden="true" />
+        <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
+        <button className="tool" onClick={() => setPhoneOpen(true)} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
+        <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
         <button className="primary" onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</button>
       </header>
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
@@ -467,13 +469,19 @@ const LI = {
   section: svg16(<><rect x="2.5" y="3.5" width="11" height="9" rx="1.5" /><path d="M5 7h6M5 9.5h4" /></>), media: svg16(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><circle cx="6" cy="6.5" r="1" /><path d="m3 12 3.5-3 2.5 2 2-1.5 2.5 2.5" /></>),
   grid: svg16(<><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></>),
   price: svg16(<path d="M8 2.5v11M10.5 5H7a1.8 1.8 0 0 0 0 3.5h2A1.8 1.8 0 0 1 9 12H5.5" />), event: svg16(<><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 7h11M5.5 2v3M10.5 2v3" /></>),
+  spark: svg16(<path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4zM12.5 11.5l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z" />),
+  form: svg16(<><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M5 6h6M5 8.5h6" /><rect x="5" y="10.3" width="3.5" height="1.6" rx=".6" /></>), words: svg16(<path d="M2 12.5 5.5 3.5l3.5 9M3.3 9.5h4.4M10 8.5c.5-.7 1.3-1 2.2-1 1.2 0 1.8.7 1.8 1.7v3.3M14 10.8c-2.3 0-3.5.5-3.5 1.4 0 .8.7 1.2 1.6 1.2 1.2 0 1.9-.8 1.9-2.6" />),
+  menu: svg16(<><path d="M2.5 4h11M2.5 8h7M2.5 12h11" /><path d="m11 6.5 2.5 1.5L11 9.5z" /></>), gear: svg16(<><circle cx="8" cy="8" r="2" /><path d="M8 1.8v1.9M8 12.3v1.9M1.8 8h1.9M12.3 8h1.9M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3" /></>),
+  clock: svg16(<><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2 1.3" /></>), check: svg16(<><circle cx="8" cy="8" r="5.5" /><path d="m5.5 8.2 1.8 1.8 3.4-3.6" /></>),
+  phone: svg16(<><rect x="4.5" y="1.8" width="7" height="12.4" rx="1.6" /><path d="M7 12h2" /></>), dl: svg16(<path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13h10" />), help: svg16(<><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.3a1.7 1.7 0 1 1 2.5 1.5c-.6.4-.9.8-.9 1.4M8 11.2h.01" /></>),
   up: svg16(<path d="M8 13V3M4 7l4-4 4 4" />), down: svg16(<path d="M8 3v10M4 9l4 4 4-4" />), dup: svg16(<><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></>),
   del: svg16(<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />), plus: svg16(<path d="M8 3v10M3 8h10" />),
   palette: svg16(<path d="M8 2.5a5.5 5.5 0 1 0 0 11c1 0 1.2-.8.7-1.5-.5-.8 0-1.8 1-1.8h1.8A2.5 2.5 0 0 0 14 7.7 5.5 5.5 0 0 0 8 2.5z" />),
 };
+const T = (icon: React.ReactNode, label: string) => <>{icon}<span className="lbl">{label}</span></>;
 const CAT_ICON: Record<string, React.ReactNode> = { Media: LI.media, Features: LI.grid, Blog: LI.posts, Post: LI.post, Pricing: LI.price, Commerce: LI.price, Events: LI.event, Portfolio: LI.media };
 const PAGE_ICON: Record<string, React.ReactNode> = { home: LI.home, posts: LI.posts, post: LI.post, page: LI.page, tag: LI.tag, author: LI.author, error: LI.error };
-const LABELS: Record<string, string> = { valign: "Vertical align", colAlign: "Column align", minHeight: "Min height", phoneText: "Phone text size", hideOn: "Hide on" };
+const LABELS: Record<string, string> = { bg: "Background", valign: "Vertical align", colAlign: "Column align", minHeight: "Min height", phoneText: "Phone text size", hideOn: "Hide on" };
 const SIZE_TXT: Record<string, string> = { small: "S", normal: "M", medium: "M", large: "L", full: "F", auto: "A", xl: "XL", compact: "S", relaxed: "L", roomy: "L" };
 /** A picture for one option of a setting, where there is a common one (alignment, picture position, width…). */
 function optGlyph(key: string, opt: string | number): React.ReactNode | undefined {
@@ -527,7 +535,8 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
   const bg = String((section.type === "footer" ? section.settings.bg : section.settings.background) ?? "none");
   const colShown = (k: string) => { const m = /^(left|right)(Eyebrow|Title|Text|Items|Cite|ButtonLabel|ButtonUrl|Image|ImageAlt|Boxed)$/.exec(k); if (!m || section.type !== "two-columns") return true; const kind = String(section.settings[m[1] + "Kind"] ?? ""); const x = m[2]; return kind === "image" ? x === "Image" || x === "ImageAlt" || x === "Boxed" : kind === "quote" ? x === "Text" || x === "Cite" || x === "Boxed" : kind === "list" ? x !== "Image" && x !== "ImageAlt" && x !== "Cite" : x !== "Image" && x !== "ImageAlt" && x !== "Items" && x !== "Cite"; };
   const bgShown = (k: string) => !colShown(k) ? false : k === "bgColor" ? bg === "color" : k === "bgFrom" || k === "bgTo" || k === "bgAngle" ? bg === "gradient-custom" : k === "bgImage" ? bg === "image" : k === "bgVideo" ? bg === "video" : k === "bgPoster" ? bg === "video" : k === "bgOverlay" || k === "bgPosition" ? bg === "image" || bg === "video" : true; const layoutKeys = new Set(["align", "layout", "imageSide", "cardImage", "columns", "imageShape", "coverHeight", "frame", "colAlign", "ratio", "gap", "reverseOnPhone", "divider", "width", "contentWidth", "height", "paddingTop", "paddingBottom", "phoneColumns", "titleLevel", "eyebrowLevel", "minHeight", "valign", "phonePaddingTop", "phonePaddingBottom", "phoneText"]);
-  for (const f of meta.fields.filter((x) => bgShown(x.key))) (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
+  const HEADER_TAB: Record<string, string> = { logoHeight: "Style", bg: "Style", border: "Style", shape: "Style", lightText: "Style", menuStyle: "Style", menuSize: "Style", menuUppercase: "Style", layout: "Layout", height: "Layout", contentWidth: "Layout", menuAlign: "Layout", sticky: "Layout", overlay: "Layout" };
+  for (const f of meta.fields.filter((x) => bgShown(x.key))) if (section.type === "header") groups[HEADER_TAB[f.key] ?? "Content"].push(f); else (f.key === "anchor" || f.key === "hideOn" ? groups.Advanced : f.key === "reveal" ? groups.Motion : layoutKeys.has(f.key) ? groups.Layout : styleKeys.has(f.key) ? groups.Style : groups.Content).push(f);
   return (
     <div className="panel">
       <h2>{meta.label}</h2><span className="crumb muted small">{crumb}</span>

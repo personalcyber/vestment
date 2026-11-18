@@ -191,6 +191,7 @@ describe("live Ghost data in the preview", () => {
     expect(post).toContain("<p>Hello</p>"); expect(post).not.toMatch(/<script>alert|onerror|javascript:alert/);
     const sample = await (await req("GET", `/api/themes/${t.id}/preview/home`)).text();
     expect(sample).toContain("Welcome to the new site");
+    expect((await req("GET", `/api/themes/${t.id}/preview/home`)).headers.get("content-security-policy")).toMatch(/img-src[^;]*\bhttp:/); // a plain-http Ghost (dev, LAN) still shows its images
     expect(sample).toContain("https://cdn.example/real-logo.png"); // sample mode still wears the linked site's logo
     // unreachable site -> falls back to samples instead of failing the preview
     const dead = await (await req("POST", "/api/sites", { name: "Dead", ghostUrl: "http://127.0.0.1:1", adminKey: ADMIN_KEY })).json();
