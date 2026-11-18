@@ -10,6 +10,10 @@ const NAMES = {
   Events: ["calendar", "calendar-plus", "clock", "ticket", "qr-code"],
   Shop: ["shopping-cart", "shopping-bag", "credit-card", "coffee"],
   Content: ["book-open", "file-text", "file-down", "headphones", "mic", "video", "camera", "image", "music", "info", "circle-help", "lock"],
+  Business: ["briefcase", "trending-up", "chart-column", "target", "layers", "package", "truck", "tag", "percent", "award", "trophy", "crown", "badge-check", "graduation-cap", "newspaper", "book-marked"],
+  Tools: ["wrench", "hammer", "settings", "code", "terminal", "puzzle", "paintbrush", "pen-line", "palette", "scissors", "database", "monitor", "laptop", "wifi", "key", "timer"],
+  Nature: ["leaf", "sun", "moon", "cloud", "tree-pine", "flame", "droplet"],
+  Notices: ["lightbulb", "triangle-alert", "octagon-alert", "shield", "shield-check", "eye", "smile", "quote"],
   Brands: ["github", "gitlab", "youtube", "instagram", "facebook", "linkedin", "twitter", "twitch", "slack", "figma", "dribbble", "chrome", "apple", "codepen", "trello"],
 };
 const groups = {}; const icons = {};

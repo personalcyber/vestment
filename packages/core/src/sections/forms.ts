@@ -35,17 +35,19 @@ export function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: str
   return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}<button class="gb-btn${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).cls}" type="submit">${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).inner}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
 }
 
+const FMS_CSS = `.gb-fms-card{padding:1.75rem;border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*1.5);background:var(--gb-surface);box-shadow:var(--gb-shadow)}.gb-fms-plain{--gb-fms:plain}`;
 const FormSchema = Common.extend({
   formId: z.string().default(""), title: z.string().default("Get in touch"), titleLevel: lvl.default(2), text: z.string().default("Send us a message and we'll reply within a couple of days."),
   fields: z.array(Field).min(1).max(20).default([{ label: "Name", type: "text", required: true, placeholder: "", options: [] }, { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] }, { label: "Message", type: "textarea", required: true, placeholder: "", options: [] }]),
   submitLabel: z.string().default("Send message"), submitIcon: IconField, submitIconPos: IconPosField, successMessage: z.string().default("Thanks! Your message has been sent."), redirectUrl: z.string().default(""),
+  style: z.enum(["plain", "card"]).default("plain").describe("plain: the form on the page. card: the form inside a card."), align: z.enum(["start", "center"]).default("start").describe("Where the title and text sit."),
 });
 export const form: SectionDef<typeof FormSchema> = {
   type: "form", label: "Form", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: FormSchema,
   render(s, ctx, id) {
-    return wrap("form", s, ctx, `<div class="gb-formwrap"><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${formMarkup(ctx, s, s.fields)}</div>`, id);
+    return wrap("form", s, ctx, `<div class="gb-formwrap gb-fms-${s.style} gb-align-${s.align}"><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${formMarkup(ctx, s, s.fields)}</div>`, id);
   },
-  css: `.gb-formwrap{max-width:36rem;margin-inline:auto}.gb-formwrap .gb-lead{margin-inline:0}`,
+  css: `.gb-formwrap{max-width:36rem;margin-inline:auto}.gb-formwrap .gb-lead{margin-inline:0}.gb-formwrap.gb-align-center .gb-lead{margin-inline:auto}${FMS_CSS}`,
 };
 
 const ContactSchema = FormSchema.extend({
@@ -56,9 +58,9 @@ export const contact: SectionDef<typeof ContactSchema> = {
   type: "contact", label: "Contact (form + details)", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: ContactSchema,
   render(s, ctx, id) {
     const dl = s.details.map((d) => `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join("");
-    return wrap("contact", s, ctx, `<div class="gb-contact"><div><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<dl class="gb-details">${dl}</dl></div>${formMarkup(ctx, s, s.fields)}</div>`, id);
+    return wrap("contact", s, ctx, `<div class="gb-contact gb-fms-${s.style}"><div><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<dl class="gb-details">${dl}</dl></div>${formMarkup(ctx, s, s.fields)}</div>`, id);
   },
-  css: `.gb-contact{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:start}.gb-contact .gb-lead{margin-inline:0}.gb-details{margin:1.5rem 0 0}.gb-details dt{font-weight:600}.gb-details dd{margin:0 0 .75rem;color:var(--gb-muted)}@media(max-width:720px){.gb-contact{grid-template-columns:1fr;gap:1.5rem}}`,
+  css: `${FMS_CSS}.gb-contact{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:start}.gb-contact .gb-lead{margin-inline:0}.gb-details{margin:1.5rem 0 0}.gb-details dt{font-weight:600}.gb-details dd{margin:0 0 .75rem;color:var(--gb-muted)}@media(max-width:720px){.gb-contact{grid-template-columns:1fr;gap:1.5rem}}`,
 };
 
 const WaitlistSchema = Common.extend({

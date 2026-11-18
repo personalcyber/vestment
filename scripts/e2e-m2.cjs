@@ -40,7 +40,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const groups = await p.locator(".panel [role=tab]").allInnerTexts();
   assert(JSON.stringify(groups.slice(0, 5)) === JSON.stringify(["Content", "Style", "Layout", "Motion", "Advanced"]), "settings groups are ordered Content → Style → Layout → Motion → Advanced");
   await p.click(".panel [role=tab]:has-text('Advanced')");
-  await p.click(".panel [role=radio][aria-label='Hide On: phone']"); await p.waitForTimeout(600);
+  await p.click(".panel [role=radio][aria-label='Hide on: phone']"); await p.waitForTimeout(600);
   assert(await fr.locator(".gb-s-features").first().isVisible(), "hide-on-phone leaves the section visible on desktop");
   await p.selectOption(".bar select:has(option[value=phone])", "phone"); await p.waitForTimeout(600);
   assert(!(await fr.locator(".gb-s-features").first().isVisible()), "hide-on-phone hides the section in the phone preview");

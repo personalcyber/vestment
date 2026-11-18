@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
-import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
+import { wrap, F, button, iconSvg, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { faqLd } from "./kit.ts";
+import { faqLd, SecHead, head } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const Align = z.enum(["left", "center"]).default("center");
@@ -49,25 +49,32 @@ export const hero: SectionDef<typeof HeroSchema> = {
 };
 
 const FeaturesSchema = Common.extend({
+  ...SecHead,
   title: z.string().default("Everything you need"), titleLevel: lvl.default(2), align: Align,
   columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
   phoneColumns: z.union([z.literal(1), z.literal(2)]).default(1),
-  items: z.array(z.object({ icon: z.string().max(4).default("★"), title: z.string(), text: z.string().default("") })).max(12)
-    .default([{ icon: "⚡", title: "Fast", text: "Static, cached, and lean." }, { icon: "🔒", title: "Private", text: "You own your data." }, { icon: "✉", title: "Newsletter", text: "Email built in." }]),
+  layout: z.enum(["cards", "plain", "row"]).default("cards").describe("cards: each feature in a card. plain: no card. row: the icon beside the text."),
+  iconStyle: z.enum(["plain", "circle", "square"]).default("circle").describe("The shape behind each icon."),
+  items: z.array(z.object({ markIcon: IconField, icon: z.string().max(4).default("").describe("A letter or emoji, used only when no icon is picked."), title: z.string(), text: z.string().default("") })).max(12)
+    .default([{ markIcon: "zap", icon: "", title: "Fast", text: "Static, cached, and lean." }, { markIcon: "lock", icon: "", title: "Private", text: "You own your data." }, { markIcon: "mail", icon: "", title: "Newsletter", text: "Email built in." }]),
 });
 export const features: SectionDef<typeof FeaturesSchema> = {
   type: "features", label: "Feature grid", category: "Features", pages: ["*"], schema: FeaturesSchema,
   render(s, ctx, id) {
-    const items = s.items.map((i) => `<li class="gb-card"><span class="gb-icon" aria-hidden="true">${esc(i.icon)}</span><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></li>`).join("");
-    return wrap("features", s, ctx, `<h${s.titleLevel} class="gb-title gb-align-${s.align}"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><ul class="gb-grid gb-cols-${s.columns} gb-pcols-${s.phoneColumns}">${items}</ul>`, id);
+    const mark = (i: (typeof s.items)[number]) => { const g = i.markIcon ? iconSvg(i.markIcon) : i.icon ? esc(i.icon) : ""; return g ? `<span class="gb-icon gb-fis-${s.iconStyle}" aria-hidden="true">${g}</span>` : ""; };
+    const items = s.items.map((i) => `<li class="${s.layout === "cards" ? "gb-card " : ""}gb-fi">${mark(i)}<div class="gb-fi-body"><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></div></li>`).join("");
+    return wrap("features", s, ctx, `${head(s, ctx, s.align === "left" ? "start" : s.headAlign)}<ul class="gb-grid gb-cols-${s.columns} gb-pcols-${s.phoneColumns} gb-fl-${s.layout}${s.align === "left" ? " gb-align-start" : ""}">${items}</ul>`, id);
   },
-  css: `@media(max-width:720px){.gb-pcols-2{grid-template-columns:repeat(2,1fr)!important}}`,
+  css: `.gb-fi{display:flex;flex-direction:column;gap:.5rem}.gb-fi h3{margin:.1rem 0 .25rem}.gb-fi p{margin:0;color:var(--gb-muted)}.gb-fi-body{min-width:0}.gb-fl-row .gb-fi{flex-direction:row;align-items:flex-start;gap:1rem}.gb-fl-cards .gb-fi,.gb-fl-plain .gb-fi{align-items:flex-start}.gb-align-center .gb-fl-cards .gb-fi,.gb-fl-plain.gb-align-center .gb-fi{align-items:center}
+.gb-fi .gb-icon{display:inline-grid;place-items:center;flex:none;width:2.6rem;height:2.6rem;font-size:1.3rem;color:var(--gb-link)}.gb-fi .gb-icon svg{width:1.4rem;height:1.4rem}.gb-fis-circle{border-radius:50%;background:color-mix(in srgb,var(--gb-brand) 14%,transparent)}.gb-fis-square{border-radius:calc(var(--gb-radius)/1.5);background:color-mix(in srgb,var(--gb-brand) 14%,transparent)}.gb-fis-plain{width:auto!important;height:auto!important}
+@media(max-width:720px){.gb-pcols-2{grid-template-columns:repeat(2,1fr)!important}}`,
 };
 
 const PricingSchema = Common.extend({
+  ...SecHead,
   title: z.string().default("Pricing"), titleLevel: lvl.default(2),
   plans: z.array(z.object({
-    name: z.string(), price: z.string().default(""), period: z.string().default("/month"),
+    name: z.string(), description: z.string().max(120).default(""), price: z.string().default(""), period: z.string().default("/month"),
     features: z.array(z.string()).default([]), buttonLabel: z.string().default("Choose"), buttonIcon: IconField, buttonIconPos: IconPosField,
     /** Link to a Ghost tier slug: opens Ghost signup for that tier (FR-5.2.3). */
     tierSlug: z.string().regex(/^[a-z0-9-]*$/).default(""), url: z.string().default(""), badge: z.string().default(""),
@@ -82,36 +89,44 @@ export const pricing: SectionDef<typeof PricingSchema> = {
     const plans = s.plans.map((p) => {
       const href = p.tierSlug ? `#/portal/signup/${esc(p.tierSlug)}` : url(p.url);
       const portal = p.tierSlug ? ` data-portal="signup/${esc(p.tierSlug)}"` : "";
-      return `<li class="gb-card gb-plan">${p.badge ? `<span class="gb-badge">${esc(p.badge)}</span>` : ""}<h3>${esc(p.name)}</h3><p class="gb-price">${esc(p.price)}<small>${esc(p.period)}</small></p><ul class="gb-plan-list">${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${button({ label: p.buttonLabel, url: "", rawHref: href, icon: p.buttonIcon, pos: p.buttonIconPos, extra: portal.trim() })}</li>`;
+      return `<li class="gb-card gb-plan${p.badge ? " gb-plan-hl" : ""}">${p.badge ? `<span class="gb-badge">${esc(p.badge)}</span>` : ""}<h3>${esc(p.name)}</h3>${p.description ? `<p class="gb-plan-desc">${esc(p.description)}</p>` : ""}<p class="gb-price">${esc(p.price)}<small>${esc(p.period)}</small></p><ul class="gb-plan-list">${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${button({ label: p.buttonLabel, url: "", rawHref: href, icon: p.buttonIcon, pos: p.buttonIconPos, extra: portal.trim() })}</li>`;
     }).join("");
-    return wrap("pricing", s, ctx, `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><ul class="gb-grid gb-plans" style="grid-template-columns:repeat(${Math.min(s.plans.length, 3)},1fr)">${plans}</ul>`, id);
+    return wrap("pricing", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-plans" style="grid-template-columns:repeat(${Math.min(s.plans.length, 3)},1fr)">${plans}</ul>`, id);
   },
   css: `.gb-plan{position:relative;display:flex;flex-direction:column;gap:.75rem}.gb-price{font-size:2.2rem;font-weight:700;margin:0;color:var(--gb-text)!important}.gb-price small{font-size:.9rem;color:var(--gb-muted)}
-.gb-plan-list{list-style:none;padding:0;margin:0 0 1rem;flex:1}.gb-plan-list li{padding:.25rem 0}.gb-plan .gb-badge{position:absolute;top:-.7rem;inset-inline-end:1rem}`,
+.gb-plan-desc{margin:0;color:var(--gb-muted);font-size:.95rem}.gb-plan-hl{border-color:var(--gb-brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--gb-brand) 35%,transparent)}.gb-plan-list{list-style:none;padding:0;margin:0 0 1rem;flex:1;display:grid;gap:.4rem}.gb-plan-list li{padding-inline-start:1.5rem;position:relative}.gb-plan-list li::before{content:"✓";position:absolute;inset-inline-start:0;color:var(--gb-ok);font-weight:700}.gb-plan .gb-badge{position:absolute;top:-.7rem;inset-inline-end:1rem}`,
 };
 
 const FaqSchema = Common.extend({
+  ...SecHead,
   title: z.string().default("Questions, answered"), titleLevel: lvl.default(2),
-  items: z.array(z.object({ q: z.string(), a: z.string() })).max(30).default([{ q: "How do I subscribe?", a: "Click Subscribe and enter your email." }]),
+  style: z.enum(["lines", "boxed"]).default("lines").describe("lines: a divider between questions. boxed: each question in its own box."), columns: z.union([z.literal(1), z.literal(2)]).default(1).describe("Two columns on wide screens."), openFirst: z.boolean().default(false),
+  items: z.array(z.object({ q: z.string(), a: z.string() })).max(30).default([{ q: "How do I subscribe?", a: "Click Subscribe and enter your email address. We will send a link to confirm." }, { q: "Is it free?", a: "Yes. A free membership gets you every public post." }, { q: "Can I cancel any time?", a: "Always. One click in your account page." }, { q: "How often do you publish?", a: "Once a week, usually on Friday." }]),
 });
 export const faq: SectionDef<typeof FaqSchema> = {
   type: "faq", label: "FAQ", category: "Info", pages: ["*"], schema: FaqSchema,
   render(s, ctx, id) {
-    const items = s.items.map((i) => `<details class="gb-faq-item"><summary>${esc(i.q)}</summary><p>${esc(i.a)}</p></details>`).join("");
+    const items = s.items.map((i, n) => `<details class="gb-faq-item"${s.openFirst && n === 0 ? " open" : ""}><summary>${esc(i.q)}</summary><p>${esc(i.a)}</p></details>`).join("");
     const ld = ctx.design.seo.faqSchema ? faqLd(s.items) : "";
-    return wrap("faq", s, ctx, `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${items}${ld}`, id);
+    return wrap("faq", s, ctx, `${head(s, ctx)}<div class="gb-faq gb-faqs-${s.style} gb-faqc-${s.columns}">${items}</div>${ld}`, id);
   },
-  css: `.gb-faq-item{border-bottom:1px solid var(--gb-line);padding:1rem 0}.gb-faq-item summary{cursor:pointer;font-weight:600}.gb-faq-item p{color:var(--gb-muted);margin:.75rem 0 0}`,
+  css: `.gb-faq{max-width:48rem;margin-inline:auto}.gb-faqc-2{max-width:none;columns:2;column-gap:2rem}.gb-faqc-2 .gb-faq-item{break-inside:avoid}@media(max-width:720px){.gb-faqc-2{columns:1}}
+.gb-faq-item{border-bottom:1px solid var(--gb-line);padding:1rem 0}.gb-faq-item summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:1rem;align-items:center}.gb-faq-item summary::-webkit-details-marker{display:none}.gb-faq-item summary::after{content:"+";flex:none;font-size:1.4rem;line-height:1;color:var(--gb-muted);transition:transform .15s}.gb-faq-item[open] summary::after{transform:rotate(45deg)}.gb-faq-item p{color:var(--gb-muted);margin:.75rem 0 0}
+.gb-faqs-boxed .gb-faq-item{border:1px solid var(--gb-line);border-radius:var(--gb-radius);padding:1rem 1.25rem;margin-bottom:.75rem;background:var(--gb-surface)}.gb-faqs-lines{--gb-faql:1}.gb-faqc-1{column-count:auto}`,
 };
 
 const CtaSchema = Common.extend({
+  eyebrow: z.string().max(60).default(""),
   title: z.string().default("Join the newsletter"), titleLevel: lvl.default(2), text: z.string().default("New posts, straight to your inbox."),
   buttonLabel: z.string().default("Subscribe"), buttonUrl: z.string().default("#/portal/signup"), buttonIcon: IconField, buttonIconPos: IconPosField,
+  secondaryLabel: z.string().max(40).default(""), secondaryUrl: z.string().default(""),
+  layout: z.enum(["center", "split", "panel"]).default("center").describe("center: everything centred. split: the words on the left, the buttons on the right. panel: centred inside a tinted, rounded panel."),
 });
 export const cta: SectionDef<typeof CtaSchema> = {
   type: "cta", label: "Call to action", category: "Conversion", pages: ["*"], schema: CtaSchema,
   render(s, ctx, id) {
-    return wrap("cta", s, ctx, `<div class="gb-cta"><h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p${F(ctx, "text")}>${esc(s.text)}</p>${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos, extra: 'data-portal="signup"' })}</div>`, id);
+    const btns = `<div class="gb-btn-row">${button({ label: s.buttonLabel, url: s.buttonUrl, icon: s.buttonIcon, pos: s.buttonIconPos, extra: 'data-portal="signup"' })}${s.secondaryLabel ? button({ label: s.secondaryLabel, url: s.secondaryUrl, ghost: true }) : ""}</div>`;
+    return wrap("cta", s, ctx, `<div class="gb-cta gb-ctl-${s.layout}"><div class="gb-cta-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p${F(ctx, "text")}>${esc(s.text)}</p></div>${btns}</div>`, id);
   },
   css: "",
 };

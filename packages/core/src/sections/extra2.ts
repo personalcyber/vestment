@@ -2,10 +2,9 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { CardImg, ciClass, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc } from "./kit.ts";
+import { CardImg, ciClass, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc, head } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-const head = (s: any, ctx: any) => (s.title ? `<h${s.titleLevel} class="gb-title gb-align-center"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "");
 
 /** A compact post card used by related / tagged lists (inside a Ghost {{#foreach posts}} block). */
 const pcard = `<li class="gb-pc gb-card"><a class="gb-pc-link" href="{{url}}">{{#if feature_image}}<img class="gb-pc-img" ${responsiveSrc("feature_image", "(min-width:900px) 33vw, (min-width:560px) 50vw, 100vw")} alt="" loading="lazy">{{else}}<span class="gb-pc-img gb-pc-ph"></span>{{/if}}<span class="gb-pc-body"><b class="gb-pc-title">{{title}}</b><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></span></a></li>`;
