@@ -16,7 +16,7 @@ import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData } from "./livedata.ts";
-import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, applyRecommendations, usesRecommendations, type GhostRecommendation, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -681,15 +681,24 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   // ---------- build / preview / export ----------
   const gcal = createCalendarFeed(fetchIcs);
-  const withCal = (doc: Theme) => applyCalendars(doc, gcal.events);
-  const build = (doc: Theme, siteId?: string | null) => buildTheme(withCal(doc), { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
+  // The linked site's Ghost recommendations, kept for ten minutes (a deploy refreshes them), so reading lists can show them.
+  const recCache = new Map<string, { at: number; items?: GhostRecommendation[] }>();
+  const recWarm = async (doc: Theme, siteId: string | null | undefined, force = false): Promise<string[]> => {
+    if (!siteId || !usesRecommendations(doc)) return [];
+    const c = recCache.get(siteId); if (!force && c && Date.now() - c.at < 600_000) return [];
+    try { recCache.set(siteId, { at: Date.now(), items: await ghost.recommendations(conn(siteId)) }); return []; }
+    catch (e) { recCache.set(siteId, { at: Date.now() - 540_000, items: c?.items }); return [`Could not read this site's Ghost recommendations (${(e as Error).message.slice(0, 120)}), so reading lists show only what you typed.`]; }
+  };
+  const warmAll = async (doc: Theme, siteId: string | null | undefined, force = false): Promise<string[]> => [...(await gcal.warm(doc, force).catch(() => [])), ...(await recWarm(doc, siteId, force))];
+  const withCal = (doc: Theme, siteId?: string | null) => applyRecommendations(applyCalendars(doc, gcal.events), siteId ? recCache.get(siteId)?.items : undefined);
+  const build = (doc: Theme, siteId?: string | null) => buildTheme(withCal(doc, siteId), { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));
     const page = c.req.param("page") as PageType;
     if (!PAGE_TYPES.includes(page) && !(isCustomPage(page) && (doc.pages as Record<string, unknown>)[page])) return fail(404, "Unknown page type");
     const base = `/api/themes/${c.req.param("id")}/preview-assets/`;
-    await gcal.warm(doc).catch(() => []); const cdoc = withCal(doc);
+    await warmAll(doc, row_site(c.req.param("id"))); const cdoc = withCal(doc, row_site(c.req.param("id")));
     const files = buildTheme(cdoc, { assets: readAsset, preview: true }).files;
     let data; // ?data=site renders with the linked Ghost site's real posts/menu; falls back to samples on any failure
     if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = await liveData(sid); } catch { data = undefined; } } }
@@ -754,11 +763,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     catch (e) { return c.json({ ok: false, error: (e as Error).message }); }
   });
   app.post("/api/themes/:id/validate", async (c) => {
-    const { doc, row } = loadTheme(c.req.param("id")); await gcal.warm(doc).catch(() => []); const b = build(doc, row.site_id);
+    const { doc, row } = loadTheme(c.req.param("id")); await warmAll(doc, row.site_id); const b = build(doc, row.site_id);
     return c.json({ ...(await validateTheme(b.files)), buildWarnings: b.warnings });
   });
   const exportZip = async (id: string): Promise<{ zip: Uint8Array; slug: string }> => {
-    const { doc, row } = loadTheme(id); await gcal.warm(doc, true); const b = build(doc, row.site_id);
+    const { doc, row } = loadTheme(id); await warmAll(doc, row.site_id, true); const b = build(doc, row.site_id);
     const report = await validateTheme(b.files);
     if (!report.ok) throw new HttpError(422, `Theme failed Ghost validation: ${report.errors.map((e) => e.rule).join("; ")}`);
     return { zip: zipFiles(b.files), slug: doc.slug };
@@ -803,7 +812,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       };
       try {
         await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
-        await stepRun("building", async () => { const cw = await gcal.warm(doc, true); built = build(doc, sid); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
+        await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); built = build(doc, sid); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
         await stepRun("validating", async () => {
           const files = built!.files;
           const r = await validateTheme(files);
