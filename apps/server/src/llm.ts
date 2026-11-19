@@ -96,6 +96,17 @@ export async function simpleCompletion(config: LlmConfig, system: string, user: 
   return String(m.content ?? "").trim();
 }
 
+/** Draft a post's excerpt from its text and, when the model can see pictures, its featured image. Falls back to text only if the model rejects the picture. */
+export async function draftExcerpt(config: LlmConfig, input: { title: string; text: string; imageDataUrl?: string; imageAlt?: string }, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const system = "You write the short excerpt (teaser) that appears under a post's title on a website and in search and social previews. Reply with ONLY the excerpt: one or two plain sentences, at most 280 characters, in the same language as the post. Say what the reader will get, in an inviting, concrete tone. No quotes, no hashtags, no emoji, no label, and do not start with 'In this post', 'This article' or the title.";
+  const body = `Title: ${input.title}\n${input.imageAlt ? `Featured image description: ${input.imageAlt}\n` : ""}\nContent:\n${input.text.slice(0, 6000)}`;
+  const ask = async (parts: ContentPart[]) => String((await complete(config, { model: config.model, temperature: 0.4, stream: false, messages: [{ role: "system", content: system }, { role: "user", content: parts }] }, fetchImpl)).content ?? "").trim();
+  const text: ContentPart = { type: "text", text: body };
+  let out: string;
+  if (input.imageDataUrl) { try { out = await ask([text, { type: "image_url", image_url: { url: input.imageDataUrl } }]); } catch (e) { if (!(e instanceof LlmError)) throw e; out = await ask([text]); } } else out = await ask([text]);
+  return out.replace(/^["“'‘]+|["”'’]+$/g, "").replace(/\s+/g, " ").slice(0, 300).trim();
+}
+
 /** Describe a picture for screen readers using a vision-capable model (the image is sent as a data URL). */
 export async function describeImage(config: LlmConfig, dataUrl: string, fetchImpl: typeof fetch = fetch): Promise<string> {
   const system = "You write alt text for images on websites. Reply with ONLY the alt text: one plain sentence under 125 characters, no quotes, no label, no 'image of' or 'picture of'. Describe what is visible; do not guess names, brands or places unless text in the image shows them.";

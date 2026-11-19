@@ -157,12 +157,16 @@ export const ghost = {
   /** Posts or pages for the bulk editor: the fields it shows, with tags and tiers, newest edit first. */
   async listContent(c: GhostConn, kind: "posts" | "pages"): Promise<any[]> {
     const out: any[] = [];
-    for (let page = 1; page <= 50; page++) { const r = await call(c, `/${kind}/?limit=100&page=${page}&include=tags,tiers&order=${encodeURIComponent("updated_at desc")}&fields=${encodeURIComponent("id,title,slug,status,visibility,featured,updated_at,published_at,url")}`); out.push(...(r?.[kind] ?? [])); if (!r?.meta?.pagination?.next) break; }
+    for (let page = 1; page <= 50; page++) { const r = await call(c, `/${kind}/?limit=100&page=${page}&include=tags,tiers&order=${encodeURIComponent("updated_at desc")}&fields=${encodeURIComponent("id,title,slug,status,visibility,featured,custom_excerpt,updated_at,published_at,url")}`); out.push(...(r?.[kind] ?? [])); if (!r?.meta?.pagination?.next) break; }
     return out;
   },
   /** One post or page as it is on the site right now, with its tags and tiers. */
   async getContent(c: GhostConn, kind: "posts" | "pages", id: string): Promise<any | undefined> {
     try { const r = await call(c, `/${kind}/${encodeURIComponent(id)}/?include=tags,tiers`); return r?.[kind]?.[0]; } catch (e) { if (e instanceof GhostError && e.status === 404) return undefined; throw e; }
+  },
+  /** The post or page text (HTML) and picture address, for drafting an excerpt. */
+  async getForExcerpt(c: GhostConn, kind: "posts" | "pages", id: string): Promise<{ title: string; html: string; image: string; imageAlt: string } | undefined> {
+    try { const r = await call(c, `/${kind}/${encodeURIComponent(id)}/?formats=html`); const e = r?.[kind]?.[0]; return e ? { title: String(e.title ?? ""), html: String(e.html ?? ""), image: String(e.feature_image ?? ""), imageAlt: String(e.feature_image_alt ?? "") } : undefined; } catch (err) { if (err instanceof GhostError && err.status === 404) return undefined; throw err; }
   },
   async tagList(c: GhostConn): Promise<{ id: string; name: string; slug: string; visibility: string; count: number }[]> {
     const out: any[] = []; for (let page = 1; page <= 20; page++) { const r = await call(c, `/tags/?limit=100&page=${page}&include=count.posts&order=${encodeURIComponent("name asc")}`); out.push(...(r?.tags ?? [])); if (!r?.meta?.pagination?.next) break; }

@@ -4,15 +4,18 @@ import { ghost, type GhostConn } from "./ghost.js";
 
 export type Kind = "posts" | "pages";
 export interface TagChange { add?: string[]; remove?: string[]; set?: string[] }
-export interface BulkChanges { tags?: TagChange; visibility?: { value: "public" | "members" | "paid" | "tiers"; tierIds?: string[] }; status?: "published" | "draft"; featured?: boolean }
+/** Ghost stores a custom excerpt of at most 300 characters. */
+export const EXCERPT_MAX = 300;
+export interface BulkChanges { /** New excerpt text for each post or page id (an empty string clears it). */ excerpts?: Record<string, string>; tags?: TagChange; visibility?: { value: "public" | "members" | "paid" | "tiers"; tierIds?: string[] }; status?: "published" | "draft"; featured?: boolean }
 export interface TagRef { id?: string; name: string; slug: string }
-export interface Snapshot { tags: TagRef[]; visibility: string; tiers: string[]; status: string; featured: boolean; published_at: string | null }
-export interface FieldChange { field: "tags" | "access" | "status" | "featured"; from: string; to: string }
+export interface Snapshot { excerpt: string; tags: TagRef[]; visibility: string; tiers: string[]; status: string; featured: boolean; published_at: string | null }
+export interface FieldChange { field: "tags" | "access" | "status" | "featured" | "excerpt"; from: string; to: string }
 export interface Plan { changes: FieldChange[]; patch: Record<string, unknown> }
 export interface BulkItemResult { id: string; title: string; slug: string; before: Snapshot; after: Snapshot; fields: FieldChange["field"][] }
 
 export const slugify = (s: string): string => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 export const snapshotOf = (e: any): Snapshot => ({
+  excerpt: String(e?.custom_excerpt ?? ""),
   tags: (e?.tags ?? []).map((t: any) => ({ id: t.id ? String(t.id) : undefined, name: String(t.name ?? ""), slug: String(t.slug ?? slugify(String(t.name ?? ""))) })),
   visibility: String(e?.visibility ?? "public"), tiers: (e?.tiers ?? []).map((t: any) => String(t.id)), status: String(e?.status ?? "draft"), featured: !!e?.featured, published_at: e?.published_at ?? null,
 });
@@ -42,6 +45,11 @@ export function plan(e: any, ch: BulkChanges, known: { id: string; name: string;
     changes.push({ field: "status", from: before.status === "scheduled" ? "Scheduled" : before.status === "published" ? "Published" : before.status === "draft" ? "Draft" : before.status, to: ch.status === "published" ? "Published" : "Draft" });
     patch.status = ch.status; if (ch.status === "published" && before.status === "scheduled") patch.published_at = new Date().toISOString();
   }
+  const ex = ch.excerpts && e?.id !== undefined ? ch.excerpts[String(e.id)] : undefined;
+  if (ex !== undefined) {
+    const t = ex.trim(); if (t.length > EXCERPT_MAX) throw new Error(`The excerpt for “${e.title ?? e.id}” is ${t.length} characters; Ghost allows ${EXCERPT_MAX}`);
+    if (t !== before.excerpt.trim()) { changes.push({ field: "excerpt", from: before.excerpt.trim() || "(none)", to: t || "(cleared)" }); patch.custom_excerpt = t === "" ? null : t; }
+  }
   if (ch.featured !== undefined && ch.featured !== before.featured) { changes.push({ field: "featured", from: before.featured ? "Featured" : "Not featured", to: ch.featured ? "Featured" : "Not featured" }); patch.featured = ch.featured; }
   return { changes, patch };
 }
@@ -49,7 +57,7 @@ export function plan(e: any, ch: BulkChanges, known: { id: string; name: string;
 export const describeChanges = (ch: BulkChanges, tierNames: Map<string, string>): string => {
   const p: string[] = [];
   if (ch.tags?.set) p.push(`set tags to ${ch.tags.set.join(", ") || "none"}`); if (ch.tags?.add?.length) p.push(`add tags ${ch.tags.add.join(", ")}`); if (ch.tags?.remove?.length) p.push(`remove tags ${ch.tags.remove.join(", ")}`);
-  if (ch.visibility) p.push(`access ${accessText({ visibility: ch.visibility.value, tiers: ch.visibility.tierIds ?? [] }, tierNames).toLowerCase()}`); if (ch.status) p.push(`status ${ch.status}`); if (ch.featured !== undefined) p.push(ch.featured ? "featured" : "not featured");
+  if (ch.visibility) p.push(`access ${accessText({ visibility: ch.visibility.value, tiers: ch.visibility.tierIds ?? [] }, tierNames).toLowerCase()}`); if (ch.status) p.push(`status ${ch.status}`); if (ch.featured !== undefined) p.push(ch.featured ? "featured" : "not featured"); if (ch.excerpts) p.push(`${Object.keys(ch.excerpts).length} excerpt${Object.keys(ch.excerpts).length === 1 ? "" : "s"}`);
   return p.join("; ");
 };
 
@@ -83,6 +91,7 @@ export async function undoBulk(c: GhostConn, kind: Kind, items: BulkItemResult[]
       if (f === "access") { if (now.visibility !== it.after.visibility || !sameSet(now.tiers, it.after.tiers)) { kept.push("access"); continue; } patch.visibility = it.before.visibility; if (it.before.visibility === "tiers") patch.tiers = it.before.tiers.map((id) => ({ id })); }
       if (f === "status") { if (now.status !== it.after.status) { kept.push("status"); continue; } patch.status = it.before.status === "scheduled" ? "scheduled" : it.before.status; if (it.before.status !== "draft" && it.before.published_at) patch.published_at = it.before.published_at; }
       if (f === "featured") { if (now.featured !== it.after.featured) { kept.push("featured"); continue; } patch.featured = it.before.featured; }
+      if (f === "excerpt") { if (now.excerpt.trim() !== it.after.excerpt.trim()) { kept.push("excerpt"); continue; } patch.custom_excerpt = it.before.excerpt.trim() === "" ? null : it.before.excerpt; }
     }
     if (!Object.keys(patch).length) { rep.skipped.push({ id: it.id, title: it.title, reason: kept.length ? `${kept.join(", ")} changed since` : "nothing to restore" }); continue; }
     try { await ghost.replaceEntity(c, kind, it.id, { ...patch, updated_at: cur.updated_at }); rep.restored++; if (kept.length) rep.skipped.push({ id: it.id, title: it.title, reason: `${kept.join(", ")} changed since, left as it is` }); } catch (e) { rep.failed.push({ id: it.id, title: it.title, error: (e as Error).message }); }
