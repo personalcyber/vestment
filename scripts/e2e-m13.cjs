@@ -13,6 +13,14 @@ const html = fs.readFileSync(`${dir}/menu.html`, "utf8");
   const vis = () => pg.locator(".gb-sub").isVisible();
   ok(!(await vis()), "submenu should start closed");
   await pg.hover(".gb-has-sub > a"); ok(await vis(), "hover opens submenu"); await pg.mouse.move(5, 400); ok(!(await vis()), "leaving closes it");
+  // the pointer moves slowly from the parent link down to a sub-link: the panel must stay open all the way, and the link under the pointer is highlighted
+  { await pg.mouse.move(5, 400); const pb = await pg.locator(".gb-has-sub > a").boundingBox(); await pg.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); ok(await vis(), "re-open by hover");
+    const lb = await pg.locator(".gb-sub a").first().boundingBox(); const x = lb.x + 10, y0 = pb.y + pb.height / 2, y1 = lb.y + lb.height / 2; let lost = false;
+    for (let i = 1; i <= 40; i++) { await pg.mouse.move(x, y0 + ((y1 - y0) * i) / 40); if (!(await vis())) { lost = true; break; } }
+    ok(!lost, "the dropdown stays open while the pointer travels to its first link");
+    const bg = async (n) => pg.locator(".gb-sub a").nth(n).evaluate((e) => getComputedStyle(e).backgroundColor);
+    const idle = await bg(1), hot = await bg(0); ok(hot !== idle && hot !== "rgba(0, 0, 0, 0)", "the link under the pointer is highlighted: " + hot + " vs " + idle);
+    await pg.mouse.move(5, 400); }
   await pg.click(".gb-sub-btn"); ok(await vis(), "button click opens"); ok((await pg.getAttribute(".gb-sub-btn", "aria-expanded")) === "true", "aria-expanded true");
   await pg.keyboard.press("Escape"); ok(!(await vis()), "Escape closes"); ok((await pg.getAttribute(".gb-sub-btn", "aria-expanded")) === "false", "aria-expanded false");
   await pg.click(".gb-sub-btn"); await pg.mouse.click(5, 500); ok(!(await vis()), "click outside closes");
