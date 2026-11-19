@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Site } from "./api.ts";
 
-type Item = { id: string; title: string; slug: string; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; url: string };
+type Item = { id: string; title: string; slug: string; excerpt: string; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; url: string };
 type Listing = { kind: "posts" | "pages"; items: Item[]; tags: { name: string; slug: string; count: number }[]; tiers: { id: string; name: string }[] };
 type Row = { id: string; title: string; status?: string; missing?: boolean; changes: { field: string; from: string; to: string }[] };
 type Preview = { summary: string; rows: Row[]; willChange: number; unchanged: number; missing: number };
 type Report = { batchId: string | null; summary: string; changed: { id: string; title: string; fields: string[] }[]; unchanged: number; missing: string[]; failed: { id: string; title: string; error: string }[] };
 type Batch = { id: string; kind: string; actor: string; created: number; summary: string; count: number; undone: boolean };
+type Draft = { id: string; title: string; current: string; draft?: string; skipped?: string; error?: string };
 type Undone = { restored: number; skipped: { title: string; reason: string }[]; failed: { title: string; error: string }[] };
-type TagMode = "add" | "remove" | "set";
+type TagMode = "add" | "remove" | "set"; type ExcerptMode = "" | "missing" | "all" | "clear";
+const EXCERPT_MAX = 300;
 const ACCESS = { public: "Public", members: "Members only", paid: "Paid members only", tiers: "Specific tiers" } as const;
 
 /** A bulk editor for the live site's posts and pages: tags, access, published status and featured. Review first, apply, then undo if needed. */
 export function ContentEditor({ site, onClose }: { site: Site; onClose: () => void }) {
   const [kind, setKind] = useState<"posts" | "pages">("posts"); const [data, setData] = useState<Listing | null>(null); const [err, setErr] = useState(""); const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState<Set<string>>(new Set()); const last = useRef<string | null>(null);
-  const [f, setF] = useState({ q: "", status: "", tag: "", access: "", featured: "" });
+  const [f, setF] = useState({ q: "", status: "", tag: "", access: "", featured: "", excerpt: "" });
   const [tagMode, setTagMode] = useState<TagMode>("add"); const [tagList, setTagList] = useState<string[]>([]); const [tagText, setTagText] = useState("");
   const [access, setAccess] = useState<"" | keyof typeof ACCESS>(""); const [tierIds, setTierIds] = useState<string[]>([]); const [status, setStatus] = useState<"" | "published" | "draft">(""); const [featured, setFeatured] = useState<"" | "yes" | "no">("");
+  const [exMode, setExMode] = useState<ExcerptMode>(""); const [excerpts, setExcerpts] = useState<Record<string, string>>({}); const [draftNote, setDraftNote] = useState<string[]>([]); const [progress, setProgress] = useState(""); const [editing, setEditing] = useState<Item | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null); const [report, setReport] = useState<Report | null>(null); const [undone, setUndone] = useState<Undone | null>(null); const [busy, setBusy] = useState(false); const [history, setHistory] = useState<Batch[]>([]);
 
   const load = async (k = kind) => { setLoading(true); setErr(""); try { setData(await api.get<Listing>(`/api/sites/${site.id}/content?kind=${k}`)); } catch (e) { setErr((e as Error).message); } setLoading(false); };
@@ -28,7 +31,7 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
     const q = f.q.trim().toLowerCase(); if (q && !`${i.title} ${i.slug}`.toLowerCase().includes(q)) return false;
     if (f.status && i.status !== f.status) return false; if (f.access && i.visibility !== f.access) return false;
     if (f.tag === "__none") { if (i.tags.length) return false; } else if (f.tag && !i.tags.some((t) => t.slug === f.tag)) return false;
-    if (f.featured === "yes" && !i.featured) return false; if (f.featured === "no" && i.featured) return false; return true;
+    if (f.featured === "yes" && !i.featured) return false; if (f.featured === "no" && i.featured) return false; if (f.excerpt === "none" && i.excerpt) return false; if (f.excerpt === "has" && !i.excerpt) return false; return true;
   }), [data, f]);
   const allShown = shown.length > 0 && shown.every((i) => sel.has(i.id)); const someShown = shown.some((i) => sel.has(i.id));
   const toggle = (id: string, shift: boolean) => { const n = new Set(sel); if (shift && last.current) { const a = shown.findIndex((i) => i.id === last.current), b = shown.findIndex((i) => i.id === id); if (a >= 0 && b >= 0) { const on = !sel.has(id); for (const i of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? n.add(i.id) : n.delete(i.id); setSel(n); last.current = id; return; } } n.has(id) ? n.delete(id) : n.add(id); last.current = id; setSel(n); };
@@ -37,22 +40,46 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
   const changes = () => {
     const c: Record<string, unknown> = {}; const tl = tagText.trim() ? [...tagList, ...tagText.split(",").map((x) => x.trim()).filter(Boolean)] : tagList;
     if (tl.length) c.tags = { [tagMode]: tl };
-    if (access) c.visibility = { value: access, ...(access === "tiers" ? { tierIds } : {}) }; if (status) c.status = status; if (featured) c.featured = featured === "yes"; return c;
+    if (access) c.visibility = { value: access, ...(access === "tiers" ? { tierIds } : {}) }; if (status) c.status = status; if (featured) c.featured = featured === "yes"; if (Object.keys(excerpts).length) c.excerpts = excerpts; return c;
   };
-  const hasChange = Object.keys(changes()).length > 0 && !(access === "tiers" && tierIds.length === 0);
+  const hasChange = (Object.keys(changes()).length > 0 || exMode !== "") && !(access === "tiers" && tierIds.length === 0);
   const body = () => ({ kind, ids: [...sel], changes: changes() });
-  const review = async () => { setBusy(true); setErr(""); setReport(null); setUndone(null); try { setPreview(await api.post<Preview>(`/api/sites/${site.id}/content-bulk/preview`, body())); } catch (e) { setErr((e as Error).message); } setBusy(false); };
-  const apply = async () => { setBusy(true); setErr(""); try { const r = await api.post<Report>(`/api/sites/${site.id}/content-bulk`, body()); setReport(r); setPreview(null); setSel(new Set()); await load(); await loadHistory(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  /** Draft excerpts with the model in small batches, so a long list shows progress and one failure doesn't lose the rest. */
+  const draftAll = async (ids: string[], overwrite: boolean): Promise<{ map: Record<string, string>; notes: string[] }> => {
+    const map: Record<string, string> = {}; const notes: string[] = []; let done = 0;
+    for (let i = 0; i < ids.length; i += 5) {
+      setProgress(`Drafting excerpts… ${Math.min(i, ids.length)} of ${ids.length}`);
+      const r = await api.post<{ drafts: Draft[] }>(`/api/sites/${site.id}/content-excerpt/drafts`, { kind, ids: ids.slice(i, i + 5), overwrite });
+      for (const d of r.drafts) { done++; if (d.draft) map[d.id] = d.draft; else if (d.error) notes.push(`${d.title}: ${d.error}`); }
+    }
+    setProgress(""); return { map, notes };
+  };
+  const review = async () => {
+    setBusy(true); setErr(""); setReport(null); setUndone(null); setDraftNote([]);
+    try {
+      let ex: Record<string, string> = {}; let notes: string[] = [];
+      if (exMode === "clear") { for (const i of data!.items) if (sel.has(i.id) && i.excerpt) ex[i.id] = ""; }
+      else if (exMode === "missing" || exMode === "all") { const r = await draftAll([...sel], exMode === "all"); ex = r.map; notes = r.notes; }
+      setExcerpts(ex); setDraftNote(notes);
+      const c = { ...changes(), ...(Object.keys(ex).length ? { excerpts: ex } : {}) }; if (!Object.keys(c).length) { setErr(notes.length ? `No excerpts could be drafted: ${notes.join("; ")}` : "Nothing to change for the chosen posts."); setBusy(false); return; }
+      setPreview(await api.post<Preview>(`/api/sites/${site.id}/content-bulk/preview`, { kind, ids: [...sel], changes: c }));
+    } catch (e) { setErr((e as Error).message); }
+    setProgress(""); setBusy(false);
+  };
+  const resetForm = () => { setTagList([]); setTagText(""); setAccess(""); setTierIds([]); setStatus(""); setFeatured(""); setExMode(""); setExcerpts({}); setDraftNote([]); };
+  const apply = async () => { setBusy(true); setErr(""); try { const r = await api.post<Report>(`/api/sites/${site.id}/content-bulk`, { kind, ids: [...sel], changes: changes() }); setReport(r); setPreview(null); setSel(new Set()); resetForm(); await load(); await loadHistory(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   const undo = async (id: string) => { if (!confirm("Put back the tags, access, status and featured setting these posts had before that change? Anything edited since is left alone.")) return; setBusy(true); setErr(""); try { setUndone(await api.post<Undone>(`/api/sites/${site.id}/content-bulk/${id}/undo`)); setReport(null); await load(); await loadHistory(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   const tierName = (id: string) => data?.tiers.find((t) => t.id === id)?.name ?? id;
   const accessText = (i: Item) => i.visibility === "tiers" ? `Tiers: ${i.tiers.map(tierName).join(", ") || "none"}` : ACCESS[i.visibility as keyof typeof ACCESS] ?? i.visibility;
 
+  const exCount = (id: string) => (excerpts[id] ?? "").length;
+  const editedRows = preview?.rows.filter((r) => r.changes.some((c) => c.field === "excerpt")) ?? [];
   return (
     <div className="modal" onClick={onClose}><div className="card ce" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Bulk edit content on ${site.name}`}>
       <div className="ce-head"><h2>Content on {site.name}</h2>
         <div className="seg" role="tablist" aria-label="Kind">{(["posts", "pages"] as const).map((k) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><span className="seg-t">{k === "posts" ? "Posts" : "Pages"}</span></button>)}</div>
         <button onClick={onClose}>Close</button></div>
-      <p className="muted small">Tick posts or pages, choose what to change, and review the list before anything is written to your live site. The last 20 bulk changes can be undone. No emails are sent.</p>
+      <p className="muted small">Click a title to edit one {kind === "posts" ? "post" : "page"}, or tick several and change them together. You review the list before anything is written to your live site, and the last 20 changes can be undone. No emails are sent.</p>
       {err && <p className="error" role="alert">{err}</p>}
       {report && <div className="warnbox" role="status"><span><b>Done.</b> {report.changed.length} changed{report.unchanged ? `, ${report.unchanged} already right` : ""}{report.missing.length ? `, ${report.missing.length} no longer exist` : ""}{report.failed.length ? `, ${report.failed.length} failed` : ""}. <span className="muted small">({report.summary})</span>
         {report.failed.length > 0 && <details open><summary>Not changed</summary><ul>{report.failed.map((x) => <li key={x.id}>{x.title}: {x.error}</li>)}</ul></details>}</span>{report.batchId && <button disabled={busy} onClick={() => undo(report.batchId!)}>Undo this change</button>}</div>}
@@ -60,8 +87,11 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
 
       {preview ? (
         <div className="ce-review"><h3>Review: {preview.summary}</h3>
-          <p className="small"><b>{preview.willChange}</b> will change{preview.unchanged ? `, ${preview.unchanged} already match` : ""}{preview.missing ? `, ${preview.missing} no longer exist` : ""}.</p>
-          <div className="ce-scroll"><table className="ce-table"><thead><tr><th>Title</th><th>Change</th></tr></thead><tbody>{preview.rows.map((r) => <tr key={r.id} className={r.changes.length ? "" : "ce-same"}><td>{r.title}</td><td>{r.missing ? "No longer exists" : r.changes.length ? r.changes.map((c) => <div key={c.field}><b>{c.field === "access" ? "Access" : c.field[0].toUpperCase() + c.field.slice(1)}:</b> {c.from} <span aria-hidden="true">→</span><span className="sr"> to </span> {c.to}</div>) : <span className="muted">Already like this</span>}</td></tr>)}</tbody></table></div>
+          <p className="small"><b>{preview.willChange}</b> will change{preview.unchanged ? `, ${preview.unchanged} already match` : ""}{preview.missing ? `, ${preview.missing} no longer exist` : ""}.{editedRows.length > 0 && <> Excerpts are editable here before you apply.</>}</p>
+          {draftNote.length > 0 && <details className="small"><summary>{draftNote.length} could not be drafted</summary><ul>{draftNote.map((n, i) => <li key={i}>{n}</li>)}</ul></details>}
+          <div className="ce-scroll"><table className="ce-table"><thead><tr><th>Title</th><th>Change</th></tr></thead><tbody>{preview.rows.map((r) => { const hasEx = r.changes.some((c) => c.field === "excerpt"); const others = r.changes.filter((c) => c.field !== "excerpt"); const exFrom = r.changes.find((c) => c.field === "excerpt")?.from;
+            return <tr key={r.id} className={r.changes.length ? "" : "ce-same"}><td>{r.title}</td><td>{r.missing ? "No longer exists" : r.changes.length ? <>{others.map((c) => <div key={c.field}><b>{c.field === "access" ? "Access" : c.field[0].toUpperCase() + c.field.slice(1)}:</b> {c.from} <span aria-hidden="true">→</span><span className="sr"> to </span> {c.to}</div>)}
+              {hasEx && <label className="ce-ex"><span><b>Excerpt</b> <span className="muted small">was: {exFrom}</span></span><textarea rows={3} maxLength={EXCERPT_MAX} aria-label={`Excerpt for ${r.title}`} value={excerpts[r.id] ?? ""} onChange={(e) => setExcerpts({ ...excerpts, [r.id]: e.target.value })} /><span className={`small ${exCount(r.id) > 280 ? "error" : "muted"}`}>{exCount(r.id)}/{EXCERPT_MAX}</span></label>}</> : <span className="muted">Already like this</span>}</td></tr>; })}</tbody></table></div>
           <div className="row"><button className="primary" disabled={busy || preview.willChange === 0} onClick={apply}>{busy ? "Applying…" : `Apply to ${preview.willChange} ${kind === "posts" ? "post" : "page"}${preview.willChange === 1 ? "" : "s"} on the live site`}</button><button disabled={busy} onClick={() => setPreview(null)}>Back</button></div>
         </div>
       ) : (<>
@@ -71,26 +101,73 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
           <select aria-label="Tag" value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })}><option value="">Any tag</option><option value="__none">No tags</option>{data?.tags.map((t) => <option key={t.slug} value={t.slug}>{t.name} ({t.count})</option>)}</select>
           <select aria-label="Access" value={f.access} onChange={(e) => setF({ ...f, access: e.target.value })}><option value="">Any access</option>{Object.entries(ACCESS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <select aria-label="Featured" value={f.featured} onChange={(e) => setF({ ...f, featured: e.target.value })}><option value="">Featured or not</option><option value="yes">Featured</option><option value="no">Not featured</option></select>
+          <select aria-label="Excerpt" value={f.excerpt} onChange={(e) => setF({ ...f, excerpt: e.target.value })}><option value="">Any excerpt</option><option value="none">No excerpt</option><option value="has">Has an excerpt</option></select>
           <span className="muted small">{loading ? "Loading…" : `${shown.length} of ${data?.items.length ?? 0}`}</span>
         </div>
         <div className="ce-scroll"><table className="ce-table"><thead><tr>
           <th><input type="checkbox" aria-label="Select all shown" checked={allShown} ref={(el) => { if (el) el.indeterminate = !allShown && someShown; }} onChange={() => { const n = new Set(sel); if (allShown) shown.forEach((i) => n.delete(i.id)); else shown.forEach((i) => n.add(i.id)); setSel(n); }} /></th><th>Title</th><th>Status</th><th>Access</th><th>Featured</th><th>Tags</th></tr></thead>
           <tbody>{shown.map((i) => <tr key={i.id} className={sel.has(i.id) ? "ce-on" : ""}><td><input type="checkbox" aria-label={`Select ${i.title}`} checked={sel.has(i.id)} onChange={() => {}} onClick={(e) => toggle(i.id, (e as unknown as MouseEvent).shiftKey)} /></td>
-            <td>{i.title || <i>(untitled)</i>}</td><td><span className={`ce-badge ce-${i.status}`}>{i.status}</span></td><td>{accessText(i)}</td><td>{i.featured ? "★" : ""}</td><td>{i.tags.map((t) => t.name).join(", ")}</td></tr>)}
+            <td><button className="ce-title" title="Edit this one" onClick={() => setEditing(i)}>{i.title || <i>(untitled)</i>}</button>{i.excerpt ? <div className="ce-excerpt">{i.excerpt}</div> : <div className="ce-excerpt ce-none">No excerpt</div>}</td><td><span className={`ce-badge ce-${i.status}`}>{i.status}</span></td><td>{accessText(i)}</td><td>{i.featured ? "★" : ""}</td><td>{i.tags.map((t) => t.name).join(", ")}</td></tr>)}
             {!loading && shown.length === 0 && <tr><td colSpan={6} className="muted">Nothing matches.</td></tr>}</tbody></table></div>
-        <div className="ce-bar" role="group" aria-label="Changes to make">
-          <b>{sel.size} selected</b>
-          <fieldset><legend>Tags</legend><div className="row wrap"><select aria-label="Tag action" value={tagMode} onChange={(e) => setTagMode(e.target.value as TagMode)}><option value="add">Add</option><option value="remove">Remove</option><option value="set">Replace all with</option></select>
-            <span className="ce-chips">{tagList.map((t) => <button key={t} className="chip" title="Remove" onClick={() => setTagList(tagList.filter((x) => x !== t))}>{t} ✕</button>)}<input list="ce-tags" aria-label="Tags" placeholder="Type a tag, Enter" value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTags(tagText); } }} onBlur={() => addTags(tagText)} /></span>
-            <datalist id="ce-tags">{data?.tags.map((t) => <option key={t.slug} value={t.name} />)}</datalist></div></fieldset>
-          <fieldset><legend>Access</legend><select aria-label="Access" value={access} onChange={(e) => setAccess(e.target.value as any)}><option value="">No change</option>{Object.entries(ACCESS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            {access === "tiers" && <span className="ce-tiers">{data?.tiers.length ? data.tiers.map((t) => <label key={t.id} className="inline"><input type="checkbox" checked={tierIds.includes(t.id)} onChange={(e) => setTierIds(e.target.checked ? [...tierIds, t.id] : tierIds.filter((x) => x !== t.id))} /> {t.name}</label>) : <span className="muted small">No tiers found on this site</span>}</span>}</fieldset>
-          <fieldset><legend>Status</legend><select aria-label="Status change" value={status} onChange={(e) => setStatus(e.target.value as any)}><option value="">No change</option><option value="published">Published</option><option value="draft">Draft</option></select></fieldset>
-          <fieldset><legend>Featured</legend><select aria-label="Featured change" value={featured} onChange={(e) => setFeatured(e.target.value as any)}><option value="">No change</option><option value="yes">Featured</option><option value="no">Not featured</option></select></fieldset>
-          <button className="primary" disabled={busy || sel.size === 0 || !hasChange} onClick={review}>{busy ? "Checking…" : "Review changes…"}</button>
+        <div className="ce-bar" role="group" aria-label="Changes to make to the selected items">
+          <div className="ce-barhead"><b>{sel.size} selected</b>{sel.size > 0 && <button className="link" onClick={() => setSel(new Set())}>Clear selection</button>}<span className="ce-spacer" />{progress && <span className="muted small" role="status">{progress}</span>}
+            <button className="primary" disabled={busy || sel.size === 0 || !hasChange} onClick={review}>{busy ? "Working…" : "Review changes…"}</button></div>
+          <div className="ce-grid">
+            <fieldset className="ce-card"><legend>Tags</legend><div className="row"><select aria-label="Tag action" value={tagMode} onChange={(e) => setTagMode(e.target.value as TagMode)}><option value="add">Add</option><option value="remove">Remove</option><option value="set">Replace all with</option></select>
+              <input list="ce-tags" aria-label="Tags" placeholder="Type a tag, Enter" value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTags(tagText); } }} onBlur={() => addTags(tagText)} /></div>
+              {tagList.length > 0 && <span className="ce-chips">{tagList.map((t) => <button key={t} className="chip" title={`Remove ${t}`} onClick={() => setTagList(tagList.filter((x) => x !== t))}>{t} ✕</button>)}</span>}
+              <datalist id="ce-tags">{data?.tags.map((t) => <option key={t.slug} value={t.name} />)}</datalist></fieldset>
+            <fieldset className="ce-card"><legend>Access</legend><select aria-label="Access" value={access} onChange={(e) => setAccess(e.target.value as any)}><option value="">No change</option>{Object.entries(ACCESS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              {access === "tiers" && <span className="ce-tiers">{data?.tiers.length ? data.tiers.map((t) => <label key={t.id} className="inline"><input type="checkbox" checked={tierIds.includes(t.id)} onChange={(e) => setTierIds(e.target.checked ? [...tierIds, t.id] : tierIds.filter((x) => x !== t.id))} /> {t.name}</label>) : <span className="muted small">No tiers found on this site</span>}</span>}</fieldset>
+            <fieldset className="ce-card"><legend>Status</legend><select aria-label="Status change" value={status} onChange={(e) => setStatus(e.target.value as any)}><option value="">No change</option><option value="published">Published</option><option value="draft">Draft</option></select></fieldset>
+            <fieldset className="ce-card"><legend>Featured</legend><select aria-label="Featured change" value={featured} onChange={(e) => setFeatured(e.target.value as any)}><option value="">No change</option><option value="yes">Featured</option><option value="no">Not featured</option></select></fieldset>
+            <fieldset className="ce-card"><legend>Excerpt</legend><select aria-label="Excerpt action" value={exMode} onChange={(e) => setExMode(e.target.value as ExcerptMode)}><option value="">No change</option><option value="missing">Draft with AI where missing</option><option value="all">Draft with AI for all selected</option><option value="clear">Clear excerpts</option></select>
+              {(exMode === "missing" || exMode === "all") && <span className="muted small">Each item’s text, and its featured picture if the model can see pictures, goes to your AI model. You can edit every draft before applying.</span>}</fieldset>
+          </div>
         </div>
         {history.length > 0 && <details className="ce-hist"><summary>Recent bulk changes ({history.length})</summary><ul>{history.map((h) => <li key={h.id}><span>{new Date(h.created).toLocaleString()} · {h.count} {h.kind} · {h.summary} <span className="muted small">by {h.actor}</span></span> {h.undone ? <span className="muted small">undone</span> : <button disabled={busy} onClick={() => undo(h.id)}>Undo</button>}</li>)}</ul></details>}
       </>)}
+      {editing && data && <ItemEditor site={site} kind={kind} item={editing} data={data} onClose={() => setEditing(null)} onSaved={async (r) => { setEditing(null); setReport(r); setUndone(null); await load(); await loadHistory(); }} />}
     </div></div>
+  );
+}
+
+/** Edit one post or page on its own: excerpt (typed or drafted by the AI), tags, access, status and featured. It saves through the same path as a bulk change, so it is logged and can be undone. */
+function ItemEditor({ site, kind, item, data, onClose, onSaved }: { site: Site; kind: "posts" | "pages"; item: Item; data: Listing; onClose: () => void; onSaved: (r: Report) => void }) {
+  const [excerpt, setExcerpt] = useState(item.excerpt); const [tags, setTags] = useState(item.tags.map((t) => t.name)); const [tagText, setTagText] = useState("");
+  const [access, setAccess] = useState(item.visibility); const [tierIds, setTierIds] = useState(item.tiers); const [status, setStatus] = useState(item.status); const [featured, setFeatured] = useState(item.featured);
+  const [busy, setBusy] = useState(false); const [drafting, setDrafting] = useState(false); const [err, setErr] = useState(""); const [note, setNote] = useState("");
+  const addTag = (raw: string) => { const names = raw.split(",").map((x) => x.trim()).filter(Boolean); if (names.length) setTags((l) => [...l, ...names.filter((n) => !l.some((x) => x.toLowerCase() === n.toLowerCase()))]); setTagText(""); };
+  const allTags = tagText.trim() ? [...tags, ...tagText.split(",").map((x) => x.trim()).filter(Boolean)] : tags;
+  const sameTags = allTags.map((t) => t.toLowerCase()).join("|") === item.tags.map((t) => t.name.toLowerCase()).join("|");
+  const sameTiers = [...tierIds].sort().join() === [...item.tiers].sort().join();
+  const changes: Record<string, unknown> = {};
+  if (excerpt.trim() !== item.excerpt.trim()) changes.excerpts = { [item.id]: excerpt.trim() };
+  if (!sameTags) changes.tags = { set: allTags };
+  if (access !== item.visibility || (access === "tiers" && !sameTiers)) changes.visibility = { value: access, ...(access === "tiers" ? { tierIds } : {}) };
+  if (status !== item.status && (status === "published" || status === "draft")) changes.status = status;
+  if (featured !== item.featured) changes.featured = featured;
+  const dirty = Object.keys(changes).length > 0 && !(access === "tiers" && tierIds.length === 0);
+  const draft = async () => { setDrafting(true); setErr(""); setNote(""); try { const r = await api.post<{ draft: string }>(`/api/sites/${site.id}/content-excerpt/draft`, { kind, id: item.id }); setExcerpt(r.draft); setNote("Drafted from the text and featured picture. Edit it, then save."); } catch (e) { setErr((e as Error).message); } setDrafting(false); };
+  const save = async () => { setBusy(true); setErr(""); try { const r = await api.post<Report>(`/api/sites/${site.id}/content-bulk`, { kind, ids: [item.id], changes }); if (r.failed.length) setErr(r.failed[0].error); else onSaved(r); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  return (
+    <div className="ce-drawer" role="dialog" aria-label={`Edit ${item.title}`} onClick={(e) => e.stopPropagation()}>
+      <div className="ce-drhead"><div><h3>{item.title || "(untitled)"}</h3><span className={`ce-badge ce-${item.status}`}>{item.status}</span> {item.url && <a className="small" href={item.url} target="_blank" rel="noreferrer">View on the site ↗</a>}</div><button onClick={onClose} aria-label="Close editor">✕</button></div>
+      <div className="ce-drbody">
+        <label className="ce-field"><span>Excerpt <span className="muted small">(shown under the title and in search and social previews)</span></span>
+          <textarea rows={5} maxLength={EXCERPT_MAX} value={excerpt} onChange={(e) => setExcerpt(e.target.value)} placeholder="One or two sentences that make someone want to read it" />
+          <span className="row"><button type="button" disabled={drafting || busy} onClick={draft}>{drafting ? "Drafting…" : excerpt.trim() ? "Redraft with AI" : "Draft with AI"}</button>{excerpt !== item.excerpt && <button type="button" className="link" onClick={() => setExcerpt(item.excerpt)}>Revert</button>}<span className="ce-spacer" /><span className={`small ${excerpt.length > 280 ? "error" : "muted"}`}>{excerpt.length}/{EXCERPT_MAX}</span></span></label>
+        {note && <p className="okmsg small" role="status">{note}</p>}
+        <div className="ce-field"><span>Tags</span><span className="ce-chips">{tags.map((t) => <button key={t} type="button" className="chip" title={`Remove ${t}`} onClick={() => setTags(tags.filter((x) => x !== t))}>{t} ✕</button>)}
+          <input list="ce-tags-one" aria-label="Add a tag" placeholder="Add a tag, Enter" value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(tagText); } }} onBlur={() => addTag(tagText)} /></span>
+          <datalist id="ce-tags-one">{data.tags.map((t) => <option key={t.slug} value={t.name} />)}</datalist></div>
+        <div className="ce-two"><label className="ce-field"><span>Access</span><select value={access} onChange={(e) => setAccess(e.target.value)}>{Object.entries(ACCESS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label className="ce-field"><span>Status</span><select value={status} onChange={(e) => setStatus(e.target.value)}>{item.status === "scheduled" && <option value="scheduled">Scheduled (unchanged)</option>}<option value="published">Published</option><option value="draft">Draft</option></select></label></div>
+        {access === "tiers" && <div className="ce-field"><span>Tiers</span><span className="ce-tiers">{data.tiers.length ? data.tiers.map((t) => <label key={t.id} className="inline"><input type="checkbox" checked={tierIds.includes(t.id)} onChange={(e) => setTierIds(e.target.checked ? [...tierIds, t.id] : tierIds.filter((x) => x !== t.id))} /> {t.name}</label>) : <span className="muted small">No tiers found on this site</span>}</span></div>}
+        <label className="check"><input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} /> Featured</label>
+        {err && <p className="error" role="alert">{err}</p>}
+      </div>
+      <div className="ce-drfoot"><button className="primary" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save to the live site"}</button><button onClick={onClose} disabled={busy}>Cancel</button><span className="muted small">Saved changes can be undone from Recent bulk changes.</span></div>
+    </div>
   );
 }

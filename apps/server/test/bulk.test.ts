@@ -9,11 +9,11 @@ import { openDb } from "../src/db.ts";
 import { plan, slugify } from "../src/bulkContent.ts";
 
 const KEY = "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32);
-type Ent = { id: string; title: string; slug: string; status: string; visibility: string; featured: boolean; tags: { id: string; name: string; slug: string }[]; tiers: { id: string }[]; updated_at: string; published_at: string | null };
+type Ent = { custom_excerpt?: string | null; html?: string; feature_image?: string | null; id: string; title: string; slug: string; status: string; visibility: string; featured: boolean; tags: { id: string; name: string; slug: string }[]; tiers: { id: string }[]; updated_at: string; published_at: string | null };
 function mockGhost() {
   const tags = [{ id: "t1", name: "News", slug: "news", visibility: "public" }, { id: "t2", name: "Events", slug: "events", visibility: "public" }, { id: "t3", name: "#internal", slug: "hash-internal", visibility: "internal" }];
   const mk = (id: string, title: string, over: Partial<Ent> = {}): Ent => ({ id, title, slug: slugify(title), status: "published", visibility: "public", featured: false, tags: [tags[0]], tiers: [], updated_at: "2026-01-01T00:00:00.000Z", published_at: "2026-01-01T00:00:00.000Z", ...over });
-  const store: Record<string, Ent[]> = { posts: [mk("p1", "Alpha"), mk("p2", "Beta", { tags: [tags[0], tags[1]], featured: true }), mk("p3", "Gamma", { status: "draft", published_at: null, tags: [] })], pages: [mk("g1", "About")] };
+  const store: Record<string, Ent[]> = { posts: [mk("p1", "Alpha"), mk("p2", "Beta", { tags: [tags[0], tags[1]], featured: true }), mk("p3", "Gamma", { status: "draft", published_at: null, tags: [], html: "<p>Gamma <b>draft</b> body about gardens.</p>" })], pages: [mk("g1", "About")] };
   const puts: { kind: string; id: string; body: any }[] = []; let conflictOn = ""; let tick = 0;
   const srv = createServer((req, res) => { const u = new URL(req.url ?? "/", "http://x"); const chunks: Buffer[] = [];
     req.on("data", (d) => chunks.push(d)); req.on("end", () => { const j = (o: unknown, code = 200) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
@@ -22,9 +22,10 @@ function mockGhost() {
       if (p === "/tiers/") return j({ tiers: [{ id: "tier1", name: "Gold", type: "paid", active: true }, { id: "tier2", name: "Silver", type: "paid", active: true }] });
       if ((m = /^\/(posts|pages)\/$/.exec(p)) && req.method === "GET") return j({ [m[1]]: store[m[1]], meta: { pagination: {} } });
       if ((m = /^\/(posts|pages)\/([^/]+)\/$/.exec(p))) { const kind = m[1]; const e = store[kind].find((x) => x.id === m![2]); if (!e) return j({ errors: [{ message: "Not found" }] }, 404);
-        if (req.method === "GET") return j({ [kind]: [e] });
+        if (req.method === "GET") return j({ [kind]: [{ ...e, html: e.html ?? `<p>Body of ${e.title}</p>` }] });
         if (req.method === "PUT") { const body = JSON.parse(Buffer.concat(chunks).toString())[kind][0]; puts.push({ kind, id: e.id, body }); if (e.id === conflictOn || body.updated_at !== e.updated_at) return j({ errors: [{ message: "Saving failed", context: "Someone else is editing this post" }] }, 409);
           if (body.tags) e.tags = body.tags.map((t: any) => t.id ? tags.find((x) => x.id === t.id)! : { id: "new-" + slugify(t.name), name: t.name, slug: slugify(t.name) });
+          if ("custom_excerpt" in body) e.custom_excerpt = body.custom_excerpt;
           for (const k of ["visibility", "status", "featured", "published_at"] as const) if (k in body) (e as any)[k] = body[k]; if (body.tiers) e.tiers = body.tiers; if (body.status === "published" && !e.published_at) e.published_at = "2026-06-01T00:00:00.000Z";
           e.updated_at = `2026-02-0${++tick}T00:00:00.000Z`; return j({ [kind]: [e] }); } }
       return j({ errors: [{ message: "nf" }] }, 404); }); });
@@ -101,5 +102,37 @@ describe("the bulk editor on a live site", () => {
       expect((await api("POST", `/api/sites/${site.id}/content-bulk`, { kind: "posts", ids: Array.from({ length: 501 }, (_, i) => "x" + i), changes: { featured: true } })).status).toBeGreaterThanOrEqual(400);
       expect((await api("POST", `/api/sites/${site.id}/content-bulk/preview`, { kind: "posts", ids: ["p1"], changes: { visibility: { value: "tiers" } } })).status).toBe(400);
     } finally { g.srv.close(); }
+  });
+});
+
+describe("excerpts: editing and AI drafts", () => {
+  const post = { id: "p1", title: "A", custom_excerpt: "Old text", status: "published", visibility: "public", featured: false, tags: [], tiers: [] };
+  it("plans an excerpt change, clears with an empty string, and refuses more than 300 characters", () => {
+    expect(plan(post, { excerpts: { p1: "New text" } }, []).changes[0]).toMatchObject({ field: "excerpt", from: "Old text", to: "New text" });
+    expect(plan(post, { excerpts: { p1: "New text" } }, []).patch).toEqual({ custom_excerpt: "New text" }); expect(plan(post, { excerpts: { p1: "" } }, []).patch).toEqual({ custom_excerpt: null });
+    expect(plan(post, { excerpts: { p1: "Old text" } }, []).changes).toEqual([]); expect(plan(post, { excerpts: { other: "x" } }, []).changes).toEqual([]);
+    expect(() => plan(post, { excerpts: { p1: "x".repeat(301) } }, [])).toThrow(/300/);
+  });
+  it("saves a hand-written excerpt together with other changes, and undo puts it back", async () => {
+    const g = await mockGhost(); try { const { api, site } = await boot(g.url);
+      g.store.posts[0].custom_excerpt = "Original";
+      const r = await (await api("POST", `/api/sites/${site.id}/content-bulk`, { kind: "posts", ids: ["p1"], changes: { excerpts: { p1: "Fresh teaser" }, featured: true } })).json() as any;
+      expect(r.changed[0].fields.sort()).toEqual(["excerpt", "featured"]); expect(g.store.posts[0].custom_excerpt).toBe("Fresh teaser");
+      expect((await (await api("GET", `/api/sites/${site.id}/content?kind=posts`)).json() as any).items[0].excerpt).toBe("Fresh teaser");
+      await api("POST", `/api/sites/${site.id}/content-bulk/${r.batchId}/undo`); expect(g.store.posts[0].custom_excerpt).toBe("Original"); expect(g.store.posts[0].featured).toBe(false);
+    } finally { g.srv.close(); }
+  });
+  it("drafts excerpts with the model from the post text (skipping posts that have one unless asked), and shows a clear error when there is no model", async () => {
+    const asked: any[] = []; const llm = createServer((req, res) => { const ch: Buffer[] = []; req.on("data", (d) => ch.push(d)); req.on("end", () => { asked.push(JSON.parse(Buffer.concat(ch).toString())); res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "\"A short teaser about gardens.\"" } }] })); }); });
+    await new Promise<void>((r) => llm.listen(0, "127.0.0.1", () => r())); const g = await mockGhost(); try { const { api, site } = await boot(g.url);
+      g.store.posts[1].custom_excerpt = "Has one"; g.store.posts[2].custom_excerpt = null;
+      const down = await api("POST", `/api/sites/${site.id}/content-excerpt/draft`, { kind: "posts", id: "p3" }); expect(down.status).toBe(502); // no model reachable yet
+      await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: `http://127.0.0.1:${(llm.address() as any).port}/v1`, model: "m" });
+      const one = await (await api("POST", `/api/sites/${site.id}/content-excerpt/draft`, { kind: "posts", id: "p3" })).json() as any; expect(one.draft).toBe("A short teaser about gardens.");
+      const sent = JSON.stringify(asked.at(-1)); expect(sent).toContain("Gamma draft body about gardens"); expect(sent).not.toContain("<b>"); // the text, without markup
+      const many = await (await api("POST", `/api/sites/${site.id}/content-excerpt/drafts`, { kind: "posts", ids: ["p2", "p3"] })).json() as any;
+      expect(many.drafts.find((d: any) => d.id === "p2")).toMatchObject({ skipped: "already has an excerpt" }); expect(many.drafts.find((d: any) => d.id === "p3").draft).toBe("A short teaser about gardens.");
+      const all = await (await api("POST", `/api/sites/${site.id}/content-excerpt/drafts`, { kind: "posts", ids: ["p2"], overwrite: true })).json() as any; expect(all.drafts[0].draft).toBeTruthy();
+    } finally { g.srv.close(); llm.close(); }
   });
 });

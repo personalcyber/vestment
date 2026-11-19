@@ -30,9 +30,9 @@ import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, TOOL_ACCESS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
-import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
+import { LlmError, PROVIDERS, describeImage, draftExcerpt, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
 import { copyContent } from "./copyContent.js";
-import { applyBulk, undoBulk, plan as planBulk, describeChanges, type BulkChanges, type BulkItemResult } from "./bulkContent.js";
+import { applyBulk, undoBulk, plan as planBulk, describeChanges, EXCERPT_MAX, type BulkChanges, type BulkItemResult } from "./bulkContent.js";
 import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, optimizeImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
 import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Report } from "./audit.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
@@ -277,13 +277,14 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       tags: z.object({ add: z.array(z.string().max(191)).max(50).optional(), remove: z.array(z.string().max(191)).max(50).optional(), set: z.array(z.string().max(191)).max(50).optional() }).optional(),
       visibility: z.object({ value: z.enum(["public", "members", "paid", "tiers"]), tierIds: z.array(z.string().max(64)).max(50).optional() }).optional(),
       status: z.enum(["published", "draft"]).optional(), featured: z.boolean().optional(),
-    }).refine((c) => c.tags || c.visibility || c.status || c.featured !== undefined, "Choose at least one change"),
+      excerpts: z.record(z.string().max(64), z.string().max(EXCERPT_MAX)).refine((r) => Object.keys(r).length <= 500, "Too many excerpts").optional(),
+    }).refine((c) => c.tags || c.visibility || c.status || c.featured !== undefined || (c.excerpts && Object.keys(c.excerpts).length), "Choose at least one change"),
   });
   app.get("/api/sites/:id/content", async (c) => {
     const gc = conn(c.req.param("id")); const kind = c.req.query("kind") === "pages" ? "pages" : "posts";
     try {
       const [items, tags, tiers] = await Promise.all([ghost.listContent(gc, kind), ghost.tagList(gc), ghost.tierList(gc)]);
-      return c.json({ kind, items: items.map((e) => ({ id: String(e.id), title: String(e.title ?? ""), slug: String(e.slug ?? ""), status: String(e.status ?? ""), visibility: String(e.visibility ?? "public"), featured: !!e.featured, tags: (e.tags ?? []).map((t: any) => ({ name: String(t.name), slug: String(t.slug), visibility: String(t.visibility ?? "public") })), tiers: (e.tiers ?? []).map((t: any) => String(t.id)), updated_at: e.updated_at ?? null, published_at: e.published_at ?? null, url: e.url ?? "" })), tags: tags.filter((t) => t.visibility === "public").map((t) => ({ name: t.name, slug: t.slug, count: t.count })), tiers });
+      return c.json({ kind, items: items.map((e) => ({ id: String(e.id), title: String(e.title ?? ""), slug: String(e.slug ?? ""), status: String(e.status ?? ""), visibility: String(e.visibility ?? "public"), featured: !!e.featured, excerpt: String(e.custom_excerpt ?? ""), tags: (e.tags ?? []).map((t: any) => ({ name: String(t.name), slug: String(t.slug), visibility: String(t.visibility ?? "public") })), tiers: (e.tiers ?? []).map((t: any) => String(t.id)), updated_at: e.updated_at ?? null, published_at: e.published_at ?? null, url: e.url ?? "" })), tags: tags.filter((t) => t.visibility === "public").map((t) => ({ name: t.name, slug: t.slug, count: t.count })), tiers });
     } catch (e) { return fail(502, `Could not read the site's ${kind}: ${(e as Error).message}`); }
   });
   /** What the changes would do to each chosen item, worked out from what is on the site right now. Writes nothing. */
@@ -312,6 +313,34 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     run("UPDATE bulk_changes SET undone=1 WHERE id=?", c.req.param("batch"));
     audit(actor(c), "site.content_bulk_undone", { siteId: id, batch: c.req.param("batch"), restored: rep.restored, skipped: rep.skipped.length, failed: rep.failed.length });
     return c.json(rep);
+  });
+  // ---- AI-drafted excerpts for live posts and pages (the text, and the featured image when the model can see pictures) ----
+  const stripHtml = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+  const draftFor = async (gc: GhostConn, kind: "posts" | "pages", id: string, cfg: LlmConfig): Promise<{ title: string; draft: string } | { title: string; error: string }> => {
+    const src = await ghost.getForExcerpt(gc, kind, id); if (!src) return { title: id, error: "No longer exists" };
+    const text = stripHtml(src.html); if (!text && !src.image) return { title: src.title, error: "There is no content to summarise yet" };
+    let imageDataUrl: string | undefined;
+    if (src.image) { // only a picture served by the site itself is fetched, as when describing pictures
+      try { const own = new Set([new URL(gc.url).origin]); try { own.add(new URL((await ghost.site(gc))?.site?.url).origin); } catch { /* no public address */ }
+        const u = new URL(src.image, gc.url); if (own.has(u.origin)) { const r = await fetch(u, { redirect: "error", signal: AbortSignal.timeout(10_000) }); if (r.ok) { const bytes = new Uint8Array(await r.arrayBuffer()); const info = bytes.byteLength <= 5 * 1024 * 1024 ? imageInfo(bytes) : null; if (info) imageDataUrl = `data:${info.mime};base64,${Buffer.from(bytes).toString("base64")}`; } } } catch { /* text only */ }
+    }
+    const draft = await draftExcerpt(cfg, { title: src.title, text, imageDataUrl, imageAlt: src.imageAlt }); return draft ? { title: src.title, draft } : { title: src.title, error: "The model returned nothing usable" };
+  };
+  app.post("/api/sites/:id/content-excerpt/draft", async (c) => {
+    const gc = conn(c.req.param("id")); const b = z.object({ kind: z.enum(["posts", "pages"]), id: z.string().min(1).max(64) }).parse(await c.req.json());
+    try { const r = await draftFor(gc, b.kind, b.id, llmConfig()); if ("error" in r) return fail(422, r.error); return c.json({ draft: r.draft }); } catch (e) { return fail(502, e instanceof LlmError ? `${e.message} (check Account → AI)` : `Could not draft an excerpt: ${(e as Error).message}`); }
+  });
+  app.post("/api/sites/:id/content-excerpt/drafts", async (c) => {
+    const gc = conn(c.req.param("id")); const b = z.object({ kind: z.enum(["posts", "pages"]), ids: z.array(z.string().min(1).max(64)).min(1).max(20), overwrite: z.boolean().default(false) }).parse(await c.req.json()); const cfg = llmConfig();
+    const out: { id: string; title: string; current: string; draft?: string; skipped?: string; error?: string }[] = [];
+    for (const id of b.ids) {
+      let cur: any; try { cur = await ghost.getContent(gc, b.kind, id); } catch (e) { out.push({ id, title: id, current: "", error: (e as Error).message }); continue; }
+      if (!cur) { out.push({ id, title: id, current: "", error: "No longer exists" }); continue; }
+      const current = String(cur.custom_excerpt ?? ""); if (current.trim() && !b.overwrite) { out.push({ id, title: String(cur.title ?? ""), current, skipped: "already has an excerpt" }); continue; }
+      try { const r = await draftFor(gc, b.kind, id, cfg); out.push("error" in r ? { id, title: String(cur.title ?? ""), current, error: r.error } : { id, title: String(cur.title ?? ""), current, draft: r.draft }); }
+      catch (e) { if (e instanceof LlmError && !out.some((x) => x.draft)) return fail(502, `${e.message} (check Account → AI)`); out.push({ id, title: String(cur.title ?? ""), current, error: (e as Error).message }); }
+    }
+    return c.json({ drafts: out });
   });
   /** Pictures already on the Ghost site (posts, pages, tags, authors, settings), newest first, so they can be saved to the library and reused. */
   app.get("/api/sites/:id/ghost-library", async (c) => {
