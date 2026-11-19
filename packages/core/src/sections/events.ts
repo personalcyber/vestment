@@ -2,12 +2,12 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { DateStr, fmt, head, initials, lvl, tile, TILE_CSS, validDate } from "./kit.ts";
+import { DateStr, fmt, head, initials, lvl, tile, TILE_CSS, validDate, HeadAlign } from "./kit.ts";
 import { formMarkup, FormFields } from "./forms.ts";
 
 // ---- Event list ----
 const EventListSchema = Common.extend({
-  title: z.string().default("Upcoming events"), titleLevel: lvl.default(2), hidePast: z.boolean().default(true), emptyText: z.boolean().default(true),
+  title: z.string().default("Upcoming events"), titleLevel: lvl.default(2), headAlign: HeadAlign, hidePast: z.boolean().default(true), emptyText: z.boolean().default(true),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one). A calendar entered in the box below is used instead."),
   googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
   googleLimit: z.number().int().min(1).max(100).default(10).describe("The most events to take from the Google Calendar (the soonest first). Events you list yourself are not counted."),
@@ -44,7 +44,7 @@ export const eventSpotlight: SectionDef<typeof SpotSchema> = {
 
 // ---- Month calendar ----
 const CalSchema = Common.extend({
-  title: z.string().default(""), titleLevel: lvl.default(2), year: z.number().int().min(2000).max(2100).default(2027), month: z.number().int().min(1).max(12).default(3), weekStart: z.enum(["sunday", "monday"]).default("monday"),
+  title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign, year: z.number().int().min(2000).max(2100).default(2027), month: z.number().int().min(1).max(12).default(3), weekStart: z.enum(["sunday", "monday"]).default("monday"),
   months: z.number().int().min(1).max(4).default(4).describe("How many months to flip through, starting with this one (1 = a single month, up to the current month plus 3 more)."),
   followToday: z.boolean().default(true).describe("Open on the visitor's current month and highlight today. The calendar then covers 12 months from the start month above; set that a little before today."),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one). A calendar entered in the box below is used instead."),
@@ -90,7 +90,7 @@ export const calendarMonth: SectionDef<typeof CalSchema> = {
 
 // ---- Schedule / programme ----
 const ScheduleSchema = Common.extend({
-  title: z.string().default("Programme"), titleLevel: lvl.default(2),
+  title: z.string().default("Programme"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ day: z.string().max(60).default(""), time: z.string().max(30), title: z.string(), speaker: z.string().max(80).default(""), room: z.string().max(60).default("") })).max(60)
     .default([{ day: "Saturday", time: "9:00", title: "Doors open", speaker: "", room: "" }, { day: "Saturday", time: "10:00", title: "Opening talk", speaker: "Alex Rivera", room: "Main hall" }, { day: "Sunday", time: "11:00", title: "Workshops", speaker: "", room: "Rooms 1–3" }]),
 });
@@ -107,7 +107,7 @@ export const schedule: SectionDef<typeof ScheduleSchema> = {
 
 // ---- Countdown ----
 const CountdownSchema = Common.extend({
-  title: z.string().default("Doors open in"), titleLevel: lvl.default(2), date: DateStr.default("2027-05-21"), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM, 24-hour").default("18:30"),
+  title: z.string().default("Doors open in"), titleLevel: lvl.default(2), headAlign: HeadAlign, date: DateStr.default("2027-05-21"), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM, 24-hour").default("18:30"),
   doneText: z.string().default("We're live!"), buttonLabel: z.string().default(""), buttonUrl: z.string().default(""), buttonIcon: IconField, buttonIconPos: IconPosField,
 });
 export const countdown: SectionDef<typeof CountdownSchema> = {
@@ -121,7 +121,7 @@ export const countdown: SectionDef<typeof CountdownSchema> = {
 
 // ---- Speakers ----
 const SpeakersSchema = Common.extend({
-  title: z.string().default("Speakers"), titleLevel: lvl.default(2),
+  title: z.string().default("Speakers"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ photo: z.string().default(""), name: z.string(), role: z.string().max(80).default(""), talk: z.string().max(120).default(""), link: z.string().default("") })).min(1).max(24)
     .default([{ photo: "", name: "Alex Rivera", role: "Editor", talk: "Writing in public", link: "" }, { photo: "", name: "Sam Lee", role: "Designer", talk: "Calm interfaces", link: "" }, { photo: "", name: "Priya N.", role: "Founder", talk: "Small teams", link: "" }]),
 });

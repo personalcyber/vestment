@@ -2,10 +2,10 @@ import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
 import { wrap, F, button, iconSvg, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { faqLd, SecHead, head } from "./kit.ts";
+import { faqLd, SecHead, head, alignOf } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-const Align = z.enum(["left", "center"]).default("center");
+const Align = z.enum(["theme", "left", "center"]).default("theme").describe("Where the text sits. theme: as set in Design → Title alignment.");
 
 const HeroSchema = HeroCommon.extend({
   eyebrow: z.string().default(""),
@@ -41,7 +41,7 @@ export const hero: SectionDef<typeof HeroSchema> = {
     const inner = bg && (s.image || site) ? `${img}${shade}${copy}${credit}` : `${copy}${img}${credit}`;
     // No picture, nothing to put behind or beside the text; a site cover that is not set yet falls back the same way.
     const layout = !site && bg && !s.image ? "stacked" : site && s.layout !== "stacked" ? `{{#if @site.cover_image}}${s.layout}{{else}}stacked{{/if}}` : s.layout;
-    return wrap("hero", s, ctx, `<div class="gb-hero gb-hl-${layout} gb-ho-${s.overlay} gb-align-${s.align} gb-ht-${s.height}">${inner}</div>`, id);
+    return wrap("hero", s, ctx, `<div class="gb-hero gb-hl-${layout} gb-ho-${s.overlay} gb-align-${alignOf(s.align, ctx)} gb-ht-${s.height}">${inner}</div>`, id);
   },
   css: `.gb-hero{display:flex;flex-direction:column;gap:2rem;justify-content:center}
 .gb-ht-small{min-height:240px}.gb-ht-medium{min-height:380px}.gb-ht-large{min-height:560px}.gb-ht-full{min-height:calc(100vh - 68px)}
@@ -68,7 +68,7 @@ export const features: SectionDef<typeof FeaturesSchema> = {
   render(s, ctx, id) {
     const mark = (i: (typeof s.items)[number]) => { const g = i.markIcon ? iconSvg(i.markIcon) : i.icon ? esc(i.icon) : ""; return g ? `<span class="gb-icon gb-fis-${s.iconStyle}" aria-hidden="true">${g}</span>` : ""; };
     const items = s.items.map((i) => `<li class="${s.layout === "cards" ? "gb-card " : ""}gb-fi">${mark(i)}<div class="gb-fi-body"><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></div></li>`).join("");
-    return wrap("features", s, ctx, `${head(s, ctx, s.align === "left" ? "start" : s.headAlign)}<ul class="gb-grid gb-cols-${s.columns} gb-pcols-${s.phoneColumns} gb-fl-${s.layout}${s.align === "left" ? " gb-align-start" : ""}">${items}</ul>`, id);
+    return wrap("features", s, ctx, `${head(s, ctx, (s.align as string) === "left" ? "start" : undefined)}<ul class="gb-grid gb-cols-${s.columns} gb-pcols-${s.phoneColumns} gb-fl-${s.layout}${alignOf(s.align, ctx) === "start" ? " gb-align-start" : ""}">${items}</ul>`, id);
   },
   css: `.gb-fi{display:flex;flex-direction:column;gap:.5rem}.gb-fi h3{margin:.1rem 0 .25rem}.gb-fi p{margin:0;color:var(--gb-muted)}.gb-fi-body{min-width:0}.gb-fl-row .gb-fi{flex-direction:row;align-items:flex-start;gap:1rem}.gb-fl-cards .gb-fi,.gb-fl-plain .gb-fi{align-items:flex-start}.gb-align-center .gb-fl-cards .gb-fi,.gb-fl-plain.gb-align-center .gb-fi{align-items:center}
 .gb-fi .gb-icon{display:inline-grid;place-items:center;flex:none;width:2.6rem;height:2.6rem;font-size:1.3rem;color:var(--gb-link)}.gb-fi .gb-icon svg{width:1.4rem;height:1.4rem}.gb-fis-circle{border-radius:50%;background:color-mix(in srgb,var(--gb-brand) 14%,transparent)}.gb-fis-square{border-radius:calc(var(--gb-radius)/1.5);background:color-mix(in srgb,var(--gb-brand) 14%,transparent)}.gb-fis-plain{width:auto!important;height:auto!important}

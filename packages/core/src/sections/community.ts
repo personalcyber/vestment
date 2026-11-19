@@ -2,14 +2,14 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { DateStr, fmt, head, initials, lvl, CardImg, ciClass } from "./kit.ts";
+import { DateStr, fmt, head, initials, lvl, CardImg, ciClass, HeadAlign, alignOf } from "./kit.ts";
 
 const avatar = (ctx: any, src: string, name: string, cls: string) => (src ? `<img class="${cls}" src="${ctx.img(src)}" alt="" width="64" height="64" loading="lazy">` : `<span class="${cls} gb-ph" aria-hidden="true">${esc(initials(name))}</span>`);
 const AV_CSS = `.gb-ph{display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-weight:700}`;
 
 // ---- Member spotlight ----
 const MemberSchema = Common.extend({
-  title: z.string().default("Meet our members"), titleLevel: lvl.default(2), cardImage: CardImg,
+  title: z.string().default("Meet our members"), titleLevel: lvl.default(2), headAlign: HeadAlign, cardImage: CardImg,
   items: z.array(z.object({ photo: z.string().default(""), name: z.string(), role: z.string().max(80).default(""), quote: z.string().max(300).default(""), link: z.string().default("") })).min(1).max(12)
     .default([{ photo: "", name: "Jo Martin", role: "Member since 2021", quote: "I found my people here.", link: "" }, { photo: "", name: "Kai Chen", role: "Volunteer", quote: "Come for the events, stay for the friends.", link: "" }]),
 });
@@ -24,21 +24,21 @@ export const memberSpotlight: SectionDef<typeof MemberSchema> = {
 
 // ---- Guidelines / code of conduct ----
 const GuideSchema = Common.extend({
-  title: z.string().default("Community guidelines"), titleLevel: lvl.default(2), intro: z.string().default("A few simple rules keep this a good place for everyone."),
+  title: z.string().default("Community guidelines"), titleLevel: lvl.default(2), headAlign: HeadAlign, intro: z.string().default("A few simple rules keep this a good place for everyone."),
   items: z.array(z.object({ title: z.string(), text: z.string().default("") })).min(1).max(15)
     .default([{ title: "Be kind", text: "Treat everyone with respect, especially when you disagree." }, { title: "Stay on topic", text: "Keep discussions relevant to the group." }, { title: "No spam", text: "Self-promotion needs a moderator's okay first." }]),
 });
 export const guidelines: SectionDef<typeof GuideSchema> = {
   type: "guidelines", label: "Guidelines", category: "Community", pages: ["*"], schema: GuideSchema,
   render(s, ctx, id) {
-    return wrap("guidelines", s, ctx, `${head(s, ctx)}${s.intro ? `<p class="gb-lead gb-align-center"${F(ctx, "intro")}>${esc(s.intro)}</p>` : ""}<ol class="gb-gdl">${s.items.map((i) => `<li><b>${esc(i.title)}</b>${i.text ? `<span class="gb-muted">${esc(i.text)}</span>` : ""}</li>`).join("")}</ol>`, id);
+    return wrap("guidelines", s, ctx, `${head(s, ctx)}${s.intro ? `<p class="gb-lead gb-align-${alignOf(s.headAlign, ctx)}"${F(ctx, "intro")}>${esc(s.intro)}</p>` : ""}<ol class="gb-gdl">${s.items.map((i) => `<li><b>${esc(i.title)}</b>${i.text ? `<span class="gb-muted">${esc(i.text)}</span>` : ""}</li>`).join("")}</ol>`, id);
   },
   css: `.gb-gdl{counter-reset:g;list-style:none;margin:1.5rem auto 0;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-gdl li{counter-increment:g;display:grid;grid-template-columns:2.25rem 1fr;column-gap:1rem;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius)}.gb-gdl li::before{content:counter(g);grid-row:span 2;display:grid;place-items:center;width:2.25rem;height:2.25rem;border-radius:50%;background:var(--gb-brand);color:var(--gb-on-brand);font-weight:700}`,
 };
 
 // ---- Join channels ----
 const ChannelsSchema = Common.extend({
-  title: z.string().default("Join the conversation"), titleLevel: lvl.default(2),
+  title: z.string().default("Join the conversation"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ name: z.string(), text: z.string().max(200).default(""), url: z.string().default(""), label: z.string().max(30).default("Join"), icon: IconField, iconPos: IconPosField })).min(1).max(8)
     .default([{ name: "Discord", text: "Chat with members day to day.", url: "", label: "Join" }, { name: "Forum", text: "Longer discussions and Q&A.", url: "", label: "Visit" }, { name: "Mailing list", text: "A monthly roundup.", url: "", label: "Subscribe" }]),
 });
@@ -53,7 +53,7 @@ export const joinChannels: SectionDef<typeof ChannelsSchema> = {
 
 // ---- Testimonial wall ----
 const WallSchema = Common.extend({
-  title: z.string().default("Kind words"), titleLevel: lvl.default(2),
+  title: z.string().default("Kind words"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ quote: z.string().max(400), name: z.string().max(80).default("") })).min(2).max(24)
     .default([{ quote: "The warmest corner of the internet.", name: "Jo" }, { quote: "I've learned more here than from any course, and met some great people along the way.", name: "Kai" }, { quote: "Always someone willing to help.", name: "Sam" }, { quote: "Showed up nervous, left with three new friends.", name: "Priya" }]),
 });
@@ -67,7 +67,7 @@ export const testimonialWall: SectionDef<typeof WallSchema> = {
 
 // ---- Contributors ----
 const ContribSchema = Common.extend({
-  title: z.string().default("Thank you to our contributors"), titleLevel: lvl.default(2),
+  title: z.string().default("Thank you to our contributors"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ avatar: z.string().default(""), name: z.string(), role: z.string().max(60).default(""), link: z.string().default("") })).min(1).max(48)
     .default([{ avatar: "", name: "Alex Rivera", role: "Organiser", link: "" }, { avatar: "", name: "Sam Lee", role: "Design", link: "" }, { avatar: "", name: "Priya N.", role: "Writing", link: "" }, { avatar: "", name: "Jo Martin", role: "Events", link: "" }]),
 });
@@ -82,7 +82,7 @@ export const contributors: SectionDef<typeof ContribSchema> = {
 
 // ---- Announcements ----
 const AnnSchema = Common.extend({
-  title: z.string().default("Announcements"), titleLevel: lvl.default(2),
+  title: z.string().default("Announcements"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ date: DateStr, title: z.string(), text: z.string().max(400).default(""), level: z.enum(["info", "new", "important"]).default("info"), url: z.string().default("") })).min(1).max(15)
     .default([{ date: "2027-02-01", title: "Spring programme announced", text: "Browse the new season of events.", level: "new", url: "" }, { date: "2027-01-12", title: "Hall closed for repairs", text: "Meetings move online until further notice.", level: "important", url: "" }]),
 });
@@ -97,7 +97,7 @@ export const announcements: SectionDef<typeof AnnSchema> = {
 
 // ---- Volunteer roles ----
 const VolSchema = Common.extend({
-  title: z.string().default("Help us out"), titleLevel: lvl.default(2), applyLabel: z.string().default("Apply"), applyIcon: IconField, applyIconPos: IconPosField,
+  title: z.string().default("Help us out"), titleLevel: lvl.default(2), headAlign: HeadAlign, applyLabel: z.string().default("Apply"), applyIcon: IconField, applyIconPos: IconPosField,
   items: z.array(z.object({ title: z.string(), commitment: z.string().max(60).default(""), text: z.string().max(300).default(""), url: z.string().default("") })).min(1).max(15)
     .default([{ title: "Event helper", commitment: "2 hours / month", text: "Set up, welcome people, tidy away.", url: "" }, { title: "Newsletter editor", commitment: "4 hours / month", text: "Collect news and write the monthly roundup.", url: "" }]),
 });

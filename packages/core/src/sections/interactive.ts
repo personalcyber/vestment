@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap } from "./helpers.ts";
 import { esc } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, HeadAlign } from "./kit.ts";
 
 /** The look of the tab row and panels (shared by every section built on the same tabs script). */
 export const TABS_CSS = `.gb-tabs{max-width:48rem;margin:0 auto}.gb-tablist{display:flex;gap:.25rem;flex-wrap:wrap;border-bottom:1px solid var(--gb-line);margin-bottom:1.25rem}.gb-tablist[hidden]{display:none}.gb-tab{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:.6rem 1rem;min-height:44px;cursor:pointer;color:var(--gb-muted);font-weight:600}.gb-tab[aria-selected=true]{color:var(--gb-link);border-bottom-color:var(--gb-brand)}.gb-tab:focus-visible{outline:3px solid var(--gb-text);outline-offset:-3px}.gb-tabpanel{padding:.25rem 0 1rem}.gb-tabpanel[hidden]{display:none}.gb-tp-title{margin:0 0 .4rem}.gb-tabpanel p{margin:0;color:var(--gb-muted)}`;
@@ -11,7 +11,7 @@ export const TABS_CSS = `.gb-tabs{max-width:48rem;margin:0 auto}.gb-tablist{disp
 // Without JavaScript every panel simply shows one after the other. The theme script turns them into real tabs
 // (roving focus, arrow/Home/End keys, aria-selected) and the panels stay in the page for search engines either way.
 const TabsSchema = Common.extend({
-  title: z.string().default("One place for everything"), titleLevel: lvl.default(2),
+  title: z.string().default("One place for everything"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ label: z.string().max(30), title: z.string().max(100).default(""), text: z.string().max(600).default("") })).min(2).max(6)
     .default([{ label: "Read", title: "Read anywhere", text: "Posts are fast on every device." }, { label: "Listen", title: "Listen on the go", text: "Audio versions of every essay." }, { label: "Join", title: "Join the conversation", text: "Comment and meet other readers." }]),
 });
@@ -28,7 +28,7 @@ export const tabs: SectionDef<typeof TabsSchema> = {
 
 // ---- Expandable features ----
 const AccSchema = Common.extend({
-  title: z.string().default("Everything included"), titleLevel: lvl.default(2), openFirst: z.boolean().default(true), single: z.boolean().default(false),
+  title: z.string().default("Everything included"), titleLevel: lvl.default(2), headAlign: HeadAlign, openFirst: z.boolean().default(true), single: z.boolean().default(false),
   items: z.array(z.object({ icon: z.string().max(4).default(""), title: z.string().max(100), text: z.string().max(800).default("") })).min(1).max(10)
     .default([{ icon: "✍", title: "A calm editor", text: "Write without noise, publish when you're ready." }, { icon: "📬", title: "Email built in", text: "Every post can land in an inbox too." }, { icon: "🔒", title: "Members-only content", text: "Free and paid tiers, handled by Ghost." }]),
 });

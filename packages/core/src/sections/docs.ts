@@ -2,12 +2,12 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { DateStr, faqLd, fmt, head, lvl } from "./kit.ts";
+import { DateStr, faqLd, fmt, head, lvl, HeadAlign } from "./kit.ts";
 import { PROSE_CSS } from "./blog.ts";
 
 // ---- Doc index ----
 const DocIdxSchema = Common.extend({
-  title: z.string().default("Documentation"), titleLevel: lvl.default(2),
+  title: z.string().default("Documentation"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   groups: z.array(z.object({ title: z.string(), text: z.string().max(160).default(""), links: z.array(z.string().max(200)).max(12).describe("One per line: Label | link") })).min(1).max(9)
     .default([{ title: "Getting started", text: "New here? Begin with these.", links: ["Welcome | /welcome/", "How it works | /how-it-works/"] }, { title: "Guides", text: "Step-by-step help.", links: ["Writing a post | /writing/", "Sharing your work | /sharing/"] }]),
 });
@@ -22,7 +22,7 @@ export const docIndex: SectionDef<typeof DocIdxSchema> = {
 
 // ---- How-to ----
 const HowSchema = Common.extend({
-  title: z.string().default("How to set up your account"), titleLevel: lvl.default(2), intro: z.string().default("It takes about five minutes."),
+  title: z.string().default("How to set up your account"), titleLevel: lvl.default(2), headAlign: HeadAlign, intro: z.string().default("It takes about five minutes."),
   steps: z.array(z.object({ title: z.string(), text: z.string().max(600).default(""), code: z.string().max(600).default("") })).min(1).max(20)
     .default([{ title: "Create an account", text: "Use your email address.", code: "" }, { title: "Confirm your email", text: "Click the link we send you.", code: "" }, { title: "Pick your topics", text: "You can change them any time.", code: "" }]),
 });
@@ -37,7 +37,7 @@ export const howTo: SectionDef<typeof HowSchema> = {
 
 // ---- Changelog ----
 const ChangeSchema = Common.extend({
-  title: z.string().default("What's new"), titleLevel: lvl.default(2),
+  title: z.string().default("What's new"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   entries: z.array(z.object({ version: z.string().max(20), date: DateStr, added: z.array(z.string().max(200)).max(10).default([]), changed: z.array(z.string().max(200)).max(10).default([]), fixed: z.array(z.string().max(200)).max(10).default([]) })).min(1).max(20)
     .default([{ version: "1.1", date: "2027-02-01", added: ["Dark mode"], changed: [], fixed: ["Search no longer misses new posts"] }, { version: "1.0", date: "2027-01-05", added: ["First release"], changed: [], fixed: [] }]),
 });
@@ -52,7 +52,7 @@ export const changelog: SectionDef<typeof ChangeSchema> = {
 };
 
 // ---- Code snippet (uses the theme's code-block script: language bar, copy, colours) ----
-const CodeSchema = Common.extend({ title: z.string().default(""), titleLevel: lvl.default(2), language: z.string().regex(/^[a-z0-9+#-]{0,20}$/, "lowercase letters, numbers, + # -").default("js"), code: z.string().max(6000).default("const greeting = \"hello\";\nconsole.log(greeting);"), caption: z.string().default("") });
+const CodeSchema = Common.extend({ title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign, language: z.string().regex(/^[a-z0-9+#-]{0,20}$/, "lowercase letters, numbers, + # -").default("js"), code: z.string().max(6000).default("const greeting = \"hello\";\nconsole.log(greeting);"), caption: z.string().default("") });
 export const codeSnippet: SectionDef<typeof CodeSchema> = {
   type: "code-snippet", label: "Code snippet", category: "Docs", pages: ["*"], schema: CodeSchema,
   render(s, ctx, id) {
@@ -64,7 +64,7 @@ export const codeSnippet: SectionDef<typeof CodeSchema> = {
 // ---- Status ----
 const STATES = ["operational", "degraded", "outage", "maintenance"] as const;
 const StatusSchema = Common.extend({
-  title: z.string().default("System status"), titleLevel: lvl.default(2), updated: z.union([DateStr, z.literal("")]).default(""),
+  title: z.string().default("System status"), titleLevel: lvl.default(2), headAlign: HeadAlign, updated: z.union([DateStr, z.literal("")]).default(""),
   items: z.array(z.object({ name: z.string().max(60), state: z.enum(STATES).default("operational"), note: z.string().max(160).default("") })).min(1).max(20)
     .default([{ name: "Website", state: "operational", note: "" }, { name: "Newsletter delivery", state: "degraded", note: "Some emails are delayed" }]),
 });
@@ -81,7 +81,7 @@ export const status: SectionDef<typeof StatusSchema> = {
 
 // ---- FAQ in groups ----
 const FaqGroupsSchema = Common.extend({
-  title: z.string().default("Frequently asked questions"), titleLevel: lvl.default(2),
+  title: z.string().default("Frequently asked questions"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   groups: z.array(z.object({ title: z.string(), items: z.array(z.object({ q: z.string(), a: z.string().max(1000) })).min(1).max(20) })).min(1).max(8)
     .default([{ title: "Membership", items: [{ q: "Can I cancel any time?", a: "Yes, from your account page." }, { q: "Do you offer refunds?", a: "Within 14 days of payment." }] }, { title: "Writing for us", items: [{ q: "How do I pitch?", a: "Email us a short outline." }] }]),
 });
@@ -96,7 +96,7 @@ export const faqGroups: SectionDef<typeof FaqGroupsSchema> = {
 
 // ---- Audio ----
 const httpsUrl = (v: string) => (/^https?:\/\//i.test(v.trim()) ? url(v) : "");
-const AudioSchema = Common.extend({ title: z.string().default("Listen"), titleLevel: lvl.default(2), src: z.string().default(""), caption: z.string().default(""), transcriptUrl: z.string().default(""), transcriptLabel: z.string().default("Read the transcript") });
+const AudioSchema = Common.extend({ title: z.string().default("Listen"), titleLevel: lvl.default(2), headAlign: HeadAlign, src: z.string().default(""), caption: z.string().default(""), transcriptUrl: z.string().default(""), transcriptLabel: z.string().default("Read the transcript") });
 export const audioPlayer: SectionDef<typeof AudioSchema> = {
   type: "audio-player", label: "Audio player", category: "Media", pages: ["*"], schema: AudioSchema,
   render(s, ctx, id) {
@@ -108,7 +108,7 @@ export const audioPlayer: SectionDef<typeof AudioSchema> = {
 
 // ---- Podcast episodes ----
 const PodSchema = Common.extend({
-  title: z.string().default("Episodes"), titleLevel: lvl.default(2), notesLabel: z.string().default("Show notes"),
+  title: z.string().default("Episodes"), titleLevel: lvl.default(2), headAlign: HeadAlign, notesLabel: z.string().default("Show notes"),
   items: z.array(z.object({ title: z.string(), date: DateStr, duration: z.string().max(12).default(""), text: z.string().max(400).default(""), src: z.string().default(""), notesUrl: z.string().default("") })).min(1).max(20)
     .default([{ title: "Starting out", date: "2027-02-10", duration: "32 min", text: "How the project began.", src: "", notesUrl: "" }, { title: "Growing slowly", date: "2027-01-27", duration: "28 min", text: "", src: "", notesUrl: "" }]),
 });

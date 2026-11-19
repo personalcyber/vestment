@@ -2,11 +2,11 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, HeadAlign } from "./kit.ts";
 
 // ---- Project grid ----
 const ProjSchema = Common.extend({
-  title: z.string().default("Selected work"), titleLevel: lvl.default(2), columns: z.union([z.literal(2), z.literal(3)]).default(3),
+  title: z.string().default("Selected work"), titleLevel: lvl.default(2), headAlign: HeadAlign, columns: z.union([z.literal(2), z.literal(3)]).default(3),
   items: z.array(z.object({ image: z.string().default(""), title: z.string(), tag: z.string().max(40).default(""), year: z.string().max(10).default(""), url: z.string().default("") })).min(1).max(24)
     .default([{ image: "", title: "Brand refresh", tag: "Identity", year: "2026", url: "" }, { image: "", title: "Magazine redesign", tag: "Editorial", year: "2025", url: "" }, { image: "", title: "Field guide", tag: "Print", year: "2025", url: "" }]),
 });
@@ -37,7 +37,7 @@ export const caseStudy: SectionDef<typeof CaseSchema> = {
 
 // ---- Skills ----
 const SkillSchema = Common.extend({
-  title: z.string().default("Skills"), titleLevel: lvl.default(2), style: z.enum(["bars", "tags"]).default("bars"),
+  title: z.string().default("Skills"), titleLevel: lvl.default(2), headAlign: HeadAlign, style: z.enum(["bars", "tags"]).default("bars"),
   items: z.array(z.object({ name: z.string().max(40), level: z.number().int().min(0).max(100).default(80) })).min(1).max(20).default([{ name: "Editing", level: 90 }, { name: "Typography", level: 80 }, { name: "Illustration", level: 60 }]),
 });
 export const skills: SectionDef<typeof SkillSchema> = {
@@ -51,7 +51,7 @@ export const skills: SectionDef<typeof SkillSchema> = {
 
 // ---- Experience ----
 const XpSchema = Common.extend({
-  title: z.string().default("Experience"), titleLevel: lvl.default(2),
+  title: z.string().default("Experience"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ role: z.string(), org: z.string().max(80).default(""), dates: z.string().max(40).default(""), text: z.string().max(400).default(""), highlights: z.array(z.string().max(160)).max(6).default([]) })).min(1).max(12)
     .default([{ role: "Editor", org: "The Daily", dates: "2022 – now", text: "Lead a team of five.", highlights: ["Relaunched the weekend edition"] }, { role: "Writer", org: "Freelance", dates: "2018 – 2022", text: "", highlights: [] }]),
 });
@@ -66,7 +66,7 @@ export const experience: SectionDef<typeof XpSchema> = {
 
 // ---- Services ----
 const SvcSchema = Common.extend({
-  title: z.string().default("What I do"), titleLevel: lvl.default(2), linkLabel: z.string().default("Enquire"),
+  title: z.string().default("What I do"), titleLevel: lvl.default(2), headAlign: HeadAlign, linkLabel: z.string().default("Enquire"),
   items: z.array(z.object({ title: z.string(), text: z.string().max(300).default(""), price: z.string().max(30).default(""), url: z.string().default("") })).min(1).max(10)
     .default([{ title: "Editing", text: "Developmental and line edits for long-form writing.", price: "from $400", url: "" }, { title: "Design", text: "Layout and identity for print and web.", price: "from $900", url: "" }]),
 });
@@ -91,7 +91,7 @@ export const projectMeta: SectionDef<typeof MetaSchema> = {
 
 // ---- Awards ----
 const AwardSchema = Common.extend({
-  title: z.string().default("Recognition"), titleLevel: lvl.default(2),
+  title: z.string().default("Recognition"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ year: z.string().max(10), name: z.string(), org: z.string().max(80).default(""), url: z.string().default("") })).min(1).max(20)
     .default([{ year: "2026", name: "Best newsletter", org: "Independent Media Awards", url: "" }, { year: "2024", name: "Community champion", org: "Local Press Club", url: "" }]),
 });

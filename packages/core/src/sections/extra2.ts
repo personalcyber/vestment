@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { CardImg, ciClass, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc, head } from "./kit.ts";
+import { CardImg, ciClass, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc, head, HeadAlign } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
@@ -11,7 +11,7 @@ const pcard = `<li class="gb-pc gb-card"><a class="gb-pc-link" href="{{url}}">{{
 const PC_CSS = `.gb-pc-grid{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}.gb-pc{padding:0;overflow:hidden}.gb-pc-link{display:block;color:inherit;text-decoration:none;height:100%}.gb-pc-link:hover .gb-pc-title{color:var(--gb-link)}.gb-pc-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.gb-pc-ph{background:var(--gb-surface)}.gb-pc-body{display:flex;flex-direction:column;gap:.3rem;padding:1rem 1.2rem}`;
 
 // ---- Related posts (post page) ----
-const RelatedSchema = Common.extend({ title: z.string().default("Keep reading"), titleLevel: lvl.default(2), limit: z.number().int().min(2).max(6).default(3), cardImage: CardImg, relatedBy: z.enum(["tag", "author", "any"]).default("tag").describe("What makes a post related: the same main tag, the same main author, or nothing (latest posts)."), featuredOnly: FeaturedOnly });
+const RelatedSchema = Common.extend({ title: z.string().default("Keep reading"), titleLevel: lvl.default(2), headAlign: HeadAlign, limit: z.number().int().min(2).max(6).default(3), cardImage: CardImg, relatedBy: z.enum(["tag", "author", "any"]).default("tag").describe("What makes a post related: the same main tag, the same main author, or nothing (latest posts)."), featuredOnly: FeaturedOnly });
 export const relatedPosts: SectionDef<typeof RelatedSchema> = {
   type: "related-posts", label: "Related posts", category: "Post", pages: ["post"], schema: RelatedSchema,
   render(s, ctx, id) {
@@ -47,7 +47,7 @@ export const authorBox: SectionDef<typeof AuthorBoxSchema> = {
 };
 
 // ---- Comments (Ghost's native comments) ----
-const CommentsSchema = Common.extend({ title: z.string().default("Discussion"), titleLevel: lvl.default(2) });
+const CommentsSchema = Common.extend({ headAlign: HeadAlign, title: z.string().default("Discussion"), titleLevel: lvl.default(2) });
 export const comments: SectionDef<typeof CommentsSchema> = {
   type: "comments", label: "Comments", category: "Post", pages: ["post"], schema: CommentsSchema,
   render(s, ctx, id) { return wrap("comments", s, ctx, `${head(s, ctx)}{{#post}}{{comments}}{{/post}}`, id); },
@@ -55,7 +55,7 @@ export const comments: SectionDef<typeof CommentsSchema> = {
 };
 
 // ---- Authors grid ----
-const AuthorsSchema = Common.extend({ title: z.string().default("Our writers"), titleLevel: lvl.default(2), limit: z.number().int().min(1).max(24).default(8), cardImage: CardImg });
+const AuthorsSchema = Common.extend({ title: z.string().default("Our writers"), titleLevel: lvl.default(2), headAlign: HeadAlign, limit: z.number().int().min(1).max(24).default(8), cardImage: CardImg });
 export const authorsGrid: SectionDef<typeof AuthorsSchema> = {
   type: "authors-grid", label: "Authors", category: "Blog", pages: ["*"], schema: AuthorsSchema,
   render(s, ctx, id) {
@@ -65,7 +65,7 @@ export const authorsGrid: SectionDef<typeof AuthorsSchema> = {
 };
 
 // ---- Posts with a given tag ----
-const TaggedSchema = Common.extend({ title: z.string().default("From the archive"), titleLevel: lvl.default(2), tag: z.string().regex(/^[a-z0-9-]*$/, "A tag slug: lowercase letters, numbers and dashes").max(80).default("").describe("Only posts with this tag (its slug). Leave empty for all tags."), author: AuthorFilter, featuredOnly: FeaturedOnly, limit: z.number().int().min(1).max(12).default(3), cardImage: CardImg });
+const TaggedSchema = Common.extend({ title: z.string().default("From the archive"), titleLevel: lvl.default(2), headAlign: HeadAlign, tag: z.string().regex(/^[a-z0-9-]*$/, "A tag slug: lowercase letters, numbers and dashes").max(80).default("").describe("Only posts with this tag (its slug). Leave empty for all tags."), author: AuthorFilter, featuredOnly: FeaturedOnly, limit: z.number().int().min(1).max(12).default(3), cardImage: CardImg });
 export const taggedPosts: SectionDef<typeof TaggedSchema> = {
   type: "tagged-posts", label: "Posts (filtered)", category: "Blog", pages: ["*"], schema: TaggedSchema,
   render(s, ctx, id) {
@@ -76,7 +76,7 @@ export const taggedPosts: SectionDef<typeof TaggedSchema> = {
 
 // ---- Text columns ----
 const ColumnsSchema = Common.extend({
-  title: z.string().default(""), titleLevel: lvl.default(2),
+  title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ heading: z.string(), text: z.string() })).min(2).max(4).default([{ heading: "Our story", text: "How it started and why it matters." }, { heading: "Our approach", text: "What we do differently, and how." }, { heading: "Our promise", text: "What you can expect from us." }]),
 });
 export const columns: SectionDef<typeof ColumnsSchema> = {

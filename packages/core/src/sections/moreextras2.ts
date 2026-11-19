@@ -2,11 +2,11 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, iconSvg, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, SecHead, DateStr, tile, TILE_CSS, validDate, faqLd } from "./kit.ts";
+import { head, lvl, SecHead, DateStr, tile, TILE_CSS, validDate, faqLd, alignOf, HeadAlign } from "./kit.ts";
 import { STRIP_BTN_CSS } from "./blogextras.ts";
 
 const lines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
-const Align = z.enum(["center", "start"]).default("center");
+const Align = z.enum(["theme", "start", "center"]).default("theme").describe("Where the text sits. theme: as set in Design → Title alignment.");
 
 // ---- Hero with social proof ----
 const HeroProofSchema = Common.extend({
@@ -23,7 +23,7 @@ export const heroProof: SectionDef<typeof HeroProofSchema> = {
     const av = s.avatars.map((a) => `<li>${a.image ? `<img src="${ctx.img(a.image)}" alt="" width="36" height="36" loading="lazy">` : `<span aria-hidden="true">${esc(a.name.slice(0, 1))}</span>`}</li>`).join("");
     const stars = s.rating > 0 ? `<span class="gb-hpr-stars" role="img" aria-label="${s.rating} / 5">${"★".repeat(Math.round(s.rating))}<span class="gb-hpr-off">${"★".repeat(5 - Math.round(s.rating))}</span></span>` : "";
     const proof = av || stars || s.proofText ? `<div class="gb-hpr-proof">${av ? `<ul class="gb-hpr-av" aria-hidden="true">${av}</ul>` : ""}<p class="gb-hpr-text">${stars}<span${F(ctx, "proofText")}>${esc(s.proofText)}</span></p></div>` : "";
-    return wrap("hero-proof", s, ctx, `<div class="gb-hpr gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div>${proof}</div>`, id);
+    return wrap("hero-proof", s, ctx, `<div class="gb-hpr gb-align-${alignOf(s.align, ctx)}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p><div class="gb-btn-row">${btns}</div>${proof}</div>`, id);
   },
   css: `.gb-hpr{padding-block:1.5rem}.gb-hpr .gb-lead{max-width:40rem}.gb-hpr.gb-align-center .gb-lead{margin-inline:auto}.gb-hpr.gb-align-start .gb-btn-row,.gb-hpr.gb-align-start .gb-hpr-proof{justify-content:flex-start}.gb-hpr .gb-btn-row{justify-content:center}.gb-hpr-proof{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:center;justify-content:center;margin-top:1.75rem}
 .gb-hpr-av{display:flex;list-style:none;margin:0;padding:0}.gb-hpr-av li{margin-inline-start:-.6rem}.gb-hpr-av li:first-child{margin-inline-start:0}.gb-hpr-av img,.gb-hpr-av span{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:2px solid var(--gb-bg);object-fit:cover;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.85rem;font-weight:700}.gb-hpr-text{margin:0;display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:center;color:var(--gb-muted);font-size:.95rem}.gb-hpr-stars{color:var(--gb-text);letter-spacing:.08em}.gb-hpr-off{color:var(--gb-line)}`,
@@ -103,7 +103,7 @@ export const addToCalendar: SectionDef<typeof AddCalSchema> = {
 
 // ---- Image carousel ----
 const ImgCarSchema = Common.extend({
-  title: z.string().default(""), titleLevel: lvl.default(2), ratio: z.enum(["wide", "standard", "square"]).default("wide"), captions: z.boolean().default(true),
+  title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign, ratio: z.enum(["wide", "standard", "square"]).default("wide"), captions: z.boolean().default(true),
   items: z.array(z.object({ image: z.string().default(""), alt: z.string().default(""), caption: z.string().max(140).default("") })).max(20).default([]),
 });
 export const imageCarousel: SectionDef<typeof ImgCarSchema> = {
@@ -142,7 +142,7 @@ const StripFSchema = Common.extend({
 export const featureStrip: SectionDef<typeof StripFSchema> = {
   type: "feature-strip", label: "Feature strip", category: "Features", pages: ["*"], schema: StripFSchema,
   render(s, ctx, id) {
-    return wrap("feature-strip", s, ctx, `<ul class="gb-fs gb-fss-${s.style} gb-align-${s.align}">${s.items.map((i) => `<li class="gb-fs-item">${i.markIcon ? `<span class="gb-fs-ico" aria-hidden="true">${iconSvg(i.markIcon)}</span>` : ""}<span>${esc(i.text)}</span></li>`).join("")}</ul>`, id);
+    return wrap("feature-strip", s, ctx, `<ul class="gb-fs gb-fss-${s.style} gb-align-${alignOf(s.align, ctx)}">${s.items.map((i) => `<li class="gb-fs-item">${i.markIcon ? `<span class="gb-fs-ico" aria-hidden="true">${iconSvg(i.markIcon)}</span>` : ""}<span>${esc(i.text)}</span></li>`).join("")}</ul>`, id);
   },
   css: `.gb-fs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:1rem 2.5rem;justify-content:center}.gb-fs.gb-align-start{justify-content:flex-start}.gb-fs-item{display:inline-flex;align-items:center;gap:.6rem;font-weight:600}.gb-fs-ico{display:inline-grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:50%;background:color-mix(in srgb,var(--gb-brand) 14%,transparent);color:var(--gb-link)}.gb-fs-ico svg{width:1.15rem;height:1.15rem}
 .gb-fss-boxed{gap:.75rem}.gb-fss-boxed .gb-fs-item{padding:.6rem 1.1rem;border:1px solid var(--gb-line);border-radius:99px;background:var(--gb-surface)}.gb-fss-plain{--gb-fss:plain}`,

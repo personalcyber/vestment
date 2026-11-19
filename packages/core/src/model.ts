@@ -36,6 +36,8 @@ export const DesignSystem = z.object({
   shadow: z.enum(["none", "soft", "strong"]).default("soft"),
   /** Where the picture sits on post cards (feed, related, tagged): above the text, beside it, or filling the card behind the text. Sections can override it. */
   cardImage: z.enum(["top", "left", "right", "cover"]).default("top"),
+  /** Where section titles (and the eyebrow and sentence under them) sit: at the start or centred. Each section can override it. */
+  titleAlign: z.enum(["start", "center"]).default("center"),
   button: z.object({
     size: z.enum(["sm", "md", "lg"]).default("md"),
     weight: z.number().min(400).max(800).default(600),

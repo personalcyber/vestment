@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { CardImg, ciClass, head, SecHead } from "./kit.ts";
+import { CardImg, ciClass, head, SecHead, alignOf } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
@@ -79,7 +79,7 @@ export const video: SectionDef<typeof VideoSchema> = {
     const src = embedSrc(s.url);
     const body = src ? `<div class="gb-video gb-vr-${s.ratio.replace(":", "x")}">${embedFrame(ctx, { src, title: s.caption || s.title || "Video", allow: "fullscreen; picture-in-picture", fullscreen: true })}</div>`
       : `<div class="gb-video gb-vr-${s.ratio.replace(":", "x")} gb-video-ph"><span class="gb-video-play" aria-hidden="true">▶</span><span>${s.url ? "Unsupported video URL. Use a YouTube or Vimeo link." : "Paste a YouTube or Vimeo link in the settings panel."}</span></div>`;
-    return wrap("video", s, ctx, `${head(s, ctx)}${body}${s.caption ? `<p class="gb-muted gb-align-center">${esc(s.caption)}</p>` : ""}`, id);
+    return wrap("video", s, ctx, `${head(s, ctx)}${body}${s.caption ? `<p class="gb-muted gb-align-${alignOf(s.headAlign, ctx)}">${esc(s.caption)}</p>` : ""}`, id);
   },
   css: `.gb-video{position:relative;aspect-ratio:16/9;max-width:100%;border-radius:var(--gb-radius);overflow:hidden;background:var(--gb-surface)}.gb-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.gb-vr-16x9{aspect-ratio:16/9}.gb-vr-21x9{aspect-ratio:21/9}.gb-vr-4x3{aspect-ratio:4/3}.gb-vr-1x1{aspect-ratio:1/1}.gb-video-play{display:grid;place-items:center;width:4rem;height:4rem;border-radius:50%;background:var(--gb-brand);color:var(--gb-on-brand);font-size:1.4rem;padding-inline-start:.2rem}.gb-video-ph{display:grid;gap:.75rem;align-content:center;justify-items:center;color:var(--gb-muted);padding:1rem;text-align:center}`,
 };
@@ -100,12 +100,12 @@ export const comparison: SectionDef<typeof ComparisonSchema> = {
   css: `.gb-table-wrap{overflow-x:auto}.gb-table{width:100%;border-collapse:collapse;text-align:center}.gb-table th,.gb-table td{padding:.75rem 1rem;border-bottom:1px solid var(--gb-line)}.gb-table tbody th{text-align:start;font-weight:500}.gb-badge-inline{display:inline-block;font-size:.7rem;padding:.1rem .5rem}.gb-cmp-hl{background:color-mix(in srgb,var(--gb-brand) 9%,transparent)}.gb-table-zebra tbody tr:nth-child(even){background:var(--gb-surface)}.gb-table thead th{font-weight:700}`,
 };
 
-const TextSchema = Common.extend({ title: z.string().default("About this site"), titleLevel: lvl.default(2), text: z.string().default("Write a few paragraphs here.\n\nBlank lines start a new paragraph."), align: z.enum(["left", "center"]).default("left"), size: z.enum(["normal", "large"]).default("normal"), columns: z.union([z.literal(1), z.literal(2)]).default(1).describe("Two columns on wide screens (long text).") });
+const TextSchema = Common.extend({ title: z.string().default("About this site"), titleLevel: lvl.default(2), text: z.string().default("Write a few paragraphs here.\n\nBlank lines start a new paragraph."), align: z.enum(["theme", "left", "center"]).default("theme"), size: z.enum(["normal", "large"]).default("normal"), columns: z.union([z.literal(1), z.literal(2)]).default(1).describe("Two columns on wide screens (long text).") });
 export const text: SectionDef<typeof TextSchema> = {
   type: "text", label: "Text block", category: "Content", pages: ["*"], schema: TextSchema,
   render(s, ctx, id) {
     const paras = s.text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
-    return wrap("text", s, ctx, `<div class="gb-text gb-align-${s.align} gb-txs-${s.size} gb-txc-${s.columns}">${s.title ? `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : ""}<div class="gb-prose">${paras}</div></div>`, id);
+    return wrap("text", s, ctx, `<div class="gb-text gb-align-${alignOf(s.align, ctx)} gb-txs-${s.size} gb-txc-${s.columns}">${s.title ? `<h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : ""}<div class="gb-prose">${paras}</div></div>`, id);
   },
   css: `.gb-text{max-width:var(--gb-narrow);margin-inline:auto}.gb-text.gb-align-center{text-align:center}.gb-txs-large .gb-prose{font-size:1.3rem;line-height:1.6}.gb-txs-normal{--gb-txs:normal}.gb-txc-1{--gb-txc:1}@media(min-width:900px){.gb-txc-2{max-width:60rem}.gb-txc-2 .gb-prose{columns:2;column-gap:2.5rem}}`,
 };

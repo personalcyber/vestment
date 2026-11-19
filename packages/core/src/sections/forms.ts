@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { alignOf } from "./kit.ts";
 import { Common, type RenderCtx, type SectionDef } from "./types.ts";
 import { wrap, F, btnParts, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
@@ -40,12 +41,12 @@ const FormSchema = Common.extend({
   formId: z.string().default(""), title: z.string().default("Get in touch"), titleLevel: lvl.default(2), text: z.string().default("Send us a message and we'll reply within a couple of days."),
   fields: z.array(Field).min(1).max(20).default([{ label: "Name", type: "text", required: true, placeholder: "", options: [] }, { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] }, { label: "Message", type: "textarea", required: true, placeholder: "", options: [] }]),
   submitLabel: z.string().default("Send message"), submitIcon: IconField, submitIconPos: IconPosField, successMessage: z.string().default("Thanks! Your message has been sent."), redirectUrl: z.string().default(""),
-  style: z.enum(["plain", "card"]).default("plain").describe("plain: the form on the page. card: the form inside a card."), align: z.enum(["start", "center"]).default("start").describe("Where the title and text sit."),
+  style: z.enum(["plain", "card"]).default("plain").describe("plain: the form on the page. card: the form inside a card."), align: z.enum(["theme", "start", "center"]).default("theme").describe("Where the title and text sit."),
 });
 export const form: SectionDef<typeof FormSchema> = {
   type: "form", label: "Form", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: FormSchema,
   render(s, ctx, id) {
-    return wrap("form", s, ctx, `<div class="gb-formwrap gb-fms-${s.style} gb-align-${s.align}"><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${formMarkup(ctx, s, s.fields)}</div>`, id);
+    return wrap("form", s, ctx, `<div class="gb-formwrap gb-fms-${s.style} gb-align-${alignOf(s.align, ctx)}"><h${s.titleLevel} class="gb-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${formMarkup(ctx, s, s.fields)}</div>`, id);
   },
   css: `.gb-formwrap{max-width:36rem;margin-inline:auto}.gb-formwrap .gb-lead{margin-inline:0}.gb-formwrap.gb-align-center .gb-lead{margin-inline:auto}${FMS_CSS}`,
 };

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, responsiveSrc } from "./kit.ts";
+import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, responsiveSrc, alignOf } from "./kit.ts";
 import { get } from "./blogextras.ts";
 
 // Home-page sections with a point of view: kinetic type, light that follows the cursor, stacked cards, a bookshelf of covers. All motion switches off for visitors who ask for less.
@@ -35,12 +35,12 @@ export const heroMarquee: SectionDef<typeof MarqueeSchema> = {
 const SpotlightSchema = Common.extend({
   eyebrow: z.string().max(60).default(""), title: z.string().default("Ideas, lit from within"), titleLevel: lvl.default(1), subtitle: z.string().default("Move your mouse. A publication for people who like to look closer."), ...BTN,
   glow: z.enum(["brand", "white", "warm"]).default("brand").describe("The colour of the light that follows the cursor."), grid: z.boolean().default(true).describe("A fine grid that only shows where the light falls."),
-  height: z.enum(["medium", "large", "full"]).default("large"), align: z.enum(["center", "start"]).default("center"),
+  height: z.enum(["medium", "large", "full"]).default("large"), align: z.enum(["theme", "center", "start"]).default("theme"),
 });
 export const heroSpotlight: SectionDef<typeof SpotlightSchema> = {
   type: "hero-spotlight", label: "Hero · cursor spotlight", category: "Hero", pages: ["home", "posts", "page"], schema: SpotlightSchema,
   render(s, ctx, id) {
-    return wrap("hero-spotlight", s, ctx, `<div class="gb-hsp gb-hspg-${s.glow} gb-hsph-${s.height} gb-align-${s.align}${s.grid ? " gb-hsp-grid" : ""}" data-gb-spot><div class="gb-hsp-in">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<div class="gb-btn-row">${btns(s, ctx)}</div></div></div>`, id);
+    return wrap("hero-spotlight", s, ctx, `<div class="gb-hsp gb-hspg-${s.glow} gb-hsph-${s.height} gb-align-${alignOf(s.align, ctx)}${s.grid ? " gb-hsp-grid" : ""}" data-gb-spot><div class="gb-hsp-in">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<div class="gb-btn-row">${btns(s, ctx)}</div></div></div>`, id);
   },
   css: `.gb-hsp{position:relative;overflow:hidden;display:grid;align-items:center;border-radius:calc(var(--gb-radius)*2);background:#0b0b12;--gb-text:#f8fafc;--gb-muted:#cbd5e1;--gb-link:#fff;--gb-line:rgba(255,255,255,.22);--gb-bg:#0b0b12;color:#f8fafc;--gb-glow:color-mix(in srgb,var(--gb-brand) 60%,transparent);--mx:50%;--my:35%}
 .gb-hspg-white{--gb-glow:rgba(255,255,255,.28)}.gb-hspg-warm{--gb-glow:rgba(251,146,60,.4)}.gb-hspg-brand{--gb-glowtone:brand}.gb-hsph-medium{min-height:22rem}.gb-hsph-large{min-height:32rem}.gb-hsph-full{min-height:min(46rem,88vh)}
@@ -69,13 +69,13 @@ export const heroStack: SectionDef<typeof StackSchema> = {
 // ---- Big statement ----
 const StatementSchema = Common.extend({
   eyebrow: z.string().max(60).default(""), text: z.string().max(500).default("We believe good writing should be *slow*, *kind* and free of noise. Everything here is made by people, for people."), size: z.enum(["large", "xl"]).default("large"),
-  highlight: z.enum(["marker", "underline", "brand"]).default("marker").describe("How *starred* words stand out."), align: z.enum(["start", "center"]).default("start"),
+  highlight: z.enum(["marker", "underline", "brand"]).default("marker").describe("How *starred* words stand out."), align: z.enum(["theme", "start", "center"]).default("theme"),
   linkLabel: z.string().default(""), linkUrl: z.string().default(""), by: z.string().max(80).default("").describe("A name or line under the statement."),
 });
 export const statement: SectionDef<typeof StatementSchema> = {
   type: "statement", label: "Big statement", category: "Content", pages: ["*"], schema: StatementSchema,
   render(s, ctx, id) {
-    return wrap("statement", s, ctx, `<div class="gb-stm gb-stms-${s.size} gb-stmh-${s.highlight} gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<p class="gb-stm-text">${marks(s.text)}</p>${s.by ? `<p class="gb-stm-by gb-muted">${esc(s.by)}</p>` : ""}${s.linkLabel ? `<p>${button({ label: s.linkLabel, url: s.linkUrl, ghost: true })}</p>` : ""}</div>`, id);
+    return wrap("statement", s, ctx, `<div class="gb-stm gb-stms-${s.size} gb-stmh-${s.highlight} gb-align-${alignOf(s.align, ctx)}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<p class="gb-stm-text">${marks(s.text)}</p>${s.by ? `<p class="gb-stm-by gb-muted">${esc(s.by)}</p>` : ""}${s.linkLabel ? `<p>${button({ label: s.linkLabel, url: s.linkUrl, ghost: true })}</p>` : ""}</div>`, id);
   },
   css: `.gb-stm{max-width:62rem;margin-inline:auto}.gb-stm.gb-align-center{text-align:center}.gb-stm-text{margin:.4rem 0;font-family:var(--gb-font-h);font-weight:800;letter-spacing:-.02em;text-wrap:balance}.gb-stms-large .gb-stm-text{font-size:clamp(1.8rem,4.4vw,3.2rem);line-height:1.15}.gb-stms-xl .gb-stm-text{font-size:clamp(2.2rem,6.4vw,5rem);line-height:1.05}
 .gb-stm-mark{background:transparent;color:inherit;padding-inline:.1em}.gb-stmh-marker .gb-stm-mark{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--gb-brand) 40%,transparent) 55%)}.gb-stmh-underline .gb-stm-mark{text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.12em;text-decoration-color:var(--gb-brand)}.gb-stmh-brand .gb-stm-mark{color:var(--gb-link)}.gb-stm-by{margin:.8rem 0 0}`,

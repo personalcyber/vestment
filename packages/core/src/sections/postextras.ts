@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, iconSvg } from "./helpers.ts";
 import { esc } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, alignOf, HeadAlign } from "./kit.ts";
 
 // Sections that make a post or page more useful to read. Ghost fills them from the post being shown, so they need no per-post editing.
 
@@ -10,14 +10,14 @@ import { head, lvl } from "./kit.ts";
 const BylineSchema = Common.extend({
   layout: z.enum(["inline", "boxed", "stacked"]).default("inline").describe("inline: one tidy row. boxed: a bordered bar. stacked: authors above the details."),
   showAvatars: z.boolean().default(true), showUpdated: z.boolean().default(true).describe("Add “Updated …” with the date the post was last edited."),
-  showReadingTime: z.boolean().default(true), align: z.enum(["start", "center"]).default("start"),
+  showReadingTime: z.boolean().default(true), align: z.enum(["theme", "start", "center"]).default("theme"),
 });
 export const postByline: SectionDef<typeof BylineSchema> = {
   type: "post-byline", label: "Post details bar", category: "Post", pages: ["post", "page"], schema: BylineSchema,
   render(s, ctx, id) {
     const authors = `<span class="gb-bl-authors">{{#foreach authors}}<a class="gb-bl-au" href="{{url}}">${s.showAvatars ? `{{#if profile_image}}<img class="gb-bl-av" src="{{img_url profile_image size="xs"}}" alt="" width="32" height="32" loading="lazy">{{else}}<span class="gb-bl-av gb-bl-ini" aria-hidden="true">{{#if name}}•{{/if}}</span>{{/if}}` : ""}<span>{{name}}</span></a>{{/foreach}}</span>`;
     const facts = `<span class="gb-bl-facts"><time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>${s.showUpdated ? `{{#if updated_at}}<span class="gb-bl-sep" aria-hidden="true">·</span><span>${esc(ctx.t("Updated"))} <time datetime="{{date updated_at format="YYYY-MM-DD"}}">{{date updated_at format="MMM D, YYYY"}}</time></span>{{/if}}` : ""}${s.showReadingTime ? `{{#if reading_time}}<span class="gb-bl-sep" aria-hidden="true">·</span><span>{{reading_time}}</span>{{/if}}` : ""}</span>`;
-    return wrap("post-byline", s, ctx, `{{#post}}<div class="gb-bl gb-bll-${s.layout} gb-align-${s.align}">${authors}${facts}</div>{{/post}}`, id);
+    return wrap("post-byline", s, ctx, `{{#post}}<div class="gb-bl gb-bll-${s.layout} gb-align-${alignOf(s.align, ctx)}">${authors}${facts}</div>{{/post}}`, id);
   },
   css: `.gb-bl{display:flex;flex-wrap:wrap;gap:.6rem 1.25rem;align-items:center;color:var(--gb-muted);font-size:.95rem}.gb-bl.gb-align-center{justify-content:center}.gb-bl-authors{display:inline-flex;flex-wrap:wrap;gap:.4rem 1rem}.gb-bl-au{display:inline-flex;align-items:center;gap:.5rem;color:var(--gb-text);text-decoration:none;font-weight:600}.gb-bl-au:hover{color:var(--gb-link)}
 .gb-bl-av{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none;background:var(--gb-surface)}.gb-bl-ini{display:inline-block}.gb-bl-facts{display:inline-flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:center}
@@ -27,20 +27,20 @@ export const postByline: SectionDef<typeof BylineSchema> = {
 // ---- Tags of this post, in their own colours ----
 const PostTagsSchema = Common.extend({
   label: z.string().default("Filed under"), style: z.enum(["pills", "text"]).default("pills").describe("pills: rounded labels in each tag's own colour (set in Ghost). text: plain links."),
-  showIcon: z.boolean().default(false).describe("Show each tag's picture (set in Ghost) beside its name."), align: z.enum(["start", "center"]).default("start"),
+  showIcon: z.boolean().default(false).describe("Show each tag's picture (set in Ghost) beside its name."), align: z.enum(["theme", "start", "center"]).default("theme"),
 });
 export const postTags: SectionDef<typeof PostTagsSchema> = {
   type: "post-tags", label: "Post tags", category: "Post", pages: ["post"], schema: PostTagsSchema,
   render(s, ctx, id) {
     const one = s.style === "pills" ? `<a class="gb-tagpill${s.showIcon ? " gb-tagpill-i" : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.showIcon ? `{{#if feature_image}}<img src="{{feature_image}}" alt="" width="18" height="18" loading="lazy">{{/if}}` : ""}{{name}}</a>` : `<a class="gb-pt-link" href="{{url}}">{{name}}</a>`;
-    return wrap("post-tags", s, ctx, `{{#post}}{{#if tags}}<div class="gb-pt gb-align-${s.align}">${s.label ? `<span class="gb-pt-label"${F(ctx, "label")}>${esc(s.label)}</span>` : ""}<ul class="gb-pt-list">{{#foreach tags}}<li>${one}</li>{{/foreach}}</ul></div>{{/if}}{{/post}}`, id);
+    return wrap("post-tags", s, ctx, `{{#post}}{{#if tags}}<div class="gb-pt gb-align-${alignOf(s.align, ctx)}">${s.label ? `<span class="gb-pt-label"${F(ctx, "label")}>${esc(s.label)}</span>` : ""}<ul class="gb-pt-list">{{#foreach tags}}<li>${one}</li>{{/foreach}}</ul></div>{{/if}}{{/post}}`, id);
   },
   css: `.gb-pt{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center}.gb-pt.gb-align-center{justify-content:center}.gb-pt-label{color:var(--gb-muted);font-size:.9rem}.gb-pt-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem .5rem}.gb-pt-link{color:var(--gb-link);text-decoration:none}.gb-pt-link:hover{text-decoration:underline}.gb-pt-link::before{content:"#"}`,
 };
 
 // ---- Series navigator: the posts that share this post's first tag ----
 const SeriesSchema = Common.extend({
-  title: z.string().default("More in this series"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(20).default(8),
+  title: z.string().default("More in this series"), titleLevel: lvl.default(2), headAlign: HeadAlign, limit: z.number().int().min(3).max(20).default(8),
   order: z.enum(["oldest", "newest"]).default("oldest").describe("oldest first suits a numbered series; newest first suits a running topic."), numbered: z.boolean().default(true),
 });
 export const postSeries: SectionDef<typeof SeriesSchema> = {
@@ -58,7 +58,7 @@ ol.gb-sr-list>.gb-sr-item::before{content:counter(sr);flex:none;min-width:1.6em;
 const ShareSchema = Common.extend({
   label: z.string().default("Share"), layout: z.enum(["inline", "rail"]).default("inline").describe("inline: a row where you place it. rail: a floating column beside the text on wide screens (a bottom bar on phones)."),
   display: z.enum(["icons", "text", "both"]).default("icons"), copyLink: z.boolean().default(true).describe("Add a Copy link button."), email: z.boolean().default(true),
-  align: z.enum(["start", "center"]).default("start"),
+  align: z.enum(["theme", "start", "center"]).default("theme"),
 });
 export const shareBar: SectionDef<typeof ShareSchema> = {
   type: "share-bar", label: "Share bar", category: "Post", pages: ["post", "page"], schema: ShareSchema,
@@ -68,7 +68,7 @@ export const shareBar: SectionDef<typeof ShareSchema> = {
     const item = (label: string, icon: string, inner: string) => `<li>${inner.replace("%IC%", s.display === "text" ? "" : iconSvg(icon)).replace("%TX%", s.display === "icons" ? `<span class="gb-sr">${esc(label)}</span>` : esc(label))}</li>`;
     const links = nets.map(([n, ic, h]) => item(n, ic, `<a class="gb-sh-btn" href="${h}" rel="noopener" target="_blank">%IC%%TX%</a>`)).join("");
     const copy = s.copyLink ? item(ctx.t("Copy link"), "link", `<button class="gb-sh-btn" type="button" data-gb-copylink data-done="${esc(ctx.t("Link copied"))}">%IC%%TX%</button>`) : "";
-    return wrap("share-bar", s, ctx, `{{#post}}<div class="gb-sh gb-shl-${s.layout} gb-shd-${s.display} gb-align-${s.align}" role="group" aria-label="${esc(s.label || ctx.t("Share"))}">${s.label ? `<span class="gb-sh-label"${F(ctx, "label")}>${esc(s.label)}</span>` : ""}<ul class="gb-sh-list">${links}${copy}</ul><span class="gb-sh-note gb-sr" role="status" aria-live="polite"></span></div>{{/post}}`, id);
+    return wrap("share-bar", s, ctx, `{{#post}}<div class="gb-sh gb-shl-${s.layout} gb-shd-${s.display} gb-align-${alignOf(s.align, ctx)}" role="group" aria-label="${esc(s.label || ctx.t("Share"))}">${s.label ? `<span class="gb-sh-label"${F(ctx, "label")}>${esc(s.label)}</span>` : ""}<ul class="gb-sh-list">${links}${copy}</ul><span class="gb-sh-note gb-sr" role="status" aria-live="polite"></span></div>{{/post}}`, id);
   },
   css: `.gb-sh{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center}.gb-sh.gb-align-center{justify-content:center}.gb-sh-label{color:var(--gb-muted);font-size:.9rem}.gb-sh-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
 .gb-sh-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-width:2.5rem;min-height:2.5rem;padding:.35rem .75rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface);color:var(--gb-text);font:inherit;font-size:.9rem;text-decoration:none;cursor:pointer}.gb-sh-btn:hover{border-color:var(--gb-brand);color:var(--gb-link)}.gb-sh-btn .gb-ico{width:1.15em;height:1.15em}.gb-shd-icons .gb-sh-btn{padding:.35rem}
@@ -127,12 +127,12 @@ export const memberGate: SectionDef<typeof GateSchema> = {
 const AnchorSchema = Common.extend({
   items: z.array(z.object({ label: z.string().max(40), anchor: z.string().regex(/^[a-z0-9-]*$/, "lowercase letters, numbers and dashes").max(60).describe("The Anchor set on the section to jump to (Advanced group of that section).") })).min(2).max(10)
     .default([{ label: "Overview", anchor: "overview" }, { label: "Details", anchor: "details" }, { label: "Contact", anchor: "contact" }]),
-  style: z.enum(["pills", "underline"]).default("pills"), sticky: z.boolean().default(true), align: z.enum(["start", "center"]).default("center"),
+  style: z.enum(["pills", "underline"]).default("pills"), sticky: z.boolean().default(true), align: z.enum(["theme", "start", "center"]).default("theme"),
 });
 export const anchorNav: SectionDef<typeof AnchorSchema> = {
   type: "anchor-nav", label: "Page jump links", category: "Content", pages: ["*"], schema: AnchorSchema,
   render(s, ctx, id) {
-    return wrap("anchor-nav", s, ctx, `<nav class="gb-an gb-ans-${s.style} gb-align-${s.align}${s.sticky ? " gb-an-sticky" : ""}" aria-label="On this page"><ul>${s.items.map((i) => `<li><a href="#${esc(i.anchor)}">${esc(i.label)}</a></li>`).join("")}</ul></nav>`, id);
+    return wrap("anchor-nav", s, ctx, `<nav class="gb-an gb-ans-${s.style} gb-align-${alignOf(s.align, ctx)}${s.sticky ? " gb-an-sticky" : ""}" aria-label="On this page"><ul>${s.items.map((i) => `<li><a href="#${esc(i.anchor)}">${esc(i.label)}</a></li>`).join("")}</ul></nav>`, id);
   },
   css: `.gb-an ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}.gb-an.gb-align-center ul{justify-content:center}.gb-an a{display:inline-block;padding:.4rem .9rem;color:var(--gb-text);text-decoration:none;font-weight:600}.gb-an a:hover{color:var(--gb-link)}
 .gb-ans-pills a{border:1px solid var(--gb-line);border-radius:99px;background:var(--gb-surface)}.gb-ans-pills a:hover{border-color:var(--gb-brand)}.gb-ans-underline a{border-bottom:2px solid transparent;border-radius:0}.gb-ans-underline a:hover{border-bottom-color:var(--gb-brand)}
@@ -142,12 +142,12 @@ export const anchorNav: SectionDef<typeof AnchorSchema> = {
 // ---- Lead paragraph (the post's own excerpt as a standfirst) ----
 const LedeSchema = Common.extend({
   source: z.enum(["excerpt", "custom"]).default("excerpt").describe("excerpt: the excerpt written in Ghost's post settings, or the start of the post if none. custom: only the excerpt written in Ghost's post settings."),
-  words: z.number().int().min(15).max(80).default(35), size: z.enum(["normal", "large"]).default("large"), align: z.enum(["start", "center"]).default("start"),
+  words: z.number().int().min(15).max(80).default(35), size: z.enum(["normal", "large"]).default("large"), align: z.enum(["theme", "start", "center"]).default("theme"),
 });
 export const postLede: SectionDef<typeof LedeSchema> = {
   type: "post-lede", label: "Lead paragraph", category: "Post", pages: ["post", "page"], schema: LedeSchema,
   render(s, ctx, id) {
-    const body = s.source === "custom" ? `{{#if custom_excerpt}}<p class="gb-ld gb-ld-${s.size} gb-align-${s.align}">{{custom_excerpt}}</p>{{/if}}` : `{{#if custom_excerpt}}<p class="gb-ld gb-ld-${s.size} gb-align-${s.align}">{{custom_excerpt}}</p>{{else}}<p class="gb-ld gb-ld-${s.size} gb-align-${s.align}">{{excerpt words="${s.words}"}}</p>{{/if}}`;
+    const body = s.source === "custom" ? `{{#if custom_excerpt}}<p class="gb-ld gb-ld-${s.size} gb-align-${alignOf(s.align, ctx)}">{{custom_excerpt}}</p>{{/if}}` : `{{#if custom_excerpt}}<p class="gb-ld gb-ld-${s.size} gb-align-${alignOf(s.align, ctx)}">{{custom_excerpt}}</p>{{else}}<p class="gb-ld gb-ld-${s.size} gb-align-${alignOf(s.align, ctx)}">{{excerpt words="${s.words}"}}</p>{{/if}}`;
     return wrap("post-lede", s, ctx, `{{#post}}${body}{{/post}}`, id);
   },
   css: `.gb-ld{margin:0;max-width:44rem;margin-inline:auto;color:var(--gb-muted);line-height:1.5}.gb-ld-large{font-size:calc(1.35rem*var(--gb-ts,1));font-family:var(--gb-font-h)}.gb-ld-normal{font-size:1.1rem}.gb-ld.gb-align-center{text-align:center}`,

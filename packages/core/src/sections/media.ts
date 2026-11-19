@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, SecHead } from "./kit.ts";
+import { head, lvl, SecHead, HeadAlign } from "./kit.ts";
 
 // Five original media sections: a deck of photos you flip through, story circles that open a full-screen viewer, a record that spins while
 // the audio plays, a photographer's contact sheet with grease-pencil picks, and a drag-to-turn image scrubber. Each shows its pictures
@@ -21,7 +21,7 @@ const httpsUrl = (v: string) => (/^https?:\/\//i.test(v.trim()) ? url(v) : "");
 
 // ---- 1. Photo deck ----
 const DeckSchema = Common.extend({
-  ...SecHead, title: z.string().default("A little pile of moments"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("center"),
+  ...SecHead, title: z.string().default("A little pile of moments"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(ITEM).min(2).max(20).default(sample(["Saturday market", "First frost", "The long table", "Harbour at six", "Last light"])),
   ratio: z.enum(["landscape", "square", "portrait"]).default("landscape"), cardStyle: z.enum(["print", "plain"]).default("print").describe("print: a white photo-print border with the caption underneath. plain: the picture alone."),
   nextLabel: z.string().max(30).default("Next photo"), prevLabel: z.string().max(30).default("Back"),
@@ -46,7 +46,7 @@ export const photoDeck: SectionDef<typeof DeckSchema> = {
 
 // ---- 2. Story circles ----
 const StorySchema = Common.extend({
-  ...SecHead, title: z.string().default("Behind the scenes"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"),
+  ...SecHead, title: z.string().default("Behind the scenes"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   stories: z.array(z.object({ label: z.string().max(24), cover: z.string().default(""), slides: z.array(ITEM).min(1).max(12) })).min(1).max(14)
     .default([{ label: "Studio", cover: "", slides: sample(["Where it starts", "Coffee first"]) }, { label: "Travel", cover: "", slides: sample(["Off we go", "Somewhere new", "Home again"]) }, { label: "Makers", cover: "", slides: sample(["Meet the team"]) }, { label: "Events", cover: "", slides: sample(["Doors open", "Full house"]) }, { label: "Recipes", cover: "", slides: sample(["Ingredients", "Method", "Done"]) }]),
   seconds: z.number().int().min(3).max(15).default(6).describe("How long each slide stays before moving on. Visitors who ask for less motion get no automatic advance."),
@@ -72,7 +72,7 @@ export const storyCircles: SectionDef<typeof StorySchema> = {
 
 // ---- 3. Vinyl player ----
 const VinylSchema = Common.extend({
-  ...SecHead, title: z.string().default(""), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("center"),
+  ...SecHead, title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign,
   eyebrow: z.string().max(40).default("Now spinning"), track: z.string().max(100).default("Slow Mornings"), artist: z.string().max(100).default("The Quiet Hours"), note: z.string().max(240).default("Press play on the player and the record starts to turn."),
   src: z.string().default("").describe("A link (https) to an audio file such as an MP3."), cover: z.string().default("").describe("The picture on the record's label. Leave empty for a plain brand-coloured label."),
   vinyl: z.enum(["black", "brand", "clear"]).default("black").describe("The colour of the record."), transcriptUrl: z.string().default(""), transcriptLabel: z.string().max(40).default("Read the transcript"),
@@ -96,7 +96,7 @@ export const vinylPlayer: SectionDef<typeof VinylSchema> = {
 
 // ---- 4. Contact sheet ----
 const SheetSchema = Common.extend({
-  ...SecHead, title: z.string().default("The contact sheet"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"),
+  ...SecHead, title: z.string().default("The contact sheet"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(ITEM.extend({ pick: z.boolean().default(false).describe("Circle this frame in red grease pencil, like a photographer's favourite.") })).min(1).max(36)
     .default(sample(["Arrival", "Market", "Quiet street", "Lunch", "Rooftops", "Dusk", "Night bus", "Morning again"]).map((x, i) => ({ ...x, pick: i === 1 || i === 5 }))),
   film: z.string().max(24).default("PAN 400").describe("The film name printed along the edge."), columns: z.union([z.literal(3), z.literal(4), z.literal(5), z.literal(6)]).default(4),
@@ -121,7 +121,7 @@ export const contactSheet: SectionDef<typeof SheetSchema> = {
 
 // ---- 5. Image scrubber ----
 const ScrubSchema = Common.extend({
-  ...SecHead, title: z.string().default("Turn it around"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("center"),
+  ...SecHead, title: z.string().default("Turn it around"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   frames: z.array(ITEM).min(3).max(60).default(sample(["Front", "Three-quarter", "Side", "Back", "Other side"])).describe("The pictures, in order: shots from different angles, or the steps of a process."),
   hint: z.string().max(60).default("Drag the picture or use the slider"), loop: z.boolean().default(true).describe("Wrap round from the last picture to the first, like turning something through 360°."),
   spin: z.boolean().default(false).describe("Play through the pictures once when the section scrolls into view (not for visitors who ask for less motion)."), showCaption: z.boolean().default(true),

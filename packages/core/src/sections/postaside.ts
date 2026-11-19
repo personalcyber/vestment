@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, DateStr, fmt, responsiveSrc } from "./kit.ts";
+import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, DateStr, fmt, responsiveSrc, HeadAlign } from "./kit.ts";
 import { get, dateMeta, alt } from "./blogextras.ts";
 
 // Five "posts on the left, sidebar on the right" sections. The post list is filled by Ghost; the sidebar is yours: an events list,
@@ -62,7 +62,7 @@ const widgetCss = (p: string) => `.gb-${p}-wt{margin:0 0 .9rem;font-family:var(-
 
 // ---- 1. Posts + what's on ----
 const EvSchema = Common.extend({
-  ...SecHead, title: z.string().default("Latest from the blog"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
+  ...SecHead, title: z.string().default("Latest from the blog"), titleLevel: lvl.default(2), headAlign: HeadAlign, ...FEED,
   eventsTitle: z.string().max(60).default("What's on"), events: EVENTS.default(DEF_EVENTS), ...EVENT_OPTS, moreLabel: z.string().max(40).default("All events"), moreUrl: z.string().default(""),
   ctaTitle: z.string().max(80).default("Never miss a post"), ctaText: z.string().max(200).default("One short email when something new goes up."), ctaLabel: z.string().max(40).default("Subscribe"), ctaUrl: z.string().default("#/portal/signup"),
 });
@@ -82,7 +82,7 @@ export const feedEventsAside: SectionDef<typeof EvSchema> = {
 
 // ---- 2. Posts (one big, the rest compact) + recommendations ----
 const PkSchema = Common.extend({
-  ...SecHead, title: z.string().default("Fresh reads"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
+  ...SecHead, title: z.string().default("Fresh reads"), titleLevel: lvl.default(2), headAlign: HeadAlign, ...FEED,
   picksTitle: z.string().max(60).default("We recommend"), picks: PICKS.default(DEF_PICKS), ...PICK_OPTS, suggestLabel: z.string().max(60).default("Suggest something"), suggestUrl: z.string().default(""),
 });
 export const feedPicksAside: SectionDef<typeof PkSchema> = {
@@ -103,7 +103,7 @@ export const feedPicksAside: SectionDef<typeof PkSchema> = {
 
 // ---- 3. Posts as a numbered ledger + a join card ----
 const JnSchema = Common.extend({
-  ...SecHead, title: z.string().default("The ledger"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
+  ...SecHead, title: z.string().default("The ledger"), titleLevel: lvl.default(2), headAlign: HeadAlign, ...FEED,
   ctaTitle: z.string().max(80).default("Join the list"), ctaText: z.string().max(240).default("Free, weekly, and easy to leave."), perks: z.string().max(400).default("A short Friday email\nMember-only posts\nNo ads, ever"),
   ctaLabel: z.string().max(40).default("Subscribe free"), ctaUrl: z.string().default("#/portal/signup"), ctaNote: z.string().max(100).default("Join readers like you."),
   waysTitle: z.string().max(60).default("Other ways to help"), ways: z.array(z.object({ label: z.string(), url: z.string().default("") })).max(6).default([{ label: "Volunteer", url: "" }, { label: "Donate", url: "" }, { label: "Tell a friend", url: "" }]),
@@ -126,7 +126,7 @@ export const feedJoinAside: SectionDef<typeof JnSchema> = {
 // ---- 4. Posts as clippings + a cork notice board ----
 const NoteSchema = z.object({ kind: z.enum(["event", "news", "action"]).default("news"), label: z.string().max(24).default("Notice"), when: z.string().max(40).default(""), title: z.string(), text: z.string().max(240).default(""), linkLabel: z.string().max(40).default(""), url: z.string().default("") });
 const NbSchema = Common.extend({
-  ...SecHead, title: z.string().default("From the newsroom"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
+  ...SecHead, title: z.string().default("From the newsroom"), titleLevel: lvl.default(2), headAlign: HeadAlign, ...FEED,
   boardTitle: z.string().max(60).default("Notice board"),
   notes: z.array(NoteSchema).max(8).default([{ kind: "event", label: "Event", when: "Sat 6 Dec", title: "Winter market", text: "Stalls, music and hot cider on the square.", linkLabel: "Details", url: "" }, { kind: "news", label: "News", when: "", title: "New opening hours", text: "We are open an hour later on weekdays.", linkLabel: "", url: "" }, { kind: "action", label: "Join in", when: "", title: "Help wanted", text: "Two hours a month makes a real difference.", linkLabel: "Sign up", url: "" }]),
 });
@@ -151,7 +151,7 @@ export const feedNoticeboardAside: SectionDef<typeof NbSchema> = {
 
 // ---- 5. Posts as cards + a sidebar with tabs (events / reading / join), no script needed ----
 const TbSchema = Common.extend({
-  ...SecHead, title: z.string().default("Read, then join in"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"), ...FEED,
+  ...SecHead, title: z.string().default("Read, then join in"), titleLevel: lvl.default(2), headAlign: HeadAlign, ...FEED,
   tabEvents: z.string().max(24).default("Events"), events: EVENTS.default(DEF_EVENTS), ...EVENT_OPTS, tabPicks: z.string().max(24).default("Reading list"), picks: PICKS.default(DEF_PICKS), ...PICK_OPTS,
   tabJoin: z.string().max(24).default("Join"), ctaTitle: z.string().max(80).default("Get involved"), ctaText: z.string().max(240).default("Tell us you are in and we will do the rest."), ctaLabel: z.string().max(40).default("Count me in"), ctaUrl: z.string().default("#/portal/signup"),
 });

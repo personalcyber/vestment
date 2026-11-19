@@ -2,18 +2,18 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, iconSvg, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { CardImg, ciClass, TagFilter, AuthorFilter, postFilter, responsiveSrc, head, SecHead } from "./kit.ts";
+import { CardImg, ciClass, TagFilter, AuthorFilter, postFilter, responsiveSrc, head, SecHead, alignOf, HeadAlign } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
 // ---- Pull quote ----
-const QuoteSchema = Common.extend({ quote: z.string().default("Design is not just what it looks like. Design is how it works."), by: z.string().default("Someone wise"), role: z.string().default(""), align: z.enum(["start", "center"]).default("center"),
+const QuoteSchema = Common.extend({ quote: z.string().default("Design is not just what it looks like. Design is how it works."), by: z.string().default("Someone wise"), role: z.string().default(""), align: z.enum(["theme", "start", "center"]).default("theme"),
   style: z.enum(["plain", "bar", "panel"]).default("plain").describe("plain: just the words. bar: a coloured bar beside them. panel: a tinted panel."), size: z.enum(["normal", "large"]).default("normal"), photo: z.string().default("").describe("A small round picture of who said it.") });
 export const quote: SectionDef<typeof QuoteSchema> = {
   type: "quote", label: "Pull quote", category: "Content", pages: ["*"], schema: QuoteSchema,
   render(s, ctx, id) {
     const who = s.by || s.photo ? `<figcaption>${s.photo ? `<img class="gb-pq-ph" src="${ctx.img(s.photo)}" alt="" width="44" height="44" loading="lazy">` : ""}<span>${s.by ? `<b${F(ctx, "by")}>${esc(s.by)}</b>` : ""}${s.role ? ` <span class="gb-muted">· ${esc(s.role)}</span>` : ""}</span></figcaption>` : "";
-    return wrap("quote", s, ctx, `<figure class="gb-pq gb-pq-${s.align} gb-pqs-${s.style} gb-pqz-${s.size}"><blockquote${F(ctx, "quote")}>${esc(s.quote)}</blockquote>${who}</figure>`, id);
+    return wrap("quote", s, ctx, `<figure class="gb-pq gb-pq-${alignOf(s.align, ctx)} gb-pqs-${s.style} gb-pqz-${s.size}"><blockquote${F(ctx, "quote")}>${esc(s.quote)}</blockquote>${who}</figure>`, id);
   },
   css: `.gb-pq{margin:0}.gb-pq blockquote{margin:0;font-family:var(--gb-font-h);font-size:calc(clamp(1.4rem,3vw,2.1rem)*var(--gb-ts,1));line-height:1.3}.gb-pqz-large blockquote{font-size:calc(clamp(1.8rem,4.5vw,3rem)*var(--gb-ts,1))}.gb-pqz-normal{--gb-pqz:normal}.gb-pq blockquote::before{content:"“";display:block;color:var(--gb-link);font-size:3rem;line-height:1}.gb-pq figcaption{margin-top:1rem;display:flex;gap:.75rem;align-items:center}.gb-pq-center{text-align:center}.gb-pq-center figcaption{justify-content:center}.gb-pq-start{text-align:start}.gb-pq-ph{width:44px;height:44px;border-radius:50%;object-fit:cover}
 .gb-pqs-bar{padding-inline-start:1.5rem;border-inline-start:5px solid var(--gb-brand)}.gb-pqs-panel{padding:2rem;border-radius:calc(var(--gb-radius)*1.5);background:color-mix(in srgb,var(--gb-brand) 9%,var(--gb-bg));border:1px solid var(--gb-line)}.gb-pqs-plain{--gb-pqs:plain}`,
@@ -144,7 +144,7 @@ export const featuredPost: SectionDef<typeof FeaturedSchema> = {
 
 // ---- Tags ----
 const TagsSchema = Common.extend({
-  title: z.string().default("Browse by tag"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(30).default(12),
+  title: z.string().default("Browse by tag"), titleLevel: lvl.default(2), headAlign: HeadAlign, limit: z.number().int().min(3).max(30).default(12),
   layout: z.enum(["pills", "grid", "list"]).default("pills").describe("pills: a row of small tag labels. grid: a card for each tag with its picture and description. list: one row per tag, like the post feed's list."),
   columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3).describe("Cards per row in the grid layout."),
   order: z.enum(["posts", "name"]).default("posts").describe("posts: tags with the most posts first. name: A to Z."),
@@ -177,7 +177,7 @@ export const tags: SectionDef<typeof TagsSchema> = {
 
 // ---- Table ----
 const TableSchema = Common.extend({
-  title: z.string().default(""), titleLevel: lvl.default(2),
+  title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign,
   header: z.string().default("Item | Detail"), rows: z.array(z.string()).max(40).default(["Delivery | 2 days", "Returns | 30 days"]),
 });
 export const table: SectionDef<typeof TableSchema> = {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, HeadAlign } from "./kit.ts";
 import { TABS_CSS } from "./interactive.ts";
 import { LIGHTBOX_CSS } from "./social.ts";
 
@@ -11,7 +11,7 @@ const lines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
 // ---- Pricing with a monthly / yearly switch (works without JavaScript) ----
 const PlanZ = z.object({ name: z.string().max(40), monthly: z.string().max(20), yearly: z.string().max(20), features: z.string().max(800).default(""), buttonLabel: z.string().max(30).default("Choose plan"), url: z.string().default("#/portal/signup"), badge: z.string().max(24).default("") });
 const BillingSchema = Common.extend({
-  title: z.string().default("Simple pricing"), titleLevel: lvl.default(2), monthlyLabel: z.string().default("Monthly"), yearlyLabel: z.string().default("Yearly"), saveNote: z.string().max(30).default("Save 20%"), startYearly: z.boolean().default(false),
+  title: z.string().default("Simple pricing"), titleLevel: lvl.default(2), headAlign: HeadAlign, monthlyLabel: z.string().default("Monthly"), yearlyLabel: z.string().default("Yearly"), saveNote: z.string().max(30).default("Save 20%"), startYearly: z.boolean().default(false),
   plans: z.array(PlanZ).min(1).max(4).default([{ name: "Free", monthly: "$0", yearly: "$0", features: "Weekly newsletter\nPublic archive", buttonLabel: "Join free", url: "#/portal/signup", badge: "" }, { name: "Member", monthly: "$8", yearly: "$80", features: "Everything in Free\nMembers-only posts\nCommunity chat", buttonLabel: "Become a member", url: "#/portal/signup", badge: "Popular" }]),
 });
 export const pricingToggle: SectionDef<typeof BillingSchema> = {
@@ -46,7 +46,7 @@ export const stickyCta: SectionDef<typeof StickySchema> = {
 
 // ---- Code in several languages, as tabs ----
 const CodeTabsSchema = Common.extend({
-  title: z.string().default("Try it"), titleLevel: lvl.default(2), showCopy: z.boolean().default(true),
+  title: z.string().default("Try it"), titleLevel: lvl.default(2), headAlign: HeadAlign, showCopy: z.boolean().default(true),
   items: z.array(z.object({ label: z.string().max(24), file: z.string().max(60).default(""), code: z.string().max(4000) })).min(2).max(6).default([{ label: "curl", file: "", code: "curl https://example.com/api/posts \\\n  -H \"Authorization: Bearer TOKEN\"" }, { label: "JavaScript", file: "app.js", code: "const res = await fetch(\"/api/posts\");\nconst posts = await res.json();" }, { label: "Python", file: "app.py", code: "import requests\nposts = requests.get(\"/api/posts\").json()" }]),
 });
 export const codeTabs: SectionDef<typeof CodeTabsSchema> = {
@@ -63,7 +63,7 @@ export const codeTabs: SectionDef<typeof CodeTabsSchema> = {
 
 // ---- API endpoints ----
 const EndpointSchema = Common.extend({
-  title: z.string().default("Endpoints"), titleLevel: lvl.default(2),
+  title: z.string().default("Endpoints"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"), path: z.string().max(120), text: z.string().max(200).default("") })).min(1).max(20)
     .default([{ method: "GET", path: "/api/posts", text: "List posts." }, { method: "POST", path: "/api/posts", text: "Create a post." }, { method: "DELETE", path: "/api/posts/{id}", text: "Delete a post." }]),
 });
@@ -79,7 +79,7 @@ export const apiEndpoints: SectionDef<typeof EndpointSchema> = {
 
 // ---- Locations ----
 const LocationsSchema = Common.extend({
-  title: z.string().default("Find us"), titleLevel: lvl.default(2), directionsLabel: z.string().default("Get directions"),
+  title: z.string().default("Find us"), titleLevel: lvl.default(2), headAlign: HeadAlign, directionsLabel: z.string().default("Get directions"),
   items: z.array(z.object({ name: z.string().max(60), address: z.string().max(160).default(""), phone: z.string().max(30).default(""), email: z.string().max(80).default(""), hours: z.string().max(300).default("") })).min(1).max(8)
     .default([{ name: "Main street shop", address: "12 Main Street, Springfield", phone: "+1 555 0100", email: "", hours: "Mon–Fri 9:00–17:00\nSat 10:00–14:00" }, { name: "Riverside kiosk", address: "3 River Walk, Springfield", phone: "", email: "", hours: "Daily 8:00–12:00" }]),
 });
@@ -94,7 +94,7 @@ export const locations: SectionDef<typeof LocationsSchema> = {
 
 // ---- KPI cards ----
 const KpiSchema = Common.extend({
-  title: z.string().default("At a glance"), titleLevel: lvl.default(2), goodIs: z.enum(["up", "down"]).default("up").describe("Which direction is good news: it decides the colour of each change."),
+  title: z.string().default("At a glance"), titleLevel: lvl.default(2), headAlign: HeadAlign, goodIs: z.enum(["up", "down"]).default("up").describe("Which direction is good news: it decides the colour of each change."),
   items: z.array(z.object({ label: z.string().max(40), value: z.string().max(20), change: z.string().max(20).default(""), trend: z.enum(["up", "down", "flat"]).default("up"), note: z.string().max(60).default("") })).min(2).max(8)
     .default([{ label: "Subscribers", value: "12,480", change: "12%", trend: "up", note: "vs last month" }, { label: "Open rate", value: "58%", change: "3 pts", trend: "up", note: "" }, { label: "Unsubscribes", value: "0.4%", change: "0.1 pts", trend: "down", note: "" }, { label: "Posts", value: "214", change: "", trend: "flat", note: "all time" }]),
 });
@@ -110,7 +110,7 @@ export const kpiCards: SectionDef<typeof KpiSchema> = {
 
 // ---- Logo ticker ----
 const LogoTickerSchema = Common.extend({
-  title: z.string().default("Trusted by"), titleLevel: lvl.default(2), speed: z.enum(["slow", "normal", "fast"]).default("normal"), grayscale: z.boolean().default(true),
+  title: z.string().default("Trusted by"), titleLevel: lvl.default(2), headAlign: HeadAlign, speed: z.enum(["slow", "normal", "fast"]).default("normal"), grayscale: z.boolean().default(true),
   items: z.array(z.object({ name: z.string().max(40), image: z.string().default(""), url: z.string().default("") })).min(3).max(20).default([{ name: "Northwind", image: "", url: "" }, { name: "Contoso", image: "", url: "" }, { name: "Fabrikam", image: "", url: "" }, { name: "Tailspin", image: "", url: "" }, { name: "Litware", image: "", url: "" }]),
 });
 export const logoTicker: SectionDef<typeof LogoTickerSchema> = {
@@ -127,7 +127,7 @@ export const logoTicker: SectionDef<typeof LogoTickerSchema> = {
 
 // ---- Photo masonry ----
 const MasonrySchema = Common.extend({
-  title: z.string().default(""), titleLevel: lvl.default(2), columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3), lightbox: z.boolean().default(true), captions: z.boolean().default(false),
+  title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign, columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3), lightbox: z.boolean().default(true), captions: z.boolean().default(false),
   items: z.array(z.object({ image: z.string(), alt: z.string().default(""), caption: z.string().max(120).default("") })).max(30).default([]),
 });
 export const photoMasonry: SectionDef<typeof MasonrySchema> = {
@@ -143,7 +143,7 @@ ${LIGHTBOX_CSS}`,
 
 // ---- Horizontal timeline ----
 const HTimelineSchema = Common.extend({
-  title: z.string().default("Our journey"), titleLevel: lvl.default(2),
+  title: z.string().default("Our journey"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ when: z.string().max(24), title: z.string().max(80), text: z.string().max(240).default("") })).min(3).max(12).default([{ when: "2019", title: "The first post", text: "A newsletter to a few friends." }, { when: "2021", title: "Going independent", text: "Moved to our own site." }, { when: "2023", title: "A team of five", text: "Writers, editors and a designer." }, { when: "2026", title: "Ten thousand readers", text: "Still growing, still kind." }]),
 });
 export const timelineHorizontal: SectionDef<typeof HTimelineSchema> = {

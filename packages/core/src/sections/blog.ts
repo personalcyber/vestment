@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, iconSvg } from "./helpers.ts";
-import { tagPill, CardImg, ciClass, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc } from "./kit.ts";
+import { tagPill, CardImg, ciClass, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, alignOf, HeadAlign } from "./kit.ts";
 import { esc } from "../util.ts";
 
 const FeedSchema = Common.extend({
-  title: z.string().default(""),
+  title: z.string().default(""), headAlign: HeadAlign,
   layout: z.enum(["grid", "list"]).default("grid"),
   columns: z.union([z.literal(2), z.literal(3)]).default(3), cardImage: CardImg,
   /** How many posts to show on the home page (there Ghost gives the template no post list, so the section fetches the latest itself, and has no page links). Also used when a filter is set.. */
@@ -35,7 +35,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
     const list = `<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : "gb-list"} ${ciClass(s, ctx)}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>`;
     const filter = postFilter(s);
     const body = ctx.page === "home" || filter ? `{{#get "posts" limit="${s.limit}" include="authors,tags"${filter ? ` filter="${filter}"` : ""}}}${list}{{/get}}` : `${list}${pag}`;
-    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title">${esc(s.title)}</h2>` : ""}${body}`, id);
+    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title gb-align-${alignOf(s.headAlign, ctx)}">${esc(s.title)}</h2>` : ""}${body}`, id);
   },
   css: `.gb-post-media{position:relative;display:block}.gb-tagicon{position:absolute;top:.6rem;inset-inline-start:.6rem;width:2rem;height:2rem;border-radius:50%;overflow:hidden;background:var(--gb-bg);border:2px solid var(--gb-bg);box-shadow:0 1px 4px rgba(0,0,0,.3)}.gb-tagicon img{display:block;width:100%;height:100%;object-fit:cover}.gb-post .gb-post-tag{margin:.9rem 1.25rem 0}.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
 .gb-post .gb-post-title,.gb-post .gb-post-excerpt,.gb-post .gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
@@ -44,7 +44,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
 
 const PostHeaderSchema = Common.extend({
   showTags: z.boolean().default(true), showAuthor: z.boolean().default(true), showImage: z.boolean().default(true),
-  align: z.enum(["left", "center"]).default("left"),
+  align: z.enum(["theme", "left", "center"]).default("theme"),
   layout: z.enum(["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal"]).default("classic").describe("classic: text, then the picture. image-top: the picture first. split / split-left: text beside the picture (picture on the right / left). cover: the picture behind the title, text at the bottom. cover-center: the same with the text in the middle. card: the title on a card over the picture's lower edge. tinted: the title in a soft coloured panel. dark: the title in a dark panel with the picture inside. magazine: a very large title between rules. framed: the picture like a printed photo. minimal: title only, no picture."),
   titleSize: z.enum(["normal", "large", "xl"]).default("normal").describe("How big the title is."),
   dek: z.boolean().default(false).describe("Show the post's excerpt (written in Ghost's post settings) as an intro line under the title."),
@@ -67,7 +67,7 @@ export const postHeader: SectionDef<typeof PostHeaderSchema> = {
     const text = `<div class="gb-ph-text">${s.breadcrumbs ? `<nav class="gb-crumbs" aria-label="Breadcrumb"><a href="{{@site.url}}">${esc(ctx.t("Back to home"))}</a></nav>` : ""}${tag}<h1 class="gb-hero-title">{{title}}</h1>${dek}${by}</div>`;
     const alt = `alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}"`;
     const img = showImg ? `{{#if feature_image}}<img class="gb-hero-img gb-phs-${s.imageShape}" ${responsiveSrc("feature_image", L === "split" ? "(min-width:720px) 50vw, 100vw" : "(min-width:1240px) 1200px, 100vw", "l")} ${alt} width="1200" height="675" fetchpriority="high">{{/if}}` : "";
-    const cls = `gb-post-header gb-align-${L === "cover-center" || L === "magazine" && s.align === "center" ? "center" : s.align} gb-phl-${L} gb-pht-${s.titleSize}`;
+    const cls = `gb-post-header gb-align-${L === "cover-center" || L === "magazine" && alignOf(s.align, ctx) === "center" ? "center" : alignOf(s.align, ctx)} gb-phl-${L} gb-pht-${s.titleSize}`;
     let inner: string;
     if (L === "image-top") inner = `<header class="${cls}">${img}${text}</header>`;
     else if (L === "split") inner = `<header class="${cls}"><div class="gb-ph-grid">${text}<div class="gb-ph-media">${img}</div></div></header>`;
@@ -82,7 +82,7 @@ export const postHeader: SectionDef<typeof PostHeaderSchema> = {
     const body = ctx.page === "page" ? `{{#if @page.show_title_and_feature_image}}${inner}{{/if}}` : inner;
     return wrap("post-header", s, ctx, `{{#post}}${body}{{/post}}`, id);
   },
-  css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-left .gb-eyebrow{display:block}.gb-ph-tag{margin:0 0 .75rem}.gb-align-left .gb-eyebrow.gb-ph-eb,.gb-ph-eb{display:inline-flex;align-items:center;gap:.4rem;color:var(--gb-link)}.gb-ph-eb::before{content:"";flex:none;width:.55rem;height:.55rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand))}.gb-ph-eb-i::before{display:none}.gb-ph-ico{width:20px;height:20px;border-radius:50%;object-fit:cover}
+  css: `.gb-post-header{padding:2rem 0}.gb-post-header .gb-meta{margin:.5rem 0 1.5rem}.gb-crumbs{font-size:.85rem;margin-bottom:1rem}.gb-crumbs a{color:var(--gb-muted)}.gb-align-start .gb-eyebrow{display:block}.gb-ph-tag{margin:0 0 .75rem}.gb-align-start .gb-eyebrow.gb-ph-eb,.gb-ph-eb{display:inline-flex;align-items:center;gap:.4rem;color:var(--gb-link)}.gb-ph-eb::before{content:"";flex:none;width:.55rem;height:.55rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand))}.gb-ph-eb-i::before{display:none}.gb-ph-ico{width:20px;height:20px;border-radius:50%;object-fit:cover}
 .gb-phl-classic{padding-block:2rem}.gb-post-header .gb-hero-img{display:block;width:100%;object-fit:cover}.gb-phs-wide{aspect-ratio:16/9}.gb-phs-cinema{aspect-ratio:21/9}.gb-phs-standard{aspect-ratio:3/2}
 .gb-phl-image-top{padding-block-start:0}.gb-phl-image-top .gb-hero-img{margin-block-end:1.5rem}
 .gb-ph-grid{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:center}.gb-ph-text{min-width:0}.gb-phl-split .gb-hero-img{aspect-ratio:4/3}@media(max-width:720px){.gb-ph-grid{grid-template-columns:1fr;gap:1.25rem}}
@@ -141,7 +141,7 @@ export const postContent: SectionDef<typeof PostContentSchema> = {
 };
 
 const ArchiveHeaderSchema = Common.extend({
-  align: z.enum(["left", "center"]).default("left"), showCount: z.boolean().default(true),
+  align: z.enum(["theme", "left", "center"]).default("theme"), showCount: z.boolean().default(true),
   /** Tag pages: the colour and picture set on the tag in Ghost. */
   tagAccent: z.enum(["none", "bar", "tint"]).default("bar").describe("Tag pages: paint the header with the tag's own colour. bar: a coloured edge. tint: a soft coloured background."),
   tagImage: z.enum(["none", "icon", "cover"]).default("icon").describe("Tag pages: the tag's picture from Ghost. icon: a small round picture beside the name. cover: a wide banner above."),
@@ -163,7 +163,7 @@ export const archiveHeader: SectionDef<typeof ArchiveHeaderSchema> = {
     const author = `{{#author}}${s.authorCover ? `{{#if cover_image}}<img class="gb-ah-cover" src="{{cover_image}}" alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">{{#if profile_image}}<img class="gb-avatar" src="{{profile_image}}" alt="{{name}}" width="96" height="96" loading="lazy">{{/if}}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if bio}}<p class="gb-lead">{{bio}}</p>{{/if}}${facts ? `<ul class="gb-ah-facts">${facts}</ul>` : ""}</div></div>{{/author}}`;
     // {{#author}} is only valid in author.hbs and {{#tag}} in tag.hbs, so emit per-page markup.
     const body = ctx.page === "author" ? author : ctx.page === "tag" ? tag : "";
-    return wrap("archive-header", s, ctx, `<header class="gb-archive-header gb-align-${s.align}">${body}${count}</header>`, id);
+    return wrap("archive-header", s, ctx, `<header class="gb-archive-header gb-align-${alignOf(s.align, ctx)}">${body}${count}</header>`, id);
   },
   css: `.gb-archive-header{padding:2rem 0}.gb-avatar{border-radius:50%;width:96px;height:96px;object-fit:cover;flex:none}
 .gb-ah-tag{min-width:0}.gb-ah-row{display:flex;gap:1.25rem;align-items:center}.gb-align-center .gb-ah-row{flex-direction:column;text-align:center}.gb-ah-row .gb-hero-title{margin-block-start:0}
