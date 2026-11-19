@@ -17,6 +17,15 @@ describe("post header picture shape", () => {
     expect(css).not.toMatch(/\.gb-phl-split(-left)? \.gb-hero-img\{aspect-ratio/); expect(css).toContain(".gb-phs-square{aspect-ratio:1/1}"); expect(css).toMatch(/\.gb-phs-auto\{aspect-ratio:auto/);
   });
 });
+describe("post header excerpt and side-by-side pictures", () => {
+  it.each(["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal", "split-card"])("%s shows the excerpt (own, or the first words) when asked", (layout) => {
+    const on = header({ layout, dek: true }); expect(on.html, layout).toContain("gb-ph-dek"); expect(on.tpl).toContain("{{excerpt words"); expect(header({ layout }).html).not.toContain("gb-ph-dek");
+  });
+  it("side-by-side pictures fill their column at the chosen shape instead of forcing the column wider", () => {
+    for (const layout of ["split", "split-left", "split-card"]) expect(header({ layout, imageShape: "cinema" }).html, layout).toContain("gb-pho-cinema");
+    const css = String(buildTheme(createTheme("H", "h"), { preview: true }).files.get("assets/css/screen.css")); expect(css).toContain("padding-block-start:calc(100%/var(--gbr,1.7778))"); expect(css).not.toMatch(/\.gb-pho-cinema\{aspect-ratio/);
+  });
+});
 describe("post header layouts", () => {
   it("every layout builds with the title, details and (except minimal) the picture", () => {
     for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal", "split-card"]) {
@@ -35,7 +44,7 @@ describe("post header layouts", () => {
     expect(header({ layout: "cover" }, "page").tpl).toContain("{{#if @page.show_title_and_feature_image}}");
   });
   it("title size, intro line and avatar byline work in any layout", () => {
-    const h = header({ layout: "magazine", titleSize: "xl", dek: true, byline: "avatar" }); expect(h.html).toContain("gb-pht-xl"); expect(h.tpl).toContain("{{#if custom_excerpt}}"); expect(h.html).toContain("gb-ph-byline"); expect(h.html).toContain("gb-ph-av");
+    const h = header({ layout: "magazine", titleSize: "xl", dek: true, byline: "avatar" }); expect(h.html).toContain("gb-pht-xl"); expect(h.tpl).toContain("{{#if custom_excerpt}}"); expect(h.tpl).toContain("{{excerpt words"); expect(h.html).toContain("gb-ph-byline"); expect(h.html).toContain("gb-ph-av");
     const d = header({ layout: "dark" }).html; expect(d).toContain("gb-ph-dark"); expect(d).toMatch(/gb-ph-dark[^]*<img[^>]*gb-hero-img/);
     expect(header({ layout: "split-left" }).tpl.indexOf("gb-ph-media")).toBeLessThan(header({ layout: "split-left" }).tpl.indexOf("gb-ph-text"));
     expect(header({ layout: "cover-center" }).html).toContain("gb-bg-image gb-has-bgm"); expect(header({ layout: "framed" }).html).toContain("gb-ph-frame"); expect(header({}).tpl).not.toContain("custom_excerpt");
