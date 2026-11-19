@@ -514,8 +514,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.patch("/api/themes/:id", async (c) => {
     const id = c.req.param("id"); loadTheme(id);
     const b = z.object({ siteId: z.string().nullable().optional(), favorite: z.boolean().optional() }).parse(await c.req.json());
-    if (b.siteId) one("SELECT 1 FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found");
-    if (b.siteId !== undefined) run("UPDATE themes SET site_id=? WHERE id=?", b.siteId, id);
+    if (b.siteId) { one("SELECT 1 FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found"); access.assert(principalOf(c), "theme.edit", b.siteId); } // moving a theme needs edit rights on the site it goes to as well
+    if (b.siteId !== undefined) { const before = one("SELECT site_id FROM themes WHERE id=?", id)?.site_id ?? null; run("UPDATE themes SET site_id=?, updated=? WHERE id=?", b.siteId, Date.now(), id); if (before !== b.siteId) audit(actor(c), "theme.relinked", { id, from: before, to: b.siteId }); } // touching it makes it the site's current theme
     if (b.favorite !== undefined) run("UPDATE themes SET favorite=? WHERE id=?", b.favorite ? 1 : 0, id);
     const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
   });

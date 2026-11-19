@@ -68,6 +68,12 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     e.preventDefault();
     try { await api.post("/api/sites", { ...site, staffToken: site.staffToken || undefined }); setSite({ name: "", ghostUrl: "", adminKey: "", staffToken: "" }); toast.ok("Site connected"); await load(); } catch (x) { toast.err(x); }
   };
+  const switchTheme = async (s: Site, themeId: string) => {
+    const t = themes.find((x) => x.id === themeId); if (!t || t.siteId === s.id) { if (t) { try { await api.patch(`/api/themes/${t.id}`, { siteId: s.id }); await load(); } catch (e) { toast.err(e); } } return; }
+    const from = t.siteId ? sites.find((x) => x.id === t.siteId)?.name : "";
+    if (from && !confirm(`Move “${t.name}” from ${from} to ${s.name}? It will deploy to ${s.name} from now on. Nothing on either Ghost site changes until you deploy.`)) return;
+    try { await api.patch(`/api/themes/${t.id}`, { siteId: s.id }); toast.ok(`“${t.name}” is now linked to ${s.name}`); await load(); } catch (e) { toast.err(e); }
+  };
   const [siteState, setSiteState] = useState<Record<string, { ok: boolean; text: string; at: number } | "busy">>({});
   const test = async (id: string) => { setSiteState((m) => ({ ...m, [id]: "busy" })); try { const r = await api.post<{ title: string; staff: { ok: boolean; message: string } | null }>(`/api/sites/${id}/test`); if (r.staff && !r.staff.ok) { toast.err(new Error(`Connected to “${r.title}”, but ${r.staff.message}`)); setSiteState((m) => ({ ...m, [id]: { ok: false, text: r.staff!.message, at: Date.now() } })); } else { toast.ok(`Connected to “${r.title}”${r.staff ? `. ${r.staff.message}` : ""}`); setSiteState((m) => ({ ...m, [id]: { ok: true, text: "Connected", at: Date.now() } })); } } catch (x) { toast.err(x); setSiteState((m) => ({ ...m, [id]: { ok: false, text: (x as Error).message, at: Date.now() } })); } };
 
@@ -114,6 +120,15 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 <span className="sitelinks small"><a className="siteurl" href={s.ghostUrl} target="_blank" rel="noreferrer noopener" title={`Open ${s.ghostUrl}`}>{host} ↗</a>{role && role !== "viewer" && <a className="siteurl" href={`${s.ghostUrl.replace(/\/+$/, "")}/ghost/`} target="_blank" rel="noreferrer noopener" title="Open Ghost admin in a new tab">Ghost admin ↗</a>}</span></span>{role && <span className={`rolebadge ${role}`}>{role}</span>}</div>
               <p className="muted small sitefacts"><span className="sitechip">{mine.length} theme{mine.length === 1 ? "" : "s"}</span>{live ? <span className="sitechip on" title={live.lastDeploy ? `Last deploy ${new Date(live.lastDeploy.at).toLocaleString()}` : undefined}>● Live: {live.name}{live.lastDeploy ? ` · ${new Date(live.lastDeploy.at).toLocaleDateString()}` : ""}</span> : <span className="sitechip">Nothing deployed from here</span>}
                 {siteState[s.id] === "busy" ? <span className="sitechip" role="status">Testing…</span> : siteState[s.id] ? <span className={`sitechip ${(siteState[s.id] as any).ok ? "on" : "bad"}`} role="status" title={(siteState[s.id] as any).text}>{(siteState[s.id] as any).ok ? "✓ Connected" : "✕ " + (siteState[s.id] as any).text.slice(0, 60)} · {new Date((siteState[s.id] as any).at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : null}</p>
+              {role !== "viewer" && themes.length > 0 && (() => { const cur = [...mine].sort((a, b) => b.updated - a.updated)[0]; const ok = themes.filter((t) => siteRole(t.siteId) !== "viewer"); const otherSites = ok.filter((t) => t.siteId && t.siteId !== s.id), free = ok.filter((t) => !t.siteId);
+                const opt = (t: Theme) => <option key={t.id} value={t.id}>{t.name}{t.liveOn.some((x) => x.id === s.id) ? " (live)" : ""}</option>;
+                return <div className="siteswitch"><label className="small muted" htmlFor={`sw-${s.id}`}>Theme</label>
+                  <select id={`sw-${s.id}`} value={cur?.id ?? ""} onChange={(e) => switchTheme(s, e.target.value)} aria-label={`Theme linked to ${s.name}`}>
+                    {!cur && <option value="" disabled>Choose a theme…</option>}
+                    {mine.length > 0 && <optgroup label="Linked to this site">{mine.map(opt)}</optgroup>}
+                    {free.length > 0 && <optgroup label="Not linked to a site">{free.map(opt)}</optgroup>}
+                    {otherSites.length > 0 && <optgroup label="Linked to another site (moves it here)">{otherSites.map((t) => <option key={t.id} value={t.id}>{t.name} — {sites.find((x) => x.id === t.siteId)?.name ?? "other site"}</option>)}</optgroup>}
+                  </select>{cur && <button onClick={() => onOpen(cur.id)} title="Open this theme in the editor">Open</button>}</div>; })()}
               <div className="siteacts" role="group" aria-label={`Actions for ${s.name}`}>
                 {role === "manager" && <button onClick={() => setBulkSite(s)}>Bulk edit content</button>}
                 {role !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
