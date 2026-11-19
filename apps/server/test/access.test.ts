@@ -76,3 +76,19 @@ describe("site access", () => {
     expect((await usage(w.owner)).sort()).toEqual([w.tA.id, w.tB.id].sort()); expect(await usage(w.ed.c)).toEqual([w.tA.id]);
   });
 });
+
+describe("linking a theme to a different site", () => {
+  it("the owner can move a theme; the move needs edit rights on the site it goes to", async () => {
+    const w = await world();
+    // an editor on A cannot pull a theme into a site they have no access to
+    expect(await status(w.ed.c, "PATCH", `/api/themes/${w.tA.id}`, { siteId: w.B })).toBe(404);
+    // an editor cannot move a theme that is on a site they cannot see either
+    expect(await status(w.ed.c, "PATCH", `/api/themes/${w.tB.id}`, { siteId: w.A })).toBe(404);
+    // the owner moves B's theme to A: both themes are now linked to A, and it is the most recently touched
+    const r = await w.owner.json("PATCH", `/api/themes/${w.tB.id}`, { siteId: w.A });
+    expect(r.siteId).toBe(w.A);
+    const list = await w.owner.json("GET", "/api/themes");
+    expect(list.filter((t: any) => t.siteId === w.A).map((t: any) => t.id).sort()).toEqual([w.tA.id, w.tB.id].sort());
+    expect(Math.max(...list.filter((t: any) => t.siteId === w.A).map((t: any) => t.updated))).toBe(list.find((t: any) => t.id === w.tB.id).updated);
+  });
+});
