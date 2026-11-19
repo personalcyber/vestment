@@ -13,6 +13,10 @@ describe("post feed paging", () => {
     const p = String(posts("pages").files.get("partials/pagination.hbs"));
     expect(p).toContain('class="gb-pager"'); expect(p).toContain("{{page_url next}}"); expect(p).toMatch(/Page \{\{page\}\} of \{\{pages\}\}/);
   });
+  it("writes the pager into the page from Ghost's pagination object instead of calling the {{pagination}} helper, so a deployed site matches the editor", () => {
+    const { files } = posts("pages"); const tpl = [...files.entries()].filter(([k]) => /^(index|tag|author|home|custom-.*)\.hbs$/.test(k)).map(([, v]) => String(v)).join("\n");
+    expect(tpl).toContain("gb-pager"); expect(tpl).not.toContain("{{pagination}}"); expect(tpl).toContain("{{page_url pagination.next}}"); expect(tpl).toContain("{{pagination.page}}"); expect(tpl).toContain('{{#match pagination.pages ">" 1}}');
+  });
   it("shows numbered pager in the editor preview, not a bare link", () => {
     const { t, files } = posts("pages", true); const html = renderPage(t, "posts", { files });
     expect(html).toContain("Page 1 of 3"); expect(html).toContain("gb-pg-next"); expect(html).not.toContain('<a href="#">Older posts</a>');

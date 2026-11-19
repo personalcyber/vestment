@@ -90,7 +90,7 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "")
   // Ghost's {{recommendations}} (the site's own recommendations, rendered through partials/recommendations.hbs), {{readable_url}} and the one-argument form of {{#match}}.
   hb.registerHelper("recommendations", function (this: any, o: any) { const n = Math.max(1, Number(o?.hash?.limit) || 5); return new hb.SafeString(recTpl ? hb.compile(recTpl)({ recommendations: (d.recommendations ?? []).slice(0, n) }) : ""); });
   hb.registerHelper("readable_url", (u: string) => String(u ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""));
-  hb.registerHelper("match", function (this: any, ...args: any[]) { const o = args.pop(); const [a, op, b] = args; const yes = args.length >= 3 ? (op === "!=" ? a != b : a == b) : args.length === 2 ? a == op : !!a; return yes ? o.fn(this) : o.inverse ? o.inverse(this) : ""; });
+  hb.registerHelper("match", function (this: any, ...args: any[]) { const o = args.pop(); const [a, op, b] = args; const yes = args.length >= 3 ? (op === "!=" ? a != b : op === ">" ? a > b : op === "<" ? a < b : op === ">=" ? a >= b : op === "<=" ? a <= b : a == b) : args.length === 2 ? a == op : !!a; return yes ? o.fn(this) : o.inverse ? o.inverse(this) : ""; });
   hb.registerHelper("pagination", function (this: any) { return new hb.SafeString(pagerTpl ? hb.compile(pagerTpl)({ ...this, ...(this.pagination ?? {}) }) : ""); });
   return hb;
 }

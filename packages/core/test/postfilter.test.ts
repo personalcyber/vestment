@@ -16,7 +16,7 @@ describe("post filters (featured, tag, author)", () => {
     expect(hbs).toContain('{{#get "posts" limit="5" include="authors,tags" filter="featured:true+tag:news+authors:alex"}}'); expect(hbs).not.toContain("{{pagination}}");
   });
   it("post feed without filters keeps the page's own posts and page links", () => {
-    const { hbs } = page("posts", "post-feed", {}); expect(hbs).not.toContain("{{#get"); expect(hbs).toContain("{{pagination}}");
+    const { hbs } = page("posts", "post-feed", {}); expect(hbs).not.toContain("{{#get"); expect(hbs).toContain("gb-pager");
   });
   it("posts list, featured post and carousel build the same filter", () => {
     expect(page("home", "tagged-posts", { featuredOnly: true, author: "sam" }).hbs).toContain('filter="featured:true+authors:sam"');
