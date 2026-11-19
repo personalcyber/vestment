@@ -8,7 +8,7 @@ const header = (settings: object, page: any = "post") => {
 };
 describe("post header layouts", () => {
   it("every layout builds with the title, details and (except minimal) the picture", () => {
-    for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal"]) {
+    for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal", "split-card"]) {
       const { html } = header({ layout }); expect(html, layout).toContain(`gb-phl-${layout}`); expect(html, layout).toContain("Welcome to the new site"); expect(html, layout).toContain("Alex Rivera");
       expect(/<img[^>]*(gb-hero-img|gb-bgm-img)/.test(html), layout).toBe(layout !== "minimal");
     }
