@@ -5,7 +5,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
 (async () => {
   const tags = [{ id: "t1", name: "News", slug: "news", visibility: "public" }, { id: "t2", name: "Events", slug: "events", visibility: "public" }];
   const mk = (id, title, o = {}) => ({ id, title, slug: slug(title), status: "published", visibility: "public", featured: false, tags: [tags[0]], tiers: [], updated_at: "2026-01-01T00:00:00.000Z", published_at: "2026-01-01T00:00:00.000Z", ...o });
-  const store = { posts: [mk("p1", "Alpha post"), mk("p2", "Beta post", { tags: [tags[0], tags[1]], featured: true, custom_excerpt: "Hand-written teaser" }), mk("p3", "Gamma draft", { status: "draft", tags: [] })], pages: [mk("g1", "About us")] }; let tick = 0;
+  const store = { posts: [mk("p1", "Alpha post"), mk("p2", "Beta post", { tags: [tags[0], tags[1]], featured: true, custom_excerpt: "Hand-written teaser", published_at: "2026-03-01T00:00:00.000Z" }), mk("p3", "Gamma draft", { status: "draft", tags: [], published_at: null })], pages: [mk("g1", "About us")] }; let tick = 0;
   const llm = http.createServer((req, res) => { req.on("data", () => {}); req.on("end", () => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "An AI-written teaser about this post." } }] })); }); }); await new Promise((r) => llm.listen(0, "127.0.0.1", r));
   const ghost = http.createServer((req, res) => { const ch = []; req.on("data", (d) => ch.push(d)); req.on("end", () => { const j = (o, c = 200) => { res.statusCode = c; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); }; const p = new URL(req.url, "http://x").pathname.replace("/ghost/api/admin", ""); let m;
     if (p === "/tags/") return j({ tags: tags.map((t) => ({ ...t, count: { posts: 2 } })), meta: { pagination: {} } }); if (p === "/tiers/") return j({ tiers: [{ id: "tier1", name: "Gold", type: "paid", active: true }] });
@@ -24,6 +24,12 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
     await p.request.put(`${app}/api/ai/config`, { headers: { "x-gb-csrf": "1", "content-type": "application/json" }, data: { provider: "custom", baseUrl: `http://127.0.0.1:${llm.address().port}/v1`, model: "m" } });
     await p.click("button:has-text('Bulk edit content')"); const dlg = p.locator('[role=dialog][aria-label^="Bulk edit content"]'); await dlg.locator("tbody tr").first().waitFor();
     assert((await dlg.locator("tbody tr").count()) === 3, "the posts are listed"); await p.screenshot({ path: path.join(tmp, "list.png") });
+    const titles = async () => (await dlg.locator("tbody tr .ce-title").allTextContents());
+    await dlg.locator("th button:has-text('Published')").click(); assert((await titles()).join("|") === "Beta post|Alpha post|Gamma draft", "published sort: newest first, drafts last: " + (await titles()).join("|"));
+    await dlg.locator("th button:has-text('Published')").click(); assert((await titles()).join("|") === "Alpha post|Beta post|Gamma draft", "published sort flips, drafts still last: " + (await titles()).join("|"));
+    await dlg.locator("th button:has-text('Title')").click(); assert((await titles())[0] === "Alpha post" && (await titles())[2] === "Gamma draft", "title sort A-Z");
+    await dlg.locator("th button:has-text('Title')").click(); assert((await titles())[0] === "Gamma draft", "title sort Z-A");
+    await dlg.locator("th button:has-text('Updated')").click(); await dlg.locator("th button:has-text('Updated')").click(); await dlg.locator("th button:has-text('Updated')").first().waitFor(); // back to the order the later steps expect (all updated dates equal, so list order is kept)
     await dlg.locator('select[aria-label="Status"]').first().selectOption("draft"); assert((await dlg.locator("tbody tr").count()) === 1, "the status filter narrows the list");
     await dlg.locator('select[aria-label="Status"]').first().selectOption(""); await dlg.locator('input[type=search]').fill("beta"); assert((await dlg.locator("tbody tr").count()) === 1, "search narrows the list"); await dlg.locator('input[type=search]').fill("");
     const review = dlg.locator("button:has-text('Review changes')"); assert(await review.isDisabled(), "nothing to review until posts are ticked and a change is chosen");
@@ -48,7 +54,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
     // bulk: AI drafts for posts without an excerpt, edited before applying
     await dlg.locator('input[aria-label="Select all shown"]').check(); await dlg.locator('select[aria-label="Excerpt action"]').selectOption("missing"); await dlg.locator("button:has-text('Review changes')").click(); await dlg.locator("h3:has-text('Review')").waitFor();
     const exBoxes = dlg.locator('textarea[aria-label^="Excerpt for"]'); assert((await exBoxes.count()) === 2, "AI drafts appear only for the two posts without an excerpt (Beta already has one)");
-    await exBoxes.first().fill("Edited before applying."); await p.screenshot({ path: path.join(tmp, "review-excerpts.png") });
+    await dlg.locator('textarea[aria-label="Excerpt for Alpha post"]').fill("Edited before applying."); await p.screenshot({ path: path.join(tmp, "review-excerpts.png") });
     await dlg.locator("button:has-text('Apply to')").click(); await dlg.locator("button:has-text('Undo this change')").waitFor();
     assert(store.posts[0].custom_excerpt === "Edited before applying." && store.posts[2].custom_excerpt === "An AI-written teaser about this post." && store.posts[1].custom_excerpt === "Hand-written teaser", "the edited draft and the AI draft were saved; the existing excerpt was left alone");
     await p.screenshot({ path: path.join(tmp, "after.png") });

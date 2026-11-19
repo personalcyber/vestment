@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Site } from "./api.ts";
 
-type Item = { id: string; title: string; slug: string; excerpt: string; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; url: string };
+type Item = { id: string; title: string; slug: string; excerpt: string; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; published_at?: string | null; url: string };
 type Listing = { kind: "posts" | "pages"; items: Item[]; tags: { name: string; slug: string; count: number }[]; tiers: { id: string; name: string }[] };
 type Row = { id: string; title: string; status?: string; missing?: boolean; changes: { field: string; from: string; to: string }[] };
 type Preview = { summary: string; rows: Row[]; willChange: number; unchanged: number; missing: number };
@@ -17,6 +17,7 @@ const ACCESS = { public: "Public", members: "Members only", paid: "Paid members 
 export function ContentEditor({ site, onClose }: { site: Site; onClose: () => void }) {
   const [kind, setKind] = useState<"posts" | "pages">("posts"); const [data, setData] = useState<Listing | null>(null); const [err, setErr] = useState(""); const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState<Set<string>>(new Set()); const last = useRef<string | null>(null);
+  const [sort, setSort] = useState<{ key: "updated" | "published" | "title"; dir: "asc" | "desc" }>({ key: "updated", dir: "desc" });
   const [f, setF] = useState({ q: "", status: "", tag: "", access: "", featured: "", excerpt: "" });
   const [tagMode, setTagMode] = useState<TagMode>("add"); const [tagList, setTagList] = useState<string[]>([]); const [tagText, setTagText] = useState("");
   const [access, setAccess] = useState<"" | keyof typeof ACCESS>(""); const [tierIds, setTierIds] = useState<string[]>([]); const [status, setStatus] = useState<"" | "published" | "draft">(""); const [featured, setFeatured] = useState<"" | "yes" | "no">("");
@@ -27,12 +28,21 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
   const loadHistory = () => api.get<Batch[]>(`/api/sites/${site.id}/content-bulk`).then(setHistory).catch(() => setHistory([]));
   useEffect(() => { setSel(new Set()); setPreview(null); void load(kind); void loadHistory(); }, [kind, site.id]);
 
-  const shown = useMemo(() => (data?.items ?? []).filter((i) => {
+  const shown = useMemo(() => [...(data?.items ?? [])].filter((i) => {
     const q = f.q.trim().toLowerCase(); if (q && !`${i.title} ${i.slug}`.toLowerCase().includes(q)) return false;
     if (f.status && i.status !== f.status) return false; if (f.access && i.visibility !== f.access) return false;
     if (f.tag === "__none") { if (i.tags.length) return false; } else if (f.tag && !i.tags.some((t) => t.slug === f.tag)) return false;
     if (f.featured === "yes" && !i.featured) return false; if (f.featured === "no" && i.featured) return false; if (f.excerpt === "none" && i.excerpt) return false; if (f.excerpt === "has" && !i.excerpt) return false; return true;
-  }), [data, f]);
+  }).sort((a, b) => {
+    const m = sort.dir === "asc" ? 1 : -1;
+    if (sort.key === "title") return m * a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+    const x = (sort.key === "published" ? a.published_at : a.updated_at) ?? "", y = (sort.key === "published" ? b.published_at : b.updated_at) ?? "";
+    if (!x || !y) return x === y ? 0 : x ? -1 : 1; // no date (drafts) always last
+    return m * (x < y ? -1 : x > y ? 1 : 0);
+  }), [data, f, sort]);
+  const sortBy = (key: "updated" | "published" | "title") => setSort((s) => s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "title" ? "asc" : "desc" });
+  const sortTh = (key: "updated" | "published" | "title", label: string) => <th aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}><button className="ce-sort" onClick={() => sortBy(key)} title={`Sort by ${label.toLowerCase()}`}>{label}{sort.key === key ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}</button></th>;
+  const day = (d?: string | null) => d ? new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
   const allShown = shown.length > 0 && shown.every((i) => sel.has(i.id)); const someShown = shown.some((i) => sel.has(i.id));
   const toggle = (id: string, shift: boolean) => { const n = new Set(sel); if (shift && last.current) { const a = shown.findIndex((i) => i.id === last.current), b = shown.findIndex((i) => i.id === id); if (a >= 0 && b >= 0) { const on = !sel.has(id); for (const i of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? n.add(i.id) : n.delete(i.id); setSel(n); last.current = id; return; } } n.has(id) ? n.delete(id) : n.add(id); last.current = id; setSel(n); };
   const addTags = (raw: string) => { const names = raw.split(",").map((x) => x.trim()).filter(Boolean); if (names.length) setTagList((l) => [...l, ...names.filter((n) => !l.some((x) => x.toLowerCase() === n.toLowerCase()))]); setTagText(""); };
@@ -105,10 +115,10 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
           <span className="muted small">{loading ? "Loading…" : `${shown.length} of ${data?.items.length ?? 0}`}</span>
         </div>
         <div className="ce-scroll"><table className="ce-table"><thead><tr>
-          <th><input type="checkbox" aria-label="Select all shown" checked={allShown} ref={(el) => { if (el) el.indeterminate = !allShown && someShown; }} onChange={() => { const n = new Set(sel); if (allShown) shown.forEach((i) => n.delete(i.id)); else shown.forEach((i) => n.add(i.id)); setSel(n); }} /></th><th>Title</th><th>Status</th><th>Access</th><th>Featured</th><th>Tags</th></tr></thead>
+          <th><input type="checkbox" aria-label="Select all shown" checked={allShown} ref={(el) => { if (el) el.indeterminate = !allShown && someShown; }} onChange={() => { const n = new Set(sel); if (allShown) shown.forEach((i) => n.delete(i.id)); else shown.forEach((i) => n.add(i.id)); setSel(n); }} /></th>{sortTh("title", "Title")}<th>Status</th>{sortTh("published", "Published")}{sortTh("updated", "Updated")}<th>Access</th><th>Featured</th><th>Tags</th></tr></thead>
           <tbody>{shown.map((i) => <tr key={i.id} className={sel.has(i.id) ? "ce-on" : ""}><td><input type="checkbox" aria-label={`Select ${i.title}`} checked={sel.has(i.id)} onChange={() => {}} onClick={(e) => toggle(i.id, (e as unknown as MouseEvent).shiftKey)} /></td>
-            <td><button className="ce-title" title="Edit this one" onClick={() => setEditing(i)}>{i.title || <i>(untitled)</i>}</button>{i.excerpt ? <div className="ce-excerpt">{i.excerpt}</div> : <div className="ce-excerpt ce-none">No excerpt</div>}</td><td><span className={`ce-badge ce-${i.status}`}>{i.status}</span></td><td>{accessText(i)}</td><td>{i.featured ? "★" : ""}</td><td>{i.tags.map((t) => t.name).join(", ")}</td></tr>)}
-            {!loading && shown.length === 0 && <tr><td colSpan={6} className="muted">Nothing matches.</td></tr>}</tbody></table></div>
+            <td><button className="ce-title" title="Edit this one" onClick={() => setEditing(i)}>{i.title || <i>(untitled)</i>}</button>{i.excerpt ? <div className="ce-excerpt">{i.excerpt}</div> : <div className="ce-excerpt ce-none">No excerpt</div>}</td><td><span className={`ce-badge ce-${i.status}`}>{i.status}</span></td><td className="ce-date">{day(i.published_at) || <span className="muted">—</span>}</td><td className="ce-date">{day(i.updated_at)}</td><td>{accessText(i)}</td><td>{i.featured ? "★" : ""}</td><td>{i.tags.map((t) => t.name).join(", ")}</td></tr>)}
+            {!loading && shown.length === 0 && <tr><td colSpan={8} className="muted">Nothing matches.</td></tr>}</tbody></table></div>
         <div className="ce-bar" role="group" aria-label="Changes to make to the selected items">
           <div className="ce-barhead"><b>{sel.size} selected</b>{sel.size > 0 && <button className="link" onClick={() => setSel(new Set())}>Clear selection</button>}<span className="ce-spacer" />{progress && <span className="muted small" role="status">{progress}</span>}
             <button className="primary" disabled={busy || sel.size === 0 || !hasChange} onClick={review}>{busy ? "Working…" : "Review changes…"}</button></div>
