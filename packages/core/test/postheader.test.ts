@@ -41,6 +41,13 @@ describe("post header title size", () => {
     expect(rules.length).toBeGreaterThanOrEqual(3); for (const m of rules) expect(m[2], m[1]).toContain("var(--phf,1)");
   });
 });
+describe("tall embeds and videos in post content", () => {
+  it("ship the portrait frame rules and the script that marks portrait media", () => {
+    const f = buildTheme(createTheme("H", "h"), { preview: true }).files; const css = String(f.get("assets/css/screen.css")), js = String(f.get("assets/js/main.js"));
+    expect(css).toContain("aspect-ratio:9/16"); expect(css).toContain(".gb-vid-portrait"); expect(css).toContain("blockquote.tiktok-embed");
+    expect(js).toContain("gb-embed-portrait"); expect(js).toContain("gb-vid-portrait");
+  });
+});
 describe("post header layouts", () => {
   it("every layout builds with the title, details and (except minimal) the picture", () => {
     for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal", "split-card"]) {
