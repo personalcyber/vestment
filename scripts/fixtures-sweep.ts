@@ -46,6 +46,9 @@ for (const bg of ["page", "surface", "brand", "dark", "color", "gradient", "grad
   t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: { layout, bg, bgColor: "#fde68a", bgImage: "https://x.test/fx/white.svg", bgVideo: "https://x.test/fx/none.mp4", bgPoster: "https://x.test/fx/white.svg", socialStyle: "both", socialShape: "circle", twitter: "https://x.com/a", github: "https://github.com/a", email: "hi@example.com", rss: true, backToTop: true, socialTitle: "Follow us" } });
   emit(`footer@${bg}-${layout}`, t, "home", "body");
 }
+// header and footer: every width, in the contained frame too
+for (const width of ["narrow", "wide", "full"]) for (const frame of ["full", "contained"]) for (const bg of ["surface", "dark"]) { let t = createFromTemplate("starter", "S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });
+  t = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { width, frame, bg: bg === "dark" ? "brand" : "surface", showSignIn: true } }); t = applyCommand(t, { op: "updateSection", id: t.footer.id, settings: { width, frame, bg } }); emit(`chrome@${width}-${frame}-${bg}`, t, "home", "body"); }
 // header: backgrounds, overlay on a hero picture, announcement bar
 for (const bg of ["solid", "surface", "brand", "glass", "transparent"]) for (const lightText of [false]) {
   if (bg !== "transparent" && lightText) continue; let t = createFromTemplate("starter", "S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { darkMode: "auto" } });

@@ -37,7 +37,8 @@ const HeaderSchema = z.object({
   /** left: logo then menu; center: menu | logo | actions; stacked: logo above a centred menu. */
   layout: z.enum(["left", "center", "stacked"]).default("left"),
   height: z.enum(["slim", "normal", "tall"]).default("normal"),
-  contentWidth: z.enum(["contained", "full"]).default("contained").describe("contained: lines up with the page content. full: logo and menu reach the screen edges."),
+  width: z.enum(["narrow", "normal", "wide", "full"]).default("normal").describe("How wide the logo and menu area is: narrow, normal (lines up with the page content), wide, or full (reaches the screen edges)."),
+  frame: z.enum(["full", "contained"]).default("full").describe("full: the bar reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
   menuAlign: z.enum(["end", "start", "center"]).default("end").describe("Where the menu sits in the bar (left layout)."),
   sticky: z.boolean().default(true),
   overlay: z.boolean().default(false).describe("Lay the header over the top of the page (over a hero picture) instead of above it. It scrolls away with the page, so Sticky is ignored."),
@@ -65,7 +66,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
     const mSub = s.showSubscribe ? `{{#unless @member}}${button({ label: subLabel, url: "#/portal/signup", icon: s.subscribeIcon, pos: s.subscribeIconPos, ghost: s.subscribeStyle === "outline", extra: 'data-portal="signup"' })}{{/unless}}` : "";
     const mActs = [mSearch, mToggle, mSign, mSub].some(Boolean) ? `<div class="gb-nav-actions">${mSearch}${mToggle}${mSign}${mSub}</div>` : "";
     const ann = s.announcement ? `<div class="gb-announce gb-an-${s.announcementTone}" data-gb-announce="${hash(s.announcement)}"><p class="gb-announce-text">${s.announcementUrl ? `<a href="${url(s.announcementUrl)}">${esc(s.announcement)}</a>` : esc(s.announcement)}</p>${s.announcementDismiss ? `<button type="button" class="gb-announce-x" data-gb-ann-close hidden aria-label="${esc(ctx.t("Close"))}">×</button>` : ""}</div>` : "";
-    const cls = ["gb-header", `gb-h-${s.height}`, `gb-hl-${s.layout}`, s.sticky && !s.overlay ? "gb-sticky" : "", `gb-hbg-${s.bg}`, `gb-hbd-${s.border}`, `gb-hsh-${s.shape}`, `gb-hw-${s.contentWidth}`, s.overlay ? "gb-hov" : "", s.lightText ? "gb-hlt" : "", `gb-hma-${s.menuAlign}`, `gb-hms-${s.menuStyle}`, `gb-hmz-${s.menuSize}`, s.menuUppercase ? "gb-hmu" : "", `gb-hss-${s.submenuStyle}`, `gb-hsi-${s.submenuIndicator}`, `gb-hsm-${s.submenuMotion}`, `gb-hsw-${s.submenuWidth}`, `gb-hsb-${s.subscribeStyle}`, s.tagline ? "gb-htag" : ""].filter(Boolean).join(" ");
+    const cls = ["gb-header", `gb-h-${s.height}`, `gb-hl-${s.layout}`, s.sticky && !s.overlay ? "gb-sticky" : "", `gb-hbg-${s.bg}`, `gb-hbd-${s.border}`, `gb-hsh-${s.shape}`, `gb-hw-${s.width}`, `gb-hfr-${s.frame}`, s.overlay ? "gb-hov" : "", s.lightText ? "gb-hlt" : "", `gb-hma-${s.menuAlign}`, `gb-hms-${s.menuStyle}`, `gb-hmz-${s.menuSize}`, s.menuUppercase ? "gb-hmu" : "", `gb-hss-${s.submenuStyle}`, `gb-hsi-${s.submenuIndicator}`, `gb-hsm-${s.submenuMotion}`, `gb-hsw-${s.submenuWidth}`, `gb-hsb-${s.subscribeStyle}`, s.tagline ? "gb-htag" : ""].filter(Boolean).join(" ");
     // The announcement normally sits above the header (and scrolls away); when the header overlays the page it travels with it.
     return `${s.overlay ? "" : ann}<header class="${cls}" ${ctx.preview ? 'data-gb-id="header" data-gb-type="header"' : ""}>${s.overlay ? ann : ""}
 <div class="gb-header-inner"><a class="gb-brand" href="{{@site.url}}">${logo}${s.tagline ? `{{#if @site.description}}<span class="gb-brand-tag">{{@site.description}}</span>{{/if}}` : ""}</a>
@@ -98,12 +99,12 @@ export const header: SectionDef<typeof HeaderSchema> = {
 .gb-nav.open{display:block}.gb-nav ul{flex-direction:column;gap:.75rem}.gb-nav .gb-sub{position:static;margin:.4rem 0 0;padding:0;padding-inline-start:.75rem;border:0;box-shadow:none;background:none;min-width:0}.gb-has-sub{flex-wrap:wrap}.gb-has-sub>.gb-sub{flex-basis:100%}.gb-actions{margin-inline-start:0}}
 @media(max-width:960px){.gb-hl-center .gb-header-inner{display:flex}.gb-hl-center .gb-menu-btn{display:block;order:3}.gb-hl-center .gb-brand{justify-self:auto}}
 /* Header options */
-.gb-hbg-solid{background:var(--gb-bg)}.gb-hbd-line{border-bottom:1px solid var(--gb-line)}.gb-hsh-bar{border-radius:0}.gb-hw-contained .gb-header-inner{max-width:var(--gb-page)}.gb-hma-end:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline-start:auto}.gb-hms-plain .gb-nav a{text-decoration:none}.gb-hmz-normal .gb-nav a{font-size:1rem}.gb-hsb-filled .gb-actions .gb-btn{white-space:nowrap}
+.gb-hbg-solid{background:var(--gb-bg)}.gb-hbd-line{border-bottom:1px solid var(--gb-line)}.gb-hsh-bar{border-radius:0}.gb-hw-normal .gb-header-inner{max-width:var(--gb-page)}.gb-hw-narrow .gb-header-inner{max-width:var(--gb-narrow)}.gb-hw-wide .gb-header-inner{max-width:90rem}.gb-hma-end:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline-start:auto}.gb-hms-plain .gb-nav a{text-decoration:none}.gb-hmz-normal .gb-nav a{font-size:1rem}.gb-hsb-filled .gb-actions .gb-btn{white-space:nowrap}
 .gb-hbg-surface{background:var(--gb-surface)}.gb-hbg-brand{background:var(--gb-brand);--gb-text:var(--gb-on-brand);--gb-muted:color-mix(in srgb,var(--gb-on-brand) 88%,transparent);--gb-link:var(--gb-on-brand);--gb-line:color-mix(in srgb,var(--gb-on-brand) 35%,transparent);--gb-bg:var(--gb-brand);--gb-surface:color-mix(in srgb,var(--gb-on-brand) 14%,transparent)}.gb-hbg-brand .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}.gb-hbg-brand .gb-btn-ghost{background:transparent;color:var(--gb-on-brand)}
 .gb-hbg-glass{background:color-mix(in srgb,var(--gb-bg) 72%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}.gb-hbg-transparent{background:transparent;border-bottom-color:transparent}
 .gb-hbd-none{border-bottom:0}.gb-hbd-shadow{border-bottom:0;box-shadow:var(--gb-shadow)}
 .gb-hsh-floating{margin-block:.75rem;margin-inline:auto;width:calc(100% - 1.5rem);max-width:calc(var(--gb-page) - 1rem);border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*2);box-shadow:var(--gb-shadow)}.gb-hsh-floating.gb-sticky{top:.5rem}.gb-hsh-floating .gb-header-inner{padding-inline:1.25rem}
-.gb-hw-full .gb-header-inner{max-width:none}
+.gb-hw-full .gb-header-inner{max-width:none}.gb-hfr-full{--gb-hfr:1}.gb-hfr-contained{width:calc(100% - 2.5rem);max-width:calc(var(--gb-page) - 2.5rem);margin-block-start:.75rem;margin-inline:auto;border-radius:calc(var(--gb-radius)*2)}.gb-hfr-contained.gb-sticky{top:.5rem}.gb-hfr-contained .gb-header-inner{padding-inline:1.25rem}
 .gb-hov{position:absolute;inset-inline:0;top:0;width:100%}.gb-hov.gb-hsh-floating{width:calc(100% - 1.5rem);inset-inline:0}
 .gb-hlt{--gb-text:#fff;--gb-link:#fff;--gb-muted:rgba(255,255,255,.85);--gb-line:rgba(255,255,255,.35);--gb-bg:#111}.gb-hlt .gb-sub{background:#111;border-color:rgba(255,255,255,.3)}
 .gb-hma-start:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline-start:0}.gb-hma-center:not(.gb-hl-center):not(.gb-hl-stacked) .gb-nav{margin-inline:auto}
@@ -136,7 +137,8 @@ const FooterSchema = z.object({
   bgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour like #1f2937").default("#1f2937").describe("The colour (Background: color). Text turns black or white to stay readable."),
   ...BgFields,
   border: z.enum(["line", "none"]).default("line").describe("A thin line above the footer."),
-  contentWidth: z.enum(["contained", "full"]).default("contained").describe("contained: lines up with the page content. full: reaches the screen edges."),
+  width: z.enum(["narrow", "normal", "wide", "full"]).default("normal").describe("How wide the footer content is: narrow, normal (lines up with the page content), wide, or full (reaches the screen edges)."),
+  frame: z.enum(["full", "contained"]).default("full").describe("full: the footer and its background reach the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
   spacing: z.enum(["compact", "normal", "roomy"]).default("normal").describe("Space above and below the footer content."),
   menuStyle: z.enum(["inline", "stacked"]).default("inline").describe("inline: menu links in a row. stacked: one under another (in the simple, centred and minimal layouts)."),
   description: z.string().default("").describe("A short blurb under the site name (Brand layout). Empty uses the site description."),
@@ -177,7 +179,7 @@ export const footer: SectionDef<typeof FooterSchema> = {
     if (s.bg === "color") { bgCls = "gb-bg-brand"; bgStyle = [`--gb-brand:${s.bgColor}`, `--gb-on-brand:${ratio("#ffffff", s.bgColor) >= ratio("#000000", s.bgColor) ? "#ffffff" : "#000000"}`]; }
     else if (s.bg === "gradient") bgCls = "gb-bg-gradient";
     else if (!own) bgCls = `gb-bg-${bp.kind}${bp.media ? " gb-has-bgm" : ""}`;
-    const cls = `${bgCls ? bgCls + " " : ""}gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.contentWidth} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}`;
+    const cls = `${bgCls ? bgCls + " " : ""}gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.width} gb-ffr-${s.frame} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}`;
     const attr = `${bgStyle.length ? `style="${bgStyle.join(";")}" ` : ""}${ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : ""}`;
     const media = own || s.bg === "color" || s.bg === "gradient" ? "" : bp.media;
     if (s.layout === "brand") {
@@ -198,7 +200,7 @@ ${social}${top}${credit}</div></footer>`;
 .gb-fl-simple .gb-footer-inner,.gb-fl-newsletter .gb-footer-inner{flex-wrap:wrap}.gb-fl-centered .gb-footer-inner{flex-direction:column;justify-content:center;text-align:center}.gb-fl-centered ul{justify-content:center;flex-wrap:wrap}
 .gb-fl-columns .gb-footer-inner{display:grid;grid-template-columns:2fr 1fr 1fr;align-items:start;gap:2rem}.gb-fl-columns ul{flex-direction:column;gap:.5rem}.gb-fl-columns .gb-muted{justify-self:end}
 .gb-fnews{max-width:var(--gb-page);margin:0 auto 2rem;padding:1.5rem 1.25rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--gb-line)}.gb-fnews-title{margin:0;font-family:var(--gb-font-h);font-size:1.3rem;color:var(--gb-text)}.gb-fnews-copy p{margin:.2rem 0 0}.gb-fnews-form{margin:0;flex:1 1 22rem;max-width:30rem}
-.gb-fbd-line{border-top:1px solid var(--gb-line)}.gb-fbd-none{border-top:0}.gb-fw-contained .gb-footer-inner{max-width:var(--gb-page)}.gb-fw-full .gb-footer-inner{max-width:none}.gb-fsp-normal{padding-block:2rem}.gb-fms-inline ul{flex-wrap:wrap}
+.gb-fbd-line{border-top:1px solid var(--gb-line)}.gb-fbd-none{border-top:0}.gb-fw-normal .gb-footer-inner{max-width:var(--gb-page)}.gb-fw-narrow .gb-footer-inner{max-width:var(--gb-narrow)}.gb-fw-wide .gb-footer-inner{max-width:90rem}.gb-fw-full .gb-footer-inner{max-width:none}.gb-ffr-full{--gb-ffr:1}.gb-ffr-contained{width:calc(100% - 2.5rem);max-width:calc(var(--gb-page) - 2.5rem);margin-inline:auto;margin-block-end:1.5rem;border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*2);overflow:hidden;position:relative}.gb-fsp-normal{padding-block:2rem}.gb-fms-inline ul{flex-wrap:wrap}
 .gb-fsp-compact{padding-block:1rem}.gb-fsp-roomy{padding-block:3.5rem}
 .gb-fbg-page{background:transparent}.gb-fbg-surface{background:var(--gb-surface)}
 .gb-fbg-brand{background:var(--gb-brand);color:var(--gb-on-brand);--gb-text:var(--gb-on-brand);--gb-muted:color-mix(in srgb,var(--gb-on-brand) 82%,transparent);--gb-link:var(--gb-on-brand);--gb-line:color-mix(in srgb,var(--gb-on-brand) 35%,transparent);--gb-bg:var(--gb-brand);--gb-surface:color-mix(in srgb,var(--gb-on-brand) 14%,transparent)}.gb-fbg-brand .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}
