@@ -2,14 +2,14 @@ import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
 import { wrap, F, button, btnParts, IconField, IconPosField, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, alignOf, HeadAlign } from "./kit.ts";
 import { embedSrc } from "./more.ts";
 
-const Align = z.enum(["start", "center"]).default("center");
+const Align = z.enum(["theme", "start", "center"]).default("theme").describe("Where the text sits. theme: as set in Design → Title alignment.");
 
 // ---- Press mentions ----
 const PressSchema = Common.extend({
-  title: z.string().default("As featured in"), titleLevel: lvl.default(2),
+  title: z.string().default("As featured in"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ outlet: z.string().max(60), quote: z.string().max(240).default(""), url: z.string().default("") })).min(1).max(8)
     .default([{ outlet: "The Weekly", quote: "A calm corner of the internet.", url: "" }, { outlet: "Indie Press", quote: "Smart, kind and consistently useful.", url: "" }, { outlet: "Reader's Digest", quote: "Our favourite newsletter.", url: "" }]),
 });
@@ -24,7 +24,7 @@ export const pressMentions: SectionDef<typeof PressSchema> = {
 
 // ---- Values ----
 const ValuesSchema = Common.extend({
-  title: z.string().default("What we believe"), titleLevel: lvl.default(2),
+  title: z.string().default("What we believe"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ title: z.string(), text: z.string().max(300).default("") })).min(2).max(8)
     .default([{ title: "Be useful", text: "Every piece should help someone do something." }, { title: "Be kind", text: "Disagree without being disagreeable." }, { title: "Keep it small", text: "Slow growth beats burnout." }, { title: "Share the credit", text: "Name the people who made it." }]),
 });
@@ -38,7 +38,7 @@ export const values: SectionDef<typeof ValuesSchema> = {
 
 // ---- Job list ----
 const JobsSchema = Common.extend({
-  title: z.string().default("Open positions"), titleLevel: lvl.default(2), applyLabel: z.string().default("Apply"), emptyText: z.string().default(""),
+  title: z.string().default("Open positions"), titleLevel: lvl.default(2), headAlign: HeadAlign, applyLabel: z.string().default("Apply"), emptyText: z.string().default(""),
   items: z.array(z.object({ title: z.string(), team: z.string().max(40).default(""), location: z.string().max(60).default(""), type: z.string().max(30).default(""), url: z.string().default("") })).max(30)
     .default([{ title: "Community manager", team: "Community", location: "Remote", type: "Part-time", url: "" }, { title: "Staff writer", team: "Editorial", location: "London", type: "Full-time", url: "" }]),
 });
@@ -46,7 +46,7 @@ export const jobList: SectionDef<typeof JobsSchema> = {
   type: "job-list", label: "Job list", category: "Community", pages: ["*"], schema: JobsSchema,
   render(s, ctx, id) {
     const li = s.items.map((j) => `<li class="gb-job"><div class="gb-job-body"><h3 class="gb-job-title">${esc(j.title)}</h3><p class="gb-meta">${[j.team, j.location, j.type].filter(Boolean).map(esc).join(" · ")}</p></div>${j.url ? `<a class="gb-btn gb-btn-ghost" href="${url(j.url)}">${esc(s.applyLabel)}</a>` : ""}</li>`).join("");
-    return wrap("job-list", s, ctx, `${head(s, ctx)}${li ? `<ul class="gb-jobs">${li}</ul>` : `<p class="gb-muted gb-align-center">${esc(s.emptyText)}</p>`}`, id);
+    return wrap("job-list", s, ctx, `${head(s, ctx)}${li ? `<ul class="gb-jobs">${li}</ul>` : `<p class="gb-muted gb-align-${alignOf(s.headAlign, ctx)}">${esc(s.emptyText)}</p>`}`, id);
   },
   css: `.gb-jobs{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:.75rem}.gb-job{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius)}.gb-job-body{min-width:0}.gb-job-title{margin:0 0 .15rem;font-size:1.1rem}.gb-job p{margin:0}`,
 };
@@ -61,7 +61,7 @@ export const heroNewsletter: SectionDef<typeof HeroNewsSchema> = {
   render(s, ctx, id) {
     const p = btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos); const k = esc(id ?? "x");
     const form = `<form class="gb-form gb-hn-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-hn-${k}">Email</label><input id="gb-hn-${k}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn${p.cls}" type="submit"><span class="gb-idle">${p.inner}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
-    return wrap("hero-newsletter", { ...s, paddingTop: s.paddingTop ?? 72, paddingBottom: s.paddingBottom ?? 72 }, ctx, `<div class="gb-hn gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}${form}${s.note ? `<p class="gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div>`, id);
+    return wrap("hero-newsletter", { ...s, paddingTop: s.paddingTop ?? 72, paddingBottom: s.paddingBottom ?? 72 }, ctx, `<div class="gb-hn gb-align-${alignOf(s.align, ctx)}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}${form}${s.note ? `<p class="gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div>`, id);
   },
   css: `.gb-hn{display:flex;flex-direction:column;gap:.5rem}.gb-hn.gb-align-center{align-items:center}.gb-hn.gb-align-start .gb-lead{margin-inline:0}.gb-hn-form{margin-inline:auto;width:100%}.gb-hn.gb-align-start .gb-hn-form{margin-inline:0}`,
 };
@@ -75,7 +75,7 @@ const HeroStatsSchema = HeroCommon.extend({
 export const heroStats: SectionDef<typeof HeroStatsSchema> = {
   type: "hero-stats", label: "Hero · with numbers", category: "Hero", pages: ["home", "posts", "page"], schema: HeroStatsSchema,
   render(s, ctx, id) {
-    return wrap("hero-stats", s, ctx, `<div class="gb-hst gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}${s.primaryLabel ? `<div class="gb-btn-row">${button({ label: s.primaryLabel, url: s.primaryUrl, icon: s.primaryIcon, pos: s.primaryIconPos })}</div>` : ""}${s.stats.length ? `<ul class="gb-hst-stats">${s.stats.map((x) => `<li><b class="gb-hst-v">${esc(x.value)}</b><span class="gb-muted">${esc(x.label)}</span></li>`).join("")}</ul>` : ""}</div>`, id);
+    return wrap("hero-stats", s, ctx, `<div class="gb-hst gb-align-${alignOf(s.align, ctx)}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}${s.primaryLabel ? `<div class="gb-btn-row">${button({ label: s.primaryLabel, url: s.primaryUrl, icon: s.primaryIcon, pos: s.primaryIconPos })}</div>` : ""}${s.stats.length ? `<ul class="gb-hst-stats">${s.stats.map((x) => `<li><b class="gb-hst-v">${esc(x.value)}</b><span class="gb-muted">${esc(x.label)}</span></li>`).join("")}</ul>` : ""}</div>`, id);
   },
   css: `.gb-hst{display:flex;flex-direction:column;gap:.75rem}.gb-hst.gb-align-start .gb-lead{margin-inline:0}.gb-hst-stats{list-style:none;margin:2rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:2.5rem}.gb-hst.gb-align-center .gb-hst-stats{justify-content:center}.gb-hst-stats li{display:flex;flex-direction:column}.gb-hst-v{font-family:var(--gb-font-h);font-size:2.2rem;line-height:1.1}`,
 };

@@ -2,12 +2,12 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl } from "./kit.ts";
+import { head, lvl, HeadAlign } from "./kit.ts";
 
 // ---- Opening hours ----
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const HoursSchema = Common.extend({
-  title: z.string().default("Opening hours"), titleLevel: lvl.default(2), note: z.string().default(""),
+  title: z.string().default("Opening hours"), titleLevel: lvl.default(2), headAlign: HeadAlign, note: z.string().default(""),
   items: z.array(z.string().max(60)).length(7).default(["Closed", "9:00 – 17:00", "9:00 – 17:00", "9:00 – 17:00", "9:00 – 17:00", "9:00 – 17:00", "10:00 – 14:00"]).describe("Sunday first"),
 });
 export const openingHours: SectionDef<typeof HoursSchema> = {
@@ -21,7 +21,7 @@ export const openingHours: SectionDef<typeof HoursSchema> = {
 
 // ---- Directory with filter ----
 const DirSchema = Common.extend({
-  title: z.string().default("Directory"), titleLevel: lvl.default(2),
+  title: z.string().default("Directory"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ name: z.string(), category: z.string().max(40).default(""), text: z.string().max(300).default(""), url: z.string().default("") })).min(1).max(100)
     .default([{ name: "Green Grocer", category: "Food", text: "Local produce, open daily.", url: "" }, { name: "Page Turner Books", category: "Shops", text: "Independent bookshop.", url: "" }, { name: "Mill Café", category: "Food", text: "Coffee and cake.", url: "" }]),
 });
@@ -37,7 +37,7 @@ export const directory: SectionDef<typeof DirSchema> = {
 
 // ---- Glossary ----
 const GlossSchema = Common.extend({
-  title: z.string().default("Glossary"), titleLevel: lvl.default(2),
+  title: z.string().default("Glossary"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ term: z.string().max(80), definition: z.string().max(500) })).min(1).max(120)
     .default([{ term: "Allotment", definition: "A plot of land rented for growing food." }, { term: "Mulch", definition: "A layer of material spread on soil to keep moisture in." }, { term: "Compost", definition: "Decomposed organic matter used to feed soil." }]),
 });
@@ -55,7 +55,7 @@ export const glossary: SectionDef<typeof GlossSchema> = {
 
 // ---- Downloads ----
 const DlSchema = Common.extend({
-  title: z.string().default("Downloads"), titleLevel: lvl.default(2), buttonLabel: z.string().default("Download"), buttonIcon: IconField.default("download"), buttonIconPos: IconPosField,
+  title: z.string().default("Downloads"), titleLevel: lvl.default(2), headAlign: HeadAlign, buttonLabel: z.string().default("Download"), buttonIcon: IconField.default("download"), buttonIconPos: IconPosField,
   items: z.array(z.object({ title: z.string(), text: z.string().max(300).default(""), url: z.string().default(""), kind: z.string().max(10).default("PDF"), size: z.string().max(20).default("") })).min(1).max(30)
     .default([{ title: "Membership form", text: "Print and bring to the next meeting.", url: "", kind: "PDF", size: "120 KB" }, { title: "Annual report", text: "Last year in numbers.", url: "", kind: "PDF", size: "2.1 MB" }]),
 });
@@ -83,7 +83,7 @@ export const quickFacts: SectionDef<typeof FactsSchema> = {
 
 // ---- Map (OpenStreetMap embed) ----
 const MapSchema = Common.extend({
-  title: z.string().default("Find us"), titleLevel: lvl.default(2), lat: z.number().min(-85).max(85).default(51.5014), lon: z.number().min(-180).max(180).default(-0.1419), zoom: z.number().int().min(3).max(18).default(15),
+  title: z.string().default("Find us"), titleLevel: lvl.default(2), headAlign: HeadAlign, lat: z.number().min(-85).max(85).default(51.5014), lon: z.number().min(-180).max(180).default(-0.1419), zoom: z.number().int().min(3).max(18).default(15),
   height: z.enum(["small", "medium", "large"]).default("medium"), linkLabel: z.string().default("View larger map"),
 });
 export const map: SectionDef<typeof MapSchema> = {

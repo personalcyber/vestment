@@ -671,7 +671,7 @@ function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<
         {(() => { const w = contrastWarnings(design as any); return w.length ? <div className="contrast-warn" role="status"><b>Hard to read for some visitors</b><ul>{w.map((x) => <li key={x.id}>{x.message}</li>)}</ul><p className="hint">Darken the text or muted colour, or lighten the background. 4.5:1 is the WCAG AA minimum for normal text.</p></div> : null; })()}</details>
       <details open><summary>Shape & spacing</summary>
         <label>Corner radius ({design.radius}px)<input type="range" min={0} max={32} value={design.radius} onChange={(e) => onChange({ radius: Number(e.target.value) })} /></label>
-        {seg("spacing", "Spacing", ["compact", "normal", "relaxed"])}{seg("shadow", "Shadow", ["none", "soft", "strong"])}{seg("cardImage", "Card image", ["top", "left", "right", "cover"])}</details>
+        {seg("spacing", "Spacing", ["compact", "normal", "relaxed"])}{seg("shadow", "Shadow", ["none", "soft", "strong"])}{seg("cardImage", "Card image", ["top", "left", "right", "cover"])}{seg("titleAlign", "Title alignment", ["start", "center"])}</details>
       <details><summary>Fonts</summary>
         <FontSelect label="Heading" role="heading" value={design.fontHeading} uploads={design.fonts ?? []} onPick={(v) => onChange({ fontHeading: v })} />
         <FontSelect label="Body" role="body" value={design.fontBody} uploads={design.fonts ?? []} onPick={(v) => onChange({ fontBody: v })} />

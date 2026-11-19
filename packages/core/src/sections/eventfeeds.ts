@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, SecHead, fmt } from "./kit.ts";
+import { head, lvl, SecHead, fmt, HeadAlign } from "./kit.ts";
 import { EVENTS, EVENT_OPTS, DEF_EVENTS } from "./postaside.ts";
 
 // Three more ways to show upcoming events: a scrolling ticker, an "up next" countdown list and a row of ticket stubs. Like the other
@@ -41,7 +41,7 @@ export const eventTicker: SectionDef<typeof TickSchema> = {
 
 // ---- 2. Up next: the next event large with a countdown, the rest in a list with "in 3 days" chips ----
 const NextSchema = Common.extend({
-  ...SecHead, title: z.string().default("Up next"), titleLevel: lvl.default(2), headAlign: z.enum(["center", "start"]).default("start"),
+  ...SecHead, title: z.string().default("Up next"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   events: EVENTS.default(DEF_EVENTS), ...EVENT_OPTS, eventCount: z.number().int().min(1).max(12).default(5).describe("The most upcoming events to show, the next one included. Past events are hidden automatically."),
   linkLabel: z.string().max(40).default("Details").describe("The words on each event's link. Leave empty to link the title only."),
 });

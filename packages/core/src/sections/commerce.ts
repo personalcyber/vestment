@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField, iconSvg, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, CardImg, ciClass } from "./kit.ts";
+import { head, lvl, CardImg, ciClass, HeadAlign, alignOf } from "./kit.ts";
 import { ICONS } from "../icons.ts";
 
 const stars = (n: number) => `<span class="gb-rstars" role="img" aria-label="${n.toFixed(1)} / 5" style="--gb-fill:${Math.round((Math.max(0, Math.min(5, n)) / 5) * 100)}%">★★★★★</span>`;
@@ -10,7 +10,7 @@ const STARS_CSS = `.gb-rstars{display:inline-block;letter-spacing:.1em;backgroun
 
 // ---- Product grid ----
 const GridSchema = Common.extend({
-  title: z.string().default("Shop"), titleLevel: lvl.default(2), buttonLabel: z.string().default("View"), cardImage: CardImg,
+  title: z.string().default("Shop"), titleLevel: lvl.default(2), headAlign: HeadAlign, buttonLabel: z.string().default("View"), cardImage: CardImg,
   items: z.array(z.object({ image: z.string().default(""), name: z.string(), price: z.string().max(20).default(""), badge: z.string().max(20).default(""), url: z.string().default("") })).min(1).max(24)
     .default([{ image: "", name: "Notebook", price: "$12", badge: "New", url: "" }, { image: "", name: "Tote bag", price: "$18", badge: "", url: "" }, { image: "", name: "Mug", price: "$14", badge: "", url: "" }]),
 });
@@ -53,7 +53,7 @@ export const trustBadges: SectionDef<typeof TrustSchema> = {
 
 // ---- Reviews ----
 const ReviewsSchema = Common.extend({
-  title: z.string().default("Customer reviews"), titleLevel: lvl.default(2),
+  title: z.string().default("Customer reviews"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ rating: z.number().min(1).max(5).default(5), title: z.string().max(100).default(""), text: z.string().max(500), name: z.string().max(60), date: z.string().max(30).default("") })).min(1).max(12)
     .default([{ rating: 5, title: "Perfect", text: "Exactly what I was looking for.", name: "Sam L.", date: "March 2026" }, { rating: 4, title: "Great value", text: "Good quality for the price.", name: "Priya N.", date: "February 2026" }]),
 });
@@ -61,14 +61,14 @@ export const reviews: SectionDef<typeof ReviewsSchema> = {
   type: "reviews", label: "Reviews", category: "Commerce", pages: ["*"], schema: ReviewsSchema,
   render(s, ctx, id) {
     const avg = s.items.reduce((a, r) => a + r.rating, 0) / s.items.length;
-    return wrap("reviews", s, ctx, `${head(s, ctx)}<p class="gb-rv-avg gb-align-center">${stars(avg)} <b>${avg.toFixed(1)}</b> <span class="gb-muted">· ${s.items.length}</span></p><ul class="gb-rvs">${s.items.map((r) => `<li class="gb-card gb-rv"><p class="gb-rv-top">${stars(r.rating)}${r.date ? ` <span class="gb-meta">${esc(r.date)}</span>` : ""}</p>${r.title ? `<h3 class="gb-rv-title">${esc(r.title)}</h3>` : ""}<p>${esc(r.text)}</p><p class="gb-muted gb-rv-name">${esc(r.name)}</p></li>`).join("")}</ul>`, id);
+    return wrap("reviews", s, ctx, `${head(s, ctx)}<p class="gb-rv-avg gb-align-${alignOf(s.headAlign, ctx)}">${stars(avg)} <b>${avg.toFixed(1)}</b> <span class="gb-muted">· ${s.items.length}</span></p><ul class="gb-rvs">${s.items.map((r) => `<li class="gb-card gb-rv"><p class="gb-rv-top">${stars(r.rating)}${r.date ? ` <span class="gb-meta">${esc(r.date)}</span>` : ""}</p>${r.title ? `<h3 class="gb-rv-title">${esc(r.title)}</h3>` : ""}<p>${esc(r.text)}</p><p class="gb-muted gb-rv-name">${esc(r.name)}</p></li>`).join("")}</ul>`, id);
   },
   css: `${STARS_CSS}.gb-rv-avg{margin:0 0 1.5rem}.gb-rvs{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-rv p{margin:.4rem 0}.gb-rv-title{margin:.4rem 0;font-size:1.05rem}.gb-rv-top{display:flex;justify-content:space-between;align-items:center}.gb-rv-name{font-size:.9rem}`,
 };
 
 // ---- Category tiles ----
 const TilesSchema = Common.extend({
-  title: z.string().default("Shop by category"), titleLevel: lvl.default(2),
+  title: z.string().default("Shop by category"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ image: z.string().default(""), label: z.string(), url: z.string().default("") })).min(2).max(12)
     .default([{ image: "", label: "Stationery", url: "" }, { image: "", label: "Bags", url: "" }, { image: "", label: "Home", url: "" }, { image: "", label: "Gifts", url: "" }]),
 });
@@ -83,7 +83,7 @@ export const categoryTiles: SectionDef<typeof TilesSchema> = {
 
 // ---- Price list / menu ----
 const PriceSchema = Common.extend({
-  title: z.string().default("Menu"), titleLevel: lvl.default(2),
+  title: z.string().default("Menu"), titleLevel: lvl.default(2), headAlign: HeadAlign,
   items: z.array(z.object({ group: z.string().max(60).default(""), name: z.string(), text: z.string().max(160).default(""), price: z.string().max(20).default("") })).min(1).max(60)
     .default([{ group: "Coffee", name: "Espresso", text: "", price: "$3" }, { group: "Coffee", name: "Flat white", text: "Double shot, silky milk", price: "$4.5" }, { group: "Cake", name: "Lemon drizzle", text: "Baked daily", price: "$4" }]),
 });
@@ -101,14 +101,14 @@ export const priceList: SectionDef<typeof PriceSchema> = {
 const BOOK_HOSTS = ["calendly.com", "cal.com"];
 export const bookingEmbed = (raw: string): string | null => { try { const u = new URL(raw.trim()); if (u.protocol !== "https:") return null; const h = u.hostname.replace(/^www\./, ""); return BOOK_HOSTS.includes(h) && u.pathname.length > 1 ? `${u.origin}${u.pathname}${u.search}` : null; } catch { return null; } };
 const BookSchema = Common.extend({
-  title: z.string().default("Book a time"), titleLevel: lvl.default(2), text: z.string().default("Pick a slot that suits you."), bookingUrl: z.string().default(""), buttonLabel: z.string().default("Book now"), buttonIcon: IconField.default("calendar"), buttonIconPos: IconPosField,
+  title: z.string().default("Book a time"), titleLevel: lvl.default(2), headAlign: HeadAlign, text: z.string().default("Pick a slot that suits you."), bookingUrl: z.string().default(""), buttonLabel: z.string().default("Book now"), buttonIcon: IconField.default("calendar"), buttonIconPos: IconPosField,
   embed: z.boolean().default(false), height: z.enum(["medium", "large"]).default("large"),
 });
 export const booking: SectionDef<typeof BookSchema> = {
   type: "booking", label: "Booking", category: "Commerce", pages: ["*"], schema: BookSchema,
   render(s, ctx, id) {
     const src = bookingEmbed(s.bookingUrl); const frame = s.embed && src ? `<div class="gb-bk-frame gb-bk-${s.height}">${embedFrame(ctx, { src, title: s.title })}</div>` : "";
-    return wrap("booking", s, ctx, `<div class="gb-bk gb-align-center"><h${s.titleLevel} class="gb-bk-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${frame || (s.bookingUrl && s.buttonLabel ? `<p>${button({ label: s.buttonLabel, url: s.bookingUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}</p>` : "")}${frame && s.buttonLabel ? `<p><a href="${url(s.bookingUrl)}">${esc(s.buttonLabel)}</a></p>` : ""}</div>`, id);
+    return wrap("booking", s, ctx, `<div class="gb-bk gb-align-${alignOf(s.headAlign, ctx)}"><h${s.titleLevel} class="gb-bk-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${frame || (s.bookingUrl && s.buttonLabel ? `<p>${button({ label: s.buttonLabel, url: s.bookingUrl, icon: s.buttonIcon, pos: s.buttonIconPos })}</p>` : "")}${frame && s.buttonLabel ? `<p><a href="${url(s.bookingUrl)}">${esc(s.buttonLabel)}</a></p>` : ""}</div>`, id);
   },
   css: `.gb-bk{max-width:48rem;margin:0 auto}.gb-bk-title{margin:0 0 .5rem}.gb-bk-frame{border:1px solid var(--gb-line);border-radius:var(--gb-radius);overflow:hidden;margin:1rem 0}.gb-bk-frame iframe{display:block;width:100%;height:100%;border:0}.gb-bk-medium{height:34rem}.gb-bk-large{height:44rem}`,
 };

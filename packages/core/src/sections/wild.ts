@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, iconSvg, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, responsiveSrc } from "./kit.ts";
+import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, responsiveSrc, alignOf } from "./kit.ts";
 import { get } from "./blogextras.ts";
 
 // Ten playful sections: a typing headline, flip cards, a receipt, a boarding pass, a chat thread, progress rings, expanding panels,
@@ -17,14 +17,14 @@ const TypeSchema = Common.extend({
   eyebrow: z.string().max(60).default(""), lead: z.string().max(80).default("We write about"), titleLevel: lvl.default(1),
   words: z.string().max(400).default("stories\nrecipes\nsmall ideas\nbig questions").describe("One word or phrase per line. The headline types each one, then deletes it."),
   tail: z.string().max(10).default("."), subtitle: z.string().default("A calm publication for curious people."), ...BTN,
-  speed: z.enum(["slow", "normal", "fast"]).default("normal"), align: z.enum(["center", "start"]).default("center"),
+  speed: z.enum(["slow", "normal", "fast"]).default("normal"), align: z.enum(["theme", "center", "start"]).default("theme"),
 });
 export const heroTypewriter: SectionDef<typeof TypeSchema> = {
   type: "hero-typewriter", label: "Hero · typewriter headline", category: "Hero", pages: ["home", "posts", "page"], schema: TypeSchema,
   render(s, ctx, id) {
     const ws = lines(s.words).map((w) => w.replace(/\|/g, " ")).slice(0, 8); const first = ws[0] ?? "";
     const h = `<h${s.titleLevel} class="gb-tyh-title"><span class="gb-sr">${esc(s.lead)} ${esc(ws.join(", "))}${esc(s.tail)}</span><span aria-hidden="true"><span class="gb-tyh-lead"${F(ctx, "lead")}>${esc(s.lead)}</span> <span class="gb-tyh-word" data-gb-type="${esc(ws.join("|"))}" data-speed="${s.speed}">${esc(first)}</span><span class="gb-tyh-caret"></span>${esc(s.tail)}</span></h${s.titleLevel}>`;
-    return wrap("hero-typewriter", s, ctx, `<div class="gb-tyh gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}${h}${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<div class="gb-btn-row">${btns(s)}</div></div>`, id);
+    return wrap("hero-typewriter", s, ctx, `<div class="gb-tyh gb-align-${alignOf(s.align, ctx)}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}${h}${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<div class="gb-btn-row">${btns(s)}</div></div>`, id);
   },
   css: `.gb-tyh{padding-block:1.5rem}.gb-tyh-title{margin:.4rem 0 1rem;font-family:var(--gb-font-h);font-size:clamp(2.2rem,7vw,5.2rem);line-height:1.05;letter-spacing:-.03em;font-weight:900;min-block-size:1.15em;text-wrap:balance}
 .gb-tyh-lead{color:var(--gb-text)}.gb-tyh-word{color:var(--gb-link);white-space:normal}.gb-tyh-caret{display:inline-block;inline-size:.07em;block-size:.95em;margin-inline:.06em .02em;vertical-align:-.1em;background:currentColor;animation:gb-tyh 1s steps(1) infinite}@keyframes gb-tyh{50%{opacity:0}}
@@ -179,13 +179,13 @@ export const expandingPanels: SectionDef<typeof ExpSchema> = {
 const RevealSchema = Common.extend({
   eyebrow: z.string().max(60).default(""),
   text: z.string().max(900).default("We think the best writing takes its time. So we publish less, edit more and *never* chase the feed. Every issue is something we would want to read ourselves.").describe("Wrap words in *stars* to colour them."),
-  size: z.enum(["large", "xl"]).default("large"), align: z.enum(["start", "center"]).default("start"),
+  size: z.enum(["large", "xl"]).default("large"), align: z.enum(["theme", "start", "center"]).default("theme"),
 });
 export const scrollRevealText: SectionDef<typeof RevealSchema> = {
   type: "scroll-reveal-text", label: "Words that light up", category: "Content", pages: ["*"], schema: RevealSchema,
   render(s, ctx, id) {
     let words = ""; for (const m of s.text.matchAll(/\*([^*]+)\*|(\S+)/g)) { if (m[1]) for (const w of m[1].split(/\s+/).filter(Boolean)) words += `<span class="gb-srv-w gb-srv-a">${esc(w)}</span> `; else words += `<span class="gb-srv-w">${esc(m[2])}</span> `; }
-    return wrap("scroll-reveal-text", s, ctx, `<div class="gb-srv-wrap gb-align-${s.align}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<p class="gb-srv gb-srvs-${s.size}" data-gb-reveal>${words.trim()}</p></div>`, id);
+    return wrap("scroll-reveal-text", s, ctx, `<div class="gb-srv-wrap gb-align-${alignOf(s.align, ctx)}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<p class="gb-srv gb-srvs-${s.size}" data-gb-reveal>${words.trim()}</p></div>`, id);
   },
   css: `.gb-srv-wrap{max-inline-size:56rem;margin-inline:auto}.gb-srv-wrap.gb-align-center{text-align:center}.gb-srv{margin:.4rem 0 0;font-family:var(--gb-font-h);font-weight:800;line-height:1.18;letter-spacing:-.02em;text-wrap:balance}.gb-srvs-large{font-size:clamp(1.7rem,4.2vw,3rem)}.gb-srvs-xl{font-size:clamp(2.1rem,5.6vw,4.2rem)}
 .gb-srv-w{transition:opacity .3s}.gb-srv-a{color:var(--gb-link)}.gb-srv-js .gb-srv-w{opacity:.18}.gb-srv-js .gb-srv-w.on{opacity:1}@media(prefers-reduced-motion:reduce){.gb-srv-w{transition:none}}`,

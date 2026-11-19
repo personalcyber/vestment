@@ -7,11 +7,15 @@ export const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export const SecHead = {
   eyebrow: z.string().max(60).default("").describe("A small line above the title."),
   subtitle: z.string().max(300).default("").describe("A sentence under the title."),
-  headAlign: z.enum(["center", "start"]).default("center").describe("Where the title, eyebrow and sentence sit."),
+  headAlign: z.enum(["theme", "start", "center"]).default("theme").describe("Where the title, eyebrow and sentence sit. theme: as set in Design → Title alignment."),
 };
+/** The per-section title alignment setting: "theme" follows Design → Title alignment, or start / centre it here. */
+export const HeadAlign = z.enum(["theme", "start", "center"]).default("theme").describe("Where the title (and any eyebrow and sentence) sits. theme: as set in Design → Title alignment.");
+/** Resolve a section's alignment setting against the design's: "theme" (or unset) follows the design, and the older "left" means "start". */
+export const alignOf = (v: unknown, ctx: { design: { titleAlign?: string } }): "start" | "center" => (v === "start" || v === "left" ? "start" : v === "center" ? "center" : ctx.design.titleAlign === "start" ? "start" : "center");
 /** A section's heading: title, plus the eyebrow and sentence when the section has them. */
 export const head = (s: any, ctx: any, align?: string) => {
-  const al = align ?? s.headAlign ?? "center"; if (!s.title && !s.eyebrow && !s.subtitle) return "";
+  const al = align ?? alignOf(s.headAlign, ctx); if (!s.title && !s.eyebrow && !s.subtitle) return "";
   const title = s.title ? `<h${s.titleLevel} class="gb-title gb-align-${al}"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>` : "";
   if (!s.eyebrow && !s.subtitle) return title;
   return `<div class="gb-sh gb-align-${al}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}${title}${s.subtitle ? `<p class="gb-sub"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}</div>`;

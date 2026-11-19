@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F } from "./helpers.ts";
 import { esc } from "../util.ts";
-import { head, lvl, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, tagPill } from "./kit.ts";
+import { head, lvl, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, tagPill, HeadAlign } from "./kit.ts";
 
 // More ways to show a publication's posts and the people and tags behind them. Ghost fills them from the site, so they stay current.
 export const get = (limit: number, s: { featuredOnly?: boolean; tag?: string; author?: string }, inner: string, order = "") => { const f = postFilter(s); return `{{#get "posts" limit="${limit}"${f ? ` filter="${f}"` : ""}${order ? ` order="${order}"` : ""} include="authors,tags"}}${inner}{{/get}}`; };
@@ -11,7 +11,7 @@ export const alt = `alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{
 
 // ---- Compact post list ----
 const PostListSchema = Common.extend({
-  title: z.string().default("Latest"), titleLevel: lvl.default(2), limit: z.number().int().min(3).max(20).default(6), featuredOnly: FeaturedOnly, tag: TagFilter, author: AuthorFilter,
+  title: z.string().default("Latest"), titleLevel: lvl.default(2), headAlign: HeadAlign, limit: z.number().int().min(3).max(20).default(6), featuredOnly: FeaturedOnly, tag: TagFilter, author: AuthorFilter,
   style: z.enum(["plain", "numbered", "thumbs"]).default("plain").describe("plain: titles with dates. numbered: a ranked list, 1 to 10. thumbs: a small picture beside each title."),
   showDate: z.boolean().default(true), showAuthor: z.boolean().default(false), showTag: z.boolean().default(false), showExcerpt: z.boolean().default(false),
 });
@@ -32,7 +32,7 @@ ol.gb-pls-numbered{counter-reset:pl}ol.gb-pls-numbered>.gb-pl-item{counter-incre
 
 // ---- Editorial grid: one big story and four smaller ones ----
 const EditorialSchema = Common.extend({
-  title: z.string().default(""), titleLevel: lvl.default(2), featuredOnly: FeaturedOnly, tag: TagFilter, author: AuthorFilter,
+  title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign, featuredOnly: FeaturedOnly, tag: TagFilter, author: AuthorFilter,
   layout: z.enum(["lead-left", "lead-top"]).default("lead-left").describe("lead-left: the big story beside four small ones. lead-top: the big story across the top, four below."),
   showExcerpt: z.boolean().default(true).describe("A short excerpt under the big story's title."), showTag: z.boolean().default(true),
 });
@@ -109,7 +109,7 @@ export const STRIP_BTN_CSS = `.gb-ps-btn{position:absolute;inset-block-start:38%
 
 // ---- Post strip: a row of posts to swipe through ----
 const StripSchema = Common.extend({
-  title: z.string().default("More to read"), titleLevel: lvl.default(2), limit: z.number().int().min(4).max(16).default(8), featuredOnly: FeaturedOnly, tag: TagFilter, author: AuthorFilter,
+  title: z.string().default("More to read"), titleLevel: lvl.default(2), headAlign: HeadAlign, limit: z.number().int().min(4).max(16).default(8), featuredOnly: FeaturedOnly, tag: TagFilter, author: AuthorFilter,
   cardWidth: z.enum(["small", "medium", "large"]).default("medium"), showExcerpt: z.boolean().default(false), showTag: z.boolean().default(true),
 });
 export const postStrip: SectionDef<typeof StripSchema> = {
@@ -125,7 +125,7 @@ ${STRIP_BTN_CSS}`,
 
 // ---- Before / after picture ----
 const CompareSchema = Common.extend({
-  title: z.string().default(""), titleLevel: lvl.default(2), before: z.string().default(""), beforeAlt: z.string().default(""), after: z.string().default(""), afterAlt: z.string().default(""),
+  title: z.string().default(""), titleLevel: lvl.default(2), headAlign: HeadAlign, before: z.string().default(""), beforeAlt: z.string().default(""), after: z.string().default(""), afterAlt: z.string().default(""),
   beforeLabel: z.string().default("Before"), afterLabel: z.string().default("After"), start: z.number().int().min(0).max(100).default(50).describe("Where the divider starts, in percent from the left."),
   ratio: z.enum(["wide", "standard", "square"]).default("wide").describe("wide 16:9, standard 3:2, square 1:1."),
 });
@@ -143,7 +143,7 @@ export const imageCompare: SectionDef<typeof CompareSchema> = {
 
 // ---- Pros and cons ----
 const ProsConsSchema = Common.extend({
-  title: z.string().default("The verdict"), titleLevel: lvl.default(2), prosTitle: z.string().default("What we like"), consTitle: z.string().default("What could be better"),
+  title: z.string().default("The verdict"), titleLevel: lvl.default(2), headAlign: HeadAlign, prosTitle: z.string().default("What we like"), consTitle: z.string().default("What could be better"),
   pros: z.array(z.string().max(200)).max(10).default(["Easy to set up", "Great value for money", "Clear instructions"]), cons: z.array(z.string().max(200)).max(10).default(["Limited colour choices", "No offline mode"]),
   verdict: z.string().default("").describe("An optional closing line under both lists."), style: z.enum(["cards", "plain"]).default("cards"),
 });
@@ -160,7 +160,7 @@ export const prosCons: SectionDef<typeof ProsConsSchema> = {
 
 // ---- Bar chart ----
 const BarSchema = Common.extend({
-  title: z.string().default("How we compare"), titleLevel: lvl.default(2), unit: z.string().max(8).default("%"), showValues: z.boolean().default(true), scale: z.enum(["largest", "hundred"]).default("largest").describe("largest: the longest bar fills the row. hundred: values are percentages of 100."),
+  title: z.string().default("How we compare"), titleLevel: lvl.default(2), headAlign: HeadAlign, unit: z.string().max(8).default("%"), showValues: z.boolean().default(true), scale: z.enum(["largest", "hundred"]).default("largest").describe("largest: the longest bar fills the row. hundred: values are percentages of 100."),
   items: z.array(z.object({ label: z.string().max(60), value: z.number().min(0).max(1_000_000) })).min(2).max(12).default([{ label: "Option A", value: 72 }, { label: "Option B", value: 54 }, { label: "Option C", value: 31 }]),
   note: z.string().default("").describe("A source or footnote under the chart."),
 });
