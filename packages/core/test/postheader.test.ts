@@ -6,6 +6,17 @@ const header = (settings: object, page: any = "post") => {
   t = applyCommand(t, { op: "addSection", page, type: "post-header", settings } as any); const files = buildTheme(t, { preview: true }).files;
   return { html: renderPage(t, page, { files }), tpl: String(files.get(`${page}.hbs`)) };
 };
+describe("post header picture shape", () => {
+  const PICTURE_LAYOUTS = ["classic", "image-top", "split", "split-left", "card", "tinted", "dark", "framed", "split-card"];
+  const SHAPES = ["wide", "cinema", "standard", "square", "auto"];
+  it.each(PICTURE_LAYOUTS)("%s applies the chosen shape for every option", (layout) => {
+    for (const imageShape of SHAPES) { const { html, tpl } = header({ layout, imageShape }); expect(html, `${layout}/${imageShape}`).toContain(`gb-phs-${imageShape}`); if (layout === "split-card") expect(html).toContain(`gb-pho-${imageShape}`); expect(tpl).toContain("gb-hero-img"); }
+  });
+  it("no layout hard-codes its own picture ratio any more, and square and auto have rules", () => {
+    const css = String(buildTheme(createTheme("H", "h"), { preview: true }).files.get("assets/css/screen.css"));
+    expect(css).not.toMatch(/\.gb-phl-split(-left)? \.gb-hero-img\{aspect-ratio/); expect(css).toContain(".gb-phs-square{aspect-ratio:1/1}"); expect(css).toMatch(/\.gb-phs-auto\{aspect-ratio:auto/);
+  });
+});
 describe("post header layouts", () => {
   it("every layout builds with the title, details and (except minimal) the picture", () => {
     for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal", "split-card"]) {
