@@ -154,6 +154,24 @@ export const ghost = {
     for (let page = 1; page <= 50; page++) { const r = await call(c, `/${kind}/?limit=50&page=${page}${q}&order=${encodeURIComponent(kind === "tags" ? "name asc" : "published_at asc")}`); out.push(...(r?.[kind] ?? [])); if (!r?.meta?.pagination?.next) break; }
     return out;
   },
+  /** Posts or pages for the bulk editor: the fields it shows, with tags and tiers, newest edit first. */
+  async listContent(c: GhostConn, kind: "posts" | "pages"): Promise<any[]> {
+    const out: any[] = [];
+    for (let page = 1; page <= 50; page++) { const r = await call(c, `/${kind}/?limit=100&page=${page}&include=tags,tiers&order=${encodeURIComponent("updated_at desc")}&fields=${encodeURIComponent("id,title,slug,status,visibility,featured,updated_at,published_at,url")}`); out.push(...(r?.[kind] ?? [])); if (!r?.meta?.pagination?.next) break; }
+    return out;
+  },
+  /** One post or page as it is on the site right now, with its tags and tiers. */
+  async getContent(c: GhostConn, kind: "posts" | "pages", id: string): Promise<any | undefined> {
+    try { const r = await call(c, `/${kind}/${encodeURIComponent(id)}/?include=tags,tiers`); return r?.[kind]?.[0]; } catch (e) { if (e instanceof GhostError && e.status === 404) return undefined; throw e; }
+  },
+  async tagList(c: GhostConn): Promise<{ id: string; name: string; slug: string; visibility: string; count: number }[]> {
+    const out: any[] = []; for (let page = 1; page <= 20; page++) { const r = await call(c, `/tags/?limit=100&page=${page}&include=count.posts&order=${encodeURIComponent("name asc")}`); out.push(...(r?.tags ?? [])); if (!r?.meta?.pagination?.next) break; }
+    return out.map((t) => ({ id: String(t.id), name: String(t.name), slug: String(t.slug), visibility: String(t.visibility ?? "public"), count: Number(t.count?.posts) || 0 }));
+  },
+  /** Membership tiers (for "specific tiers" access). A site without tiers, or a key that may not read them, gives an empty list. */
+  async tierList(c: GhostConn): Promise<{ id: string; name: string; type: string; active: boolean }[]> {
+    try { const r = await call(c, "/tiers/?limit=all"); return (r?.tiers ?? []).map((t: any) => ({ id: String(t.id), name: String(t.name), type: String(t.type ?? ""), active: t.active !== false })); } catch { return []; }
+  },
   createEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", e: Record<string, unknown>) => call(c, `/${kind}/`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [e] }) }),
   replaceEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", id: string, e: Record<string, unknown>) => call(c, `/${kind}/${id}/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [e] }) }),
   activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT" }),
