@@ -3,6 +3,7 @@ import { BgFields, type SectionDef } from "./types.ts";
 import { esc, url } from "../util.ts";
 import { button, iconSvg, bgParts, IconField, IconPosField } from "./helpers.ts";
 import { ratio } from "../contrast.ts";
+const CONTRAST = '<svg class="gb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10" /><path d="M12 18a6 6 0 0 0 0-12v12z" fill="currentColor" /></svg>';
 
 const HeaderSchema = z.object({
   /** Content: logo, then the buttons (each button's switch, label, icon and look together), then the announcement. */
@@ -48,8 +49,8 @@ export const header: SectionDef<typeof HeaderSchema> = {
   render(s, ctx) {
     const logo = `{{#if @site.logo}}<img class="gb-logo" src="{{@site.logo}}" alt="{{@site.title}}" style="height:${s.logoHeight}px" width="auto" height="${s.logoHeight}">{{else}}<span class="gb-logo-text">${s.logoText ? esc(s.logoText) : "{{@site.title}}"}</span>{{/if}}`;
     const toggle = ctx.design.darkMode === "toggle"
-      ? `<button class="gb-icon-btn" type="button" data-gb-theme-toggle aria-label="${esc(ctx.t("Toggle dark mode"))}">◐</button>` : "";
-    const search = s.showSearch ? `<button class="gb-icon-btn" type="button" data-ghost-search aria-label="${esc(ctx.t("Search"))}">⌕</button>` : "";
+      ? `<button class="gb-icon-btn" type="button" data-gb-theme-toggle aria-label="${esc(ctx.t("Toggle dark mode"))}">${CONTRAST}</button>` : "";
+    const search = s.showSearch ? `<button class="gb-icon-btn" type="button" data-ghost-search aria-label="${esc(ctx.t("Search"))}">${iconSvg("search")}</button>` : "";
     const sub = s.showSubscribe ? `{{#unless @member}}${button({ label: s.subscribeLabel === "Subscribe" ? ctx.t("Subscribe") : s.subscribeLabel, url: "#/portal/signup", icon: s.subscribeIcon, pos: s.subscribeIconPos, ghost: s.subscribeStyle === "outline", extra: 'data-portal="signup"' })}{{/unless}}` : "";
     const signLabel = s.signInLabel === "Sign in" ? ctx.t("Sign in") : s.signInLabel;
     const signLink = (href: string, portal: string, label: string) => s.signInStyle === "button"
@@ -92,7 +93,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
 @keyframes gb-sub-in{from{opacity:0;transform:var(--gb-sub-from,none)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.gb-hsm-fade .gb-nav .gb-sub,.gb-hsm-slide .gb-nav .gb-sub{animation:none}}
 .gb-nav a:not(.gb-btn){color:var(--gb-text);text-decoration:none}.gb-nav a:not(.gb-btn):hover,.gb-nav .nav-current a{color:var(--gb-link)}.gb-nav .gb-btn{text-decoration:none}
 .gb-actions{display:flex;flex:none;gap:.5rem;align-items:center}.gb-menu-btn{display:none;margin-inline-start:auto}
-.gb-icon-btn,.gb-menu-btn{background:none;border:0;color:var(--gb-text);font-size:1.2rem;cursor:pointer;padding:.4rem;min-width:36px;min-height:36px;border-radius:var(--gb-radius)}
+.gb-icon-btn,.gb-menu-btn{background:none;border:0;color:var(--gb-text);font-size:1.2rem;cursor:pointer;padding:.4rem;min-width:36px;min-height:36px;border-radius:var(--gb-radius)}.gb-icon-btn{display:inline-flex;align-items:center;justify-content:center}.gb-icon-btn .gb-ico{inline-size:1.25rem;block-size:1.25rem;vertical-align:baseline}
 @media(max-width:960px){.gb-header-inner{gap:.5rem;padding-inline:.75rem}.gb-brand{flex:1}.gb-menu-btn{display:block;margin-inline-start:0;order:3}.gb-actions{order:2}.gb-actions .gb-btn{padding:.3rem .7rem;font-size:.85rem;white-space:nowrap}.gb-nav{display:none;position:absolute;top:100%;inset-inline:0;background:var(--gb-bg);border-bottom:1px solid var(--gb-line);padding:1rem 1.25rem;margin:0}
 .gb-nav.open{display:block}.gb-nav ul{flex-direction:column;gap:.75rem}.gb-nav .gb-sub{position:static;margin:.4rem 0 0;padding:0;padding-inline-start:.75rem;border:0;box-shadow:none;background:none;min-width:0}.gb-has-sub{flex-wrap:wrap}.gb-has-sub>.gb-sub{flex-basis:100%}.gb-actions{margin-inline-start:0}}
 @media(max-width:960px){.gb-hl-center .gb-header-inner{display:flex}.gb-hl-center .gb-menu-btn{display:block;order:3}.gb-hl-center .gb-brand{justify-self:auto}}

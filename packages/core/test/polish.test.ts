@@ -16,7 +16,7 @@ describe("the original sections, polished", () => {
   });
   it("features: icons from the icon set (letters and emoji still work), layouts and shapes", () => {
     const f = out("features", {}).html; expect(f).toContain("<svg"); expect(f).toContain("gb-fis-circle");
-    const e = out("features", { layout: "row", iconStyle: "square", items: [{ markIcon: "", icon: "★", title: "A", text: "b" }] }).html; expect(e).toContain("★"); expect(e).toContain("gb-fl-row"); expect(e).toContain("gb-fis-square"); expect(e).not.toContain("<svg");
+    const e = out("features", { layout: "row", iconStyle: "square", items: [{ markIcon: "", icon: "★", title: "A", text: "b" }] }).html; expect(e).toContain("★"); expect(e).toContain("gb-fl-row"); expect(e).toContain("gb-fis-square"); expect(e.replace(/<header[\s\S]*?<\/header>/, "")).not.toContain("<svg");
   });
   it("pricing, faq, cta, newsletter", () => {
     const p = out("pricing", { plans: [{ name: "X", description: "For one", price: "$1", period: "", features: ["a"], buttonLabel: "Go", badge: "Top" }] }).html; expect(p).toContain("gb-plan-hl"); expect(p).toContain("For one");

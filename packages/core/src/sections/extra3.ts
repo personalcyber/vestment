@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
-import { wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
+import { iconSvg, wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc } from "./kit.ts";
 
@@ -39,7 +39,7 @@ const HeroSearchSchema = HeroCommon.extend({ title: z.string().default("How can 
 export const heroSearch: SectionDef<typeof HeroSearchSchema> = {
   type: "hero-search", label: "Hero · search", category: "Hero", pages: ["home", "posts", "page", "error"], schema: HeroSearchSchema,
   render(s, ctx, id) {
-    return wrap("hero-search", { ...s, paddingTop: s.paddingTop ?? 72, paddingBottom: s.paddingBottom ?? 72 }, ctx, `<div class="gb-hs gb-align-center"><h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<button class="gb-hs-box" type="button" data-ghost-search><span aria-hidden="true">⌕</span> ${esc(s.hint || ctx.t("Search"))}…</button></div>`, id);
+    return wrap("hero-search", { ...s, paddingTop: s.paddingTop ?? 72, paddingBottom: s.paddingBottom ?? 72 }, ctx, `<div class="gb-hs gb-align-center"><h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}<button class="gb-hs-box" type="button" data-ghost-search>${iconSvg("search")} ${esc(s.hint || ctx.t("Search"))}…</button></div>`, id);
   },
   css: `.gb-hs{display:flex;flex-direction:column;align-items:center;gap:.75rem}.gb-hs-box{display:flex;align-items:center;gap:.6rem;width:100%;max-width:32rem;padding:.9rem 1.2rem;font:inherit;font-size:1.05rem;text-align:start;color:var(--gb-muted);background:var(--gb-bg);border:2px solid var(--gb-line);border-radius:999px;cursor:text;box-shadow:var(--gb-shadow)}.gb-hs-box:hover,.gb-hs-box:focus-visible{border-color:var(--gb-brand)}`,
 };
@@ -139,7 +139,7 @@ export const lostHelp: SectionDef<typeof LostSchema> = {
   render(s, ctx, id) {
     const topics = s.showTopics ? `{{#get "tags" limit="8" order="count.posts desc"}}<p class="gb-eh-h"><b>${esc(ctx.t("Posts"))}</b></p><ul class="gb-eh-tags">{{#foreach tags}}<li><a href="{{url}}">{{name}}</a></li>{{/foreach}}</ul>{{/get}}` : "";
     const recent = s.showRecent ? `{{#get "posts" limit="4"}}<ul class="gb-eh-list">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a></li>{{/foreach}}</ul>{{/get}}` : "";
-    return wrap("error-help", s, ctx, `<div class="gb-eh gb-align-center"><p class="gb-eyebrow">{{statusCode}}</p><h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<p><button class="gb-hs-box gb-eh-search" type="button" data-ghost-search><span aria-hidden="true">⌕</span> ${esc(ctx.t("Search"))}…</button></p>${topics}${recent}<p>${button({ label: s.homeLabel, url: "/", icon: s.homeIcon, pos: s.homeIconPos })}</p></div>`, id);
+    return wrap("error-help", s, ctx, `<div class="gb-eh gb-align-center"><p class="gb-eyebrow">{{statusCode}}</p><h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<p><button class="gb-hs-box gb-eh-search" type="button" data-ghost-search>${iconSvg("search")} ${esc(ctx.t("Search"))}…</button></p>${topics}${recent}<p>${button({ label: s.homeLabel, url: "/", icon: s.homeIcon, pos: s.homeIconPos })}</p></div>`, id);
   },
   css: `.gb-hs-box{display:flex;align-items:center;gap:.6rem;width:100%;max-width:32rem;padding:.9rem 1.2rem;font:inherit;font-size:1.05rem;text-align:start;color:var(--gb-muted);background:var(--gb-bg);border:2px solid var(--gb-line);border-radius:999px;cursor:text}.gb-eh{display:flex;flex-direction:column;align-items:center;gap:.5rem}.gb-eh-search{margin-inline:auto}.gb-eh-h{margin:1rem 0 0}.gb-eh-tags,.gb-eh-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:center}.gb-eh-tags a{display:inline-block;padding:.25rem .8rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none}`,
 };
