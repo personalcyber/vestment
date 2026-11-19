@@ -368,6 +368,9 @@ const MAIN_JS = `(function(){
   var p=d.querySelector("[data-gb-progress]");
   if(p)on(window,"scroll",function(){var h=r.scrollHeight-innerHeight;p.style.width=(h>0?Math.min(100,scrollY/h*100):0)+"%"},{passive:true});
 
+  // post content media: a tall (portrait) embed or uploaded video gets a tall frame instead of a 16:9 one
+  [].forEach.call(d.querySelectorAll(".kg-embed-card iframe,.kg-video-card video"),function(m){var w=parseInt(m.getAttribute("width"),10),h=parseInt(m.getAttribute("height"),10);if(w&&h&&h>w*1.1){if(m.tagName==="VIDEO"){var c=m.closest(".kg-video-card");if(c)c.classList.add("gb-vid-portrait")}else m.classList.add("gb-embed-portrait")}});
+
   // code blocks: language bar, copy button, syntax colours, optional line numbers
   var KW={
     js:"break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new of return super switch this throw try typeof var void while with yield async await static get set null true false undefined from as",
