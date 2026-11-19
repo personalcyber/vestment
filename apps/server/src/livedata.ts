@@ -24,7 +24,7 @@ export function mapLiveData(base: string, postsRes: any, settingsRes: any, recs:
       published_at: str(p.published_at) || new Date().toISOString(), reading_time: readingTime(p.html ?? ""), html: cleanHtml(p.html ?? ""),
       featured: !!p.featured, tags_all: (p.tags ?? []).map((t: any) => str(t.slug)), authors_all: (p.authors ?? []).map((x: any) => str(x.slug)),
       primary_author: a ? { name: str(a.name), slug: str(a.slug), url: path(str(a.url)), bio: str(a.bio), profile_image: a.profile_image ? str(a.profile_image) : null, cover_image: a.cover_image ? str(a.cover_image) : null, location: str(a.location), website: str(a.website), twitter: str(a.twitter), twitter_url: a.twitter ? `https://twitter.com/${str(a.twitter).replace(/^@/, "")}` : "", facebook: str(a.facebook), facebook_url: a.facebook ? `https://www.facebook.com/${str(a.facebook)}` : "", count: { posts: Number(a.count?.posts) || 0 } } : undefined,
-      primary_tag: tg ? { name: str(tg.name), slug: str(tg.slug), url: path(str(tg.url)), description: str(tg.description), feature_image: tg.feature_image ? str(tg.feature_image) : null, accent_color: /^#[0-9a-f]{6}$/i.test(str(tg.accent_color)) ? tg.accent_color : null } : undefined,
+      primary_tag: tg ? { visibility: str(tg.visibility) || "public", name: str(tg.name), slug: str(tg.slug), url: path(str(tg.url)), description: str(tg.description), feature_image: tg.feature_image ? str(tg.feature_image) : null, accent_color: /^#[0-9a-f]{6}$/i.test(str(tg.accent_color)) ? tg.accent_color : null } : undefined,
     };
   });
   const nav = (key: string) => (Array.isArray(setting(key)) ? setting(key) : (() => { try { return JSON.parse(setting(key) ?? "[]"); } catch { return []; } })()) as { label: string; url: string }[];

@@ -11,6 +11,7 @@ export interface PreviewData { posts: any[]; site: any; navigation: any[]; secon
 export function sampleData(): PreviewData {
   const author = { name: "Alex Rivera", slug: "alex", url: "/author/alex/", bio: "Writer and editor.", profile_image: svg("#64748b", "AR"), cover_image: svg("#0ea5e9", "Cover"),
     location: "Lisbon, Portugal", website: "https://example.com", twitter: "@alexrivera", twitter_url: "https://twitter.com/alexrivera", facebook: "alexrivera", facebook_url: "https://www.facebook.com/alexrivera", count: { posts: 6 } };
+  const INTERNAL_TAG = { name: "#members-only", slug: "hash-members-only", url: "/404/", visibility: "internal", accent_color: null, feature_image: null }; // an internal tag, so the preview proves themes hide them
   const TAGS = [
     { name: "Updates", slug: "updates", url: "/tag/updates/", description: "News and product updates.", accent_color: "#6366f1", feature_image: svg("#6366f1", "U") },
     { name: "Guides", slug: "guides", url: "/tag/guides/", description: "How-tos and walkthroughs.", accent_color: "#059669", feature_image: svg("#059669", "G") },
@@ -21,7 +22,7 @@ export function sampleData(): PreviewData {
     title: ["Welcome to the new site", "How we ship every week", "A guide to calm email", "Designing for dark mode", "Notes on reading time", "What's next"][i],
     id: `post-${i + 1}`, slug: `post-${i + 1}`, url: `/post-${i + 1}/`, excerpt: "A short summary of the post that explains what readers will find inside.",
     feature_image: i === 4 ? null : svg(COLORS[i], `Post ${i + 1}`), feature_image_alt: "", published_at: new Date(Date.UTC(2026, 9, 20 - i * 3)).toISOString(),
-    reading_time: `${i + 2} min read`, primary_author: i % 2 ? author2 : author, authors: i === 1 ? [author2, author] : [i % 2 ? author2 : author], primary_tag: TAGS[i % 3], tags: i === 0 ? [TAGS[0], TAGS[1]] : [TAGS[i % 3]], updated_at: new Date(Date.UTC(2026, 9, 24 - i * 3)).toISOString(), featured: i === 0 || i === 3,
+    reading_time: `${i + 2} min read`, primary_author: i % 2 ? author2 : author, authors: i === 1 ? [author2, author] : [i % 2 ? author2 : author], primary_tag: TAGS[i % 3], tags: i === 0 ? [TAGS[0], TAGS[1], INTERNAL_TAG] : [TAGS[i % 3]], updated_at: new Date(Date.UTC(2026, 9, 24 - i * 3)).toISOString(), featured: i === 0 || i === 3,
     html: `<p>This is sample content for the preview.</p><h2>A heading</h2><p>More text with a <a href="#">link</a>.</p><pre><code>const x = 1;</code></pre><blockquote>A quote.</blockquote>`,
   }));
   const recommendations = [{ id: "r1", title: "The Neighbour Gazette", url: "https://gazette.example/", favicon: null, featured_image: null, description: "Local news we trust." }, { id: "r2", title: "Slow Kitchen", url: "https://www.slowkitchen.example/", favicon: null, featured_image: null, description: "Recipes for unhurried weekends." }, { id: "r3", title: "Field Notes Weekly", url: "https://fieldnotes.example/", favicon: null, featured_image: null, description: "" }];
@@ -45,7 +46,8 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "")
   hb.registerHelper("post_class", () => "post");
   hb.registerHelper("foreach", function (this: any, ctx: any[], opts: any) {
     if (!Array.isArray(ctx)) return opts.inverse(this);
-    const lim = Number(opts.hash?.limit); const list = lim > 0 ? ctx.slice(0, lim) : ctx;
+    const vis = opts.hash?.visibility; const shown = vis === "all" ? ctx : ctx.filter((x) => !(x && typeof x === "object" && x.visibility === "internal" && vis !== "internal"));
+    const lim = Number(opts.hash?.limit); const list = lim > 0 ? shown.slice(0, lim) : shown;
     return list.map((item, i) => opts.fn(item, { data: { ...opts.data, first: i === 0, last: i === list.length - 1, index: i, number: i + 1 } })).join("");
   });
   hb.registerHelper("date", function (this: any, ...args: any[]) { const o = args.pop(); const first = args[0]; return fmtDate(typeof first === "string" && first ? first : (this.published_at ?? new Date().toISOString()), o.hash.format ?? "MMM D, YYYY"); });
@@ -88,7 +90,7 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "")
   // Ghost's {{recommendations}} (the site's own recommendations, rendered through partials/recommendations.hbs), {{readable_url}} and the one-argument form of {{#match}}.
   hb.registerHelper("recommendations", function (this: any, o: any) { const n = Math.max(1, Number(o?.hash?.limit) || 5); return new hb.SafeString(recTpl ? hb.compile(recTpl)({ recommendations: (d.recommendations ?? []).slice(0, n) }) : ""); });
   hb.registerHelper("readable_url", (u: string) => String(u ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""));
-  hb.registerHelper("match", function (this: any, ...args: any[]) { const o = args.pop(); const [a, op, b] = args; const yes = args.length >= 3 ? (op === "!=" ? a != b : a == b) : !!a; return yes ? o.fn(this) : o.inverse ? o.inverse(this) : ""; });
+  hb.registerHelper("match", function (this: any, ...args: any[]) { const o = args.pop(); const [a, op, b] = args; const yes = args.length >= 3 ? (op === "!=" ? a != b : a == b) : args.length === 2 ? a == op : !!a; return yes ? o.fn(this) : o.inverse ? o.inverse(this) : ""; });
   hb.registerHelper("pagination", function (this: any) { return new hb.SafeString(pagerTpl ? hb.compile(pagerTpl)({ ...this, ...(this.pagination ?? {}) }) : ""); });
   return hb;
 }

@@ -33,7 +33,7 @@ export const postTags: SectionDef<typeof PostTagsSchema> = {
   type: "post-tags", label: "Post tags", category: "Post", pages: ["post"], schema: PostTagsSchema,
   render(s, ctx, id) {
     const one = s.style === "pills" ? `<a class="gb-tagpill${s.showIcon ? " gb-tagpill-i" : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.showIcon ? `{{#if feature_image}}<img src="{{feature_image}}" alt="" width="18" height="18" loading="lazy">{{/if}}` : ""}{{name}}</a>` : `<a class="gb-pt-link" href="{{url}}">{{name}}</a>`;
-    return wrap("post-tags", s, ctx, `{{#post}}{{#if tags}}<div class="gb-pt gb-align-${alignOf(s.align, ctx)}">${s.label ? `<span class="gb-pt-label"${F(ctx, "label")}>${esc(s.label)}</span>` : ""}<ul class="gb-pt-list">{{#foreach tags}}<li>${one}</li>{{/foreach}}</ul></div>{{/if}}{{/post}}`, id);
+    return wrap("post-tags", s, ctx, `{{#post}}{{#if tags}}<div class="gb-pt gb-align-${alignOf(s.align, ctx)}">${s.label ? `<span class="gb-pt-label"${F(ctx, "label")}>${esc(s.label)}</span>` : ""}<ul class="gb-pt-list">{{#foreach tags visibility="public"}}<li>${one}</li>{{/foreach}}</ul></div>{{/if}}{{/post}}`, id);
   },
   css: `.gb-pt{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center}.gb-pt.gb-align-center{justify-content:center}.gb-pt-label{color:var(--gb-muted);font-size:.9rem}.gb-pt-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem .5rem}.gb-pt-link{color:var(--gb-link);text-decoration:none}.gb-pt-link:hover{text-decoration:underline}.gb-pt-link::before{content:"#"}`,
 };
