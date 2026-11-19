@@ -140,7 +140,7 @@ const FooterSchema = z.object({
   width: z.enum(["narrow", "normal", "wide", "full"]).default("normal").describe("How wide the footer content is: narrow, normal (lines up with the page content), wide, or full (reaches the screen edges)."),
   frame: z.enum(["full", "contained"]).default("full").describe("full: the footer and its background reach the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
   spacing: z.enum(["compact", "normal", "roomy"]).default("normal").describe("Space above and below the footer content."),
-  gapAbove: z.number().int().min(0).max(240).default(64).describe("Space in pixels between the last section on the page and the footer (on top of that section's own space below). 0 puts the footer right against it."),
+  spaceAbove: z.number().min(0).max(6).default(1).describe("Space above the footer, in em: 1 is the Design \u2192 Spacing size (80px on Normal). It adds to the last section's own Space below; 0 puts the footer right against it."),
   menuStyle: z.enum(["inline", "stacked"]).default("inline").describe("inline: menu links in a row. stacked: one under another (in the simple, centred and minimal layouts)."),
   description: z.string().default("").describe("A short blurb under the site name (Brand layout). Empty uses the site description."),
   showLogo: z.boolean().default(true).describe("Show the site logo or name above the blurb (Brand layout)."),
@@ -181,7 +181,7 @@ export const footer: SectionDef<typeof FooterSchema> = {
     else if (s.bg === "gradient") bgCls = "gb-bg-gradient";
     else if (!own) bgCls = `gb-bg-${bp.kind}${bp.media ? " gb-has-bgm" : ""}`;
     const cls = `${bgCls ? bgCls + " " : ""}gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.width} gb-ffr-${s.frame} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}`;
-    if (s.gapAbove !== 64) bgStyle = [...bgStyle, `--gb-fgap:${s.gapAbove}px`];
+    if (s.spaceAbove !== 1) bgStyle = [...bgStyle, `--gb-fgap:${s.spaceAbove}`];
     const attr = `${bgStyle.length ? `style="${bgStyle.join(";")}" ` : ""}${ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : ""}`;
     const media = own || s.bg === "color" || s.bg === "gradient" ? "" : bp.media;
     if (s.layout === "brand") {
@@ -196,7 +196,7 @@ ${text}
 ${s.showMenu ? `<nav aria-label="Footer">${secondary}</nav>` : ""}
 ${social}${top}${credit}</div></footer>`;
   },
-  css: `.gb-footer{border-top:1px solid var(--gb-line);margin-top:var(--gb-fgap,4rem);padding:2rem 0;color:var(--gb-muted)}
+  css: `.gb-footer{border-top:1px solid var(--gb-line);margin-top:calc(var(--gb-fgap,1)*var(--gb-space));padding:2rem 0;color:var(--gb-muted)}
 .gb-footer-inner{max-width:var(--gb-page);margin:0 auto;padding:0 1.25rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between}
 .gb-footer ul{display:flex;gap:1.25rem;list-style:none;margin:0;padding:0}.gb-footer a{color:inherit}.gb-footer-text{margin:0}
 .gb-fl-simple .gb-footer-inner,.gb-fl-newsletter .gb-footer-inner{flex-wrap:wrap}.gb-fl-centered .gb-footer-inner{flex-direction:column;justify-content:center;text-align:center}.gb-fl-centered ul{justify-content:center;flex-wrap:wrap}

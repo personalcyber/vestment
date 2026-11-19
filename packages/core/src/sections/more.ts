@@ -113,7 +113,7 @@ export const text: SectionDef<typeof TextSchema> = {
 const SpacerSchema = Common.extend({ height: z.number().min(8).max(400).default(48), divider: z.boolean().default(false) });
 export const spacer: SectionDef<typeof SpacerSchema> = {
   type: "spacer", label: "Spacer / divider", category: "Content", pages: ["*"], schema: SpacerSchema,
-  render(s, ctx, id) { return wrap("spacer", { ...s, paddingTop: 0, paddingBottom: 0 }, ctx, `<div style="height:${s.height}px" class="gb-spacer">${s.divider ? `<hr>` : ""}</div>`, id); },
+  render(s, ctx, id) { return wrap("spacer", { ...s, spaceAbove: 0, spaceBelow: 0 }, ctx, `<div style="height:${s.height}px" class="gb-spacer">${s.divider ? `<hr>` : ""}</div>`, id); },
   css: `.gb-spacer{display:flex;align-items:center}.gb-spacer hr{width:100%;border:0;border-top:1px solid var(--gb-line)}`,
 };
 

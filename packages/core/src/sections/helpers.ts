@@ -31,10 +31,10 @@ export function bgParts(c: any, ctx: RenderCtx): { kind: string; media: string; 
 
 export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: string): string {
   const { kind: bgKind, media, style } = bgParts(c, ctx);
-  if (c.paddingTop !== undefined) style.push(`--gb-pt:${c.paddingTop}px`);
-  if (c.paddingBottom !== undefined) style.push(`--gb-pb:${c.paddingBottom}px`);
-  if (c.phonePaddingTop !== undefined) style.push(`--gb-ppt:${c.phonePaddingTop}px`);
-  if (c.phonePaddingBottom !== undefined) style.push(`--gb-ppb:${c.phonePaddingBottom}px`);
+  if (c.spaceAbove !== undefined && c.spaceAbove !== 1) style.push(`--gb-pt:${c.spaceAbove}`);
+  if (c.spaceBelow !== undefined && c.spaceBelow !== 1) style.push(`--gb-pb:${c.spaceBelow}`);
+  if (c.phoneSpaceAbove !== undefined) style.push(`--gb-ppt:${c.phoneSpaceAbove}`);
+  if (c.phoneSpaceBelow !== undefined) style.push(`--gb-ppb:${c.phoneSpaceBelow}`);
   const attrs = [
     `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"}${c.frame === "contained" ? " gb-fr-contained" : ""} gb-bg-${bgKind}${media ? " gb-has-bgm" : ""}${c.reveal && c.reveal !== "none" ? ` gb-reveal-${c.reveal}` : ""}${c.hideOn && c.hideOn !== "none" ? ` gb-hide-${c.hideOn}` : ""}${c.minHeight && c.minHeight !== "auto" ? ` gb-minh-${c.minHeight}` : ""}${c.valign && c.valign !== "top" ? ` gb-va-${c.valign}` : ""}${c.phoneText && c.phoneText !== "normal" ? ` gb-pt-${c.phoneText}` : ""}"`,
     c.anchor ? `id="${esc(c.anchor)}"` : "",

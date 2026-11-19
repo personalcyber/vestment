@@ -25,7 +25,7 @@ for (const [name, t] of Object.entries(pages)) writeFileSync(`${out}/${name}.htm
 // sizing page: several hero-less text sections with different settings
 let s = createFromTemplate("blank", "S", "s");
 const add = (settings: Record<string, unknown>) => { s = applyCommand(s, { op: "addSection", page: "home", type: "text", settings: { title: "Title", text: "Short body text.", ...settings } }); return s.pages.home.at(-1)!.id; };
-const ids = { auto: add({}), medium: add({ minHeight: "medium" }), full: add({ minHeight: "full" }), mid: add({ minHeight: "large", valign: "middle" }), bottom: add({ minHeight: "large", valign: "bottom" }), phonePad: add({ paddingTop: 100, paddingBottom: 100, phonePaddingTop: 12, phonePaddingBottom: 6 }), phoneSmall: add({ phoneText: "small" }), phoneLarge: add({ phoneText: "large" }), plain: add({}) };
+const ids = { auto: add({}), medium: add({ minHeight: "medium" }), full: add({ minHeight: "full" }), mid: add({ minHeight: "large", valign: "middle" }), bottom: add({ minHeight: "large", valign: "bottom" }), phonePad: add({ spaceAbove: 1.25, spaceBelow: 1.25, phoneSpaceAbove: 0.15, phoneSpaceBelow: 0.075 }), phoneSmall: add({ phoneText: "small" }), phoneLarge: add({ phoneText: "large" }), plain: add({}) };
 writeFileSync(`${out}/sizing.html`, renderPage(s, "home", { assetBase: "/assets/" }));
 writeFileSync(`${out}/ids.json`, JSON.stringify(ids));
 const files = buildTheme(post({ widgets: W })).files;

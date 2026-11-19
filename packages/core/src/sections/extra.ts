@@ -62,11 +62,11 @@ export const cards: SectionDef<typeof CardsSchema> = {
 };
 
 // ---- Divider ----
-const DividerSchema = Common.extend({ style: z.enum(["line", "dots", "wave", "ornament"]).default("line"), label: z.string().default("") });
+const DividerSchema = Common.extend({ spaceAbove: z.number().min(0).max(6).default(0.2).describe("Space above this divider, in em: 1 is the Design \u2192 Spacing size (80px on Normal). A divider starts at 0.2 so a thin line is not surrounded by a full section's worth of air."), spaceBelow: z.number().min(0).max(6).default(0.2).describe("Space below this divider, in em: 1 is the Design \u2192 Spacing size. Starts at 0.2."), style: z.enum(["line", "dots", "wave", "ornament"]).default("line"), label: z.string().default("") });
 export const divider: SectionDef<typeof DividerSchema> = {
   type: "divider", label: "Divider", category: "Content", pages: ["*"], schema: DividerSchema,
   render(s, ctx, id) {
-    return wrap("divider", { ...s, paddingTop: s.paddingTop ?? 16, paddingBottom: s.paddingBottom ?? 16 }, ctx, s.label ? `<div class="gb-div gb-div-${s.style}" role="separator"><span${F(ctx, "label")}>${esc(s.label)}</span></div>` : `<hr class="gb-div gb-div-${s.style}">`, id);
+    return wrap("divider", s, ctx, s.label ? `<div class="gb-div gb-div-${s.style}" role="separator"><span${F(ctx, "label")}>${esc(s.label)}</span></div>` : `<hr class="gb-div gb-div-${s.style}">`, id);
   },
   css: `.gb-div{border:0;margin:0;color:var(--gb-muted)}hr.gb-div-line{border-top:1px solid var(--gb-line)}hr.gb-div-dots{height:1rem;text-align:center;overflow:visible}hr.gb-div-dots::before{content:"• • •";letter-spacing:.6em;color:var(--gb-muted)}
 hr.gb-div-ornament{height:1.5rem;text-align:center;overflow:visible}hr.gb-div-ornament::before{content:"❦";font-size:1.4rem;color:var(--gb-muted)}hr.gb-div-wave{height:12px;background:radial-gradient(circle at 50% 0,transparent 5px,var(--gb-line) 6px,var(--gb-line) 7px,transparent 8px) 0 0/16px 12px repeat-x}
