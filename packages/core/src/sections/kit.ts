@@ -38,7 +38,7 @@ export const faqLd = (items: { q: string; a: string }[]): string => {
 };
 
 /** The main tag as a pill painted with the colour set for that tag in Ghost (and, optionally, its image as a small icon). Use inside a post context. */
-export const tagPill = (icon: boolean, cls = ""): string => `{{#primary_tag}}<a class="gb-tagpill${icon ? " gb-tagpill-i" : ""}${cls ? " " + cls : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${icon ? `{{#if feature_image}}<img src="{{feature_image}}" alt="" width="18" height="18" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/primary_tag}}`;
+export const tagPill = (icon: boolean, cls = ""): string => `{{#primary_tag}}{{#match visibility "internal"}}{{else}}<a class="gb-tagpill${icon ? " gb-tagpill-i" : ""}${cls ? " " + cls : ""}" href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${icon ? `{{#if feature_image}}<img src="{{feature_image}}" alt="" width="18" height="18" loading="lazy">{{/if}}` : ""}{{name}}</a>{{/match}}{{/primary_tag}}`;
 
 /** Card picture position for a section: "theme" follows the design system. */
 export const CardImg = z.enum(["theme", "top", "left", "right", "cover"]).default("theme").describe("Where the picture sits on each card: top, left, right, or cover (picture behind the text). “theme” follows the Design system setting.");

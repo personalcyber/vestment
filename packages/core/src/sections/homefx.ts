@@ -155,7 +155,7 @@ const NumPostsSchema = Common.extend({
 export const numberedPosts: SectionDef<typeof NumPostsSchema> = {
   type: "numbered-posts", label: "Numbered posts (giant numerals)", category: "Blog", pages: ["*"], schema: NumPostsSchema,
   render(s, ctx, id) {
-    const li = `<li class="gb-npo-row"><a class="gb-npo-link" href="{{url}}"><span class="gb-npo-body">${s.showTag ? `{{#primary_tag}}<span class="gb-npo-tag">{{name}}</span>{{/primary_tag}}` : ""}<span class="gb-npo-title">{{title}}</span></span>${s.showImage ? `{{#if feature_image}}<img class="gb-npo-img" ${responsiveSrc("feature_image", "120px", "s")} alt="" width="120" height="80" loading="lazy" decoding="async">{{/if}}` : ""}</a></li>`;
+    const li = `<li class="gb-npo-row"><a class="gb-npo-link" href="{{url}}"><span class="gb-npo-body">${s.showTag ? `{{#primary_tag}}{{#match visibility "internal"}}{{else}}<span class="gb-npo-tag">{{name}}</span>{{/match}}{{/primary_tag}}` : ""}<span class="gb-npo-title">{{title}}</span></span>${s.showImage ? `{{#if feature_image}}<img class="gb-npo-img" ${responsiveSrc("feature_image", "120px", "s")} alt="" width="120" height="80" loading="lazy" decoding="async">{{/if}}` : ""}</a></li>`;
     return wrap("numbered-posts", s, ctx, `${head(s, ctx)}${get(s.limit, s, `<ol class="gb-npo">{{#foreach posts}}${li}{{/foreach}}</ol>`)}`, id);
   },
   css: `.gb-npo{list-style:none;margin:0 auto;padding:0;max-width:56rem;counter-reset:npo;border-block-start:1px solid var(--gb-line)}.gb-npo-row{counter-increment:npo;border-block-end:1px solid var(--gb-line)}

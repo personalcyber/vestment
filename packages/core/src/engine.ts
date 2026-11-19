@@ -30,7 +30,7 @@ function breadcrumbLd(p: PageType): string {
   const item = (pos: string, name: string, href: string) => `{"@type":"ListItem","position":${pos},"name":"${name}","item":"${href}"}`;
   const home = item("1", "{{@site.title}}", "{{@site.url}}"); const abs = `{{url absolute="true"}}`;
   const wrap = (inner: string) => `\n<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[${inner}]}</script>`;
-  if (p === "post") return `{{#post}}${wrap(`${home}{{#if primary_tag}}{{#primary_tag}},${item("2", "{{name}}", abs)}{{/primary_tag}}{{/if}},${item("{{#if primary_tag}}3{{else}}2{{/if}}", "{{title}}", abs)}`)}{{/post}}`;
+  if (p === "post") return `{{#post}}${wrap(`${home}{{#if primary_tag}}{{#primary_tag}}{{#match visibility "internal"}}{{else}},${item("2", "{{name}}", abs)}{{/match}}{{/primary_tag}}{{/if}},${item("{{#if primary_tag}}{{#primary_tag}}{{#match visibility \"internal\"}}2{{else}}3{{/match}}{{/primary_tag}}{{else}}2{{/if}}", "{{title}}", abs)}`)}{{/post}}`;
   if (p === "page") return `{{#post}}${wrap(`${home},${item("2", "{{title}}", abs)}`)}{{/post}}`;
   if (p === "tag") return `{{#tag}}${wrap(`${home},${item("2", "{{name}}", abs)}`)}{{/tag}}`;
   if (p === "author") return `{{#author}}${wrap(`${home},${item("2", "{{name}}", abs)}`)}{{/author}}`;
