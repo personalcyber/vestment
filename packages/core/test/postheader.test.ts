@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { createTheme, applyCommand, buildTheme, renderPage } from "../src/index.ts";
+import { createTheme, applyCommand, buildTheme, renderPage, registry, Theme } from "../src/index.ts";
+import { describeFields } from "../src/introspect.ts";
 
 const header = (settings: object, page: any = "post") => {
   let t = createTheme("H", "h"); for (const s of [...(t.pages[page as "post"] as any[])]) t = applyCommand(t, { op: "removeSection", page, id: s.id } as any);
@@ -33,10 +34,18 @@ describe("pictures inside post content", () => {
     expect(css).toContain(".gb-prose iframe{max-width:100%}"); expect(css).toContain('.gb-prose .kg-embed-card iframe[width="200"][height="113"]{width:100%;height:auto;aspect-ratio:16/9}');
   });
 });
+describe("post header title size options", () => {
+  it("are small, normal and large; an XL saved earlier becomes large", () => {
+    const f = describeFields(registry.get("post-header")!.schema).find((x) => x.key === "titleSize")!; expect(f.options).toEqual(["small", "normal", "large"]); expect(f.value).toBe("normal");
+    let t: any = createTheme("H", "h"); const raw = JSON.parse(JSON.stringify(t)); raw.pages.post = raw.pages.post.map((x: any) => (x.type === "post-header" ? { ...x, settings: { ...x.settings, titleSize: "xl" } } : x));
+    expect(Theme.parse(raw).pages.post.find((x: any) => x.type === "post-header")!.settings.titleSize).toBe("large");
+    expect(() => applyCommand(t, { op: "updateSection", id: t.pages.post.find((x: any) => x.type === "post-header").id, settings: { titleSize: "huge" } } as any)).toThrow();
+  });
+});
 describe("post header title size", () => {
-  it("every title rule scales with the size setting, so normal < large < xl in every layout", () => {
+  it("every title rule scales with the size setting, so small < normal < large in every layout", () => {
     const css = String(buildTheme(createTheme("H", "h"), { preview: true }).files.get("assets/css/screen.css"));
-    expect(css).toContain(".gb-pht-normal{--phf:1}.gb-pht-large{--phf:1.25}.gb-pht-xl{--phf:1.5}");
+    expect(css).toContain(".gb-pht-small{--phf:.8}.gb-pht-normal{--phf:1}.gb-pht-large{--phf:1.25}");
     const rules = [...css.matchAll(/(\.gb-(?:post-header|phl-[a-z-]+)[^{}]*\.gb-hero-title)\{([^}]*)\}/g)].filter((m) => /font-size/.test(m[2]));
     expect(rules.length).toBeGreaterThanOrEqual(3); for (const m of rules) expect(m[2], m[1]).toContain("var(--phf,1)");
   });
@@ -66,7 +75,7 @@ describe("post header layouts", () => {
     expect(header({ layout: "cover" }, "page").tpl).toContain("{{#if @page.show_title_and_feature_image}}");
   });
   it("title size, intro line and avatar byline work in any layout", () => {
-    const h = header({ layout: "magazine", titleSize: "xl", dek: true, byline: "avatar" }); expect(h.html).toContain("gb-pht-xl"); expect(h.tpl).toContain("{{#if custom_excerpt}}"); expect(h.tpl).toContain("{{excerpt words"); expect(h.html).toContain("gb-ph-byline"); expect(h.html).toContain("gb-ph-av");
+    const h = header({ layout: "magazine", titleSize: "large", dek: true, byline: "avatar" }); expect(h.html).toContain("gb-pht-large"); expect(h.tpl).toContain("{{#if custom_excerpt}}"); expect(h.tpl).toContain("{{excerpt words"); expect(h.html).toContain("gb-ph-byline"); expect(h.html).toContain("gb-ph-av");
     const d = header({ layout: "dark" }).html; expect(d).toContain("gb-ph-dark"); expect(d).toMatch(/gb-ph-dark[^]*<img[^>]*gb-hero-img/);
     expect(header({ layout: "split-left" }).tpl.indexOf("gb-ph-media")).toBeLessThan(header({ layout: "split-left" }).tpl.indexOf("gb-ph-text"));
     expect(header({ layout: "cover-center" }).html).toContain("gb-bg-image gb-has-bgm"); expect(header({ layout: "framed" }).html).toContain("gb-ph-frame"); expect(header({}).tpl).not.toContain("custom_excerpt");
