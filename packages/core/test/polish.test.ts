@@ -64,3 +64,15 @@ describe("settings that no longer do anything are not offered in the editor", ()
     }
   });
 });
+
+describe("full-height heroes fill the screen below the header", () => {
+  it("the theme script publishes the header height and the heroes size themselves from it", () => {
+    let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero-image", settings: {} });
+    const f = buildTheme(t).files; const css = f.get("assets/css/screen.css") as string; const js = f.get("assets/js/main.js") as string;
+    expect(js).toContain("--gb-hh"); expect(css).toContain("--gb-fullh:calc(100svh - var(--gb-hh,68px))");
+    expect(css).toMatch(/\.gb-hi\{[^}]*min-height:max\(28rem,var\(--gb-fullh\)\)/);
+    expect(css).toContain(".gb-s-hero-image.gb-minh-full .gb-hi{");
+    let h = createTheme("T", "t"); h = applyCommand(h, { op: "addSection", page: "home", type: "hero", settings: { height: "full" } });
+    expect(buildTheme(h).files.get("assets/css/screen.css") as string).toMatch(/\.gb-ht-full\{[^}]*var\(--gb-fullh\) - \(var\(--gb-pt,1\)/);
+  });
+});

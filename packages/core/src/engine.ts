@@ -430,6 +430,8 @@ const MAIN_JS = `(function(){
   // code in tabs: copy the code of the visible tab
   [].forEach.call(d.querySelectorAll("[data-gb-copycode]"),function(b){on(b,"click",function(){var pre=b.closest(".gb-ct-panel")&&b.closest(".gb-ct-panel").querySelector("pre"),text=pre?pre.textContent:"",old=b.textContent;function done(){b.textContent=b.getAttribute("data-done")||old;setTimeout(function(){b.textContent=old},1500)}
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,function(){});else{var ta=d.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";d.body.appendChild(ta);ta.select();try{d.execCommand("copy");done()}catch(e){}ta.remove()}})});
+  // full-height heroes fill the screen below the header: publish the header height as --gb-hh
+  (function(){var hd=d.querySelector(".gb-header");if(!hd)return;function m(){r.style.setProperty("--gb-hh",hd.offsetHeight+"px")}m();on(window,"resize",m);if(window.ResizeObserver)new ResizeObserver(m).observe(hd)})();
   // cursor spotlight: the light follows the pointer; still when motion is reduced
   [].forEach.call(d.querySelectorAll("[data-gb-spot]"),function(el){if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;on(el,"pointermove",function(e){var b=el.getBoundingClientRect();el.style.setProperty("--mx",(e.clientX-b.left)+"px");el.style.setProperty("--my",(e.clientY-b.top)+"px")})});
   // numbers that count up when they scroll into view
