@@ -97,6 +97,15 @@ const migrateSection = (v: unknown): unknown => {
   if ((out.type === "header" || out.type === "footer") && out.settings && "contentWidth" in out.settings) {
     const { contentWidth, ...rest } = out.settings; out = { ...out, settings: { ...rest, ...(rest.width === undefined ? { width: contentWidth === "full" ? "full" : "normal" } : {}) } };
   }
+  // Space above/below used to be typed in pixels (blank = the Design spacing); it is now in em, where 1 is the Design spacing (80px on Normal).
+  const PX = 80, em = (px: unknown) => Math.round((Number(px) / PX) * 100) / 100;
+  if (out.settings && ["paddingTop", "paddingBottom", "phonePaddingTop", "phonePaddingBottom"].some((k) => k in out.settings)) {
+    const { paddingTop, paddingBottom, phonePaddingTop, phonePaddingBottom, ...rest } = out.settings; const n: any = { ...rest };
+    if (paddingTop !== undefined) n.spaceAbove = em(paddingTop); if (paddingBottom !== undefined) n.spaceBelow = em(paddingBottom);
+    if (phonePaddingTop !== undefined) n.phoneSpaceAbove = em(phonePaddingTop); if (phonePaddingBottom !== undefined) n.phoneSpaceBelow = em(phonePaddingBottom);
+    out = { ...out, settings: n };
+  }
+  if (out.type === "footer" && out.settings && "gapAbove" in out.settings) { const { gapAbove, ...rest } = out.settings; out = { ...out, settings: { ...rest, spaceAbove: em(gapAbove) } }; }
   return out;
 };
 export const Section = z.preprocess(migrateSection, z.object({

@@ -239,19 +239,19 @@ describe("section sizing and phone-only settings", () => {
   it("emits height/alignment/phone classes and variables only when set, with sane bounds", () => {
     let t = createTheme("T", "t"); const id = t.pages.home[0].id;
     const plain = buildTheme(t).files.get("home.hbs") as string; expect(plain).not.toMatch(/gb-minh-|gb-va-|gb-pt-|--gb-ppt|--gb-ppb/);
-    t = applyCommand(t, { op: "updateSection", id, settings: { minHeight: "large", valign: "middle", phonePaddingTop: 12, phonePaddingBottom: 0, phoneText: "small" } });
+    t = applyCommand(t, { op: "updateSection", id, settings: { minHeight: "large", valign: "middle", phoneSpaceAbove: 0.15, phoneSpaceBelow: 0, phoneText: "small" } });
     const home = buildTheme(t).files.get("home.hbs") as string;
-    expect(home).toMatch(/class="gb-section gb-s-hero [^"]*gb-minh-large gb-va-middle gb-pt-small"/); expect(home).toContain("--gb-ppt:12px"); expect(home).toContain("--gb-ppb:0px");
-    for (const bad of [{ minHeight: "huge" }, { valign: "center" }, { phonePaddingTop: -1 }, { phonePaddingBottom: 301 }, { phoneText: "tiny" }]) expect(() => applyCommand(t, { op: "updateSection", id, settings: bad }), JSON.stringify(bad)).toThrow();
+    expect(home).toMatch(/class="gb-section gb-s-hero [^"]*gb-minh-large gb-va-middle gb-pt-small"/); expect(home).toContain("--gb-ppt:0.15"); expect(home).toContain("--gb-ppb:0");
+    for (const bad of [{ minHeight: "huge" }, { valign: "center" }, { phoneSpaceAbove: -1 }, { phoneSpaceBelow: 5 }, { phoneText: "tiny" }]) expect(() => applyCommand(t, { op: "updateSection", id, settings: bad }), JSON.stringify(bad)).toThrow();
   });
   it("applies phone padding and text scale only on small screens, after the base rules so they win", () => {
     const css = buildTheme(createTheme("T", "t")).files.get("assets/css/screen.css") as string;
-    const base = css.indexOf(".gb-section{padding-block"); const phone = css.indexOf("padding-block-start:var(--gb-ppt"); expect(base).toBeGreaterThan(-1); expect(phone).toBeGreaterThan(base); // the override comes later (equal specificity)
+    const base = css.indexOf(".gb-section{padding-block"); const phone = css.indexOf("padding-block-start:calc(var(--gb-ppt"); expect(base).toBeGreaterThan(-1); expect(phone).toBeGreaterThan(base); // the override comes later (equal specificity)
     expect(css.slice(css.lastIndexOf("@media", phone), phone)).toContain("max-width:720px");
     expect(css).toMatch(/\.gb-minh-full\{min-height:100vh;min-height:100svh\}/); expect(css).toMatch(/\.gb-pt-small\{--gb-ts:\.85/); expect(css).toContain("calc(2rem*var(--gb-ts,1))"); expect(css).toContain("calc(clamp(2rem,5vw,3.75rem)*var(--gb-ts,1))");
   });
   it("is available on every page section (the shared Common settings), not on header/footer", () => {
-    for (const type of ["hero", "features", "pricing", "faq", "gallery", "form", "post-feed", "post-content", "text", "spacer"]) expect(Object.keys((registry.get(type)!.schema as any).shape), type).toEqual(expect.arrayContaining(["minHeight", "valign", "phoneText", "phonePaddingTop"]));
+    for (const type of ["hero", "features", "pricing", "faq", "gallery", "form", "post-feed", "post-content", "text", "spacer"]) expect(Object.keys((registry.get(type)!.schema as any).shape), type).toEqual(expect.arrayContaining(["minHeight", "valign", "phoneText", "phoneSpaceAbove", "spaceAbove", "spaceBelow"]));
     expect(Object.keys((registry.get("header")!.schema as any).shape)).not.toContain("minHeight");
   });
 });

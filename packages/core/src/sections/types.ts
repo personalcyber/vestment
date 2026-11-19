@@ -57,15 +57,16 @@ export const Common = z.object({
   background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "glow", "dots", "grid"]).default("none")
     .describe("gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay."),
   ...BgFields,
-  paddingTop: z.number().min(0).max(400).optional(),
-  paddingBottom: z.number().min(0).max(400).optional(),
+  /** Space above and below, in em: 1 is the Design \u2192 Spacing value (5rem on Normal), 0.5 half of it, 2 double. */
+  spaceAbove: z.number().min(0).max(6).default(1).describe("Space above this section, in em: 1 is the Design \u2192 Spacing size (80px on Normal), 0.5 half, 2 double."),
+  spaceBelow: z.number().min(0).max(6).default(1).describe("Space below this section, in em: 1 is the Design \u2192 Spacing size (80px on Normal), 0.5 half, 2 double."),
   anchor: z.string().regex(/^[a-z0-9-]*$/).default(""),
   /** Sizing (FR-DS-08): minimum height, and where the content sits inside it. */
   minHeight: z.enum(["auto", "small", "medium", "large", "full"]).default("auto"),
   valign: z.enum(["top", "middle", "bottom"]).default("top"),
   /** Phone-only (FR-DS-10): spacing and text size that apply on small screens only. */
-  phonePaddingTop: z.number().min(0).max(300).optional(),
-  phonePaddingBottom: z.number().min(0).max(300).optional(),
+  phoneSpaceAbove: z.number().min(0).max(4).optional().describe("Space above on phones, in em. Blank is the same as on larger screens."),
+  phoneSpaceBelow: z.number().min(0).max(4).optional().describe("Space below on phones, in em. Blank is the same as on larger screens."),
   phoneText: z.enum(["small", "normal", "large"]).default("normal"),
   /** Motion: reveal when scrolled into view (respects prefers-reduced-motion). */
   reveal: z.enum(["none", "fade", "up"]).default("none"),
