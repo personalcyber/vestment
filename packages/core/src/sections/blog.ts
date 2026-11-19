@@ -108,7 +108,7 @@ export const postHeader: SectionDef<typeof PostHeaderSchema> = {
 };
 
 /** Prose + code-block styles, shared by every section that renders a post body (identical text is emitted once). */
-export const PROSE_CSS = `.gb-prose{font-size:calc(1.1rem*var(--gb-ts,1));line-height:1.75}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-link)}
+export const PROSE_CSS = `.gb-prose{font-size:calc(1.1rem*var(--gb-ts,1));line-height:1.75}.gb-prose figure{margin-block:1.5rem;margin-inline:0}.gb-prose figure>img,.gb-prose .kg-image{display:block;margin-inline:auto}.gb-prose .kg-image-card,.gb-prose .kg-gallery-card{text-align:center}.gb-prose figcaption{text-align:center}.gb-prose .kg-embed-card{display:flex;flex-direction:column;align-items:center}.gb-prose iframe{max-width:100%}.gb-prose .kg-embed-card iframe[width="200"][height="113"]{width:100%;height:auto;aspect-ratio:16/9}.gb-prose img,.gb-prose video{max-width:100%;height:auto;border-radius:var(--gb-radius)}.gb-prose a{color:var(--gb-link)}
 .gb-prose{--gb-code-bg:#0d1117;--gb-code-fg:#e6edf3;--gb-code-bar:#161b22;--tk-k:#ff7b72;--tk-s:#a5d6ff;--tk-c:#8b949e;--tk-n:#79c0ff;--tk-f:#d2a8ff}
 .gb-code-light{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}
 .gb-code-auto{--gb-code-bg:#f6f8fa;--gb-code-fg:#24292f;--gb-code-bar:#eaeef2;--tk-k:#cf222e;--tk-s:#0a3069;--tk-c:#6e7781;--tk-n:#0550ae;--tk-f:#8250df}

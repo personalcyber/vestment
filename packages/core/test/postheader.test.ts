@@ -26,6 +26,13 @@ describe("post header excerpt and side-by-side pictures", () => {
     const css = String(buildTheme(createTheme("H", "h"), { preview: true }).files.get("assets/css/screen.css")); expect(css).toContain("padding-block-start:calc(100%/var(--gbr,1.7778))"); expect(css).not.toMatch(/\.gb-pho-cinema\{aspect-ratio/);
   });
 });
+describe("pictures inside post content", () => {
+  it("are centred, with their captions, even when narrower than the column", () => {
+    const css = String(buildTheme(createTheme("H", "h"), { preview: true }).files.get("assets/css/screen.css"));
+    expect(css).toContain(".gb-prose figure>img,.gb-prose .kg-image{display:block;margin-inline:auto}"); expect(css).toContain(".gb-prose figcaption{text-align:center}");
+    expect(css).toContain(".gb-prose iframe{max-width:100%}"); expect(css).toContain('.gb-prose .kg-embed-card iframe[width="200"][height="113"]{width:100%;height:auto;aspect-ratio:16/9}');
+  });
+});
 describe("post header layouts", () => {
   it("every layout builds with the title, details and (except minimal) the picture", () => {
     for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal", "split-card"]) {
