@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo.tsx";
 import { api, setReauthHandler, type Me, type Site } from "./api.ts";
 import { Admin, SiteAccess } from "./Admin.tsx";
@@ -114,9 +114,16 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 <span className="sitelinks small"><a className="siteurl" href={s.ghostUrl} target="_blank" rel="noreferrer noopener" title={`Open ${s.ghostUrl}`}>{host} ↗</a>{role && role !== "viewer" && <a className="siteurl" href={`${s.ghostUrl.replace(/\/+$/, "")}/ghost/`} target="_blank" rel="noreferrer noopener" title="Open Ghost admin in a new tab">Ghost admin ↗</a>}</span></span>{role && <span className={`rolebadge ${role}`}>{role}</span>}</div>
               <p className="muted small sitefacts"><span className="sitechip">{mine.length} theme{mine.length === 1 ? "" : "s"}</span>{live ? <span className="sitechip on" title={live.lastDeploy ? `Last deploy ${new Date(live.lastDeploy.at).toLocaleString()}` : undefined}>● Live: {live.name}{live.lastDeploy ? ` · ${new Date(live.lastDeploy.at).toLocaleDateString()}` : ""}</span> : <span className="sitechip">Nothing deployed from here</span>}
                 {siteState[s.id] === "busy" ? <span className="sitechip" role="status">Testing…</span> : siteState[s.id] ? <span className={`sitechip ${(siteState[s.id] as any).ok ? "on" : "bad"}`} role="status" title={(siteState[s.id] as any).text}>{(siteState[s.id] as any).ok ? "✓ Connected" : "✕ " + (siteState[s.id] as any).text.slice(0, 60)} · {new Date((siteState[s.id] as any).at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : null}</p>
-              <div className="siteacts">
-                {role !== "viewer" && <span className="actgroup" role="group" aria-label={`Check ${s.name}`}><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></span>}
-                {role === "manager" && <span className="actgroup" role="group" aria-label={`Manage ${s.name}`}><button onClick={() => setEditSite(s)}>Edit</button><button disabled={siteState[s.id] === "busy"} onClick={() => test(s.id)}>Test connection</button><button onClick={() => setAccessSite(s)}>Access</button><button onClick={() => setBulkSite(s)}>Bulk edit content</button>{sites.length > 1 && <button onClick={() => setCopySite(s)}>Copy content in…</button>}<button className="danger siterm" onClick={async () => { if (confirm(`Remove “${s.name}” from GhostBuilder? Its themes here are kept; the Ghost site itself is not touched.`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button></span>}
+              <div className="siteacts" role="group" aria-label={`Actions for ${s.name}`}>
+                {role === "manager" && <button onClick={() => setBulkSite(s)}>Bulk edit content</button>}
+                {role !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
+                {role === "manager" && <MoreMenu label={`More actions for ${s.name}`} items={[
+                  { label: "Edit connection…", run: () => setEditSite(s) },
+                  { label: siteState[s.id] === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: siteState[s.id] === "busy" },
+                  { label: "Who has access…", run: () => setAccessSite(s) },
+                  ...(sites.length > 1 ? [{ label: "Copy content in…", run: () => setCopySite(s) }] : []),
+                  { label: "Remove site", danger: true, run: async () => { if (confirm(`Remove “${s.name}” from GhostBuilder? Its themes here are kept; the Ghost site itself is not touched.`)) { await api.del(`/api/sites/${s.id}`); await load(); } } },
+                ]} />}
               </div></li>); })}
             {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
           </ul>
@@ -136,6 +143,24 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
 }
 
 /** Change a connected site's name, address, Admin API key or staff token. Keys are never shown again: a blank field keeps what is stored. */
+type MenuItem = { label: string; run: () => void | Promise<void>; danger?: boolean; disabled?: boolean };
+function MoreMenu({ label, items }: { label: string; items: MenuItem[] }) {
+  const [open, setOpen] = useState(false); const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); box.current?.querySelector<HTMLElement>("button")?.focus(); } };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+  return (
+    <span className="moremenu" ref={box}>
+      <button aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>More ▾</button>
+      {open && <ul className="moremenu-list" role="menu">{items.map((i) => <li key={i.label} role="none"><button role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { setOpen(false); void i.run(); }}>{i.label}</button></li>)}</ul>}
+    </span>
+  );
+}
+
 function SiteEditModal({ site, onClose, onSaved }: { site: Site; onClose: () => void; onSaved: (msg: string) => Promise<void> }) {
   const [f, setF] = useState({ name: site.name, ghostUrl: site.ghostUrl, adminKey: "", staffToken: "" });
   const [removeStaff, setRemoveStaff] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
