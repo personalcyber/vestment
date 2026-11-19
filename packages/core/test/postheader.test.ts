@@ -33,6 +33,14 @@ describe("pictures inside post content", () => {
     expect(css).toContain(".gb-prose iframe{max-width:100%}"); expect(css).toContain('.gb-prose .kg-embed-card iframe[width="200"][height="113"]{width:100%;height:auto;aspect-ratio:16/9}');
   });
 });
+describe("post header title size", () => {
+  it("every title rule scales with the size setting, so normal < large < xl in every layout", () => {
+    const css = String(buildTheme(createTheme("H", "h"), { preview: true }).files.get("assets/css/screen.css"));
+    expect(css).toContain(".gb-pht-normal{--phf:1}.gb-pht-large{--phf:1.25}.gb-pht-xl{--phf:1.5}");
+    const rules = [...css.matchAll(/(\.gb-(?:post-header|phl-[a-z-]+)[^{}]*\.gb-hero-title)\{([^}]*)\}/g)].filter((m) => /font-size/.test(m[2]));
+    expect(rules.length).toBeGreaterThanOrEqual(3); for (const m of rules) expect(m[2], m[1]).toContain("var(--phf,1)");
+  });
+});
 describe("post header layouts", () => {
   it("every layout builds with the title, details and (except minimal) the picture", () => {
     for (const layout of ["classic", "image-top", "split", "split-left", "cover", "cover-center", "card", "tinted", "dark", "magazine", "framed", "minimal", "split-card"]) {
