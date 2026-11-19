@@ -179,3 +179,10 @@ details.connect{border-top:1px solid var(--line);padding-top:.7rem}details.conne
 .ce-grid{grid-template-columns:minmax(17rem,1.7fr) repeat(auto-fit,minmax(9.5rem,1fr))}@media(max-width:900px){.ce-grid{grid-template-columns:1fr 1fr}.ce-grid>.ce-card:first-child{grid-column:1/-1}}
 
 .ce-sort{all:unset;cursor:pointer;font-weight:600;white-space:nowrap}.ce-sort:hover{text-decoration:underline}.ce-sort:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.ce-date{white-space:nowrap}
+
+.siteshead{display:flex;align-items:center;gap:.5rem}.count{font-size:.75rem;font-weight:600;padding:.05rem .5rem;border-radius:99px;background:color-mix(in srgb,var(--brand) 14%,transparent);color:var(--brand)}
+.siteicon{flex:none;inline-size:2.1rem;block-size:2.1rem;border-radius:8px;display:grid;place-items:center;font-weight:700;background:color-mix(in srgb,var(--brand) 14%,transparent);color:var(--brand)}
+.sitehead{gap:.65rem}.sitenames{display:grid;min-width:0;flex:1}.sitelinks{display:flex;flex-wrap:wrap;gap:.2rem .8rem}
+.sitefacts{display:flex;flex-wrap:wrap;gap:.35rem}.sitechip{font-size:.78rem;padding:.1rem .55rem;border:1px solid var(--line);border-radius:99px;color:var(--muted)}.sitechip.on{color:var(--ok,#1a7f37);border-color:currentColor}.sitechip.bad{color:var(--danger,#c0392b);border-color:currentColor}
+.sitecard{transition:border-color .15s,box-shadow .15s}.sitecard:hover{border-color:color-mix(in srgb,var(--brand) 40%,var(--line));box-shadow:0 1px 6px color-mix(in srgb,var(--brand) 12%,transparent)}
+.siteacts .siterm{margin-inline-start:auto}.siteacts button:disabled{opacity:.6;cursor:progress}
