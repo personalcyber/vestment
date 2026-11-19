@@ -93,6 +93,10 @@ const migrateSection = (v: unknown): unknown => {
   if (typeof s.type === "string" && LEGACY_TYPES[s.type]) out = { ...out, type: LEGACY_TYPES[s.type] };
   if (out.type === "post-sidebar" && Array.isArray(out.settings?.widgets) && out.settings.widgets.some((w: any) => w?.type === "topics"))
     out = { ...out, settings: { ...out.settings, widgets: out.settings.widgets.map((w: any) => (w?.type === "topics" ? { ...w, type: "tags" } : w)) } };
+  // The header and footer's old two-way "contentWidth" became the same width setting every section has.
+  if ((out.type === "header" || out.type === "footer") && out.settings && "contentWidth" in out.settings) {
+    const { contentWidth, ...rest } = out.settings; out = { ...out, settings: { ...rest, ...(rest.width === undefined ? { width: contentWidth === "full" ? "full" : "normal" } : {}) } };
+  }
   return out;
 };
 export const Section = z.preprocess(migrateSection, z.object({

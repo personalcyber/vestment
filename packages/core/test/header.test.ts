@@ -10,11 +10,11 @@ const build = (settings: Record<string, unknown>) => {
 describe("header options", () => {
   it("defaults keep the familiar bar", () => {
     const { header, html } = build({});
-    for (const c of ["gb-hbg-solid", "gb-hbd-line", "gb-hsh-bar", "gb-hw-contained", "gb-hma-end", "gb-hms-plain", "gb-hmz-normal", "gb-hsb-filled", "gb-sticky"]) expect(header, c).toContain(c);
+    for (const c of ["gb-hbg-solid", "gb-hbd-line", "gb-hsh-bar", "gb-hw-normal", "gb-hma-end", "gb-hms-plain", "gb-hmz-normal", "gb-hsb-filled", "gb-sticky"]) expect(header, c).toContain(c);
     expect(html).not.toContain("gb-announce"); expect(html).not.toContain("gb-signin"); expect(html).not.toContain("gb-brand-tag");
   });
   it("each option adds its own class", () => {
-    const { header } = build({ bg: "glass", border: "shadow", shape: "floating", contentWidth: "full", lightText: true, menuAlign: "center", menuStyle: "pill", menuSize: "large", menuUppercase: true, subscribeStyle: "link", tagline: true });
+    const { header } = build({ bg: "glass", border: "shadow", shape: "floating", width: "full", lightText: true, menuAlign: "center", menuStyle: "pill", menuSize: "large", menuUppercase: true, subscribeStyle: "link", tagline: true });
     for (const c of ["gb-hbg-glass", "gb-hbd-shadow", "gb-hsh-floating", "gb-hw-full", "gb-hlt", "gb-hma-center", "gb-hms-pill", "gb-hmz-large", "gb-hmu", "gb-hsb-link", "gb-htag"]) expect(header, c).toContain(c);
   });
   it("overlay takes the header out of the flow and ignores sticky", () => {
