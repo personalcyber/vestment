@@ -37,6 +37,8 @@ function fmtDate(iso: string, f: string) {
 }
 
 /** A tiny Ghost-compatible Handlebars environment: only the helpers our generated templates use. */
+// A public tag nobody has used yet: tag summaries must leave it out, as they do on a real site.
+const EMPTY_TAGS = [{ name: "Archive", slug: "archive", url: "/tag/archive/", visibility: "public", accent_color: null, feature_image: null, count: { posts: 0 } }];
 function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "") {
   const hb = Handlebars.create();
   hb.registerHelper("asset", (p: string) => `${assetBase}${p}`);
@@ -61,10 +63,10 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "")
   hb.registerHelper("plural", (n: number, o: any) => (n === 1 ? o.hash.singular : o.hash.plural).replace("%", String(n)));
   // {{#get "posts"|"tags"}}: Ghost fetches from its Content API; the preview serves the sample (or live) data instead.
   hb.registerHelper("get", function (this: any, resource: string, o: any) {
-    const limit = Math.min(Math.max(Number(o.hash?.limit ?? 5) || 5, 1), 15);
+    const limit = o.hash?.limit === "all" ? 50 : Math.min(Math.max(Number(o.hash?.limit ?? 5) || 5, 1), 15);
     const fillF = (t: string) => t.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, path) => String(path.split(".").reduce((x: any, k: string) => x?.[k], this) ?? ""));
     const slugWanted = /(?:^|\+)slug:([\w-]+)/.exec(fillF(String(o.hash?.filter ?? "")))?.[1];
-    if (resource === "tags") { const seen = new Map<string, any>(); for (const p of d.posts) for (const t of [p.primary_tag, ...(p.tags ?? [])]) if (t && !seen.has(t.slug)) seen.set(t.slug, { ...t, count: { posts: d.posts.filter((x) => (x.tags ?? [x.primary_tag]).some((y: any) => y?.slug === t.slug) || x.primary_tag?.slug === t.slug).length } }); return o.fn({ tags: [...seen.values()].filter((t) => !slugWanted || t.slug === slugWanted).slice(0, limit) }); }
+    if (resource === "tags") { const seen = new Map<string, any>(); for (const p of d.posts) for (const t of [p.primary_tag, ...(p.tags ?? [])]) if (t && !seen.has(t.slug)) seen.set(t.slug, { ...t, count: { posts: d.posts.filter((x) => (x.tags ?? [x.primary_tag]).some((y: any) => y?.slug === t.slug) || x.primary_tag?.slug === t.slug).length } }); for (const e of EMPTY_TAGS) if (!seen.has(e.slug)) seen.set(e.slug, e); return o.fn({ tags: [...seen.values()].filter((t) => !slugWanted || t.slug === slugWanted).sort((a: any, b: any) => (o.hash?.order ?? "").startsWith("count.posts") ? (b.count?.posts ?? 0) - (a.count?.posts ?? 0) : 0).slice(0, limit) }); }
     if (resource === "posts") { // honour the filter (featured:true, tag:x, primary_tag:x, author:x, primary_author:x, id:-x, joined with +) like Ghost does
       const ctx0: any = this; const fill = (t: string) => t.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, path) => String(path.split(".").reduce((a: any, k: string) => a?.[k], ctx0) ?? ""));
       const parts = String(o.hash?.filter ?? "").split("+").map((x) => fill(x.trim())).filter(Boolean);
