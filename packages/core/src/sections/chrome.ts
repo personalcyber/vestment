@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BgFields, type SectionDef } from "./types.ts";
 import { esc, url } from "../util.ts";
-import { button, iconSvg, bgParts, IconField, IconPosField } from "./helpers.ts";
+import { button, iconSvg, bgParts, IconField, IconPosField, portalSignup } from "./helpers.ts";
 import { ratio } from "../contrast.ts";
 const CONTRAST = '<svg class="gb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10" /><path d="M12 18a6 6 0 0 0 0-12v12z" fill="currentColor" /></svg>';
 
@@ -166,7 +166,7 @@ export const footer: SectionDef<typeof FooterSchema> = {
   schema: FooterSchema,
   render(s, ctx, id) {
     const k = esc(id ?? "footer");
-    const band = s.layout === "newsletter" ? `<div class="gb-fnews"><div class="gb-fnews-copy"><p class="gb-fnews-title">${esc(s.newsletterTitle)}</p>${s.newsletterText ? `<p class="gb-muted">${esc(s.newsletterText)}</p>` : ""}</div><form class="gb-form gb-fnews-form" data-members-form="subscribe" data-members-label="footer"><label class="gb-sr" for="gb-fe-${k}">Email</label><input id="gb-fe-${k}" data-members-email type="email" required placeholder="you@example.com" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(s.newsletterButton)}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(ctx.t("Thanks"))}</p><p class="gb-err" data-members-error></p></form></div>` : "";
+    const band = s.layout === "newsletter" ? `<div class="gb-fnews"><div class="gb-fnews-copy"><p class="gb-fnews-title">${esc(s.newsletterTitle)}</p>${s.newsletterText ? `<p class="gb-muted">${esc(s.newsletterText)}</p>` : ""}</div>${portalSignup("gb-fnews-form", s.newsletterButton)}</div>` : "";
     const text = `<p class="gb-footer-text">${s.text ? esc(s.text) : "&copy; {{date format=\"YYYY\"}} {{@site.title}}"}</p>`;
     const secondary = `{{navigation type="secondary"}}`;
     const soc = (n: string, href: string, ext: boolean) => { const label = ctx.t(SOCIAL_LABEL[n]); const ic = s.socialStyle === "text" ? "" : iconSvg(SOCIAL_ICON[n]); const txt = s.socialStyle === "icons" ? `<span class="gb-sr">${esc(label)}</span>` : esc(label); return `<li><a class="gb-fsl" href="${href}"${ext ? ' rel="me noopener" target="_blank"' : ""}>${ic}${txt}</a></li>`; };
@@ -198,7 +198,7 @@ ${social}${top}${credit}</div></footer>`;
   },
   css: `.gb-footer{border-top:1px solid var(--gb-line);margin-top:calc(var(--gb-fgap,1)*var(--gb-space));padding:2rem 0;color:var(--gb-muted)}
 .gb-footer-inner{max-width:var(--gb-page);margin:0 auto;padding:0 1.25rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between}
-.gb-footer ul{display:flex;gap:1.25rem;list-style:none;margin:0;padding:0}.gb-footer a{color:inherit}.gb-footer-text{margin:0}
+.gb-footer ul{display:flex;gap:1.25rem;list-style:none;margin:0;padding:0}.gb-footer a{color:inherit}.gb-fbg-dark .gb-btn,.gb-fbg-page .gb-btn,.gb-fbg-surface .gb-btn{color:var(--gb-on-brand)}.gb-footer-text{margin:0}
 .gb-fl-simple .gb-footer-inner,.gb-fl-newsletter .gb-footer-inner{flex-wrap:wrap}.gb-fl-centered .gb-footer-inner{flex-direction:column;justify-content:center;text-align:center}.gb-fl-centered ul{justify-content:center;flex-wrap:wrap}
 .gb-fl-columns .gb-footer-inner{display:grid;grid-template-columns:2fr 1fr 1fr;align-items:start;gap:2rem}.gb-fl-columns ul{flex-direction:column;gap:.5rem}.gb-fl-columns .gb-muted{justify-self:end}
 .gb-fnews{max-width:var(--gb-page);margin:0 auto 2rem;padding:1.5rem 1.25rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--gb-line)}.gb-fnews-title{margin:0;font-family:var(--gb-font-h);font-size:1.3rem;color:var(--gb-text)}.gb-fnews-copy p{margin:.2rem 0 0}.gb-fnews-form{margin:0;flex:1 1 22rem;max-width:30rem}

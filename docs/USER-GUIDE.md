@@ -195,7 +195,7 @@ Contact forms, waitlists and RSVP forms post to this editor, which stores the en
 
 ![Forms and signups](img/14-forms.png)
 
-Waitlist sign-ups can also create Ghost members. The newsletter sign-up sections use Ghost's own members form and need nothing from the editor.
+Waitlist sign-ups can also create Ghost members. Every sign-up call to action (newsletter, hero with sign-up, hero · newsletter, lead magnet, the post sidebar subscribe widget and the footer newsletter band) is a button that opens Ghost's own sign-up portal, which asks for name and email and lets the visitor choose to join or subscribe (free or paid, if you have tiers). It needs nothing from the editor, and members appear in Ghost as usual. Older themes that had an email-only box now show the button instead; the old placeholder and success settings are no longer used.
 
 ## 10. Custom page templates
 

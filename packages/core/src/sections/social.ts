@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F, btnParts, IconField, IconPosField } from "./helpers.ts";
+import { wrap, F, btnParts, IconField, IconPosField, portalSignup } from "./helpers.ts";
 import { head, SecHead } from "./kit.ts";
 import { esc, url } from "../util.ts";
 
@@ -84,8 +84,8 @@ export const steps: SectionDef<typeof StepsSchema> = {
 const NewsletterSchema = Common.extend({
   eyebrow: z.string().max(60).default(""),
   title: z.string().default("Get new posts by email"), titleLevel: lvl.default(2), text: z.string().default(""),
-  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm."),
-  label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("newsletter-section"),
+  placeholder: z.string().default("you@example.com").describe("@unused"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm.").describe("@unused"),
+  label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("newsletter-section").describe("@unused"),
   layout: z.enum(["center", "split", "panel"]).default("center").describe("center: centred. split: the words on the left, the sign-up form on the right. panel: centred inside a tinted, rounded panel."),
   note: z.string().max(160).default("").describe("A small line under the form, like “No spam. Unsubscribe any time.”"),
 });
@@ -93,7 +93,7 @@ export const newsletter: SectionDef<typeof NewsletterSchema> = {
   type: "newsletter", label: "Newsletter sign-up", category: "Conversion", pages: ["*"], schema: NewsletterSchema,
   render(s, ctx, id) {
     // Ghost's own members form (data-members-form): works with no dependency on the editor (NFR-02).
-    const form = `<form class="gb-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-email-${id ?? "x"}">Email</label><input id="gb-email-${id ?? "x"}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).cls}" type="submit"><span class="gb-idle">${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).inner}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
+    const form = portalSignup("", s.buttonLabel, s.buttonIcon, s.buttonIconPos);
     return wrap("newsletter", s, ctx, `<div class="gb-cta gb-ctl-${s.layout}"><div class="gb-cta-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}</div><div class="gb-nl-action">${form}${s.note ? `<p class="gb-nl-note gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div></div>`, id);
   },
   css: `.gb-nl-action{min-width:0}.gb-nl-action .gb-form{margin-inline:auto}.gb-ctl-split .gb-nl-action{flex:1 1 22rem;max-width:32rem}.gb-ctl-split .gb-nl-action .gb-form{margin-inline:0}.gb-nl-note{margin:.6rem 0 0;text-align:center}.gb-ctl-split .gb-nl-note{text-align:start}`,

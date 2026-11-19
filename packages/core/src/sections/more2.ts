@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
-import { wrap, F, button, btnParts, IconField, IconPosField, embedFrame } from "./helpers.ts";
+import { wrap, F, button, btnParts, IconField, IconPosField, embedFrame, portalSignup } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, alignOf, HeadAlign } from "./kit.ts";
 import { embedSrc } from "./more.ts";
@@ -54,13 +54,13 @@ export const jobList: SectionDef<typeof JobsSchema> = {
 // ---- Hero: newsletter sign-up ----
 const HeroNewsSchema = HeroCommon.extend({
   eyebrow: z.string().default(""), title: z.string().default("Good writing, every Friday"), titleLevel: lvl.default(1), subtitle: z.string().default("One thoughtful email a week. No ads, no noise."), note: z.string().default("Join 12,000 readers"),
-  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm."), label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("hero-newsletter"), align: Align,
+  placeholder: z.string().default("you@example.com").describe("@unused"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm.").describe("@unused"), label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("hero-newsletter").describe("@unused"), align: Align,
 });
 export const heroNewsletter: SectionDef<typeof HeroNewsSchema> = {
   type: "hero-newsletter", label: "Hero · newsletter", category: "Hero", pages: ["home", "posts", "page"], schema: HeroNewsSchema,
   render(s, ctx, id) {
     const p = btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos); const k = esc(id ?? "x");
-    const form = `<form class="gb-form gb-hn-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-hn-${k}">Email</label><input id="gb-hn-${k}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn${p.cls}" type="submit"><span class="gb-idle">${p.inner}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
+    const form = portalSignup("gb-hn-form", s.buttonLabel, s.buttonIcon, s.buttonIconPos);
     return wrap("hero-newsletter", s, ctx, `<div class="gb-hn gb-align-${alignOf(s.align, ctx)}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.subtitle ? `<p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}${form}${s.note ? `<p class="gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div>`, id);
   },
   css: `.gb-hn{display:flex;flex-direction:column;gap:.5rem}.gb-hn.gb-align-center{align-items:center}.gb-hn.gb-align-start .gb-lead{margin-inline:0}.gb-hn-form{margin-inline:auto;width:100%}.gb-hn.gb-align-start .gb-hn-form{margin-inline:0}`,

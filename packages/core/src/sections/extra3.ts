@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
-import { iconSvg, wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
+import { iconSvg, wrap, F, button, btnParts, IconField, IconPosField, portalSignup } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc, alignOf, HeadAlign, tagShown } from "./kit.ts";
 
@@ -120,13 +120,13 @@ export const donation: SectionDef<typeof DonateSchema> = {
 const MagnetSchema = Common.extend({
   title: z.string().default("Get the free guide"), titleLevel: lvl.default(2), text: z.string().default("A practical checklist, delivered to your inbox."), image: z.string().default(""),
   bullets: z.array(z.string().max(120)).max(6).default(["Step-by-step checklist", "Printable PDF", "No spam, unsubscribe any time"]),
-  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Send it to me"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm."), label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("lead-magnet"),
+  placeholder: z.string().default("you@example.com").describe("@unused"), buttonLabel: z.string().default("Send it to me"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm.").describe("@unused"), label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("lead-magnet").describe("@unused"),
 });
 export const leadMagnet: SectionDef<typeof MagnetSchema> = {
   type: "lead-magnet", label: "Lead magnet", category: "Conversion", pages: ["*"], schema: MagnetSchema,
   render(s, ctx, id) {
     const d = ctx.dims(s.image); const img = s.image ? `<img class="gb-lm-img" src="${ctx.img(s.image)}" alt=""${d ? ` width="${d.w}" height="${d.h}"` : ""} loading="lazy">` : "";
-    const form = `<form class="gb-form gb-lm-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-lm-${esc(id ?? "x")}">Email</label><input id="gb-lm-${esc(id ?? "x")}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).cls}" type="submit"><span class="gb-idle">${btnParts(s.buttonLabel, s.buttonIcon, s.buttonIconPos).inner}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(s.success)}</p><p class="gb-err" data-members-error></p></form>`;
+    const form = portalSignup("gb-lm-form", s.buttonLabel, s.buttonIcon, s.buttonIconPos);
     return wrap("lead-magnet", s, ctx, `<div class="gb-lm${img ? " gb-lm-has-img" : ""}"><div class="gb-lm-copy"><h${s.titleLevel} class="gb-lm-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}${s.bullets.length ? `<ul class="gb-lm-bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}${form}</div>${img}</div>`, id);
   },
   css: `.gb-lm{display:grid;gap:2.5rem;align-items:center}.gb-lm-copy{min-width:0}.gb-lm-has-img{grid-template-columns:1.2fr 1fr}.gb-lm-title{margin:0 0 .75rem;font-size:calc(1.9rem*var(--gb-ts,1))}.gb-lm-bullets{list-style:none;margin:1rem 0;padding:0;display:grid;gap:.4rem}.gb-lm-bullets li::before{content:"✓ ";color:var(--gb-link);font-weight:700}.gb-lm-form{margin-inline:0}.gb-lm-img{display:block;width:100%;height:auto;border-radius:var(--gb-radius);box-shadow:var(--gb-shadow)}@media(max-width:720px){.gb-lm-has-img{grid-template-columns:1fr}}`,
