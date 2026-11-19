@@ -32,6 +32,7 @@ import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, TOOL_ACCESS, bindSite, bindTheme
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, PROVIDERS, describeImage, runChat, simpleCompletion, type ContentPart, type LlmConfig } from "./llm.ts";
 import { copyContent } from "./copyContent.js";
+import { applyBulk, undoBulk, plan as planBulk, describeChanges, type BulkChanges, type BulkItemResult } from "./bulkContent.js";
 import { COLORS, DEFAULT_PROVIDERS, cleanAlt, DownloadError, ProviderError, downloadImage, optimizeImage, isDomain, logoUrl, searchLogos, searchPexels, searchUnsplash, supportsColor, type ImageProviders, type Photo } from "./images.ts";
 import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Report } from "./audit.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
@@ -268,6 +269,49 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     let report; try { report = await copyContent(from, to, b); } catch (e) { return fail(502, `Could not copy: ${(e as Error).message}`); }
     audit(actor(c), "site.content_copied", { from: b.fromSiteId, to: id, created: report.created, replaced: report.replaced, skipped: report.skipped.length, images: report.images.copied });
     return c.json(report);
+  });
+  // ---- Bulk editor for the live site's posts and pages: tags, access (visibility and tiers), status and featured. Review first, apply, and undo. ----
+  const BulkBody = z.object({
+    kind: z.enum(["posts", "pages"]), ids: z.array(z.string().min(1).max(64)).min(1).max(500),
+    changes: z.object({
+      tags: z.object({ add: z.array(z.string().max(191)).max(50).optional(), remove: z.array(z.string().max(191)).max(50).optional(), set: z.array(z.string().max(191)).max(50).optional() }).optional(),
+      visibility: z.object({ value: z.enum(["public", "members", "paid", "tiers"]), tierIds: z.array(z.string().max(64)).max(50).optional() }).optional(),
+      status: z.enum(["published", "draft"]).optional(), featured: z.boolean().optional(),
+    }).refine((c) => c.tags || c.visibility || c.status || c.featured !== undefined, "Choose at least one change"),
+  });
+  app.get("/api/sites/:id/content", async (c) => {
+    const gc = conn(c.req.param("id")); const kind = c.req.query("kind") === "pages" ? "pages" : "posts";
+    try {
+      const [items, tags, tiers] = await Promise.all([ghost.listContent(gc, kind), ghost.tagList(gc), ghost.tierList(gc)]);
+      return c.json({ kind, items: items.map((e) => ({ id: String(e.id), title: String(e.title ?? ""), slug: String(e.slug ?? ""), status: String(e.status ?? ""), visibility: String(e.visibility ?? "public"), featured: !!e.featured, tags: (e.tags ?? []).map((t: any) => ({ name: String(t.name), slug: String(t.slug), visibility: String(t.visibility ?? "public") })), tiers: (e.tiers ?? []).map((t: any) => String(t.id)), updated_at: e.updated_at ?? null, published_at: e.published_at ?? null, url: e.url ?? "" })), tags: tags.filter((t) => t.visibility === "public").map((t) => ({ name: t.name, slug: t.slug, count: t.count })), tiers });
+    } catch (e) { return fail(502, `Could not read the site's ${kind}: ${(e as Error).message}`); }
+  });
+  /** What the changes would do to each chosen item, worked out from what is on the site right now. Writes nothing. */
+  app.post("/api/sites/:id/content-bulk/preview", async (c) => {
+    const gc = conn(c.req.param("id")); const b = BulkBody.parse(await c.req.json());
+    try {
+      const known = await ghost.tagList(gc); const tiers = await ghost.tierList(gc); const names = new Map(tiers.map((t) => [t.id, t.name])); const rows: any[] = [];
+      for (const id of b.ids) { const e = await ghost.getContent(gc, b.kind, id); if (!e) { rows.push({ id, title: id, slug: "", missing: true, changes: [] }); continue; } const p = planBulk(e, b.changes as BulkChanges, known, names); rows.push({ id, title: String(e.title ?? ""), slug: String(e.slug ?? ""), status: String(e.status ?? ""), changes: p.changes }); }
+      return c.json({ summary: describeChanges(b.changes as BulkChanges, names), rows, willChange: rows.filter((r) => r.changes.length).length, unchanged: rows.filter((r) => !r.changes.length && !r.missing).length, missing: rows.filter((r) => r.missing).length });
+    } catch (e) { return fail(400, (e as Error).message); }
+  });
+  /** Apply the changes to the live site, one item at a time, and keep what each item was so the batch can be undone. */
+  app.post("/api/sites/:id/content-bulk", async (c) => {
+    const id = c.req.param("id"); const gc = conn(id); const b = BulkBody.parse(await c.req.json());
+    let rep; try { rep = await applyBulk(gc, b.kind, b.ids, b.changes as BulkChanges); } catch (e) { return fail(502, `Could not update the site: ${(e as Error).message}`); }
+    const names = new Map((await ghost.tierList(gc)).map((t) => [t.id, t.name])); const summary = describeChanges(b.changes as BulkChanges, names); const batchId = newId("bk");
+    if (rep.changed.length) run("INSERT INTO bulk_changes(id,site_id,kind,actor,created,summary,items) VALUES(?,?,?,?,?,?,?)", batchId, id, b.kind, actor(c), now(), summary, JSON.stringify(rep.changed));
+    audit(actor(c), "site.content_bulk", { siteId: id, kind: b.kind, summary, changed: rep.changed.length, unchanged: rep.unchanged, failed: rep.failed.length, batch: rep.changed.length ? batchId : null }, rep.failed.length && !rep.changed.length ? "failed" : "ok");
+    return c.json({ batchId: rep.changed.length ? batchId : null, summary, changed: rep.changed.map((x) => ({ id: x.id, title: x.title, fields: x.fields })), unchanged: rep.unchanged, missing: rep.missing, failed: rep.failed });
+  });
+  app.get("/api/sites/:id/content-bulk", (c) => c.json(q("SELECT id,kind,actor,created,summary,items,undone FROM bulk_changes WHERE site_id=? ORDER BY created DESC LIMIT 20", c.req.param("id")).map((r: any) => ({ id: r.id, kind: r.kind, actor: r.actor, created: r.created, summary: r.summary, count: (JSON.parse(r.items) as unknown[]).length, undone: !!r.undone }))));
+  app.post("/api/sites/:id/content-bulk/:batch/undo", async (c) => {
+    const id = c.req.param("id"); const row = q("SELECT kind,items,undone FROM bulk_changes WHERE id=? AND site_id=?", c.req.param("batch"), id)[0] as any;
+    if (!row) return fail(404, "That bulk change was not found"); if (row.undone) return fail(409, "That bulk change was already undone");
+    let rep; try { rep = await undoBulk(conn(id), row.kind, JSON.parse(row.items) as BulkItemResult[]); } catch (e) { return fail(502, `Could not undo: ${(e as Error).message}`); }
+    run("UPDATE bulk_changes SET undone=1 WHERE id=?", c.req.param("batch"));
+    audit(actor(c), "site.content_bulk_undone", { siteId: id, batch: c.req.param("batch"), restored: rep.restored, skipped: rep.skipped.length, failed: rep.failed.length });
+    return c.json(rep);
   });
   /** Pictures already on the Ghost site (posts, pages, tags, authors, settings), newest first, so they can be saved to the library and reused. */
   app.get("/api/sites/:id/ghost-library", async (c) => {

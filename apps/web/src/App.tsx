@@ -5,6 +5,7 @@ import { Admin, SiteAccess } from "./Admin.tsx";
 import { Auth, ReauthDialog } from "./Login.tsx";
 import { Security } from "./Security.tsx";
 import { Editor } from "./Editor.tsx";
+import { ContentEditor } from "./Content.tsx";
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
 type Theme = { id: string; siteId: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
@@ -55,7 +56,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const dismissNotice = () => { setNotice(false); try { localStorage.setItem("gb-accounts-notice", "1"); } catch { /* storage unavailable */ } };
   const [secOpen, setSecOpen] = useState(false); const [adminOpen, setAdminOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -82,6 +83,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
       {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
+      {bulkSite && <ContentEditor site={bulkSite} onClose={() => setBulkSite(null)} />}
       {copySite && <CopyContentModal site={copySite} sites={sites} onClose={() => setCopySite(null)} />}
       {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
@@ -112,7 +114,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
               <p className="muted small sitefacts">{mine.length} theme{mine.length === 1 ? "" : "s"}{live ? <> · live: <b className="live">{live.name}</b></> : " · nothing deployed from here"}</p>
               <div className="siteacts">
                 {role !== "viewer" && <span className="actgroup" role="group" aria-label={`Check ${s.name}`}><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></span>}
-                {role === "manager" && <span className="actgroup" role="group" aria-label={`Manage ${s.name}`}><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button>{sites.length > 1 && <button onClick={() => setCopySite(s)}>Copy content in…</button>}<button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button></span>}
+                {role === "manager" && <span className="actgroup" role="group" aria-label={`Manage ${s.name}`}><button onClick={() => setEditSite(s)}>Edit</button><button onClick={() => test(s.id)}>Test</button><button onClick={() => setAccessSite(s)}>Access</button><button onClick={() => setBulkSite(s)}>Bulk edit content</button>{sites.length > 1 && <button onClick={() => setCopySite(s)}>Copy content in…</button>}<button className="danger" onClick={async () => { if (confirm(`Remove “${s.name}”?`)) { await api.del(`/api/sites/${s.id}`); await load(); } }}>Remove</button></span>}
               </div></li>); })}
             {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
           </ul>
