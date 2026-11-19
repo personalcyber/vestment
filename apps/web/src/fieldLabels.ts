@@ -5,7 +5,7 @@ const LABELS: Record<string, string> = {
   bg: "Background", background: "Background", useSiteImage: "Use the publication image", valign: "Vertical align", colAlign: "Column align",
   minHeight: "Minimum height", phoneText: "Phone text size", hideOn: "Hide on", anchor: "Anchor (link target)", paddingTop: "Space above", paddingBottom: "Space below",
   phonePaddingTop: "Space above on phones", phonePaddingBottom: "Space below on phones", reveal: "Appear on scroll", headAlign: "Title alignment",
-  announcementDismiss: "Visitors can close it", announcementUrl: "Announcement link", announcementTone: "Announcement colour", dek: "Show excerpt under title", tagline: "Show site description", toc: "Table of contents", tocPhone: "Table of contents on phones",
+  gapAbove: "Space above footer (px)", announcementDismiss: "Visitors can close it", announcementUrl: "Announcement link", announcementTone: "Announcement colour", dek: "Show excerpt under title", tagline: "Show site description", toc: "Table of contents", tocPhone: "Table of contents on phones",
   includeSub: "Include smaller (H3) headings", minHeadings: "Fewest headings to show", rss: "RSS link", embed: "Embed on the page", sticky: "Stay in view while scrolling",
   grid: "Show grid", zebra: "Striped rows", tilt: "Tilt cards", tape: "Tape on photos", glow: "Glow colour", single: "One open at a time", openFirst: "First one open",
   dots: "Dots", arrows: "Arrows", numbers: "Frame numbers", numbered: "Number the items", baseDivider: "Line above copyright", dismiss: "Close button",
