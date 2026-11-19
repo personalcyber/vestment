@@ -41,6 +41,8 @@ function formatOf(t: z.ZodTypeAny): Pick<FieldInfo, "format" | "allowEmpty"> {
   if (re === DATE_RE) return { format: "date", allowEmpty: empty(t) }; if (re && TIME_RES.includes(re)) return { format: "time", allowEmpty: empty(t) };
   return {};
 }
+/** Description marker for settings kept only so older saved themes still parse; the editor does not show them. */
+export const UNUSED = "@unused";
 function withDesc(f: FieldInfo, raw: z.ZodTypeAny): FieldInfo { const d = describedBy(raw); return d ? { ...f, description: d } : f; }
 function describeOne(key: string, t: z.ZodTypeAny, value: unknown): FieldInfo {
   if (t instanceof z.ZodString) return { key, kind: "string", value, ...formatOf(t) };
@@ -73,5 +75,5 @@ export function describeFields(schema: z.ZodTypeAny): FieldInfo[] {
   const obj = unwrap(schema);
   if (!(obj instanceof z.ZodObject)) return [];
   const defaults = obj.parse({});
-  return Object.entries(obj.shape as Record<string, z.ZodTypeAny>).map(([key, raw]) => withDesc(describeOne(key, unwrap(raw), (defaults as any)[key]), raw));
+  return Object.entries(obj.shape as Record<string, z.ZodTypeAny>).map(([key, raw]) => withDesc(describeOne(key, unwrap(raw), (defaults as any)[key]), raw)).filter((f) => f.description !== UNUSED);
 }

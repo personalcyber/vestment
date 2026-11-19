@@ -12,7 +12,7 @@ describe("batch four sections", () => {
     const n = out("hero-proof", { rating: 0, avatars: [], proofText: "" }).html; expect(n).not.toContain("gb-hpr-proof");
   });
   it("hero with a form uses Ghost's own members form, with a picture only in the split layout", () => {
-    const c = out("hero-form", {}).html; expect(c).toContain("data-members-form"); expect(c).not.toContain("gb-hf-img");
+    const c = out("hero-form", {}).html; expect(c).toContain('data-portal="signup"'); expect(c).not.toContain("data-members-form"); expect(c).not.toContain("gb-hf-img");
     const sp = out("hero-form", { layout: "split", note: "" }).html; expect(sp).toContain("gb-hf-img"); expect(sp).not.toContain("gb-hf-note");
   });
   it("promo code copies the code; leaderboard ranks by score with medals", () => {

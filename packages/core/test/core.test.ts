@@ -266,7 +266,7 @@ describe("post sidebar", () => {
     const post = buildTheme(t).files.get("post.hbs") as string;
     expect(post).toContain("{{#post}}"); expect(post).toMatch(/<aside class="gb-sidebar" aria-label="Sidebar">/); expect(post).toContain("{{content}}");
     for (const w of ["about", "recent", "tags", "subscribe", "share", "toc", "note", "button"]) expect(post, w).toContain(`gb-widget-${w}`);
-    expect(post).toContain('{{#get "posts" limit="5" filter="id:-{{id}}"}}'); expect(post).toContain('{{#get "tags" limit="all" include="count.posts" order="count.posts desc"}}'); expect(post).toContain("data-members-form"); expect(post).toContain("{{@site.title}}");
+    expect(post).toContain('{{#get "posts" limit="5" filter="id:-{{id}}"}}'); expect(post).toContain('{{#get "tags" limit="all" include="count.posts" order="count.posts desc"}}'); expect(post).toContain('data-portal="signup"'); expect(post).not.toContain("data-members-form"); expect(post).toContain("{{@site.title}}");
     for (const n of ["X", "LinkedIn", "Facebook", "Threads", "Bluesky", "Reddit"]) expect(post, n).toContain(`>${n}</a>`);
     expect(post).toContain("A &lt;b&gt;note&lt;/b&gt;"); expect(post).not.toContain("<b>note</b>"); expect(post).toContain('href="#"'); expect(post).not.toContain("javascript:"); // hostile text/URLs neutralised
     expect(post.match(/<h2 class="gb-w-title">/g)!.length).toBe(4); // only widgets given a title get a heading; the TOC uses its own summary
@@ -354,7 +354,7 @@ describe("per-button icons", () => {
     expect(page("pricing", { plans: [{ name: "P", price: "$1", period: "", features: [], buttonLabel: "Buy", buttonIcon: "shopping-cart", tierSlug: "pro", url: "", badge: "" }] })).toMatch(/<a class="gb-btn gb-has-ico" href="#\/portal\/signup\/pro" data-portal="signup\/pro"><svg[^>]*>.*<\/svg>Buy<\/a>/);
     expect(page("ticket-tiers", { items: [{ name: "G", price: "$5", buttonLabel: "Get", buttonIcon: "ticket", url: "/x/" }] })).toMatch(/gb-has-ico[^>]*><svg[^>]*>.*<\/svg>Get/);
     expect(page("donation", { amounts: [{ label: "$5", url: "/d/", icon: "heart" }] })).toMatch(/gb-has-ico[^>]*><svg[^>]*>.*<\/svg>\$5/);
-    expect(page("newsletter", { buttonIcon: "mail" })).toMatch(/<span class="gb-idle"><svg/);
+    expect(page("newsletter", { buttonIcon: "mail" })).toMatch(/data-portal="signup"><svg/);
     const t = createTheme("I", "i"); const t2 = applyCommand(t, { op: "updateSection", id: t.header.id, settings: { subscribeIcon: "star", subscribeIconPos: "after" } });
     expect(buildTheme(t2).files.get("default.hbs") as string).toMatch(/data-portal="signup"[^>]*>Subscribe<svg class="gb-ico"/);
   });
@@ -543,7 +543,7 @@ describe("header and footer layouts (M5)", () => {
   });
   it("the newsletter footer uses Ghost's own members form (no editor needed) with a labelled input, and escapes its text", () => {
     const html = home({}, { layout: "newsletter", newsletterTitle: "<b>Join</b>", newsletterText: "{{x}}" }).get("default.hbs") as string;
-    expect(html).toContain('data-members-form="subscribe"'); expect(html).toMatch(/<label class="gb-sr" for="gb-fe-[^"]+">Email<\/label>/); expect(html).not.toContain("<b>Join</b>"); expect(html).not.toContain("{{x}}");
+    expect(html).toContain('data-portal="signup"'); expect(html).not.toContain("data-members-form"); expect(html).not.toContain("<b>Join</b>"); expect(html).not.toContain("{{x}}");
   });
 });
 

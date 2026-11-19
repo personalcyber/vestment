@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F, button, iconSvg, IconField, IconPosField } from "./helpers.ts";
+import { wrap, F, button, iconSvg, IconField, IconPosField, portalSignup } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, SecHead, DateStr, tile, TILE_CSS, validDate, faqLd, alignOf, HeadAlign } from "./kit.ts";
 import { STRIP_BTN_CSS } from "./blogextras.ts";
@@ -32,15 +32,15 @@ export const heroProof: SectionDef<typeof HeroProofSchema> = {
 // ---- Hero with a sign-up form ----
 const HeroFormSchema = Common.extend({
   eyebrow: z.string().max(60).default(""), title: z.string().default("Get the next post first"), titleLevel: lvl.default(1), subtitle: z.string().default("Subscribe and every new post lands in your inbox."),
-  placeholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, note: z.string().max(160).default("Free. Unsubscribe any time."),
+  placeholder: z.string().default("you@example.com").describe("@unused"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, note: z.string().max(160).default("Free. Unsubscribe any time."),
   image: z.string().default(""), imageAlt: z.string().default(""), layout: z.enum(["center", "split"]).default("center").describe("center: everything centred. split: words and form on the left, a picture on the right."),
-  label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("hero-form"),
+  label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("hero-form").describe("@unused"),
 });
 export const heroForm: SectionDef<typeof HeroFormSchema> = {
   type: "hero-form", label: "Hero · with sign-up form", category: "Hero", pages: ["home", "posts", "page"], schema: HeroFormSchema,
   render(s, ctx, id) {
     const k = esc(id ?? "x");
-    const form = `<form class="gb-form gb-hf-form" data-members-form="subscribe"${s.label ? ` data-members-label="${esc(s.label)}"` : ""}><label class="gb-sr" for="gb-hf-${k}">Email</label><input id="gb-hf-${k}" data-members-email type="email" required placeholder="${esc(s.placeholder)}" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(s.buttonLabel)}</span><span class="gb-busy">…</span></button><p class="gb-ok">${esc(ctx.t("Thanks"))}</p><p class="gb-err" data-members-error></p></form>`;
+    const form = portalSignup("gb-hf-form", s.buttonLabel, s.buttonIcon, s.buttonIconPos);
     const dm = ctx.dims(s.image); const img = s.layout === "split" ? (s.image ? `<img class="gb-hf-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}" width="${dm?.w ?? 1000}" height="${dm?.h ?? 800}" fetchpriority="high" decoding="async">` : `<div class="gb-hf-img gb-hf-ph" aria-hidden="true"></div>`) : "";
     return wrap("hero-form", s, ctx, `<div class="gb-hf gb-hfl-${s.layout}"><div class="gb-hf-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}><p class="gb-lead"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>${form}${s.note ? `<p class="gb-hf-note gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div>${img}</div>`, id);
   },

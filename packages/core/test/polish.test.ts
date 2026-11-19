@@ -22,7 +22,7 @@ describe("the original sections, polished", () => {
     const p = out("pricing", { plans: [{ name: "X", description: "For one", price: "$1", period: "", features: ["a"], buttonLabel: "Go", badge: "Top" }] }).html; expect(p).toContain("gb-plan-hl"); expect(p).toContain("For one");
     const q = out("faq", { style: "boxed", columns: 2, openFirst: true }).html; expect(q).toContain("gb-faqs-boxed"); expect(q).toContain("gb-faqc-2"); expect(q).toMatch(/<details class="gb-faq-item" open>/); expect((q.match(/class="gb-faq-item"/g) ?? []).length + 1).toBeGreaterThanOrEqual(4);
     const c = out("cta", { layout: "split", secondaryLabel: "More", eyebrow: "E" }).html; expect(c).toContain("gb-ctl-split"); expect(c).toContain("gb-btn-ghost"); expect(c).toContain("gb-eyebrow");
-    const n = out("newsletter", { layout: "panel", note: "No spam." }).html; expect(n).toContain("gb-ctl-panel"); expect(n).toContain("No spam."); expect(n).toContain("data-members-form");
+    const n = out("newsletter", { layout: "panel", note: "No spam." }).html; expect(n).toContain("gb-ctl-panel"); expect(n).toContain("No spam."); expect(n).toContain('data-portal="signup"'); expect(n).not.toContain("data-members-form");
   });
   it("testimonials, stats, steps", () => {
     const t = out("testimonials", { quoteMark: true, showStars: true, layout: "big", items: [{ quote: "Q", name: "Ann", role: "", avatar: "", stars: 4 }] }).html; expect(t).toContain("gb-tml-big"); expect(t).toContain("gb-tm-q"); expect(t).toContain('aria-label="4 / 5"'); expect(t).toContain("gb-who-ini");
@@ -40,5 +40,39 @@ describe("the original sections, polished", () => {
     const qu = out("quote", { style: "bar", size: "large", photo: "https://x.test/p.jpg" }).html; expect(qu).toContain("gb-pqs-bar"); expect(qu).toContain("gb-pq-ph");
     expect(out("callout", { kind: "warning" }).html).toContain("<svg"); expect(out("image", {}).html).toContain("gb-fig-ph"); expect(out("image", { image: "https://x.test/a.jpg", ratio: "1:1", shadow: true }).html).toMatch(/gb-fir-1x1[^"]*gb-fig-sh|gb-fig-sh[^"]*gb-fir-1x1/);
     expect(out("divider", { style: "ornament" }).html).toContain("gb-div-ornament"); expect(out("social-links", { display: "icons" }).html).toContain('<span class="gb-sr">X</span>'); expect(out("checklist", { marker: "dot" }).html).toContain("gb-ckm-dot"); const ci = out("contact-info", {}).html; expect(ci).toContain("gb-ci-ico"); expect(ci).toMatch(/<div class="gb-ci-cell"><dt>/); // dt and dd are direct children of the cell: valid for a definition list
+  });
+});
+
+describe("email sign-up call to actions use the Ghost sign-up portal", () => {
+  // Every section that used to collect just an email now opens Portal, which asks for name and email and offers to join or subscribe.
+  it("no section emits an email-only members form; each opens the portal", () => {
+    const types = ["newsletter", "hero-form", "hero-newsletter", "lead-magnet"];
+    for (const t of types) {
+      const h = out(t, {}).html;
+      expect(h, t).toContain('data-portal="signup"'); expect(h, t).not.toContain("data-members-form"); expect(h, t).not.toContain('type="email"');
+    }
+  });
+});
+
+describe("settings that no longer do anything are not offered in the editor", () => {
+  it("the old email placeholder, success text and form label are hidden for sign-up sections", async () => {
+    const { getDef } = await import("../src/registry.ts"); const { describeFields } = await import("../src/introspect.ts");
+    for (const t of ["newsletter", "hero-form", "hero-newsletter", "lead-magnet"]) {
+      const keys = describeFields(getDef(t).schema).map((f) => f.key);
+      for (const k of ["placeholder", "success", "label"]) expect(keys, `${t}.${k}`).not.toContain(k);
+      expect(keys).toContain("buttonLabel");
+    }
+  });
+});
+
+describe("full-height heroes fill the screen below the header", () => {
+  it("the theme script publishes the header height and the heroes size themselves from it", () => {
+    let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero-image", settings: {} });
+    const f = buildTheme(t).files; const css = f.get("assets/css/screen.css") as string; const js = f.get("assets/js/main.js") as string;
+    expect(js).toContain("--gb-hh"); expect(css).toContain("--gb-fullh:calc(100svh - var(--gb-hh,68px))");
+    expect(css).toMatch(/\.gb-hi\{[^}]*min-height:max\(28rem,var\(--gb-fullh\)\)/);
+    expect(css).toContain(".gb-s-hero-image.gb-minh-full .gb-hi{");
+    let h = createTheme("T", "t"); h = applyCommand(h, { op: "addSection", page: "home", type: "hero", settings: { height: "full" } });
+    expect(buildTheme(h).files.get("assets/css/screen.css") as string).toMatch(/\.gb-ht-full\{[^}]*var\(--gb-fullh\) - \(var\(--gb-pt,1\)/);
   });
 });

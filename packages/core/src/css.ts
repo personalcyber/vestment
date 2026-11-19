@@ -86,6 +86,8 @@ ${MEMBERS_FORM_CSS}
 .gb-btn-ghost{background:transparent;color:var(--gb-link)}${btnExtra}.gb-btn-row{display:flex;flex-wrap:wrap;gap:.75rem}
 .gb-bg-brand .gb-btn,.gb-bg-gradient .gb-btn,.gb-bg-gradient-custom .gb-btn,.gb-bg-image .gb-btn,.gb-bg-video .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}
 @media(max-width:720px){.gb-hide-phone{display:none!important}}
+/* the screen below the header; heroes with a full height use it (--gb-hh is set by the theme script) */
+:root{--gb-fullh:calc(100vh - var(--gb-hh,68px));--gb-fullh:calc(100svh - var(--gb-hh,68px))}
 .gb-minh-small{min-height:240px}.gb-minh-medium{min-height:420px}.gb-minh-large{min-height:620px}.gb-minh-full{min-height:100vh;min-height:100svh}
 .gb-section[class*="gb-minh-"]{display:flex;flex-direction:column}.gb-section[class*="gb-minh-"]>.gb-inner{width:100%}.gb-va-middle{justify-content:center}.gb-va-bottom{justify-content:flex-end}
 @media(max-width:720px){.gb-pt-small{--gb-ts:.85;font-size:.92rem}.gb-pt-large{--gb-ts:1.15;font-size:1.08rem}}@media(min-width:721px){.gb-hide-desktop{display:none!important}}
