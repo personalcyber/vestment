@@ -21,6 +21,8 @@ export const head = (s: any, ctx: any, align?: string) => {
   return `<div class="gb-sh gb-align-${al}">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}${title}${s.subtitle ? `<p class="gb-sub"${F(ctx, "subtitle")}>${esc(s.subtitle)}</p>` : ""}</div>`;
 };
 /** A calendar date, "YYYY-MM-DD". */
+/** Mark a text field as holding a date or time the editor should offer a picker for (the stored value is still plain text). Apply it last, just before `.default()`. */
+export const asFormat = <T extends z.ZodTypeAny>(t: T, format: "time-text" | "date-text"): T => { (t as any)._def.gbFormat = format; return t; };
 export const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 export const validDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 /** Format a date in UTC so the build machine's time zone never shifts it. English month names (visitor-facing text is set in the Strings dialog). */
