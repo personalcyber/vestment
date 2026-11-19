@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, iconSvg, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { CardImg, ciClass, TagFilter, AuthorFilter, postFilter, responsiveSrc, head, SecHead, alignOf, HeadAlign } from "./kit.ts";
+import { CardImg, ciClass, TagFilter, AuthorFilter, postFilter, responsiveSrc, head, SecHead, alignOf, HeadAlign, tagShown } from "./kit.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
@@ -157,14 +157,14 @@ const TagsSchema = Common.extend({
 export const tags: SectionDef<typeof TagsSchema> = {
   type: "tags", label: "Tags", category: "Blog", pages: ["*"], schema: TagsSchema,
   render(s, ctx, id) {
-    const get = (inner: string) => `{{#get "tags" limit="${s.limit}" include="count.posts" order="${s.order === "name" ? "name asc" : "count.posts desc"}"}}${inner}{{/get}}`;
+    const get = (inner: string) => `{{#get "tags" limit="all" include="count.posts" order="${s.order === "name" ? "name asc" : "count.posts desc"}"}}${inner}{{/get}}`;
     if (s.layout === "pills")
-      return wrap("tags", s, ctx, `${head(s, ctx)}${get(`<ul class="gb-tp gb-tpc-${s.colorStyle}">{{#foreach tags visibility="public"}}<li><a href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.colorStyle === "dot" ? `<span class="gb-tp-dot" aria-hidden="true"></span>` : ""}${s.showIcon ? `{{#if feature_image}}<img class="gb-tp-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}${s.showCount ? `{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}` : ""}</a></li>{{/foreach}}</ul>`)}`, id);
+      return wrap("tags", s, ctx, `${head(s, ctx)}${get(`<ul class="gb-tp gb-tpc-${s.colorStyle}">{{#foreach tags visibility="public" limit="${s.limit}"}}${tagShown(`<li><a href="{{url}}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.colorStyle === "dot" ? `<span class="gb-tp-dot" aria-hidden="true"></span>` : ""}${s.showIcon ? `{{#if feature_image}}<img class="gb-tp-ico" src="{{feature_image}}" alt="" width="20" height="20" loading="lazy">{{/if}}` : ""}{{name}}${s.showCount ? `{{#if count.posts}} <span class="gb-muted">{{count.posts}}</span>{{/if}}` : ""}</a></li>`)}{{/foreach}}</ul>`)}`, id);
     // Cards and rows: the tag's picture is decorative (its name is right beside it), so it carries an empty alt.
     const img = s.showImage ? `{{#if feature_image}}<img class="gb-tg-img" src="{{img_url feature_image size="m"}}" alt="" width="600" height="338" loading="lazy">{{else}}<span class="gb-tg-img gb-tg-ph" aria-hidden="true"></span>{{/if}}` : "";
     const item = `<li class="gb-tg-item"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}><a class="gb-tg-link" href="{{url}}">${img}<span class="gb-tg-body"><b class="gb-tg-name">{{name}}</b>${s.showDescription ? `{{#if description}}<span class="gb-tg-desc">{{description}}</span>{{/if}}` : ""}${s.showCount ? `{{#if count.posts}}<span class="gb-meta">{{plural count.posts empty="No posts" singular="% post" plural="% posts"}}</span>{{/if}}` : ""}</span></a></li>`;
     const cls = s.layout === "grid" ? `gb-tg-grid gb-tgc-${s.columns}` : "gb-tg-list";
-    return wrap("tags", s, ctx, `${head(s, ctx)}${get(`<ul class="${cls}">{{#foreach tags visibility="public"}}${item}{{/foreach}}</ul>`)}`, id);
+    return wrap("tags", s, ctx, `${head(s, ctx)}${get(`<ul class="${cls}">{{#foreach tags visibility="public" limit="${s.limit}"}}${tagShown(item)}{{/foreach}}</ul>`)}`, id);
   },
   css: `.gb-tp{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}.gb-tp a{display:inline-block;padding:.35rem .9rem;border:1px solid var(--gb-line);border-radius:99px;color:var(--gb-text);text-decoration:none;background:var(--gb-surface)}.gb-tp a:hover{border-color:var(--gb-brand);color:var(--gb-link)}.gb-tp a{display:inline-flex;align-items:center;gap:.4rem}
 .gb-tpc-none a{text-decoration:none}.gb-tpc-dot .gb-tp-dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--gb-tag,var(--gb-brand));flex:none}

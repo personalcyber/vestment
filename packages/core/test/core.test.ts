@@ -266,7 +266,7 @@ describe("post sidebar", () => {
     const post = buildTheme(t).files.get("post.hbs") as string;
     expect(post).toContain("{{#post}}"); expect(post).toMatch(/<aside class="gb-sidebar" aria-label="Sidebar">/); expect(post).toContain("{{content}}");
     for (const w of ["about", "recent", "tags", "subscribe", "share", "toc", "note", "button"]) expect(post, w).toContain(`gb-widget-${w}`);
-    expect(post).toContain('{{#get "posts" limit="5" filter="id:-{{id}}"}}'); expect(post).toContain('{{#get "tags" limit="12" include="count.posts" order="count.posts desc"}}'); expect(post).toContain("data-members-form"); expect(post).toContain("{{@site.title}}");
+    expect(post).toContain('{{#get "posts" limit="5" filter="id:-{{id}}"}}'); expect(post).toContain('{{#get "tags" limit="all" include="count.posts" order="count.posts desc"}}'); expect(post).toContain("data-members-form"); expect(post).toContain("{{@site.title}}");
     for (const n of ["X", "LinkedIn", "Facebook", "Threads", "Bluesky", "Reddit"]) expect(post, n).toContain(`>${n}</a>`);
     expect(post).toContain("A &lt;b&gt;note&lt;/b&gt;"); expect(post).not.toContain("<b>note</b>"); expect(post).toContain('href="#"'); expect(post).not.toContain("javascript:"); // hostile text/URLs neutralised
     expect(post.match(/<h2 class="gb-w-title">/g)!.length).toBe(4); // only widgets given a title get a heading; the TOC uses its own summary

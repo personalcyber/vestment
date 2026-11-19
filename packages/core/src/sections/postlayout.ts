@@ -3,6 +3,7 @@ import { Common, type SectionDef } from "./types.ts";
 import { wrap, button, IconField, IconPosField } from "./helpers.ts";
 import { PROSE_CSS, articleClasses, shareLinks } from "./blog.ts";
 import { esc, url } from "../util.ts";
+import { tagShown } from "./kit.ts";
 
 const Widget = z.object({
   type: z.enum(["about", "recent", "tags", "subscribe", "share", "toc", "note", "button"]).default("note"),
@@ -28,7 +29,7 @@ export const postSidebar: SectionDef<typeof SidebarSchema> = {
       switch (w.type) {
         case "about": body = `<p class="gb-w-site"><b>{{@site.title}}</b></p><p class="gb-muted">{{@site.description}}</p>`; break;
         case "recent": body = `{{#get "posts" limit="5" filter="id:-{{id}}"}}<ul class="gb-w-list">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></li>{{/foreach}}</ul>{{/get}}`; break;
-        case "tags": body = `{{#get "tags" limit="12" include="count.posts" order="count.posts desc"}}<ul class="gb-tagcloud">{{#foreach tags visibility="public"}}<li><a href="{{url}}">{{name}}</a></li>{{/foreach}}</ul>{{/get}}`; break;
+        case "tags": body = `{{#get "tags" limit="all" include="count.posts" order="count.posts desc"}}<ul class="gb-tagcloud">{{#foreach tags visibility="public" limit="12"}}${tagShown(`<li><a href="{{url}}">{{name}}</a></li>`)}{{/foreach}}</ul>{{/get}}`; break;
         case "subscribe": body = `${w.text ? `<p class="gb-muted">${esc(w.text)}</p>` : ""}<form class="gb-form gb-form-stack" data-members-form="subscribe"><label class="gb-sr" for="gb-sb-${esc(id ?? "x")}-${i}">Email</label><input id="gb-sb-${esc(id ?? "x")}-${i}" data-members-email type="email" required placeholder="you@example.com" autocomplete="email"><button class="gb-btn" type="submit"><span class="gb-idle">${esc(w.label || ctx.t("Subscribe"))}</span><span class="gb-busy">…</span></button><p class="gb-ok">✓</p><p class="gb-err" data-members-error></p></form>`; break;
         case "share": body = shareLinks(ctx, false); break;
         case "toc": body = `<details class="gb-toc-box" open data-gb-toc-box data-phone="${s.tocPhone}"><summary>${esc(w.title || ctx.t("On this page"))}</summary><ol class="gb-toc-list" data-gb-toc-list></ol></details>`; break;

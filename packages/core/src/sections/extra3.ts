@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, HeroCommon, type SectionDef } from "./types.ts";
 import { iconSvg, wrap, F, button, btnParts, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc, alignOf, HeadAlign } from "./kit.ts";
+import { head, lvl, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc, alignOf, HeadAlign, tagShown } from "./kit.ts";
 
 const Align = z.enum(["theme", "start", "center"]).default("theme").describe("Where the text sits. theme: as set in Design → Title alignment.");
 type B = { label: string; url: string; icon?: string; pos?: string };
@@ -137,7 +137,7 @@ const LostSchema = Common.extend({ title: z.string().default("We couldn't find t
 export const lostHelp: SectionDef<typeof LostSchema> = {
   type: "error-help", label: "Page not found · help", category: "Error", pages: ["error"], schema: LostSchema,
   render(s, ctx, id) {
-    const topics = s.showTopics ? `{{#get "tags" limit="8" order="count.posts desc"}}<p class="gb-eh-h"><b>${esc(ctx.t("Posts"))}</b></p><ul class="gb-eh-tags">{{#foreach tags visibility="public"}}<li><a href="{{url}}">{{name}}</a></li>{{/foreach}}</ul>{{/get}}` : "";
+    const topics = s.showTopics ? `{{#get "tags" limit="all" include="count.posts" order="count.posts desc"}}<p class="gb-eh-h"><b>${esc(ctx.t("Posts"))}</b></p><ul class="gb-eh-tags">{{#foreach tags visibility="public" limit="8"}}${tagShown(`<li><a href="{{url}}">{{name}}</a></li>`)}{{/foreach}}</ul>{{/get}}` : "";
     const recent = s.showRecent ? `{{#get "posts" limit="4"}}<ul class="gb-eh-list">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a></li>{{/foreach}}</ul>{{/get}}` : "";
     return wrap("error-help", s, ctx, `<div class="gb-eh gb-align-${alignOf(s.headAlign, ctx)}"><p class="gb-eyebrow">{{statusCode}}</p><h${s.titleLevel} class="gb-hero-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<p><button class="gb-hs-box gb-eh-search" type="button" data-ghost-search>${iconSvg("search")} ${esc(ctx.t("Search"))}…</button></p>${topics}${recent}<p>${button({ label: s.homeLabel, url: "/", icon: s.homeIcon, pos: s.homeIconPos })}</p></div>`, id);
   },
