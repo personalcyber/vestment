@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast, type Focus } from "./App.tsx";
@@ -446,7 +447,7 @@ function ArrayEditor({ f, value, label, onCommit, siteId }: { f: FieldInfo; valu
 }
 
 function ItemField({ f, value, onChange, onBlur, onNow, onNowMany, siteId, item, hasAlt }: { f: FieldInfo; value: any; onChange: (v: unknown) => void; onBlur: () => void; onNow: (v: unknown) => void; onNowMany?: (patch: Record<string, unknown>) => void; siteId?: string | null; item?: Record<string, any>; hasAlt?: boolean }) {
-  const label = f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  const label = fieldLabel(f.key);
   if (IMAGE_KEYS.has(f.key) && f.kind === "string") return <ImageInput label={label} value={String(value ?? "")} siteId={siteId ?? null} onChange={(v, alt) => { const patch: Record<string, unknown> = { [f.key]: v }; if (alt && hasAlt && !String(item?.alt ?? "").trim()) patch.alt = alt; if (onNowMany) onNowMany(patch); else onNow(v); }} />;
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onNow(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onNow(v)} />;
@@ -489,7 +490,6 @@ const LI = {
 const T = (icon: React.ReactNode, label: string) => <>{icon}<span className="lbl">{label}</span></>;
 const CAT_ICON: Record<string, React.ReactNode> = { Media: LI.media, Features: LI.grid, Blog: LI.posts, Post: LI.post, Pricing: LI.price, Commerce: LI.price, Events: LI.event, Portfolio: LI.media };
 const PAGE_ICON: Record<string, React.ReactNode> = { home: LI.home, posts: LI.posts, post: LI.post, page: LI.page, tag: LI.tag, author: LI.author, error: LI.error };
-const LABELS: Record<string, string> = { bg: "Background", useSiteImage: "Use the publication image", valign: "Vertical align", colAlign: "Column align", minHeight: "Min height", phoneText: "Phone text size", hideOn: "Hide on" };
 const SIZE_TXT: Record<string, string> = { small: "S", normal: "M", medium: "M", large: "L", full: "F", auto: "A", xl: "XL", compact: "S", relaxed: "L", roomy: "L" };
 /** A picture for one option of a setting, where there is a common one (alignment, picture position, width…). */
 function optGlyph(key: string, opt: string | number): React.ReactNode | undefined {
@@ -556,13 +556,13 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
       {err && <p className="error">{err}</p>}
       {(() => { const have = Object.entries(groups).filter(([, f]) => f.length); const cur = have.find(([g]) => g === tab) ?? have[0]; if (!cur) return null; return <>
         {have.length > 1 && <div className="ptabs" role="tablist" aria-label="Setting groups">{have.map(([g, f]) => <button key={g} type="button" role="tab" aria-selected={g === cur[0]} className={g === cur[0] ? "on" : ""} title={`${g} (${f.length})`} onClick={() => pickTab(g)}>{TAB_ICON[g]}<span>{g}</span></button>)}</div>}
-        <div className="fgrid" role="tabpanel" aria-label={cur[0]}>{cur[1].map((f) => <div key={f.key} className={wideField(f, section.settings[f.key]) ? "full" : ""}><Field f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} /></div>)}</div></>; })()}
+        <div className="fgrid" role="tabpanel" aria-label={cur[0]}>{cur[1].map((f) => { const hint = f.kind === "json" || f.item ? undefined : fieldHint(f.key, f.description); return <div key={f.key} className={hint || wideField(f, section.settings[f.key]) ? "full" : ""}><Field f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} />{hint && <p className="fhint">{hint}</p>}</div>; })}</div></>; })()}
     </div>
   );
 }
 
 function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo; value: any; onCommit: (v: unknown) => void; onMany?: (patch: Record<string, unknown>) => void; siteId?: string | null; settings?: Record<string, any> }) {
-  const label = LABELS[f.key] ?? f.key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  const label = fieldLabel(f.key);
   const [draft, setDraft] = useState<string>(f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? ""));
   const [bad, setBad] = useState("");
   const saved = f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? "");

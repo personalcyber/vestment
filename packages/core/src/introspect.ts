@@ -2,10 +2,17 @@ import { z } from "zod";
 
 export interface FieldInfo {
   key: string; kind: "string" | "number" | "boolean" | "enum" | "lines" | "json"; options?: (string | number)[]; min?: number; max?: number; value: unknown;
+  /** The plain-language explanation written with `.describe()` in the section's schema; shown under the control. */
+  description?: string;
   /** For arrays of simple objects (cards, plans, questions…): the item fields and a blank template. */
   item?: { fields: FieldInfo[]; blank: Record<string, unknown>; max?: number; min?: number };
 }
 
+/** `.describe()` can sit on any wrapper (`.default(x).describe()` is on the default), so look through them all. */
+function describedBy(t: z.ZodTypeAny): string | undefined {
+  while (t) { if (t.description) return t.description; const inner = (t as any)._def?.innerType; if (!inner) return undefined; t = inner; }
+  return undefined;
+}
 function unwrap(t: z.ZodTypeAny): z.ZodTypeAny {
   while (t instanceof z.ZodDefault || t instanceof z.ZodOptional) t = (t as any)._def.innerType;
   return t;
@@ -16,9 +23,10 @@ const blankOf = (f: FieldInfo): unknown => (f.kind === "string" ? "" : f.kind ==
 function itemFields(obj: z.ZodObject<any>): FieldInfo[] {
   return Object.entries(obj.shape as Record<string, z.ZodTypeAny>).map(([key, raw]) => {
     const t = unwrap(raw); const hasDef = raw instanceof z.ZodDefault; const value = hasDef ? (raw as any)._def.defaultValue() : undefined;
-    return describeOne(key, t, value);
+    return withDesc(describeOne(key, t, value), raw);
   });
 }
+function withDesc(f: FieldInfo, raw: z.ZodTypeAny): FieldInfo { const d = describedBy(raw); return d ? { ...f, description: d } : f; }
 function describeOne(key: string, t: z.ZodTypeAny, value: unknown): FieldInfo {
   if (t instanceof z.ZodString) return { key, kind: "string", value };
   if (t instanceof z.ZodBoolean) return { key, kind: "boolean", value };
@@ -49,5 +57,5 @@ export function describeFields(schema: z.ZodTypeAny): FieldInfo[] {
   const obj = unwrap(schema);
   if (!(obj instanceof z.ZodObject)) return [];
   const defaults = obj.parse({});
-  return Object.entries(obj.shape as Record<string, z.ZodTypeAny>).map(([key, raw]) => describeOne(key, unwrap(raw), (defaults as any)[key]));
+  return Object.entries(obj.shape as Record<string, z.ZodTypeAny>).map(([key, raw]) => withDesc(describeOne(key, unwrap(raw), (defaults as any)[key]), raw));
 }
