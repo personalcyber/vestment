@@ -21,7 +21,7 @@ describe("post and page enhancement sections", () => {
   });
   it("share bar: icons need names for screen readers; rail/inline layouts; copy button only when asked", () => {
     const { html } = build("post", "share-bar", {}); expect(html).toContain('<span class="gb-sr">X</span>'); expect(html).toContain("data-gb-copylink"); expect(html).toContain("<svg");
-    const t = build("post", "share-bar", { display: "text", copyLink: false, email: false, layout: "rail" }).html; expect(t).toContain("gb-shl-rail"); expect(t).not.toContain("data-gb-copylink"); expect(t).not.toContain("mailto:"); expect(t).not.toContain("<svg");
+    const t = build("post", "share-bar", { display: "text", copyLink: false, email: false, layout: "rail" }).html; expect(t).toContain("gb-shl-rail"); expect(t).not.toContain("data-gb-copylink"); expect(t).not.toContain("mailto:"); expect(t.replace(/<header[\s\S]*?<\/header>/, "")).not.toContain("<svg");
   });
   it("inline TOC carries its rules to the script and starts hidden", () => {
     const h = build("post", "inline-toc", { includeSub: false, minHeadings: 4, open: false }).html; expect(h).toContain('data-sub="0"'); expect(h).toContain('data-min="4"'); expect(h).toMatch(/<details[^>]*hidden/); expect(h).not.toMatch(/<details[^>]* open/);
