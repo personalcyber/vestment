@@ -18,6 +18,8 @@ const FeedSchema = Common.extend({
   showTag: z.boolean().default(false), tagIcon: z.boolean().default(false),
   pagination: z.enum(["pages", "loadmore", "infinite", "none"]).default("pages").describe("pages: Newer / Older buttons with the page number. loadmore: a Load more button. infinite: loads more as you scroll. Paging works on the Blog, tag and author pages; the home page shows the latest posts only."),
 });
+/** The Newer / Older pager, written into the template from Ghost's `pagination` object. (Ghost's own {{pagination}} helper ignores a theme's partials/pagination.hbs on current versions and prints its plain default, so the theme never relies on it.) */
+export const pagerHtml = (ctx: { t: (s: string) => string }): string => `<div class="gb-pager">{{#if pagination.prev}}<a class="gb-pg gb-pg-prev" href="{{page_url pagination.prev}}" rel="prev"><span aria-hidden="true">←</span> ${esc(ctx.t("Newer posts"))}</a>{{else}}<span class="gb-pg gb-pg-prev gb-pg-off" aria-hidden="true">←</span>{{/if}}<span class="gb-pg-info">${esc(ctx.t("Page"))} {{pagination.page}} ${esc(ctx.t("of"))} {{pagination.pages}}</span>{{#if pagination.next}}<a class="gb-pg gb-pg-next" href="{{page_url pagination.next}}" rel="next">${esc(ctx.t("Older posts"))} <span aria-hidden="true">→</span></a>{{else}}<span class="gb-pg gb-pg-next gb-pg-off" aria-hidden="true">→</span>{{/if}}</div>`;
 export const postFeed: SectionDef<typeof FeedSchema> = {
   type: "post-feed", label: "Post feed", category: "Blog", pages: ["home", "posts", "tag", "author"], schema: FeedSchema,
   render(s, ctx, id) {
@@ -28,7 +30,7 @@ ${s.showTag ? `<p class="gb-post-tag">${tagPill(s.tagIcon || false)}</p>` : ""}<
 ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
 <p class="gb-meta">${s.showAuthor ? `{{#primary_author}}${esc(ctx.t("By"))} {{name}}{{/primary_author}} ` : ""}${s.showDate ? `<time datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time>` : ""} · {{reading_time}}</p></li>`;
     // "Load more" / infinite scroll are enhancements: without JavaScript the plain page links inside <noscript> still work.
-    const pag = s.pagination === "pages" ? `<nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav>`
+    const pag = s.pagination === "pages" ? `{{#match pagination.pages ">" 1}}<nav class="gb-pagination" aria-label="Pagination">${pagerHtml(ctx)}</nav>{{/match}}`
       : s.pagination === "none" ? ""
       : `{{#if pagination.next}}<div class="gb-more-wrap"><button type="button" class="gb-btn gb-loadmore" data-gb-more data-next="{{page_url pagination.next}}"${s.pagination === "infinite" ? " data-infinite" : ""}${ctx.preview ? " data-gb-demo" : ""} hidden>${esc(ctx.t("Load more"))}</button><noscript><nav class="gb-pagination" aria-label="Pagination">{{pagination}}</nav></noscript></div>{{/if}}`;
     // On the home page Ghost's static "/" route gives the template no `posts` (only the /blog/ collection and tag/author pages have them), so fetch the latest posts directly.

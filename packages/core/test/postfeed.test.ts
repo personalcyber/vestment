@@ -15,6 +15,6 @@ describe("post feed and Ghost's routes", () => {
   });
   it("on the blog and tag pages it uses the page's own posts and page links", () => {
     for (const page of ["posts", "tag"] as const) { const html = feed(page); expect(html, page).not.toContain("{{#get"); expect(html, page).toContain("{{#foreach posts}}"); }
-    expect(feed("posts")).toContain("{{pagination}}");
+    expect(feed("posts")).toContain("gb-pager");
   });
 });
