@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { DateStr, fmt, head, initials, lvl, tile, TILE_CSS, validDate, HeadAlign } from "./kit.ts";
+import { DateStr, asFormat, fmt, head, initials, lvl, tile, TILE_CSS, validDate, HeadAlign } from "./kit.ts";
 import { formMarkup, FormFields } from "./forms.ts";
 
 // ---- Event list ----
@@ -11,7 +11,7 @@ const EventListSchema = Common.extend({
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one). A calendar entered in the box below is used instead."),
   googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
   googleLimit: z.number().int().min(1).max(100).default(10).describe("The most events to take from the Google Calendar (the soonest first). Events you list yourself are not counted."),
-  items: z.array(z.object({ date: DateStr, time: z.string().max(40).default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), tag: z.string().max(30).default("") })).max(400)
+  items: z.array(z.object({ date: DateStr, time: asFormat(z.string().max(40), "time-text").default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), tag: z.string().max(30).default("") })).max(400)
     .default([{ date: "2027-03-12", time: "7:00 pm", title: "Community meetup", place: "Town Hall", url: "", tag: "Meetup" }, { date: "2027-04-02", time: "10:00 am", title: "Spring workshop", place: "Online", url: "", tag: "Workshop" }, { date: "2027-05-21", time: "6:30 pm", title: "Annual gathering", place: "The Old Mill", url: "", tag: "" }]),
 });
 export const eventList: SectionDef<typeof EventListSchema> = {
@@ -29,7 +29,7 @@ export const eventList: SectionDef<typeof EventListSchema> = {
 
 // ---- Event spotlight ----
 const SpotSchema = Common.extend({
-  eyebrow: z.string().default("Next event"), title: z.string().default("Annual community gathering"), titleLevel: lvl.default(2), date: DateStr.default("2027-05-21"), endDate: z.union([DateStr, z.literal("")]).default(""), time: z.string().default("6:30 pm"),
+  eyebrow: z.string().default("Next event"), title: z.string().default("Annual community gathering"), titleLevel: lvl.default(2), date: DateStr.default("2027-05-21"), endDate: z.union([DateStr, z.literal("")]).default(""), time: asFormat(z.string(), "time-text").default("6:30 pm"),
   place: z.string().default("The Old Mill, Main Street"), text: z.string().default("An evening of talks, food and conversation. Everyone is welcome."), buttonLabel: z.string().default("Reserve a seat"), buttonUrl: z.string().default(""), buttonIcon: IconField, buttonIconPos: IconPosField, image: z.string().default(""),
 });
 export const eventSpotlight: SectionDef<typeof SpotSchema> = {
@@ -91,7 +91,7 @@ export const calendarMonth: SectionDef<typeof CalSchema> = {
 // ---- Schedule / programme ----
 const ScheduleSchema = Common.extend({
   title: z.string().default("Programme"), titleLevel: lvl.default(2), headAlign: HeadAlign,
-  items: z.array(z.object({ day: z.string().max(60).default(""), time: z.string().max(30), title: z.string(), speaker: z.string().max(80).default(""), room: z.string().max(60).default("") })).max(60)
+  items: z.array(z.object({ day: z.string().max(60).default(""), time: asFormat(z.string().max(30), "time-text"), title: z.string(), speaker: z.string().max(80).default(""), room: z.string().max(60).default("") })).max(60)
     .default([{ day: "Saturday", time: "9:00", title: "Doors open", speaker: "", room: "" }, { day: "Saturday", time: "10:00", title: "Opening talk", speaker: "Alex Rivera", room: "Main hall" }, { day: "Sunday", time: "11:00", title: "Workshops", speaker: "", room: "Rooms 1–3" }]),
 });
 export const schedule: SectionDef<typeof ScheduleSchema> = {

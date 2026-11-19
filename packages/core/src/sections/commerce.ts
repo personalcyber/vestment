@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField, iconSvg, embedFrame } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, CardImg, ciClass, HeadAlign, alignOf } from "./kit.ts";
+import { head, lvl, CardImg, ciClass, HeadAlign, alignOf, asFormat, fmt, validDate } from "./kit.ts";
 import { ICONS } from "../icons.ts";
 
 const stars = (n: number) => `<span class="gb-rstars" role="img" aria-label="${n.toFixed(1)} / 5" style="--gb-fill:${Math.round((Math.max(0, Math.min(5, n)) / 5) * 100)}%">★★★★★</span>`;
@@ -54,14 +54,14 @@ export const trustBadges: SectionDef<typeof TrustSchema> = {
 // ---- Reviews ----
 const ReviewsSchema = Common.extend({
   title: z.string().default("Customer reviews"), titleLevel: lvl.default(2), headAlign: HeadAlign,
-  items: z.array(z.object({ rating: z.number().min(1).max(5).default(5), title: z.string().max(100).default(""), text: z.string().max(500), name: z.string().max(60), date: z.string().max(30).default("") })).min(1).max(12)
+  items: z.array(z.object({ rating: z.number().min(1).max(5).default(5), title: z.string().max(100).default(""), text: z.string().max(500), name: z.string().max(60), date: asFormat(z.string().max(30), "date-text").default("") })).min(1).max(12)
     .default([{ rating: 5, title: "Perfect", text: "Exactly what I was looking for.", name: "Sam L.", date: "March 2026" }, { rating: 4, title: "Great value", text: "Good quality for the price.", name: "Priya N.", date: "February 2026" }]),
 });
 export const reviews: SectionDef<typeof ReviewsSchema> = {
   type: "reviews", label: "Reviews", category: "Commerce", pages: ["*"], schema: ReviewsSchema,
   render(s, ctx, id) {
     const avg = s.items.reduce((a, r) => a + r.rating, 0) / s.items.length;
-    return wrap("reviews", s, ctx, `${head(s, ctx)}<p class="gb-rv-avg gb-align-${alignOf(s.headAlign, ctx)}">${stars(avg)} <b>${avg.toFixed(1)}</b> <span class="gb-muted">· ${s.items.length}</span></p><ul class="gb-rvs">${s.items.map((r) => `<li class="gb-card gb-rv"><p class="gb-rv-top">${stars(r.rating)}${r.date ? ` <span class="gb-meta">${esc(r.date)}</span>` : ""}</p>${r.title ? `<h3 class="gb-rv-title">${esc(r.title)}</h3>` : ""}<p>${esc(r.text)}</p><p class="gb-muted gb-rv-name">${esc(r.name)}</p></li>`).join("")}</ul>`, id);
+    return wrap("reviews", s, ctx, `${head(s, ctx)}<p class="gb-rv-avg gb-align-${alignOf(s.headAlign, ctx)}">${stars(avg)} <b>${avg.toFixed(1)}</b> <span class="gb-muted">· ${s.items.length}</span></p><ul class="gb-rvs">${s.items.map((r) => `<li class="gb-card gb-rv"><p class="gb-rv-top">${stars(r.rating)}${r.date ? ` <span class="gb-meta">${esc(validDate(r.date) ? fmt(r.date, { year: "numeric", month: "long", day: "numeric" }) : r.date)}</span>` : ""}</p>${r.title ? `<h3 class="gb-rv-title">${esc(r.title)}</h3>` : ""}<p>${esc(r.text)}</p><p class="gb-muted gb-rv-name">${esc(r.name)}</p></li>`).join("")}</ul>`, id);
   },
   css: `${STARS_CSS}.gb-rv-avg{margin:0 0 1.5rem}.gb-rvs{list-style:none;margin:0;padding:0;display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.gb-rv p{margin:.4rem 0}.gb-rv-title{margin:.4rem 0;font-size:1.05rem}.gb-rv-top{display:flex;justify-content:space-between;align-items:center}.gb-rv-name{font-size:.9rem}`,
 };

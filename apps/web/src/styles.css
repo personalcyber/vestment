@@ -160,3 +160,4 @@ details.connect{border-top:1px solid var(--line);padding-top:.7rem}details.conne
 .gb-logo{display:inline-block;vertical-align:-.45em;margin-inline-end:.5rem;flex:none}
 
 .fhint{margin:-.3rem 0 .5rem;font-size:.75rem;line-height:1.35;color:var(--muted,#6b7280)}label.check+.fhint{margin-top:-.35rem;padding-inline-start:1.5rem}
+.pick{display:flex;gap:.5rem;align-items:center}.pick input{flex:1;min-width:0}

@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
+import { MonthPicker, PickerInput } from "./Pickers.tsx";
 import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast, type Focus } from "./App.tsx";
@@ -449,6 +450,7 @@ function ArrayEditor({ f, value, label, onCommit, siteId }: { f: FieldInfo; valu
 function ItemField({ f, value, onChange, onBlur, onNow, onNowMany, siteId, item, hasAlt }: { f: FieldInfo; value: any; onChange: (v: unknown) => void; onBlur: () => void; onNow: (v: unknown) => void; onNowMany?: (patch: Record<string, unknown>) => void; siteId?: string | null; item?: Record<string, any>; hasAlt?: boolean }) {
   const label = fieldLabel(f.key);
   if (IMAGE_KEYS.has(f.key) && f.kind === "string") return <ImageInput label={label} value={String(value ?? "")} siteId={siteId ?? null} onChange={(v, alt) => { const patch: Record<string, unknown> = { [f.key]: v }; if (alt && hasAlt && !String(item?.alt ?? "").trim()) patch.alt = alt; if (onNowMany) onNowMany(patch); else onNow(v); }} />;
+  if (f.format) return <PickerInput label={label} format={f.format} value={String(value ?? "")} allowEmpty={f.allowEmpty} onCommit={(v) => onNow(v)} />;
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onNow(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onNow(v)} />;
   if (f.kind === "enum" && segmented(f)) return <Seg label={label} value={value} f={f} onPick={(v) => onNow(v)} />;
@@ -567,6 +569,9 @@ function Field({ f, value, onCommit, onMany, siteId, settings }: { f: FieldInfo;
   const [bad, setBad] = useState("");
   const saved = f.kind === "json" ? JSON.stringify(value ?? f.value, null, 1) : f.kind === "lines" ? (value ?? []).join("\n") : String(value ?? "");
   useEffect(() => { setDraft(saved); }, [saved]); // an outside change (undo, paste style) shows up; typing is not saved until blur, so it is never overwritten mid-edit
+  if (f.format) return <PickerInput label={label} format={f.format} value={String(value ?? "")} allowEmpty={f.allowEmpty} onCommit={(v) => onCommit(v)} />;
+  if (f.kind === "number" && f.key === "month" && settings && typeof settings.year === "number") return null; // shown together with the year as one month picker
+  if (f.kind === "number" && f.key === "year" && settings && typeof settings.month === "number" && onMany) return <MonthPicker label="Start month" year={Number(value)} month={settings.month} onChange={(p) => onMany(p)} />;
   if (f.kind === "boolean") return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onCommit(e.target.checked)} /> {label}</label>;
   if (f.kind === "enum" && f.key.endsWith("Icon")) return <IconPicker label={label} value={String(value ?? "")} onPick={(v) => onCommit(v)} />;
   if (f.kind === "enum" && segmented(f)) return <Seg label={label} value={value} f={f} onPick={(v) => onCommit(v)} />;
