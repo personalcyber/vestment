@@ -23,6 +23,7 @@ const HeroSchema = HeroCommon.extend({
   layout: z.enum(["stacked", "background", "image-left", "image-right"]).default("stacked")
     .describe("stacked: image under the text. background: image fills the hero behind the text. image-left / image-right: image beside the text (stacks on phones)."),
   overlay: z.enum(["light", "medium", "strong"]).default("medium").describe("Darkening over a background image so the text stays readable."),
+  visual: z.enum(["none", "orbs", "window"]).default("none").describe("A drawn decoration that needs no picture. orbs: soft blurred blobs of your brand colour behind the text. window: an app-window illustration beside the text (when the hero has no picture), for product and software sites."),
 });
 export const hero: SectionDef<typeof HeroSchema> = {
   type: "hero", label: "Hero", category: "Hero", pages: ["home", "posts", "page"], schema: HeroSchema,
@@ -41,7 +42,10 @@ export const hero: SectionDef<typeof HeroSchema> = {
     const inner = bg && (s.image || site) ? `${img}${shade}${copy}${credit}` : `${copy}${img}${credit}`;
     // No picture, nothing to put behind or beside the text; a site cover that is not set yet falls back the same way.
     const layout = !site && bg && !s.image ? "stacked" : site && s.layout !== "stacked" ? `{{#if @site.cover_image}}${s.layout}{{else}}stacked{{/if}}` : s.layout;
-    return wrap("hero", s, ctx, `<div class="gb-hero gb-hl-${layout} gb-ho-${s.overlay} gb-align-${alignOf(s.align, ctx)} gb-ht-${s.height}">${inner}</div>`, id);
+    const win = s.visual === "window" && !s.image && !site;
+    const deco = s.visual === "orbs" ? `<span class="gb-hv-orb gb-hv-o1" aria-hidden="true"></span><span class="gb-hv-orb gb-hv-o2" aria-hidden="true"></span>` : "";
+    const art = win ? `<div class="gb-hv-win" aria-hidden="true"><div class="gb-hv-bar"><i></i><i></i><i></i></div><div class="gb-hv-body"><div class="gb-hv-tiles"><b></b><b></b><b></b></div><div class="gb-hv-chart"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="gb-hv-lines"><i></i><i></i><i></i></div></div></div>` : "";
+    return wrap("hero", s, ctx, `<div class="gb-hero gb-hl-${win ? "visual" : layout}${s.visual === "orbs" ? " gb-hv-has" : ""} gb-ho-${s.overlay} gb-align-${alignOf(s.align, ctx)} gb-ht-${s.height}">${deco}${win ? `${copy}${art}` : inner}</div>`, id);
   },
   css: `.gb-hero{display:flex;flex-direction:column;gap:2rem;justify-content:center}
 .gb-ht-small{min-height:240px}.gb-ht-medium{min-height:380px}.gb-ht-large{min-height:560px}.gb-ht-full{min-height:calc(100vh - var(--gb-hh,68px) - (var(--gb-pt,1) + var(--gb-pb,1))*var(--gb-space));min-height:calc(var(--gb-fullh) - (var(--gb-pt,1) + var(--gb-pb,1))*var(--gb-space))}@media(max-width:720px){.gb-ht-full{min-height:calc(var(--gb-fullh) - (var(--gb-ppt,var(--gb-pt,1)) + var(--gb-ppb,var(--gb-pb,1)))*var(--gb-space))}}
@@ -50,6 +54,13 @@ export const hero: SectionDef<typeof HeroSchema> = {
 .gb-hl-image-left,.gb-hl-image-right{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:center}.gb-hl-image-left .gb-hero-img,.gb-hl-image-right .gb-hero-img{width:100%;height:100%;min-height:16rem;max-height:34rem;object-fit:cover}.gb-hl-image-left .gb-hero-img{order:-1}
 .gb-hl-image-left .gb-hero-copy,.gb-hl-image-right .gb-hero-copy{text-align:start}.gb-hl-image-left .gb-lead,.gb-hl-image-right .gb-lead{margin-inline:0}.gb-hl-image-left .gb-btn-row,.gb-hl-image-right .gb-btn-row{justify-content:flex-start}.gb-hl-image-left .gb-credit,.gb-hl-image-right .gb-credit{grid-column:1/-1}
 @media(max-width:720px){.gb-hl-image-left,.gb-hl-image-right{grid-template-columns:1fr;gap:1.5rem}.gb-hl-image-left .gb-hero-img{order:0}.gb-hl-background{padding:2rem 1rem}}
+.gb-hv-has{position:relative;isolation:isolate}.gb-hv-orb{position:absolute;z-index:-1;border-radius:50%;filter:blur(64px);opacity:.38;pointer-events:none}.gb-hv-o1{inline-size:20rem;block-size:20rem;inset-block-start:-4rem;inset-inline-start:-2rem;background:var(--gb-brand)}.gb-hv-o2{inline-size:18rem;block-size:18rem;inset-block-end:-3rem;inset-inline-end:0;background:color-mix(in srgb,var(--gb-brand) 55%,#ec4899)}
+.gb-hl-visual{display:grid;grid-template-columns:1.05fr 1fr;gap:3rem;align-items:center}.gb-hl-visual .gb-hero-copy{text-align:start}.gb-hl-visual .gb-lead{margin-inline:0}.gb-hl-visual .gb-btn-row{justify-content:flex-start}
+.gb-hv-win{background:var(--gb-pg-bg);color:var(--gb-pg-text);border:1px solid var(--gb-pg-line);border-radius:calc(var(--gb-radius)*1.4);box-shadow:0 2rem 4rem rgba(0,0,0,.28);overflow:hidden;transform:perspective(1400px) rotateY(-6deg) rotateX(2deg);transform-origin:left center}.gb-hv-bar{display:flex;gap:.4rem;padding:.7rem .9rem;background:var(--gb-pg-surface);border-block-end:1px solid var(--gb-pg-line)}.gb-hv-bar i{inline-size:.65rem;block-size:.65rem;border-radius:50%;background:var(--gb-pg-line)}.gb-hv-bar i:first-child{background:#f87171}.gb-hv-bar i:nth-child(2){background:#fbbf24}.gb-hv-bar i:nth-child(3){background:#4ade80}
+.gb-hv-body{display:grid;gap:1rem;padding:1.1rem}.gb-hv-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}.gb-hv-tiles b{block-size:3.4rem;border-radius:calc(var(--gb-radius)*.6);background:var(--gb-pg-surface);border:1px solid var(--gb-pg-line)}.gb-hv-tiles b:first-child{background:color-mix(in srgb,var(--gb-brand) 16%,var(--gb-pg-bg));border-color:color-mix(in srgb,var(--gb-brand) 40%,transparent)}
+.gb-hv-chart{display:flex;align-items:flex-end;gap:.5rem;block-size:8rem;padding:.8rem;border-radius:calc(var(--gb-radius)*.6);background:var(--gb-pg-surface)}.gb-hv-chart i{flex:1;border-radius:.25rem .25rem 0 0;background:color-mix(in srgb,var(--gb-brand) 35%,var(--gb-pg-bg))}.gb-hv-chart i:nth-child(1){block-size:35%}.gb-hv-chart i:nth-child(2){block-size:50%}.gb-hv-chart i:nth-child(3){block-size:42%}.gb-hv-chart i:nth-child(4){block-size:68%}.gb-hv-chart i:nth-child(5){block-size:58%}.gb-hv-chart i:nth-child(6){block-size:80%}.gb-hv-chart i:nth-child(7){block-size:72%}.gb-hv-chart i:nth-child(8){block-size:96%;background:var(--gb-brand)}
+.gb-hv-lines{display:grid;gap:.5rem}.gb-hv-lines i{block-size:.6rem;border-radius:99px;background:var(--gb-pg-line)}.gb-hv-lines i:nth-child(2){inline-size:78%}.gb-hv-lines i:nth-child(3){inline-size:52%}
+@media(max-width:860px){.gb-hl-visual{grid-template-columns:1fr;gap:2rem}.gb-hv-win{transform:none}}@media(prefers-reduced-motion:reduce){.gb-hv-win{transform:none}}
 `,
 };
 
@@ -91,15 +102,16 @@ const PricingSchema = Common.extend({
 export const pricing: SectionDef<typeof PricingSchema> = {
   type: "pricing", label: "Pricing plans", category: "Pricing", pages: ["*"], schema: PricingSchema,
   render(s, ctx, id) {
+    const anyHl = s.plans.some((p) => p.badge);
     const plans = s.plans.map((p) => {
       const href = p.tierSlug ? `#/portal/signup/${esc(p.tierSlug)}` : url(p.url);
       const portal = p.tierSlug ? ` data-portal="signup/${esc(p.tierSlug)}"` : "";
-      return `<li class="gb-card gb-plan${p.badge ? " gb-plan-hl" : ""}">${p.badge ? `<span class="gb-badge">${esc(p.badge)}</span>` : ""}<h3>${esc(p.name)}</h3>${p.description ? `<p class="gb-plan-desc">${esc(p.description)}</p>` : ""}<p class="gb-price">${esc(p.price)}<small>${esc(p.period)}</small></p><ul class="gb-plan-list">${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${button({ label: p.buttonLabel, url: "", rawHref: href, icon: p.buttonIcon, pos: p.buttonIconPos, extra: portal.trim() })}</li>`;
+      return `<li class="gb-card gb-plan${p.badge ? " gb-plan-hl" : ""}">${p.badge ? `<span class="gb-badge">${esc(p.badge)}</span>` : ""}<h3>${esc(p.name)}</h3>${p.description ? `<p class="gb-plan-desc">${esc(p.description)}</p>` : ""}<p class="gb-price">${esc(p.price)}<small>${esc(p.period)}</small></p><ul class="gb-plan-list">${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${button({ label: p.buttonLabel, url: "", rawHref: href, ghost: anyHl && !p.badge, icon: p.buttonIcon, pos: p.buttonIconPos, extra: portal.trim() })}</li>`;
     }).join("");
     return wrap("pricing", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-plans" style="grid-template-columns:repeat(${Math.min(s.plans.length, 3)},1fr)">${plans}</ul>`, id);
   },
   css: `.gb-plan{position:relative;display:flex;flex-direction:column;gap:.75rem}.gb-price{font-size:2.2rem;font-weight:700;margin:0;color:var(--gb-text)!important}.gb-price small{font-size:.9rem;color:var(--gb-muted)}
-.gb-plan-desc{margin:0;color:var(--gb-muted);font-size:.95rem}.gb-plan-hl{border-color:var(--gb-brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--gb-brand) 35%,transparent)}.gb-plan-list{list-style:none;padding:0;margin:0 0 1rem;flex:1;display:grid;gap:.4rem}.gb-plan-list li{padding-inline-start:1.5rem;position:relative}.gb-plan-list li::before{content:"✓";position:absolute;inset-inline-start:0;color:var(--gb-ok);font-weight:700}.gb-plan .gb-badge{position:absolute;top:-.7rem;inset-inline-end:1rem}`,
+.gb-plan-desc{margin:0;color:var(--gb-muted);font-size:.95rem}.gb-plan-hl{border-color:var(--gb-brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--gb-brand) 35%,transparent)}@media(min-width:900px){.gb-plan-hl{transform:translateY(-.6rem);box-shadow:0 0 0 2px color-mix(in srgb,var(--gb-brand) 40%,transparent),0 1.2rem 2.4rem rgba(0,0,0,.14)}}@media(prefers-reduced-motion:reduce){.gb-plan-hl{transform:none}}.gb-plan-list{list-style:none;padding:0;margin:0 0 1rem;flex:1;display:grid;gap:.4rem}.gb-plan-list li{padding-inline-start:1.5rem;position:relative}.gb-plan-list li::before{content:"✓";position:absolute;inset-inline-start:0;color:var(--gb-ok);font-weight:700}.gb-plan .gb-badge{position:absolute;top:-.7rem;inset-inline-end:1rem}`,
 };
 
 const FaqSchema = Common.extend({

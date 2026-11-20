@@ -74,3 +74,30 @@ describe("Literary starter", () => {
     expect(home).toContain("gb-zz"); expect(home).toContain("gb-hov");
   });
 });
+
+describe("hero visual decorations", () => {
+  it("draws the app window beside the text when the hero has no picture", () => {
+    const t = withSection("home", "hero", { visual: "window" });
+    const html = renderPage(t, "home", { assetBase: "/a/" });
+    expect(html).toContain("gb-hl-visual"); expect(html).toContain("gb-hv-win");
+    expect(css(t)).toContain(".gb-hv-chart i:nth-child(8)");
+  });
+  it("draws the window only when there is no picture, and orbs behind any layout", () => {
+    const withImg = renderPage(withSection("home", "hero", { visual: "window", image: "https://x.test/a.png" }), "home", { assetBase: "/a/" });
+    expect(withImg).not.toContain("gb-hv-win");
+    const orbs = renderPage(withSection("home", "hero", { visual: "orbs" }), "home", { assetBase: "/a/" });
+    expect(orbs).toContain("gb-hv-orb"); expect(orbs).toContain("gb-hv-has");
+  });
+});
+
+describe("pricing hierarchy", () => {
+  const plans = [{ name: "A", price: "$0", period: "", features: ["x"], buttonLabel: "Go A", tierSlug: "", url: "", badge: "" }, { name: "B", price: "$9", period: "", features: ["x"], buttonLabel: "Go B", tierSlug: "", url: "", badge: "Popular" }];
+  it("outlines the buttons of the plans that are not highlighted", () => {
+    const html = renderPage(withSection("home", "pricing", { plans }), "home", { assetBase: "/a/" });
+    expect(html).toMatch(/gb-btn gb-btn-ghost[^>]*>Go A/); expect(html).toMatch(/class="gb-btn[^"]*"[^>]*>Go B/); expect(html).not.toMatch(/gb-btn-ghost[^>]*>Go B/);
+  });
+  it("keeps every button filled when no plan is highlighted", () => {
+    const html = renderPage(withSection("home", "pricing", { plans: plans.map((p) => ({ ...p, badge: "" })) }), "home", { assetBase: "/a/" });
+    expect(html).not.toContain("gb-btn-ghost");
+  });
+});
