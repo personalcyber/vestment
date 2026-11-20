@@ -132,3 +132,13 @@ describe("event list options", () => {
     expect(ev({ highlightNext: true })).toContain("gb-ev-hl");
   });
 });
+
+describe("tags grid columns", () => {
+  it("uses exactly the number of columns chosen (2, 3 or 4), stepping down on smaller screens", () => {
+    let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "home", type: "tags", settings: { layout: "grid", columns: 4 } } as any);
+    const css = buildTheme(t).files.get("assets/css/screen.css") as string;
+    expect(css).toContain(".gb-tgc-2{grid-template-columns:repeat(2,minmax(0,1fr))}"); expect(css).toContain(".gb-tgc-3{grid-template-columns:repeat(3,minmax(0,1fr))}"); expect(css).toContain(".gb-tgc-4{grid-template-columns:repeat(4,minmax(0,1fr))}");
+    expect(css).not.toMatch(/\.gb-tgc-[234]\{grid-template-columns:repeat\(auto-fill/);
+    expect(css).toContain("@media(max-width:960px){.gb-tgc-3,.gb-tgc-4{grid-template-columns:repeat(2,minmax(0,1fr))}}");
+  });
+});
