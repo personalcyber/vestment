@@ -1,0 +1,1 @@
+dns cloudflare {env.DNS_API_TOKEN}

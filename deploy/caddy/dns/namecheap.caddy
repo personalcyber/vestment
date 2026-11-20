@@ -1,0 +1,4 @@
+dns namecheap {
+	api_key {env.DNS_API_TOKEN}
+	user {env.NAMECHEAP_USER}
+}
