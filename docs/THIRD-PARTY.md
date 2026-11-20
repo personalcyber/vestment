@@ -11,3 +11,20 @@ The button icons in `packages/core/src/icons.ts` are a 82-icon subset of [Lucide
 > THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 The "brand" icons (GitHub, YouTube, Instagram, …) are Lucide's generic glyphs, **not** official logo artwork. Official store badges (for example Google Play or the App Store) are trademarked artwork with their own usage rules and are not included.
+
+## npm dependencies
+
+GhostBuilder is Apache-2.0. Everything it installs is permissively licensed (about 280 packages: MIT, Apache-2.0, ISC, BSD-2/3-Clause, 0BSD, BlueOak-1.0.0) apart from two items that need a notice:
+
+### libvips (LGPL-3.0-or-later), through `sharp`
+
+`sharp` (Apache-2.0), used for image resizing and checks, loads **libvips** from the npm packages `@img/sharp-libvips-*` (and, on WebAssembly builds, `@img/sharp-wasm32`), which are licensed under the GNU Lesser General Public License v3.0 or later: https://www.gnu.org/licenses/lgpl-3.0.html. It is a separate shared library loaded at run time; GhostBuilder does not modify it or link it into its own code. You can replace it with a build of your own (install a different `sharp`/`libvips` build for your platform). Source: https://github.com/libvips/libvips.
+
+### caniuse-lite (CC-BY-4.0)
+
+Browser-support data from https://github.com/browserslist/caniuse-lite, pulled in by the build tools, licensed under Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/.
+
+### Tools not shipped with the product
+
+Playwright (Apache-2.0) is used only by the optional screenshot and browser-check scripts and is not a dependency. Ghost itself (MIT) and `gscan` (MIT) are used as the validator and the deployment target; no Ghost source is included.
+
