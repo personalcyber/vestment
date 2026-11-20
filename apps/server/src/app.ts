@@ -15,7 +15,7 @@ import { imageKey, lexicalImages, parseLexical, planHeadings, setLexicalAlts } f
 import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
-import { mapLiveData } from "./livedata.ts";
+import { mapLiveData, ghostCardCss } from "./livedata.ts";
 import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
@@ -766,7 +766,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     await warmAll(doc, row_site(c.req.param("id"))); const cdoc = withCal(doc, row_site(c.req.param("id")));
     const files = buildTheme(cdoc, { assets: readAsset, preview: true }).files;
     let data; // ?data=site renders with the linked Ghost site's real posts/menu; falls back to samples on any failure
-    if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = await liveData(sid); } catch { data = undefined; } } }
+    if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = { ...(await liveData(sid)), cardCss: await ghostCardCss(conn(sid).url) }; } catch { data = undefined; } } }
     // Sample mode still wears the linked site's identity (logo, title, description) so the header previews as it will look live.
     else { const sid = row_site(c.req.param("id")); if (sid) { try { data = { site: (await liveData(sid)).site }; } catch { data = undefined; } } }
     const html = renderPage(cdoc, page, { files, assetBase: base, data });
