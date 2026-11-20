@@ -117,6 +117,11 @@ describe("form ingest", () => {
     expect((await t.post(id, GOOD, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
     const rows = t.db.prepare("SELECT ip_hash FROM submissions").all() as any[]; expect(rows.every((r) => /^[a-f0-9]{16}$/.test(r.ip_hash))).toBe(true); expect(JSON.stringify(rows)).not.toContain("1.1.1.1");
   });
+  it("behind a trusted proxy only the address the proxy appended counts, so a visitor cannot dodge the limit by adding addresses of their own", async () => {
+    const t = await boot(); const id = (await t.add("form")).settings.formId;
+    for (let i = 0; i < 5; i++) expect((await t.post(id, GOOD, { "x-forwarded-for": `9.9.9.${i}, 1.1.1.1` })).status).toBe(200);
+    expect((await t.post(id, GOOD, { "x-forwarded-for": "8.8.8.8, 1.1.1.1" })).status).toBe(429);
+  });
   it("ignores spoofed X-Forwarded-For unless the operator says a proxy is trusted", async () => {
     const u = await boot({ trustProxy: false }); const id = (await u.add("form")).settings.formId;
     for (let i = 0; i < 5; i++) expect((await u.post(id, GOOD, { "x-forwarded-for": `9.9.9.${i}` })).status).toBe(200); // pretending to be 5 visitors does not help

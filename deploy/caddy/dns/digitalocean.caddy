@@ -1,0 +1,1 @@
+dns digitalocean {env.DNS_API_TOKEN}

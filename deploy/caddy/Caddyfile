@@ -1,0 +1,11 @@
+{
+	email {$GB_ACME_EMAIL}
+}
+
+{$GB_DOMAIN} {
+	tls {
+		import /etc/caddy/dns/{$GB_DNS_PLUGIN}.caddy
+	}
+	encode zstd gzip
+	reverse_proxy ghost-editor:4747
+}

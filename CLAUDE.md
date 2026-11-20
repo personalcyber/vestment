@@ -12,10 +12,12 @@ npm run dev:server                      # tsx apps/server/src/main.ts → http:/
 npm run dev:web                         # Vite, proxies /api
 npm test                                # vitest: packages/*/test + apps/server/test (includes the gscan validator gate)
 npx vitest run apps/server/test/api.test.ts -t "public API v2"     # one file / one test
+./install.sh                            # guided server install: asks questions, writes .env, starts Docker (+ Caddy or a Cloudflare tunnel); --yes/--dry-run for scripts
 npm run typecheck                       # = npx tsc --noEmit (one root tsconfig covers core, server, web)
 node scripts/sweep.cjs [type-or-prefix…]   # ~10 min: every section × 3 widths × light/dark; exit 1 on any finding
 npx tsx scripts/missing-classes.ts      # gb- classes used in markup with no CSS rule
 npx tsx scripts/css-collisions.ts       # CSS classes defined by more than one section
+node scripts/install-screenshots.cjs    # regenerates docs/img/27-30 (runs the real install.sh in a pty with stand-in docker/git/curl)
 ```
 
 Browser scripts (`scripts/e2e-*.cjs`) need Playwright, which is **not** a repo dependency: run with `NODE_PATH=/opt/node-tools/node_modules node scripts/<name>.cjs`. Two kinds:

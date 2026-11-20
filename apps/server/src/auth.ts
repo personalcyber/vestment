@@ -23,7 +23,7 @@ export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; tru
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
 
   const reqInfo = (c: Context): ReqInfo => ({
-    ip: (trustProxy ? c.req.header("x-forwarded-for")?.split(",")[0].trim() : undefined) ?? (c.env as any)?.incoming?.socket?.remoteAddress ?? "local",
+    ip: (trustProxy ? c.req.header("x-forwarded-for")?.split(",").pop()?.trim() : undefined) ?? (c.env as any)?.incoming?.socket?.remoteAddress ?? "local",
     ua: (c.req.header("user-agent") ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200),
   });
   const ipHash = (ip: string) => sha256(deps.ipSalt() + ip).slice(0, 16);

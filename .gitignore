@@ -12,3 +12,5 @@ images-picker.png
 images-library.png
 images-results.png
 lightbox.png
+.env.*
+!.env.example

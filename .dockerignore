@@ -8,3 +8,8 @@ data
 apps/web/dist
 docs
 scripts
+
+.env
+.env.*
+!.env.example
+.superpowers

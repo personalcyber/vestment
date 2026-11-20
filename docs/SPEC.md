@@ -190,6 +190,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 - **FR-DP-03 Deploy robustness.** Skip the redirects step (no "redirects file" warning) when the theme has no redirects of its own; large themes deploy without hitting a size limit; if the editor is open in an old tab, a deploy asks to reload it; clearer messages when the site host refuses a theme upload.
 - **FR-DP-04 Multi-theme safety.** When more than one theme is connected to the same Ghost site, warn on connect and ask before a deploy replaces the theme that's live; the dashboard shows which theme is live and where; a deploy bar in Settings shows when changes aren't live.
 - **FR-DP-05 Download (deploy channel).** A **ZIP download** is a first-class deploy channel — the user either runs the deploy or uploads the ZIP to a Ghost site of their own.
+- **FR-DP-07 Guided install.** `./install.sh` walks an administrator through setup (HTTPS through Caddy with DNS-verified certificates for Cloudflare, Route 53, DigitalOcean or Namecheap, a Cloudflare tunnel, or neither), writes the environment file, starts the containers and checks health; it can be re-run and used for upgrades, and has a non-interactive mode.
 - **FR-DP-06 Validation.** Every theme is checked against **Ghost's theme validator** before it is handed to the user or deployed.
 
 ### 5.13 SEO & site audit
