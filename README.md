@@ -178,6 +178,10 @@ GhostBuilder has been developed and tested against **mock Ghost, model and Googl
 - Copying content between sites does not copy authors, members or comments.
 - SVG uploads are refused (they can carry script).
 
+## Licence
+
+GhostBuilder is licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). **Themes you build with it are yours:** you may use, change and distribute them under any licence you like, with no attribution to GhostBuilder required. Every dependency is under a permissive licence (MIT, Apache-2.0, ISC, BSD); the two notices that must stay with a distribution (libvips under the LGPL, and caniuse-lite data under CC-BY) are in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md). A test (`apps/server/test/licenses.test.ts`) fails if a dependency with a copyleft or unknown licence is added.
+
 ## Documentation
 
 - [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md): a guided tour with screenshots

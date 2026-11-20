@@ -50,6 +50,7 @@ Rules that bite when adding or changing sections:
 
 ## Conventions and gotchas
 
+- Licence: the product is Apache-2.0 (`LICENSE`, `NOTICE`, `"license"` in every package.json); `apps/server/test/licenses.test.ts` fails on any dependency that is not permissive (documented exceptions: libvips LGPL via sharp, caniuse-lite CC-BY, see `docs/THIRD-PARTY.md`).
 - zod is pinned to v3 everywhere (a v4 install once shadowed it); keep one copy.
 - Tests build real theme output and assert on it; browser scripts use generated fixtures (`scripts/fixtures-*.ts`) rather than mocks of the engine.
 - Env vars are listed in `docs/DEPLOY.md` (`GHOSTBUILDER_PUBLIC_URL` is required for forms/RSVP/404 reports to work on deployed themes).

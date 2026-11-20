@@ -1,0 +1,28 @@
+GhostBuilder
+Copyright 2026 GhostBuilder contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Themes you build are yours
+--------------------------
+GhostBuilder copies some of its own stylesheet and script text into every theme it
+generates (the base CSS, the section styles and the small theme script). The copyright
+holders grant you, as an additional permission, the right to use, modify, distribute
+and sublicense the themes you generate under any licence you choose, including a
+proprietary one, with no attribution required. This permission applies to the generated
+theme files only, not to GhostBuilder itself.
+
+Third-party software
+--------------------
+GhostBuilder depends on open-source packages, all under permissive licences, with
+two notices that need to travel with a distribution:
+
+ - sharp (Apache-2.0) loads libvips, which is licensed under the GNU LGPL v3 or later
+   (npm packages @img/sharp-libvips-*). libvips is a separate shared library that is
+   loaded at run time, not part of GhostBuilder's own code; you may replace it with
+   your own build.
+ - caniuse-lite (CC-BY-4.0), browser-support data used by the build tools.
+   https://github.com/browserslist/caniuse-lite
+
+The Lucide icon subset in packages/core/src/icons.ts is ISC licensed.
+Full details are in docs/THIRD-PARTY.md.
