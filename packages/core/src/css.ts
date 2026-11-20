@@ -69,7 +69,7 @@ export function baseCss(d: DesignSystem): string {
   const btnExtra = `.gb-has-ico{display:inline-flex;align-items:center;justify-content:center;gap:.5em}.gb-ico{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em}.gb-btn-only{padding-inline:.8em}[dir=rtl] .gb-ico-dir{transform:scaleX(-1)}${b.corners === "pill" ? ".gb-btn{border-radius:999px}" : b.corners === "square" ? ".gb-btn{border-radius:0}" : ""}${b.arrow ? ".gb-btn::after{content:\" →\"}[dir=rtl] .gb-btn::after{content:\" ←\"}.gb-loadmore::after,.gb-form-box .gb-btn::after,.gb-has-ico::after{content:none}" : ""}`;
   return `*,*::before,*::after{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--gb-bg);color:var(--gb-text);font-family:var(--gb-font-b);line-height:1.6}
-h1,h2,h3,h4{font-family:var(--gb-font-h);line-height:1.2}img{max-width:100%;height:auto}a{color:var(--gb-link)}
+h1,h2,h3,h4{font-family:var(--gb-font-h);line-height:1.2;text-wrap:balance}h1,.gb-hero-title,.gb-title{letter-spacing:-.015em}img{max-width:100%;height:auto}a{color:var(--gb-link)}
 .gb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.gb-muted{color:var(--gb-muted)}
 .gb-main{min-height:60vh}
 ${SHARED_CSS}

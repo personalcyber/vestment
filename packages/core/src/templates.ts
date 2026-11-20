@@ -31,30 +31,30 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "starter", name: "Simple site", description: "A friendly all-rounder: hero, features, latest posts and a sign-up call to action.", tags: ["General", "Blog"],
-    build: (n, s) => theme(n, s, {}, standardPages({ postHeader: { dek: true }, home: [
-      mk("hero", { eyebrow: "Welcome", title: "Build something people want to read", titleLevel: 1, subtitle: "A fast, beautiful publication powered by Ghost.", primaryLabel: "Get started" }),
+    build: (n, s) => theme(n, s, { spacing: "compact", brand: "#4f46e5" }, standardPages({ postHeader: { dek: true }, home: [
+      mk("hero", { eyebrow: "Welcome", title: "Build something people want to read", titleLevel: 1, subtitle: "A fast, beautiful publication powered by Ghost.", primaryLabel: "Get started", secondaryLabel: "Read the blog", secondaryUrl: "/blog/", background: "glow", visual: "orbs", height: "medium" }),
       mk("features", { eyebrow: "Why it works", title: "Everything you need", subtitle: "Start with the basics and add more as you grow." }),
       mk("post-feed", { title: "Latest posts" }),
       mk("faq-split", { title: "Questions, answered", text: "Short answers to the things people ask first.", buttonUrl: "/about/" }),
-      mk("cta"),
+      mk("cta", { background: "brand" }),
     ] })),
   },
   {
     id: "newsletter", name: "Newsletter", description: "An editorial, serif look for a weekly email publication, with past issues front and centre.", tags: ["Newsletter", "Writing"],
     build: (n, s) => theme(n, s, { brand: "#c2410c", bg: "#fffaf5", text: "#1c1917", muted: "#6b645e", surface: "#fff1e6", fontHeading: SERIF, fontBody: SERIF, radius: 4, shadow: "none", spacing: "relaxed", darkMode: "auto", button: { size: "lg", weight: 600, uppercase: false, hover: "none" } },
       standardPages({ postAlign: "center", postHeader: { layout: "magazine", dek: true, byline: "avatar", titleSize: "large" }, feed: { layout: "list", showImage: false }, home: [
-        mk("hero", { eyebrow: "A weekly letter", title: "Thoughtful reading, delivered every Sunday", subtitle: "One considered essay, a few good links, and nothing else. Free to read, easy to leave.", primaryLabel: "Subscribe free", secondaryLabel: "Read the archive", secondaryUrl: "/blog/", height: "medium", background: "surface" }),
+        mk("hero", { eyebrow: "A weekly letter", title: "Thoughtful reading, delivered every Sunday", subtitle: "One considered essay, a few good links, and nothing else. Free to read, easy to leave.", primaryLabel: "Subscribe free", secondaryLabel: "Read the archive", secondaryUrl: "/blog/", height: "small", background: "surface", visual: "orbs" }),
         mk("stats", { items: [{ value: "12,400", label: "Subscribers" }, { value: "Weekly", label: "Every Sunday" }, { value: "4 min", label: "Average read" }] }),
         mk("post-feed", { title: "Recent issues", layout: "list", showImage: false, width: "narrow" }),
         mk("testimonials", { title: "Kind words", background: "surface" }),
-        mk("newsletter", { title: "Join 12,400 readers", text: "No spam. One email a week.", width: "narrow" }),
+        mk("newsletter", { title: "Join 12,400 readers", text: "No spam. One email a week.", width: "narrow", frame: "contained", background: "gradient" }),
       ] }), { height: "slim", showSearch: false }),
   },
   {
     id: "magazine", name: "Magazine", description: "A dense, news-style front page with a bold masthead, announcement strip and story grid.", tags: ["Magazine", "News"],
     build: (n, s) => theme(n, s, { brand: "#c81e1e", bg: "#ffffff", text: "#0a0a0a", muted: "#525252", surface: "#f5f5f5", fontHeading: SANS, fontBody: SANS, radius: 0, shadow: "none", spacing: "compact", darkMode: "toggle", button: { size: "md", weight: 700, uppercase: true, hover: "none" } },
       standardPages({ postHeader: { layout: "magazine", dek: true, titleSize: "large", align: "left" }, feed: { columns: 3, showExcerpt: true }, sidebar: { side: "right", widgets: [{ type: "recent", title: "Latest stories" }, { type: "tags", title: "Tags" }, { type: "share", title: "Share this story" }, { type: "subscribe", title: "The morning briefing", text: "The five stories that matter.", label: "Subscribe" }] }, home: [
-        mk("banner", { text: "Breaking: our investigation into the city budget is live.", linkLabel: "Read now", linkUrl: "/blog/" }),
+        mk("banner", { text: "Breaking: our investigation into the city budget is live.", linkLabel: "Read now", linkUrl: "/blog/", spaceAbove: 0.25, spaceBelow: 0.25 }),
         mk("headline-ticker", { label: "Latest" }),
         mk("editorial-grid", { title: "Top stories" }),
         mk("stats", { title: "", items: [{ value: "1.2M", label: "Monthly readers" }, { value: "40+", label: "Contributors" }, { value: "Since 2014", label: "Independent" }], background: "surface" }),
@@ -67,16 +67,16 @@ export const TEMPLATES: TemplateDef[] = [
     build: (n, s) => theme(n, s, { brand: "#0f766e", bg: "#fdfdfc", text: "#1f2937", muted: "#6b7280", surface: "#f0fdfa", radius: 14, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
       standardPages({ postHeader: { layout: "split-left", dek: true, byline: "avatar" }, feed: { layout: "list" }, sidebar: { side: "right", widgets: [{ type: "about" }, { type: "toc", title: "On this page" }, { type: "recent", title: "More writing" }, { type: "subscribe", title: "Get new posts by email", text: "Occasional, never noisy.", label: "Subscribe" }] }, home: [
         mk("split", { eyebrow: "Hello", title: "I'm Alex, and I write about building things", text: "Notes on software, design and the people who make them. I publish most weeks.", buttonLabel: "Read the blog", buttonUrl: "/blog/", imageSide: "right", titleLevel: 1 }),
-        mk("post-feed", { title: "Recent writing", layout: "list", columns: 2 }),
+        mk("post-feed", { title: "Recent writing", layout: "list", cardImage: "left", limit: 4 }),
         mk("text", { title: "About", text: "I'm a designer and developer based somewhere sunny.\n\nThis site is where I think out loud. If something here helps you, say hi.", background: "surface" }),
-        mk("newsletter", { title: "Get new posts by email", text: "Occasional, never noisy." }),
+        mk("newsletter", { title: "Get new posts by email", text: "Occasional, never noisy.", frame: "contained", background: "gradient" }),
       ] })),
   },
   {
     id: "saas", name: "Product landing", description: "A marketing page for a product or service: logos, features, how it works, pricing and FAQ.", tags: ["Marketing", "Landing page"],
-    build: (n, s) => theme(n, s, { brand: "#4f46e5", bg: "#ffffff", text: "#0f172a", muted: "#566478", surface: "#f1f5f9", radius: 12, shadow: "soft", spacing: "relaxed", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
+    build: (n, s) => theme(n, s, { brand: "#4f46e5", bg: "#ffffff", text: "#0f172a", muted: "#566478", surface: "#f1f5f9", radius: 12, shadow: "soft", spacing: "compact", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
       standardPages({ postHeader: { layout: "tinted" }, home: [
-        mk("hero", { eyebrow: "New: version 2.0", title: "The faster way to run your business", titleLevel: 1, subtitle: "Everything your team needs in one place. Set up in minutes, loved for years.", primaryLabel: "Start free trial", secondaryLabel: "Book a demo", secondaryUrl: "#pricing", align: "left", height: "large", background: "gradient" }),
+        mk("hero", { eyebrow: "New: version 2.0", title: "The faster way to run your business", titleLevel: 1, subtitle: "Everything your team needs in one place. Set up in minutes, loved for years.", primaryLabel: "Start free trial", secondaryLabel: "Book a demo", secondaryUrl: "#pricing", align: "left", height: "large", background: "gradient", visual: "window" }),
         mk("logo-ticker", { title: "Trusted by teams at" }),
         mk("features", { eyebrow: "Features", title: "Built for how you work", subtitle: "Everything is included from day one.", columns: 3, items: [
           { markIcon: "zap", icon: "", title: "Lightning fast", text: "Pages load instantly, everywhere." }, { markIcon: "lock", icon: "", title: "Secure by default", text: "Your data stays yours." }, { markIcon: "trending-up", icon: "", title: "Grow with insight", text: "Know what works." },
@@ -92,9 +92,9 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "portfolio", name: "Portfolio", description: "A dark, confident showcase for a creative: big intro, selected work, numbers and an invitation to get in touch.", tags: ["Portfolio", "Creative"],
-    build: (n, s) => theme(n, s, { brand: "#f59e0b", bg: "#0b0b0f", text: "#f4f4f5", muted: "#a1a1aa", surface: "#16161d", radius: 8, shadow: "strong", spacing: "relaxed", darkMode: "off", fontHeading: '"Avenir Next", "Segoe UI", system-ui, sans-serif', fontBody: '"Avenir Next", "Segoe UI", system-ui, sans-serif', button: { size: "lg", weight: 700, uppercase: false, hover: "zoom" } },
+    build: (n, s) => theme(n, s, { brand: "#f59e0b", bg: "#0b0b0f", text: "#f4f4f5", muted: "#a1a1aa", surface: "#16161d", radius: 8, shadow: "strong", spacing: "normal", darkMode: "off", fontHeading: '"Avenir Next", "Segoe UI", system-ui, sans-serif', fontBody: '"Avenir Next", "Segoe UI", system-ui, sans-serif', button: { size: "lg", weight: 700, uppercase: false, hover: "zoom" } },
       standardPages({ postHeader: { layout: "dark", titleSize: "large" }, home: [
-        mk("hero", { title: "I design brands and digital products", titleLevel: 1, subtitle: "Independent designer. Currently booking projects for next quarter.", primaryLabel: "See my work", primaryUrl: "#work", secondaryLabel: "Get in touch", secondaryUrl: "mailto:hello@example.com", align: "left", height: "full", reveal: "up" }),
+        mk("hero", { title: "I design brands and digital products", titleLevel: 1, subtitle: "Independent designer. Currently booking projects for next quarter.", primaryLabel: "See my work", primaryUrl: "#work", secondaryLabel: "Get in touch", secondaryUrl: "mailto:hello@example.com", align: "left", height: "large", reveal: "up", visual: "orbs" }),
         mk("split", { anchor: "work", eyebrow: "Selected work", title: "Harbour Coffee", text: "A full brand identity and website for a neighbourhood roaster. Strategy, naming, packaging and a bold, warm visual language.", buttonLabel: "View the case study", buttonUrl: "/harbour-coffee/", imageSide: "left", reveal: "fade" }),
         mk("split", { eyebrow: "Selected work", title: "Northwind Health", text: "A calm, accessible product design system for a health-tech start-up, from first sketch to shipped app.", buttonLabel: "View the case study", buttonUrl: "/northwind/", imageSide: "right", reveal: "fade" }),
         mk("services-list", { title: "How I can help" }),
@@ -105,7 +105,7 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "membership", name: "Membership publication", description: "Built to grow paid subscribers: tiers linked to Ghost, a comparison table, proof and FAQs.", tags: ["Membership", "Paid"],
-    build: (n, s) => theme(n, s, { brand: "#7c3aed", bg: "#ffffff", text: "#18181b", muted: "#666670", surface: "#faf5ff", radius: 10, shadow: "soft", spacing: "normal", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
+    build: (n, s) => theme(n, s, { brand: "#7c3aed", bg: "#ffffff", text: "#18181b", muted: "#666670", surface: "#faf5ff", radius: 10, shadow: "soft", spacing: "compact", darkMode: "toggle", button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
       standardPages({ postHeader: { layout: "tinted", dek: true, byline: "avatar" }, home: [
         mk("hero-proof", { eyebrow: "Independent. Reader-funded.", title: "Journalism that works for its readers", titleLevel: 1, subtitle: "Join thousands of members who make this publication possible.", primaryLabel: "Become a member", proofText: "Join 8,900 members", rating: 5, background: "surface" }),
         mk("stats", { items: [{ value: "8,900", label: "Members" }, { value: "350+", label: "Members-only posts" }, { value: "No ads", label: "Ever" }] }),
@@ -117,7 +117,7 @@ export const TEMPLATES: TemplateDef[] = [
         mk("comparison", { background: "surface" }),
         mk("testimonials", { title: "Members say" }),
         mk("faq-split", { title: "Good questions", buttonUrl: "/about/", items: [{ q: "Can I cancel any time?", a: "Yes. Cancel in one click from your account page." }, { q: "Where does the money go?", a: "Directly to the writers and editors who make this publication." }, { q: "Do you offer gift memberships?", a: "Yes, from the membership page." }] }),
-        mk("newsletter", { title: "Not ready yet? Start with the free newsletter" }),
+        mk("newsletter", { title: "Not ready yet? Start with the free newsletter", frame: "contained", background: "gradient" }),
       ] })),
   },
   {
@@ -146,7 +146,7 @@ export const TEMPLATES: TemplateDef[] = [
       const cal = (year: number, month: number, extra: Record<string, unknown> = {}) => mk("calendar-month", { year, month, weekStart: "monday", events, ...extra });
       const t = theme(n, s, { brand: "#1f5f4f", bg: "#fffdf8", text: "#1c1917", muted: "#5f5a54", surface: "#f5efe4", radius: 12, shadow: "soft", spacing: "relaxed", darkMode: "toggle", fontHeading: SERIF, fontBody: SANS, button: { size: "md", weight: 600, uppercase: false, hover: "lift" } },
         standardPages({ postHeader: { layout: "framed", align: "center" }, home: [
-          mk("hero", { eyebrow: "Est. 1987 · Everyone welcome", title: "Good company, every week", titleLevel: 1, subtitle: "We're a friendly social club for quiz nights, suppers, walks, books and board games. Come along to anything; you'll leave with new friends.", primaryLabel: "See what's on", primaryUrl: "/events/", primaryIcon: "calendar", secondaryLabel: "Become a member", secondaryUrl: "#/portal/signup", height: "medium", background: "surface", reveal: "up" }),
+          mk("hero", { eyebrow: "Est. 1987 · Everyone welcome", title: "Good company, every week", titleLevel: 1, subtitle: "We're a friendly social club for quiz nights, suppers, walks, books and board games. Come along to anything; you'll leave with new friends.", primaryLabel: "See what's on", primaryUrl: "/events/", primaryIcon: "calendar", secondaryLabel: "Become a member", secondaryUrl: "#/portal/signup", height: "medium", background: "surface", reveal: "up", visual: "orbs" }),
           mk("event-spotlight", { eyebrow: "Next up", title: "Winter quiz night", date: "2026-12-04", time: "7:30 pm", place: "The Club Room, 12 High Street", text: "Teams of up to six, a cheese board at half time and a prize for the best team name. Bring friends or join a table on the night.", buttonLabel: "Reserve a table", buttonUrl: "/events/#rsvp", buttonIcon: "ticket" }),
           mk("event-list", { title: "Coming up", items: list.slice(0, 4) }),
           mk("announcements", { title: "Club news", items: [
@@ -187,9 +187,9 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: "podcast", name: "Podcast", description: "A show home with the latest episode, episode list, where to listen, the hosts and listener mail. Show notes are ordinary posts.", tags: ["Podcast", "Audio", "Media"],
-    build: (n, s) => theme(n, s, { brand: "#a78bfa", bg: "#0f0f1a", text: "#f5f5f7", muted: "#a5a5b8", surface: "#1a1a2b", radius: 14, shadow: "strong", spacing: "relaxed", darkMode: "off", fontHeading: '"Avenir Next", "Segoe UI", system-ui, sans-serif', fontBody: '"Avenir Next", "Segoe UI", system-ui, sans-serif', button: { size: "lg", weight: 700, uppercase: false, hover: "lift" } },
+    build: (n, s) => theme(n, s, { brand: "#a78bfa", bg: "#0f0f1a", text: "#f5f5f7", muted: "#a5a5b8", surface: "#1a1a2b", radius: 14, shadow: "strong", spacing: "compact", darkMode: "off", fontHeading: '"Avenir Next", "Segoe UI", system-ui, sans-serif', fontBody: '"Avenir Next", "Segoe UI", system-ui, sans-serif', button: { size: "lg", weight: 700, uppercase: false, hover: "lift" } },
       standardPages({ postHeader: { layout: "split", dek: true, byline: "avatar" }, posts: [mk("archive-header", { title: "Show notes" }), mk("post-feed", { title: "", columns: 2 })], feed: { columns: 2 }, home: [
-        mk("hero", { eyebrow: "A new episode every Tuesday", title: "Conversations with people who make things", titleLevel: 1, subtitle: "Interviews, stories and the occasional argument about tools. Listen on your commute, or read the notes.", primaryLabel: "Latest episode", primaryUrl: "#latest", primaryIcon: "play", secondaryLabel: "How to listen", secondaryUrl: "#listen", height: "medium", background: "gradient" }),
+        mk("hero", { eyebrow: "A new episode every Tuesday", title: "Conversations with people who make things", titleLevel: 1, subtitle: "Interviews, stories and the occasional argument about tools. Listen on your commute, or read the notes.", primaryLabel: "Latest episode", primaryUrl: "#latest", primaryIcon: "play", secondaryLabel: "How to listen", secondaryUrl: "#listen", height: "medium", background: "glow", visual: "orbs" }),
         mk("audio-player", { anchor: "latest", title: "Latest episode", caption: "Episode 42: The slow web, with Priya N.", transcriptUrl: "/blog/", width: "narrow" }),
         mk("podcast-episodes", { title: "Recent episodes", items: [
           { title: "42. The slow web", date: "2027-02-16", duration: "46 min", text: "Why some of the best writing online is moving back to personal sites.", src: "", notesUrl: "/blog/" },
@@ -225,7 +225,7 @@ export const TEMPLATES: TemplateDef[] = [
       const hours = ["Closed", "8:00 – 16:00", "8:00 – 16:00", "8:00 – 16:00", "8:00 – 22:00", "8:00 – 22:00", "9:00 – 17:00"];
       const t = theme(n, s, { brand: "#b45309", bg: "#fffaf2", text: "#2a1d12", muted: "#6b5a4a", surface: "#f6ecdc", radius: 10, shadow: "soft", spacing: "relaxed", darkMode: "off", fontHeading: SERIF, fontBody: SANS, button: { size: "lg", weight: 600, uppercase: false, hover: "lift" } },
         standardPages({ postAlign: "center", postHeader: { layout: "framed", dek: true }, home: [
-          mk("hero-image", { eyebrow: "Open daily · Bakery & café", title: "Slow food, honest cooking", titleLevel: 1, subtitle: "Breakfast, lunch and cake, made from scratch every morning with ingredients from farms within an hour of the door.", primaryLabel: "Book a table", primaryUrl: "#book", primaryIcon: "calendar", secondaryLabel: "See the menu", secondaryUrl: "/menu/", overlay: "medium" }),
+          mk("hero-image", { eyebrow: "Open daily · Bakery & café", title: "Slow food, honest cooking", titleLevel: 1, subtitle: "Breakfast, lunch and cake, made from scratch every morning with ingredients from farms within an hour of the door.", primaryLabel: "Book a table", primaryUrl: "#book", primaryIcon: "calendar", secondaryLabel: "See the menu", secondaryUrl: "/menu/", overlay: "medium", background: "gradient-custom", bgFrom: "#8a3a0e", bgTo: "#3b1606", height: "large" }),
           mk("feature-strip", { items: [{ markIcon: "leaf", text: "Seasonal, local ingredients" }, { markIcon: "heart", text: "Vegan and gluten-free options" }, { markIcon: "smile", text: "Dogs and children welcome" }] }),
           mk("price-list", { title: "From the kitchen", items: menu }),
           mk("quick-facts", { background: "surface", title: "The short version", items: [{ label: "Open since", value: "2014" }, { label: "Bakes", value: "Every morning at 5 am" }, { label: "Seats", value: "42 inside, 16 in the garden" }] }),
