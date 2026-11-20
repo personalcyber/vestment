@@ -45,7 +45,8 @@ It runs as one small Node.js process with a SQLite file and a folder of images. 
 - **Validated deploys.** A background pipeline saves, builds, validates with `gscan`, uploads, activates, then sets the menu, redirects and accent colour. It asks before replacing the live theme and records every step. Each deploy is kept so you can see what went live.
 - **Ghost settings and site content.** Edit the site title, description, accent colour, social links, code injection, publication logo, icon and cover straight in Ghost. **Copy posts, pages and tags (with their pictures) from one connected site to another.**
 - **SEO audit and speed test.** Crawl a live site for title, description, heading, alt-text, link and sharing-image problems, apply approved fixes (text via a model, redirects and headings in the theme, images to Ghost), and run Google PageSpeed Insights.
-- **Dashboard.** Themes with thumbnails, search, favourites, "live on site" badges and last-deploy status; connected Ghost sites with role, theme counts and quick actions.
+- **Dashboard.** Themes with thumbnails, search, favourites, "live on site" badges and last-deploy status; connected Ghost sites as cards (open site and Ghost admin links, live theme, connection-test result, a **theme switcher** to link a different theme, one row of quick actions and a More menu).
+- **Bulk editor for live content.** Search, filter and sort a site's posts or pages, then change tags, access (including tiers), status, featured and excerpts for many at once, or click one title to edit it, with AI-drafted excerpts, a review step, an audit-log entry and one-click undo.
 
 ## The section library
 
@@ -58,12 +59,12 @@ More than **180 section types**, every one data-driven (a typed settings form, s
 | **Post** (14) | header, content, byline, sidebar with table of contents, series, related posts, next/previous |
 | **Content** (21) | text, columns, split, callout, quote, scroll-lit words, terminal, comparison, timeline |
 | **Features** (16) | icon grids, bento, alternating rows, accordions, flip cards, expanding panels |
-| **Events** (13) | event list, **ticker**, **up next with countdown**, **ticket stubs**, month calendar, schedule, speakers, venue, RSVP, add to calendar |
+| **Events** (13) | event list (**list, cards, timeline or table**), **ticker**, **up next with countdown**, **ticket stubs**, month calendar, schedule, speakers, venue, RSVP, add to calendar |
 | **Media** (11) | gallery, masonry, image carousel, before/after slider, polaroid wall, **photo deck**, **story circles**, **vinyl player**, **contact sheet**, **image scrubber**, audio player |
 | **Conversion** (11) | newsletter, pricing, offers, donation, promo code, sticky call to action, lead magnet |
 | **Community / Info / Commerce / Portfolio / Docs** | team, testimonials, directory, opening hours, map, products, job list, case studies, changelog, API endpoints, FAQ groups |
 
-Every section also takes common settings: width, background (colour, gradient, image or video), padding, minimum height, reveal-on-scroll and hide-on-phone or desktop.
+Every section also takes common settings: width, background (colour, gradient, image, video or the **publication cover image**), padding, minimum height, reveal-on-scroll and hide-on-phone or desktop.
 
 ## How it works
 
