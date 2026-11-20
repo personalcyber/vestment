@@ -71,7 +71,7 @@ export const features: SectionDef<typeof FeaturesSchema> = {
     return wrap("features", s, ctx, `${head(s, ctx, (s.align as string) === "left" ? "start" : undefined)}<ul class="gb-grid gb-cols-${s.columns} gb-pcols-${s.phoneColumns} gb-fl-${s.layout}${alignOf(s.align, ctx) === "start" ? " gb-align-start" : ""}">${items}</ul>`, id);
   },
   css: `.gb-fi{display:flex;flex-direction:column;gap:.5rem}.gb-fi h3{margin:.1rem 0 .25rem}.gb-fi p{margin:0;color:var(--gb-muted)}.gb-fi-body{min-width:0}.gb-fl-row .gb-fi{flex-direction:row;align-items:flex-start;gap:1rem}.gb-fl-cards .gb-fi,.gb-fl-plain .gb-fi{align-items:flex-start}.gb-align-center .gb-fl-cards .gb-fi,.gb-fl-plain.gb-align-center .gb-fi{align-items:center}
-.gb-fi .gb-icon{display:inline-grid;place-items:center;flex:none;width:2.6rem;height:2.6rem;font-size:1.3rem;color:var(--gb-link)}.gb-fi .gb-icon svg{width:1.4rem;height:1.4rem}.gb-fis-circle{border-radius:50%;background:color-mix(in srgb,var(--gb-brand) 14%,transparent)}.gb-fis-square{border-radius:calc(var(--gb-radius)/1.5);background:color-mix(in srgb,var(--gb-brand) 14%,transparent)}.gb-fis-plain{width:auto!important;height:auto!important}
+.gb-fi .gb-icon{display:inline-grid;place-items:center;flex:none;width:2.6rem;height:2.6rem;font-size:1.3rem;color:var(--gb-link)}.gb-fi .gb-icon svg{width:1.4rem;height:1.4rem}.gb-fis-circle{border-radius:50%;background:color-mix(in srgb,var(--gb-brand) 14%,var(--gb-bg))}.gb-fis-square{border-radius:calc(var(--gb-radius)/1.5);background:color-mix(in srgb,var(--gb-brand) 14%,var(--gb-bg))}.gb-fis-plain{width:auto!important;height:auto!important}
 @media(max-width:720px){.gb-pcols-2{grid-template-columns:repeat(2,1fr)!important}}`,
 };
 

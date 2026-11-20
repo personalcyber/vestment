@@ -144,7 +144,7 @@ export const featureStrip: SectionDef<typeof StripFSchema> = {
   render(s, ctx, id) {
     return wrap("feature-strip", s, ctx, `<ul class="gb-fs gb-fss-${s.style} gb-align-${alignOf(s.align, ctx)}">${s.items.map((i) => `<li class="gb-fs-item">${i.markIcon ? `<span class="gb-fs-ico" aria-hidden="true">${iconSvg(i.markIcon)}</span>` : ""}<span>${esc(i.text)}</span></li>`).join("")}</ul>`, id);
   },
-  css: `.gb-fs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:1rem 2.5rem;justify-content:center}.gb-fs.gb-align-start{justify-content:flex-start}.gb-fs-item{display:inline-flex;align-items:center;gap:.6rem;font-weight:600}.gb-fs-ico{display:inline-grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:50%;background:color-mix(in srgb,var(--gb-brand) 14%,transparent);color:var(--gb-link)}.gb-fs-ico svg{width:1.15rem;height:1.15rem}
+  css: `.gb-fs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:1rem 2.5rem;justify-content:center}.gb-fs.gb-align-start{justify-content:flex-start}.gb-fs-item{display:inline-flex;align-items:center;gap:.6rem;font-weight:600}.gb-fs-ico{display:inline-grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:50%;background:color-mix(in srgb,var(--gb-brand) 14%,var(--gb-bg));color:var(--gb-link)}.gb-fs-ico svg{width:1.15rem;height:1.15rem}
 .gb-fss-boxed{gap:.75rem}.gb-fss-boxed .gb-fs-item{padding:.6rem 1.1rem;border:1px solid var(--gb-line);border-radius:99px;background:var(--gb-surface)}.gb-fss-plain{--gb-fss:plain}`,
 };
 

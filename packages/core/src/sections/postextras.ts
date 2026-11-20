@@ -51,7 +51,7 @@ export const postSeries: SectionDef<typeof SeriesSchema> = {
   },
   css: `.gb-sr-list{margin:0;padding:0;list-style:none;display:grid;gap:.5rem;max-width:44rem;margin-inline:auto;counter-reset:sr}ol.gb-sr-list>li{counter-increment:sr}.gb-sr-item{display:flex;gap:.75rem;align-items:baseline;justify-content:space-between;padding:.65rem .9rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}
 ol.gb-sr-list>.gb-sr-item::before{content:counter(sr);flex:none;min-width:1.6em;text-align:center;font-weight:700;color:var(--gb-muted)}.gb-sr-item a{flex:1;color:var(--gb-text);text-decoration:none;font-weight:600;min-width:0}.gb-sr-item a:hover{color:var(--gb-link)}.gb-sr-item .gb-meta{margin:0;flex:none}
-.gb-sr-item.nav-current{border-color:var(--gb-brand);background:color-mix(in srgb,var(--gb-brand) 12%,transparent)}.gb-sr-item.nav-current a{color:var(--gb-text)}`,
+.gb-sr-item.nav-current{border-color:var(--gb-brand);background:color-mix(in srgb,var(--gb-brand) 12%,var(--gb-bg))}.gb-sr-item.nav-current a{color:var(--gb-text)}`,
 };
 
 // ---- Share bar ----
@@ -104,7 +104,7 @@ export const keyPoints: SectionDef<typeof KeySchema> = {
   css: `.gb-kp{max-width:44rem;margin-inline:auto}.gb-kp-title{margin:0 0 .6rem;font-size:1.2rem}.gb-kp-list{margin:0;padding:0;list-style:none;display:grid;gap:.5rem}.gb-kp-list li{position:relative;padding-inline-start:1.75rem}
 .gb-kpm-check .gb-kp-list li::before{content:"✓";position:absolute;inset-inline-start:0;font-weight:700;color:var(--gb-ok)}.gb-kpm-dot .gb-kp-list li::before{content:"";position:absolute;inset-inline-start:.35rem;inset-block-start:.6em;width:.5rem;height:.5rem;border-radius:50%;background:var(--gb-brand)}
 ol.gb-kp-list{counter-reset:kp}ol.gb-kp-list li{counter-increment:kp}.gb-kpm-number .gb-kp-list li::before{content:counter(kp);position:absolute;inset-inline-start:0;font-weight:700;color:var(--gb-muted)}
-.gb-kps-boxed{padding:1.1rem 1.3rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-kps-accent{padding:1.1rem 1.3rem;border-inline-start:5px solid var(--gb-brand);border-radius:var(--gb-radius);background:color-mix(in srgb,var(--gb-brand) 10%,transparent)}.gb-kps-plain{}`,
+.gb-kps-boxed{padding:1.1rem 1.3rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-kps-accent{padding:1.1rem 1.3rem;border-inline-start:5px solid var(--gb-brand);border-radius:var(--gb-radius);background:color-mix(in srgb,var(--gb-brand) 10%,var(--gb-bg))}.gb-kps-plain{}`,
 };
 
 // ---- Members call to action ----
@@ -119,7 +119,7 @@ export const memberGate: SectionDef<typeof GateSchema> = {
     const inner = `<div class="gb-mg gb-mgs-${s.style}"><h${s.titleLevel} class="gb-mg-title"${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<div class="gb-btn-row">${button({ label: s.buttonLabel, url: "#/portal/signup", extra: 'data-portal="signup"' })}${s.showSignIn ? `<a class="gb-mg-in" href="#/portal/signin" data-portal="signin">${esc(s.signInLabel)}</a>` : ""}</div></div>`;
     return wrap("member-gate", s, ctx, s.when === "locked" ? `{{#post}}{{#unless access}}${inner}{{/unless}}{{/post}}` : `{{#unless @member}}${inner}{{/unless}}`, id);
   },
-  css: `.gb-mg{max-width:40rem;margin-inline:auto;text-align:center;padding:1.75rem 1.5rem;border-radius:var(--gb-radius)}.gb-mgs-card{border:1px solid var(--gb-line);background:var(--gb-surface);box-shadow:var(--gb-shadow)}.gb-mgs-banner{max-width:none;background:color-mix(in srgb,var(--gb-brand) 12%,transparent)}
+  css: `.gb-mg{max-width:40rem;margin-inline:auto;text-align:center;padding:1.75rem 1.5rem;border-radius:var(--gb-radius)}.gb-mgs-card{border:1px solid var(--gb-line);background:var(--gb-surface);box-shadow:var(--gb-shadow)}.gb-mgs-banner{max-width:none;background:color-mix(in srgb,var(--gb-brand) 12%,var(--gb-bg))}
 .gb-mg-title{margin:0 0 .5rem}.gb-mg p{margin:.25rem 0 1rem;color:var(--gb-muted)}.gb-mg .gb-btn-row{justify-content:center;align-items:center;gap:1rem}.gb-mg-in{color:var(--gb-link)}`,
 };
 
