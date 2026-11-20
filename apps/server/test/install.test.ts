@@ -105,3 +105,45 @@ describe("install.sh --yes --dry-run", () => {
     expect(install({ ...CF, GB_OLLAMA_URL: "http://host.docker.internal:11434/v1", GB_OLLAMA_MODEL: "qwen3", GB_PSI_KEY: "k" }).env).toMatchObject({ OLLAMA_URL: "http://host.docker.internal:11434/v1", OLLAMA_MODEL: "qwen3", GHOSTBUILDER_PSI_KEY: "k" });
   });
 });
+
+// ---- install.sh (interactive walkthrough, re-runs) ----
+/** Run the real prompts, feeding `lines` on stdin (no TTY). */
+function walk(lines: string[], file?: string, extra: string[] = []) {
+  const f = file ?? join(tmp(), ".env");
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: process.env.PATH!, HOME: process.env.HOME! } });
+  return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
+}
+// answer order: mode, domain, reachable from the internet, then mode specifics, then optional AI endpoint / model / PageSpeed key
+const CADDY_CF = ["1", "Editor.Example.com", "y", "1", "tok123", "me@example.com", "", "", ""];
+
+describe("install.sh interactive", () => {
+  it("a walkthrough gives the same .env as the --yes run", () => {
+    const w = walk(CADDY_CF); expect(w.status, w.out).toBe(0);
+    expect(w.env).toEqual(install(CF).env); expect(w.out).not.toContain("tok123");
+  });
+  it("re-asks on an invalid choice or domain instead of failing", () => {
+    const w = walk(["9", "1", "not a domain", "Editor.Example.com", "y", "1", "tok123", "me@example.com", "", "", ""]); expect(w.status, w.out).toBe(0); expect(w.env.GB_DOMAIN).toBe("editor.example.com");
+  });
+  it("the tunnel and no-proxy paths", () => {
+    const t = walk(["2", "editor.example.com", "y", "eyJtok", "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: "eyJtok" });
+    const n = walk(["3", "192.168.1.5:4747", "n", "n", "", "", ""]); expect(n.status, n.out).toBe(0); expect(n.env).toMatchObject({ COMPOSE_PROFILES: "", GHOSTBUILDER_SECURE_COOKIES: "0", GHOSTBUILDER_TRUST_PROXY: "0" }); expect(n.out).toMatch(/forms/i);
+  });
+  it("a re-run offers existing values, keeps secrets on empty input, and keeps unrelated keys", () => {
+    const f = join(tmp(), ".env"); expect(install(CF, [], f).status).toBe(0); writeFileSync(f, readFileSync(f, "utf8") + "FOO='bar'\n");
+    const w = walk(["", "", "", "", "", "", "", "", "", ""], f); expect(w.status, w.out).toBe(0);
+    expect(w.env).toMatchObject({ DNS_API_TOKEN: "tok123", GB_DOMAIN: "editor.example.com", FOO: "bar" }); expect(w.out).not.toContain("tok123");
+  });
+  it("switching caddy to tunnel drops the stale Caddy keys", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f); writeFileSync(f, readFileSync(f, "utf8") + "FOO='bar'\n");
+    const r = install({ GB_MODE: "tunnel", GB_TUNNEL_TOKEN: "eyJ" }, [], f); expect(r.status, r.out).toBe(0);
+    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: "eyJ", GB_DOMAIN: "editor.example.com", FOO: "bar" });
+    for (const k of ["DNS_API_TOKEN", "GB_DNS_PLUGIN", "GB_ACME_EMAIL"]) expect(r.env[k], k).toBeUndefined();
+  });
+  it("declining the overwrite leaves the file byte-identical", () => {
+    const f = join(tmp(), ".env"); writeFileSync(f, "KEEP='me'\n"); const before = readFileSync(f, "utf8");
+    const w = walk([...CADDY_CF, "n"], f); expect(w.status).toBe(0); expect(readFileSync(f, "utf8")).toBe(before);
+  });
+  it("input ending mid-way exits 1 and writes nothing", () => {
+    const w = walk(["1", "editor.example.com", "y"]); expect(w.status).toBe(1); expect(w.out).toMatch(/input ended/i); expect(existsSync(w.f)).toBe(false);
+  });
+});

@@ -26,6 +26,7 @@ warn() { echo "WARNING: $*" >&2; }
 
 # ---- the env map: keys we write, in a fixed order ----
 declare -A ENVV=()
+EXTRA=()
 KEYS=(COMPOSE_PROFILES GHOSTBUILDER_PUBLIC_URL GHOSTBUILDER_SECURE_COOKIES GHOSTBUILDER_TRUST_PROXY GB_DOMAIN GB_DNS_PLUGIN GB_ACME_EMAIL DNS_API_TOKEN NAMECHEAP_USER AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION TUNNEL_TOKEN OLLAMA_URL OLLAMA_MODEL GHOSTBUILDER_PSI_KEY)
 set_env() { ENVV["$1"]="$2"; }
 unset_env() { unset "ENVV[$1]"; }
@@ -54,6 +55,7 @@ write_env() { # <path>  — mode 600 from the start, replaced atomically
     for k in "${KEYS[@]}"; do
       if [ "${ENVV[$k]+set}" = set ]; then printf "%s='%s'\n" "$k" "${ENVV[$k]}"; fi
     done
+    for k in "${EXTRA[@]+"${EXTRA[@]}"}"; do printf '%s\n' "$k"; done
   } > "$tmp" && mv -f "$tmp" "$path" && chmod 600 "$path"
 }
 
@@ -100,12 +102,143 @@ build_env() {
   fi
 }
 
-[ "$UPDATE" = 1 ] && die "--update is not available yet" 1
-[ "$YES" = 1 ] || die "interactive mode is not available yet: use --yes with GB_* variables" 1
+# ---- an existing .env: its values become the defaults, unrelated lines are kept ----
+declare -A EXIST=()
+is_known() { local k; for k in "${KEYS[@]}"; do [ "$k" = "$1" ] && return 0; done; return 1; }
+load_env() {
+  [ -f "$ENV_FILE" ] || return 0
+  local line k v
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"; v="${v#\'}"; v="${v%\'}"
+      if is_known "$k"; then EXIST[$k]="$v"; else EXTRA+=("$line"); fi
+    fi
+  done < "$ENV_FILE"
+}
+seed_defaults() { # fill any GB_* answer that is not set from the existing file
+  local pair var key
+  [ "${#EXIST[@]}" -gt 0 ] || return 0
+  if [ -z "${GB_MODE:-}" ] && [ "${EXIST[COMPOSE_PROFILES]+set}" = set ]; then GB_MODE="${EXIST[COMPOSE_PROFILES]:-none}"; fi
+  if [ -z "${GB_DOMAIN:-}" ]; then
+    if [ "${GB_MODE:-}" = none ]; then GB_DOMAIN="${EXIST[GHOSTBUILDER_PUBLIC_URL]:-}"; else GB_DOMAIN="${EXIST[GB_DOMAIN]:-}"; fi
+  fi
+  for pair in GB_DNS_PROVIDER:GB_DNS_PLUGIN GB_DNS_TOKEN:DNS_API_TOKEN GB_ACME_EMAIL:GB_ACME_EMAIL GB_NAMECHEAP_USER:NAMECHEAP_USER GB_AWS_ACCESS_KEY_ID:AWS_ACCESS_KEY_ID GB_AWS_SECRET_ACCESS_KEY:AWS_SECRET_ACCESS_KEY GB_AWS_REGION:AWS_REGION GB_TUNNEL_TOKEN:TUNNEL_TOKEN GB_OLLAMA_URL:OLLAMA_URL GB_OLLAMA_MODEL:OLLAMA_MODEL GB_PSI_KEY:GHOSTBUILDER_PSI_KEY; do
+    var="${pair%%:*}"; key="${pair##*:}"
+    if [ -z "${!var:-}" ] && [ -n "${EXIST[$key]:-}" ]; then printf -v "$var" '%s' "${EXIST[$key]}"; fi
+  done
+}
+
+# ---- prompts (stderr, so stdout stays clean); a closed input aborts before anything is written ----
+IS_TTY=0; [ -t 0 ] && IS_TTY=1
+read_line() { # <varname> ; EOF aborts
+  IFS= read -r "$1" || die "input ended before all questions were answered (nothing was written)" 1
+}
+ask() { # <VAR> <question> [hint] : Enter keeps the current value of VAR
+  local var="$1" cur="${!1:-}" ans shown="${3:-}"
+  [ -n "$cur" ] && shown="$cur"
+  printf '%s%s: ' "$2" "${shown:+ [$shown]}" >&2; read_line ans
+  [ -n "$ans" ] && printf -v "$var" '%s' "$ans"
+}
+ask_secret() { # <VAR> <question> : like ask, but typing is hidden and the current value is never shown
+  local var="$1" cur="${!1:-}" ans
+  printf '%s%s: ' "$2" "${cur:+ [Enter keeps the saved value]}" >&2
+  if [ "$IS_TTY" = 1 ]; then IFS= read -rs ans || die "input ended before all questions were answered (nothing was written)" 1; echo >&2; else read_line ans; fi
+  [ -n "$ans" ] && printf -v "$var" '%s' "$ans"
+}
+ask_yn() { # <VAR> <question> <default y|n> : sets VAR to yes or no
+  local var="$1" ans def="$3"
+  while :; do
+    printf '%s [%s]: ' "$2" "$([ "$def" = y ] && echo Y/n || echo y/N)" >&2; read_line ans; ans="${ans:-$def}"
+    case "${ans,,}" in y|yes) printf -v "$var" yes; return ;; n|no) printf -v "$var" no; return ;; esac
+    echo "Please answer y or n." >&2
+  done
+}
+ask_choice() { # <VAR> <question> <name1> <name2> ... : accepts the number or the name; Enter keeps the current value
+  local var="$1" q="$2" cur="${!1:-}" ans i n; shift 2; local names=("$@")
+  while :; do
+    echo "$q" >&2; i=1; for n in "${names[@]}"; do echo "  $i) $n" >&2; i=$((i+1)); done
+    printf 'Choose%s: ' "${cur:+ [$cur]}" >&2; read_line ans; ans="${ans:-$cur}"
+    if [[ "$ans" =~ ^[0-9]+$ ]] && [ "$ans" -ge 1 ] && [ "$ans" -le "${#names[@]}" ]; then printf -v "$var" '%s' "${names[$((ans-1))]}"; return; fi
+    for n in "${names[@]}"; do [ "${ans,,}" = "$n" ] && { printf -v "$var" '%s' "$n"; return; }; done
+    echo "That is not one of the choices." >&2
+  done
+}
+domain_ok() { # mode-aware check used while asking
+  if [ "$GB_MODE" = none ]; then [[ "${1%/}" =~ ^(https?://)?[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$ ]]; else norm_domain "$1" >/dev/null; fi
+}
+
+interactive() {
+  echo "GhostBuilder setup. Press Enter to accept a value shown in [brackets]." >&2
+  ask_choice GB_MODE "How should the editor be reached over HTTPS?" caddy tunnel none
+  case "$GB_MODE" in
+    caddy) echo "Caddy: a certificate is requested through your DNS provider, so no inbound port is needed to get it." >&2 ;;
+    tunnel) echo "Cloudflare tunnel: no open ports and no certificate to manage." >&2 ;;
+    none) echo "None: use this when a proxy you run already serves HTTPS, or for a LAN-only test." >&2 ;;
+  esac
+  local hint="editor.example.com"; [ "$GB_MODE" = none ] && hint="host, host:port or https://host"
+  while :; do ask GB_DOMAIN "Public address of this editor ($hint)"; domain_ok "${GB_DOMAIN:-}" && break; echo "That is not a valid address for this mode." >&2; GB_DOMAIN=""; done
+  ask_yn GB_INTERNET "Will visitors' browsers reach this address from the internet? (needed for forms, waitlists and RSVPs on your sites)" y
+  case "$GB_MODE" in
+    caddy)
+      ask_choice GB_DNS_PROVIDER "DNS provider that hosts the domain:" cloudflare route53 digitalocean namecheap
+      if [ "$GB_DNS_PROVIDER" = route53 ]; then
+        ask GB_AWS_ACCESS_KEY_ID "AWS access key id"; ask_secret GB_AWS_SECRET_ACCESS_KEY "AWS secret access key"; ask GB_AWS_REGION "AWS region" us-east-1
+      else
+        ask_secret GB_DNS_TOKEN "API token ($GB_DNS_PROVIDER, DNS edit permission)"
+        [ "$GB_DNS_PROVIDER" = namecheap ] && ask GB_NAMECHEAP_USER "Namecheap API user name"
+      fi
+      ask GB_ACME_EMAIL "Email for certificate notices" ;;
+    tunnel) ask_secret GB_TUNNEL_TOKEN "Cloudflare tunnel token" ;;
+    none) local tp; ask_yn tp "Is a reverse proxy that you control in front of the editor (sets X-Forwarded-For)?" n; [ "$tp" = yes ] && GB_TRUST_PROXY=1 || GB_TRUST_PROXY=0 ;;
+  esac
+  echo "Optional (Enter to skip):" >&2
+  ask GB_OLLAMA_URL "AI model endpoint (OpenAI-compatible, e.g. http://host.docker.internal:11434/v1)"; ask GB_OLLAMA_MODEL "AI model name"; ask_secret GB_PSI_KEY "Google PageSpeed API key"
+}
+
+# ---- checks and start-up ----
+have_docker() { command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; }
+port_busy() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"; }
+preflight() {
+  have_docker || die "Docker with the Compose plugin is required (https://docs.docker.com/engine/install/)" 1
+  docker compose --env-file "$ENV_FILE" config -q >/dev/null 2>&1 || die "docker compose rejects the configuration: run 'docker compose --env-file $ENV_FILE config' to see why" 1
+  if [ "${ENVV[COMPOSE_PROFILES]:-}" = caddy ] && [ -z "$(docker compose --env-file "$ENV_FILE" ps -q caddy 2>/dev/null)" ]; then
+    local p; for p in 80 443; do port_busy "$p" && warn "port $p is already in use on this machine; Caddy needs it"; done
+  fi
+  if [ -n "${GB_DOMAIN:-}" ] && [ "${ENVV[COMPOSE_PROFILES]:-}" != "" ] && ! getent hosts "${ENVV[GB_DOMAIN]:-$GB_DOMAIN}" >/dev/null 2>&1; then
+    warn "${ENVV[GB_DOMAIN]:-$GB_DOMAIN} does not resolve yet; point its DNS record at this server (or the tunnel) before you visit it"
+  fi
+}
+wait_health() { # <url> <seconds>
+  local i; for i in $(seq 1 "$2"); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1
+}
+start() {
+  docker compose --env-file "$ENV_FILE" up -d --build || die "docker compose failed" 1
+  if wait_health http://127.0.0.1:4747/api/health 90; then echo "The editor is up."; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
+}
+
+# ---- main ----
+if [ "$UPDATE" = 1 ]; then
+  have_docker || die "Docker with the Compose plugin is required" 1
+  git pull --ff-only || die "git pull failed: resolve it, then run ./install.sh --update again" 1
+  start; exit 0
+fi
+load_env; seed_defaults
+if [ "$YES" != 1 ]; then interactive; fi
 build_env
+if [ "$YES" != 1 ] && [ -f "$ENV_FILE" ]; then
+  ask_yn OK "Overwrite $ENV_FILE with these answers?" y
+  [ "$OK" = yes ] || { echo "Left $ENV_FILE unchanged."; exit 0; }
+fi
 write_env "$ENV_FILE"
 echo "Wrote $ENV_FILE (mode 600)."
 if [ "${ENVV[COMPOSE_PROFILES]}" = tunnel ]; then
-  echo "In Cloudflare Zero Trust -> Networks -> Tunnels -> your tunnel -> Public hostnames, route ${GB_DOMAIN} to http://ghost-editor:4747."
+  echo "In Cloudflare Zero Trust -> Networks -> Tunnels -> your tunnel -> Public hostnames, route ${ENVV[GB_DOMAIN]} to http://ghost-editor:4747."
 fi
-if [ "$DRY" = 1 ]; then echo "Dry run: would run: docker compose up -d --build"; exit 0; fi
+if [ "$DRY" = 1 ]; then
+  have_docker && { docker compose --env-file "$ENV_FILE" config -q >/dev/null 2>&1 || warn "docker compose rejects this configuration"; }
+  echo "Dry run: would run: docker compose up -d --build"; exit 0
+fi
+preflight; start
+echo
+echo "Open ${ENVV[GHOSTBUILDER_PUBLIC_URL]}, create the owner account, and save the recovery code it shows."
+echo "Back up the Docker volume ghost-editor-data (database, images and the encryption key) together."
