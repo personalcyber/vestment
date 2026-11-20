@@ -85,3 +85,18 @@ describe("cards are solid on coloured and picture backgrounds", () => {
     expect(surface).not.toContain("transparent");
   });
 });
+
+describe("related posts honour the configured number", () => {
+  const post = (settings: object) => { let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "post", type: "related-posts", settings } as any); const f = buildTheme(t).files; return { hbs: f.get("post.hbs") as string, css: f.get("assets/css/screen.css") as string }; };
+  it("tops a short tag match up with the latest other posts and caps the grid at the configured number", () => {
+    for (const limit of [2, 4, 6]) {
+      const { hbs, css } = post({ limit, relatedBy: "tag" });
+      expect(hbs).toContain(`gb-pc-cap-${limit}`); expect(css).toContain(`.gb-pc-cap-${limit}>:nth-child(n+${limit + 1}){display:none}`);
+      expect(hbs).toContain('filter="primary_tag:{{primary_tag.slug}}+id:-{{id}}"'); // the post's own tag first
+      expect(hbs).toContain('filter="primary_tag:-{{primary_tag.slug}}+id:-{{id}}"'); // then the latest from other tags, so nothing repeats
+      expect(hbs).toContain(`limit="${limit}"`);
+    }
+    expect(post({ limit: 5, relatedBy: "author" }).hbs).toContain('filter="primary_author:-{{primary_author.slug}}+id:-{{id}}"');
+    expect(post({ limit: 5, relatedBy: "any" }).hbs).not.toContain("gb-pc-cap-");
+  });
+});

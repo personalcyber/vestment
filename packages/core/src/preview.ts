@@ -73,8 +73,9 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "")
       const keep = (p: any) => parts.every((part) => {
         const i = part.indexOf(":"); const k = part.slice(0, i), v = part.slice(i + 1);
         if (k === "featured") return !!p.featured === (v === "true");
-        if (k === "tag" || k === "tags") return (p.tags_all ?? [p.primary_tag?.slug]).includes(v); if (k === "primary_tag") return p.primary_tag?.slug === v;
-        if (k === "author" || k === "authors") return (p.authors_all ?? [p.primary_author?.slug]).includes(v); if (k === "primary_author") return p.primary_author?.slug === v;
+        const neg = v.startsWith("-"), w = neg ? v.slice(1) : v; // a leading - means "not"
+        if (k === "tag" || k === "tags") return (p.tags_all ?? [p.primary_tag?.slug]).includes(w) !== neg; if (k === "primary_tag") return (p.primary_tag?.slug === w) !== neg;
+        if (k === "author" || k === "authors") return (p.authors_all ?? [p.primary_author?.slug]).includes(w) !== neg; if (k === "primary_author") return (p.primary_author?.slug === w) !== neg;
         if (k === "id") return v.startsWith("-") ? p.slug !== v.slice(1) && p.id !== v.slice(1) : p.slug === v || p.id === v;
         return true;
       });

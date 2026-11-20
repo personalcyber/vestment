@@ -15,14 +15,17 @@ const RelatedSchema = Common.extend({ title: z.string().default("Keep reading"),
 export const relatedPosts: SectionDef<typeof RelatedSchema> = {
   type: "related-posts", label: "Related posts", category: "Post", pages: ["post"], schema: RelatedSchema,
   render(s, ctx, id) {
-    const list = (filter: string) => `{{#get "posts" limit="${s.limit}" filter="${filter}"}}<ul class="gb-pc-grid ${ciClass(s, ctx)}">{{#foreach posts}}${pcard}{{/foreach}}</ul>{{/get}}`;
+    const items = (filter: string) => `{{#get "posts" limit="${s.limit}" filter="${filter}"}}{{#foreach posts}}${pcard}{{/foreach}}{{/get}}`;
+    const grid = (inner: string, cap = false) => `<ul class="gb-pc-grid ${ciClass(s, ctx)}${cap ? ` gb-pc-cap-${s.limit}` : ""}">${inner}</ul>`;
     const feat = s.featuredOnly ? "+featured:true" : "";
-    // Related by tag or author uses the current post's own; a post without one falls back to the latest posts.
-    const by = s.relatedBy === "author" ? `{{#if primary_author}}${list("primary_author:{{primary_author.slug}}+id:-{{id}}" + feat)}{{else}}${list("id:-{{id}}" + feat)}{{/if}}`
-      : s.relatedBy === "tag" ? `{{#if primary_tag}}${list("primary_tag:{{primary_tag.slug}}+id:-{{id}}" + feat)}{{else}}${list("id:-{{id}}" + feat)}{{/if}}` : list("id:-{{id}}" + feat);
+    // Related by tag or author uses the current post's own. If it has fewer matches than the number asked for, the list is topped up with the latest other posts (never the same post twice), and the grid shows no more than the configured number. A post without a tag or author gets the latest posts.
+    const topUp = (key: string, slug: string) => grid(`${items(`${key}:${slug}+id:-{{id}}` + feat)}${items(`${key}:-${slug}+id:-{{id}}` + feat)}`, true);
+    const latest = grid(items("id:-{{id}}" + feat));
+    const by = s.relatedBy === "author" ? `{{#if primary_author}}${topUp("primary_author", "{{primary_author.slug}}")}{{else}}${latest}{{/if}}`
+      : s.relatedBy === "tag" ? `{{#if primary_tag}}${topUp("primary_tag", "{{primary_tag.slug}}")}{{else}}${latest}{{/if}}` : latest;
     return wrap("related-posts", s, ctx, `${head(s, ctx)}{{#post}}${by}{{/post}}`, id);
   },
-  css: PC_CSS,
+  css: PC_CSS + [2, 3, 4, 5, 6].map((n) => `.gb-pc-cap-${n}>:nth-child(n+${n + 1}){display:none}`).join(""),
 };
 
 // ---- Previous / next post (post page) ----
