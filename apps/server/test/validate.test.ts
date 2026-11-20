@@ -60,11 +60,11 @@ describe("theme validator gate", () => {
       expect(minCss).toContain("color-mix("); expect((await validateTheme(min.files)).errors).toEqual([]);
     }
   });
-  it("stays valid when sections are removed (post body guaranteed)", async () => {
+  it("stays valid when sections are removed (an empty post block, so the body is not shown)", async () => {
     let t = createTheme("X", "x");
     for (const s of [...t.pages.post]) t = applyCommand(t, { op: "removeSection", page: "post", id: s.id });
     const { files, warnings } = buildTheme(t);
-    expect(warnings.join()).toMatch(/Post content section was added/);
+    expect(warnings.join()).toMatch(/no Post content section, so the post body is not shown/); expect(files.get("post.hbs") as string).toContain("{{#post}}{{/post}}"); expect(files.get("post.hbs") as string).not.toContain("gb-prose");
     expect((await validateTheme(files)).errors).toEqual([]);
   });
 });
