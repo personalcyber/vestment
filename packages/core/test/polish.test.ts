@@ -100,3 +100,15 @@ describe("related posts honour the configured number", () => {
     expect(post({ limit: 5, relatedBy: "any" }).hbs).not.toContain("gb-pc-cap-");
   });
 });
+
+describe("section background: publication cover image", () => {
+  const cover = (settings: object = {}) => { let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "home", type: "features", settings: { background: "cover", ...settings } } as any); return buildTheme(t).files.get("home.hbs") as string; };
+  it("uses the Ghost cover image behind the section, and is a plain section when the site has none", () => {
+    const h = cover({ bgOverlay: 50 });
+    expect(h).toContain('<img class="gb-bgm-img" src="{{@site.cover_image}}"'); expect(h).toContain("{{#if @site.cover_image}}"); expect(h).toContain("gb-bg-{{#if @site.cover_image}}image{{else}}none{{/if}}");
+    expect(h).toContain("--gb-ov:0.5"); expect(h).toContain("{{#if @site.cover_image}} gb-has-bgm{{/if}}");
+  });
+  it("shows in the editor preview with the sample cover and reads as a picture background", () => {
+    const o = out("features", { background: "cover" }).html; expect(o).toContain("gb-bg-image"); expect(o).toContain("gb-bgm-img"); expect(o).not.toContain("{{");
+  });
+});
