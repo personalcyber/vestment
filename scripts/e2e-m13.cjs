@@ -13,6 +13,10 @@ const html = fs.readFileSync(`${dir}/menu.html`, "utf8");
   const vis = () => pg.locator(".gb-sub").isVisible();
   ok(!(await vis()), "submenu should start closed");
   await pg.hover(".gb-has-sub > a"); ok(await vis(), "hover opens submenu"); await pg.mouse.move(5, 400); ok(!(await vis()), "leaving closes it");
+  // a glass (blurred) header that is not sticky, above a hero with a picture background: the dropdown must paint over the hero, not under it
+  { const pb0 = await pg.locator(".gb-has-sub > a").boundingBox(); await pg.mouse.move(pb0.x + pb0.width / 2, pb0.y + pb0.height / 2); ok(await vis(), "open for the paint-order check");
+    const top = await pg.evaluate(() => { const a = document.querySelector(".gb-sub a"); const r = a.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && e.closest(".gb-sub") !== null; });
+    ok(top, "the submenu is the topmost thing at its own position, not covered by the hero"); await pg.mouse.move(5, 400); }
   // the pointer moves slowly from the parent link down to a sub-link: the panel must stay open all the way, and the link under the pointer is highlighted
   { await pg.mouse.move(5, 400); const pb = await pg.locator(".gb-has-sub > a").boundingBox(); await pg.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); ok(await vis(), "re-open by hover");
     const lb = await pg.locator(".gb-sub a").first().boundingBox(); const x = lb.x + 10, y0 = pb.y + pb.height / 2, y1 = lb.y + lb.height / 2; let lost = false;

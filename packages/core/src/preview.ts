@@ -6,7 +6,7 @@ import { buildTheme, type BuildOptions, type Files } from "./engine.ts";
 
 const svg = (c: string, t: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="338"><rect width="100%" height="100%" fill="${c}"/><text x="50%" y="50%" fill="#fff" font-size="28" font-family="sans-serif" text-anchor="middle">${t}</text></svg>`)}`;
 const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#0ea5e9", "#8b5cf6"];
-export interface PreviewData { posts: any[]; site: any; navigation: any[]; secondary_navigation?: any[]; /** The site's Ghost recommendations (what `{{recommendations}}` lists). */ recommendations?: { id: string; title: string; url: string; favicon: string | null; featured_image: string | null; description: string }[] }
+export interface PreviewData { posts: any[]; site: any; navigation: any[]; secondary_navigation?: any[]; /** The site's Ghost recommendations (what `{{recommendations}}` lists). */ /** Ghost's own card stylesheet (cards.min.css) from the connected site: a live Ghost site loads it for every post, so the live-data preview must too. */ cardCss?: string; recommendations?: { id: string; title: string; url: string; favicon: string | null; featured_image: string | null; description: string }[] }
 
 export function sampleData(): PreviewData {
   const author = { name: "Alex Rivera", slug: "alex", url: "/author/alex/", bio: "Writer and editor.", profile_image: svg("#64748b", "AR"), cover_image: svg("#0ea5e9", "Cover"),
@@ -42,7 +42,7 @@ const EMPTY_TAGS = [{ name: "Archive", slug: "archive", url: "/tag/archive/", vi
 function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "") {
   const hb = Handlebars.create();
   hb.registerHelper("asset", (p: string) => `${assetBase}${p}`);
-  hb.registerHelper("ghost_head", () => new hb.SafeString('<meta name="generator" content="Ghost">'));
+  hb.registerHelper("ghost_head", () => new hb.SafeString('<meta name="generator" content="Ghost">' + (d.cardCss ? `<style data-ghost-cards>${d.cardCss.replace(/<\/style/gi, "")}</style>` : "")));
   hb.registerHelper("ghost_foot", () => "");
   hb.registerHelper("body_class", function (this: any) { return this.__page + "-template"; });
   hb.registerHelper("post_class", () => "post");
@@ -73,8 +73,9 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "")
       const keep = (p: any) => parts.every((part) => {
         const i = part.indexOf(":"); const k = part.slice(0, i), v = part.slice(i + 1);
         if (k === "featured") return !!p.featured === (v === "true");
-        if (k === "tag" || k === "tags") return (p.tags_all ?? [p.primary_tag?.slug]).includes(v); if (k === "primary_tag") return p.primary_tag?.slug === v;
-        if (k === "author" || k === "authors") return (p.authors_all ?? [p.primary_author?.slug]).includes(v); if (k === "primary_author") return p.primary_author?.slug === v;
+        const neg = v.startsWith("-"), w = neg ? v.slice(1) : v; // a leading - means "not"
+        if (k === "tag" || k === "tags") return (p.tags_all ?? [p.primary_tag?.slug]).includes(w) !== neg; if (k === "primary_tag") return (p.primary_tag?.slug === w) !== neg;
+        if (k === "author" || k === "authors") return (p.authors_all ?? [p.primary_author?.slug]).includes(w) !== neg; if (k === "primary_author") return (p.primary_author?.slug === w) !== neg;
         if (k === "id") return v.startsWith("-") ? p.slug !== v.slice(1) && p.id !== v.slice(1) : p.slug === v || p.id === v;
         return true;
       });

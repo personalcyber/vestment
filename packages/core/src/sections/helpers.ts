@@ -22,6 +22,12 @@ export function bgParts(c: any, ctx: RenderCtx): { kind: string; media: string; 
     else bgKind = "none";
     if (media) media = `<div class="gb-bgm" aria-hidden="true">${media}<div class="gb-bgm-shade"></div></div>`;
     if (media) { style.push(`--gb-ov:${(c.bgOverlay ?? 45) / 100}`, `--gb-op:${POS[c.bgPosition ?? "center"] ?? "center"}`, "--gb-brand:#111111", "--gb-on-brand:#ffffff"); }
+  } else if (bgKind === "cover") {
+    // The publication cover image from Ghost's own settings, read when the page is served, so changing it in Ghost changes the section. No cover image: a plain section.
+    const has = "{{#if @site.cover_image}}", end = "{{/if}}";
+    media = `${has}<div class="gb-bgm" aria-hidden="true"><img class="gb-bgm-img" src="{{@site.cover_image}}" alt="" width="1600" height="900" loading="lazy" decoding="async"><div class="gb-bgm-shade"></div></div>${end}`;
+    style.push(`${has}--gb-ov:${(c.bgOverlay ?? 45) / 100};--gb-op:${POS[c.bgPosition ?? "center"] ?? "center"};--gb-brand:#111111;--gb-on-brand:#ffffff${end}`);
+    bgKind = `${has}image{{else}}none${end}`;
   } else if (bgKind === "gradient-custom") {
     const a = c.bgFrom ?? "#4f46e5", b = c.bgTo ?? "#9333ea";
     style.push(`--gb-g1:${a}`, `--gb-g2:${b}`, `--gb-gdeg:${c.bgAngle ?? 135}deg`, `--gb-brand:${hexMix(a, b)}`, `--gb-on-brand:${onGradient(a, b)}`);
@@ -36,7 +42,7 @@ export function wrap(type: string, c: any, ctx: RenderCtx, inner: string, id?: s
   if (c.phoneSpaceAbove !== undefined) style.push(`--gb-ppt:${c.phoneSpaceAbove}`);
   if (c.phoneSpaceBelow !== undefined) style.push(`--gb-ppb:${c.phoneSpaceBelow}`);
   const attrs = [
-    `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"}${c.frame === "contained" ? " gb-fr-contained" : ""} gb-bg-${bgKind}${media ? " gb-has-bgm" : ""}${c.reveal && c.reveal !== "none" ? ` gb-reveal-${c.reveal}` : ""}${c.hideOn && c.hideOn !== "none" ? ` gb-hide-${c.hideOn}` : ""}${c.minHeight && c.minHeight !== "auto" ? ` gb-minh-${c.minHeight}` : ""}${c.valign && c.valign !== "top" ? ` gb-va-${c.valign}` : ""}${c.phoneText && c.phoneText !== "normal" ? ` gb-pt-${c.phoneText}` : ""}"`,
+    `class="gb-section gb-s-${type} gb-w-${c.width ?? "normal"}${c.frame === "contained" ? " gb-fr-contained" : ""} gb-bg-${bgKind}${media ? (bgKind.startsWith("{{#if") ? "{{#if @site.cover_image}} gb-has-bgm{{/if}}" : " gb-has-bgm") : ""}${c.reveal && c.reveal !== "none" ? ` gb-reveal-${c.reveal}` : ""}${c.hideOn && c.hideOn !== "none" ? ` gb-hide-${c.hideOn}` : ""}${c.minHeight && c.minHeight !== "auto" ? ` gb-minh-${c.minHeight}` : ""}${c.valign && c.valign !== "top" ? ` gb-va-${c.valign}` : ""}${c.phoneText && c.phoneText !== "normal" ? ` gb-pt-${c.phoneText}` : ""}"`,
     c.anchor ? `id="${esc(c.anchor)}"` : "",
     style.length ? `style="${style.join(";")}"` : "",
     ctx.preview && id ? `data-gb-id="${esc(id)}" data-gb-type="${type}"` : "",

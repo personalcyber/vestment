@@ -85,3 +85,30 @@ describe("cards are solid on coloured and picture backgrounds", () => {
     expect(surface).not.toContain("transparent");
   });
 });
+
+describe("related posts honour the configured number", () => {
+  const post = (settings: object) => { let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "post", type: "related-posts", settings } as any); const f = buildTheme(t).files; return { hbs: f.get("post.hbs") as string, css: f.get("assets/css/screen.css") as string }; };
+  it("tops a short tag match up with the latest other posts and caps the grid at the configured number", () => {
+    for (const limit of [2, 4, 6]) {
+      const { hbs, css } = post({ limit, relatedBy: "tag" });
+      expect(hbs).toContain(`gb-pc-cap-${limit}`); expect(css).toContain(`.gb-pc-cap-${limit}>:nth-child(n+${limit + 1}){display:none}`);
+      expect(hbs).toContain('filter="primary_tag:{{primary_tag.slug}}+id:-{{id}}"'); // the post's own tag first
+      expect(hbs).toContain('filter="primary_tag:-{{primary_tag.slug}}+id:-{{id}}"'); // then the latest from other tags, so nothing repeats
+      expect(hbs).toContain(`limit="${limit}"`);
+    }
+    expect(post({ limit: 5, relatedBy: "author" }).hbs).toContain('filter="primary_author:-{{primary_author.slug}}+id:-{{id}}"');
+    expect(post({ limit: 5, relatedBy: "any" }).hbs).not.toContain("gb-pc-cap-");
+  });
+});
+
+describe("section background: publication cover image", () => {
+  const cover = (settings: object = {}) => { let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "home", type: "features", settings: { background: "cover", ...settings } } as any); return buildTheme(t).files.get("home.hbs") as string; };
+  it("uses the Ghost cover image behind the section, and is a plain section when the site has none", () => {
+    const h = cover({ bgOverlay: 50 });
+    expect(h).toContain('<img class="gb-bgm-img" src="{{@site.cover_image}}"'); expect(h).toContain("{{#if @site.cover_image}}"); expect(h).toContain("gb-bg-{{#if @site.cover_image}}image{{else}}none{{/if}}");
+    expect(h).toContain("--gb-ov:0.5"); expect(h).toContain("{{#if @site.cover_image}} gb-has-bgm{{/if}}");
+  });
+  it("shows in the editor preview with the sample cover and reads as a picture background", () => {
+    const o = out("features", { background: "cover" }).html; expect(o).toContain("gb-bg-image"); expect(o).toContain("gb-bgm-img"); expect(o).not.toContain("{{");
+  });
+});

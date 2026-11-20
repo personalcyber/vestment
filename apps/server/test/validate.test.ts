@@ -139,3 +139,11 @@ describe("the five media sections", () => {
   });
 });
 
+
+describe("cover image section background", () => {
+  it("stays valid for Ghost's validator (gscan)", async () => {
+    let t = createTheme("X", "x"); t = applyCommand(t, { op: "addSection", page: "home", type: "features", settings: { background: "cover" } } as any);
+    for (const page of ["post", "page", "posts"] as const) t = applyCommand(t, { op: "addSection", page, type: page === "post" ? "related-posts" : "features", settings: { background: "cover" } } as any);
+    expect((await validateTheme(buildTheme(t).files)).errors).toEqual([]);
+  });
+});

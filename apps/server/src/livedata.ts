@@ -36,3 +36,17 @@ export function mapLiveData(base: string, postsRes: any, settingsRes: any, recs:
     navigation: mapNav(nav("navigation")), secondary_navigation: mapNav(nav("secondary_navigation")),
   } as PreviewData;
 }
+
+/** Ghost's card stylesheet from the site itself (/public/cards.min.css), as `{{ghost_head}}` adds it on a live site. Plain CSS only: imports and anything that could close the style tag are dropped. Empty when the site does not serve it. */
+const cardCache = new Map<string, { at: number; css: string }>();
+export async function ghostCardCss(siteUrl: string, fetchFn: typeof fetch = fetch): Promise<string> {
+  const base = siteUrl.replace(/\/+$/, ""); const hit = cardCache.get(base);
+  if (hit && Date.now() - hit.at < 3_600_000) return hit.css;
+  let css = "";
+  try {
+    const r = await fetchFn(`${base}/public/cards.min.css`, { signal: AbortSignal.timeout(5000), redirect: "error" });
+    const text = r.ok && /css/i.test(r.headers.get("content-type") ?? "") ? await r.text() : "";
+    css = text.length <= 300_000 ? text.replace(/@import[^;]*;?/gi, "").replace(/<\/?style/gi, "") : "";
+  } catch { /* the preview just goes without */ }
+  cardCache.set(base, { at: Date.now(), css }); return css;
+}

@@ -54,8 +54,8 @@ export const BgFields = {
 export const Common = z.object({
   width: z.enum(["narrow", "normal", "wide", "full"]).default("normal"),
   frame: z.enum(["full", "contained"]).default("full").describe("full: the section (and its background) reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
-  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "glow", "dots", "grid"]).default("none")
-    .describe("gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay."),
+  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "cover", "glow", "dots", "grid"]).default("none")
+    .describe("gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay. cover: the publication cover image set in Ghost (Settings \u2192 Design), darkened by Overlay; a site without one shows a plain section."),
   ...BgFields,
   /** Space above and below, in em: 1 is the Design \u2192 Spacing value (5rem on Normal), 0.5 half of it, 2 double. */
   spaceAbove: z.number().min(0).max(6).default(1).describe("Space above this section, in em: 1 is the Design \u2192 Spacing size (80px on Normal), 0.5 half, 2 double."),
