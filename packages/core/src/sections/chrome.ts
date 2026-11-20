@@ -74,7 +74,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
 <nav id="gb-nav" class="gb-nav" aria-label="Main">{{navigation}}${mActs}</nav>
 <div class="gb-actions">${search}${toggle}${signin}${sub}</div></div></header>`;
   },
-  css: `.gb-header{background:var(--gb-bg);border-bottom:1px solid var(--gb-line);z-index:20}.gb-sticky{position:sticky;top:0}
+  css: `.gb-header{position:relative;background:var(--gb-bg);border-bottom:1px solid var(--gb-line);z-index:20}.gb-sticky{position:sticky;top:0}
 .gb-header-inner{max-width:var(--gb-page);margin:0 auto;padding-inline:1.25rem;display:flex;align-items:center;gap:1.5rem}
 .gb-hl-left .gb-header-inner{justify-content:flex-start}.gb-hl-center .gb-header-inner{display:grid;grid-template-columns:1fr auto 1fr;gap:1rem}.gb-hl-center .gb-brand{grid-column:2;grid-row:1;justify-self:center}.gb-hl-center .gb-nav{grid-column:1;grid-row:1;margin-inline-start:0;justify-self:start}.gb-hl-center .gb-actions{grid-column:3;grid-row:1;justify-self:end}.gb-hl-center .gb-menu-btn{display:none}
 .gb-hl-stacked .gb-header-inner{flex-wrap:wrap;justify-content:center;min-height:0!important;padding-block:.5rem!important;row-gap:.5rem}.gb-hl-stacked .gb-brand{flex:1 0 100%;text-align:center}.gb-hl-stacked .gb-nav{margin-inline:0;flex:1 0 100%}.gb-hl-stacked .gb-nav>ul{justify-content:center}.gb-hl-stacked .gb-actions{position:absolute;inset-block-start:1rem;inset-inline-end:1.25rem}.gb-hl-stacked .gb-header-inner{position:relative}
