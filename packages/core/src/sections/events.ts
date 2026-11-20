@@ -8,6 +8,18 @@ import { formMarkup, FormFields } from "./forms.ts";
 // ---- Event list ----
 const EventListSchema = Common.extend({
   title: z.string().default("Upcoming events"), titleLevel: lvl.default(2), headAlign: HeadAlign, hidePast: z.boolean().default(true), emptyText: z.boolean().default(true),
+  layout: z.enum(["list", "cards", "timeline", "table"]).default("list").describe("list: one event per row. cards: a grid of cards. timeline: a vertical line with a dot for each event. table: compact rows with a column each for date, event and place."),
+  columns: z.union([z.literal(2), z.literal(3)]).default(2).describe("Cards per row (cards layout)."),
+  listWidth: z.enum(["narrow", "normal", "wide", "full"]).default("normal").describe("How wide the events block is inside the section."),
+  dateStyle: z.enum(["tile", "plain", "none"]).default("tile").describe("tile: month over day in a coloured block. plain: the date as text. none: no separate date (it still appears in the details)."),
+  cardStyle: z.enum(["bordered", "soft", "flat"]).default("bordered").describe("bordered: an outline and a soft fill. soft: a soft fill only. flat: no box, just thin lines between events."),
+  groupBy: z.enum(["none", "month"]).default("none").describe("month: a month heading above each month's events."),
+  highlightNext: z.boolean().default(false).describe("Emphasise the next upcoming event (it is worked out in the visitor's browser, so it stays right as dates pass)."),
+  showRelative: z.boolean().default(false).describe("Add “Today”, “Tomorrow” or “In 5 days” next to the date. Needs Hide past events on."),
+  maxShown: z.number().int().min(0).max(50).default(0).describe("Show at most this many upcoming events (0 = all). Needs Hide past events on."),
+  showTime: z.boolean().default(true), showPlace: z.boolean().default(true), showTag: z.boolean().default(true),
+  linkStyle: z.enum(["title", "button"]).default("title").describe("title: the event name is the link. button: a button after each event that has a link."),
+  buttonLabel: z.string().max(40).default("Details").describe("Text of the button (button link style)."),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one). A calendar entered in the box below is used instead."),
   googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
   googleLimit: z.number().int().min(1).max(100).default(10).describe("The most events to take from the Google Calendar (the soonest first). Events you list yourself are not counted."),
@@ -17,14 +29,38 @@ const EventListSchema = Common.extend({
 export const eventList: SectionDef<typeof EventListSchema> = {
   type: "event-list", label: "Event list", category: "Events", pages: ["*"], schema: EventListSchema,
   render(s, ctx, id) {
-    const items = [...s.items].sort((a, b) => a.date.localeCompare(b.date)).map((e) => {
-      const t = `${e.url ? `<a href="${url(e.url)}">${esc(e.title)}</a>` : esc(e.title)}`;
-      const when = [fmt(e.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }), e.time].filter(Boolean).join(" · ");
-      return `<li class="gb-evi" data-gb-date="${esc(e.date)}">${tile(e.date)}<div class="gb-evi-body"><h3 class="gb-evi-title">${t}${e.tag ? ` <span class="gb-badge">${esc(e.tag)}</span>` : ""}</h3><p class="gb-meta">${esc(when)}${e.place ? ` · ${esc(e.place)}` : ""}</p></div></li>`;
-    }).join("");
-    return wrap("event-list", s, ctx, `${head(s, ctx)}<ol class="gb-evl"${s.hidePast ? " data-gb-hidepast" : ""}>${items}</ol>${s.hidePast && s.emptyText ? `<p class="gb-ev-empty gb-align-center" hidden>${esc(ctx.t("No upcoming events"))}</p>` : ""}`, id);
+    const sorted = [...s.items].sort((a, b) => a.date.localeCompare(b.date));
+    const item = (e: (typeof sorted)[number]) => {
+      const t = s.linkStyle === "title" && e.url ? `<a href="${url(e.url)}">${esc(e.title)}</a>` : esc(e.title);
+      const day = fmt(e.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+      const when = [day, s.showTime ? e.time : ""].filter(Boolean).join(" · ");
+      const rel = s.showRelative && s.hidePast ? ` <span class="gb-evi-rel" data-gb-rel></span>` : "";
+      const lead = s.layout === "timeline" ? `<span class="gb-evi-dot" aria-hidden="true"></span>` : s.layout === "table" || s.dateStyle === "none" ? "" : s.dateStyle === "plain" ? `<time class="gb-evi-when" datetime="${esc(e.date)}"><b>${esc(fmt(e.date, { day: "numeric" }))}</b> ${esc(fmt(e.date, { month: "short" }))}</time>` : tile(e.date);
+      const meta = `<p class="gb-meta">${esc(when)}${rel}${s.showPlace && e.place ? ` · ${esc(e.place)}` : ""}</p>`;
+      const badge = s.showTag && e.tag ? ` <span class="gb-badge">${esc(e.tag)}</span>` : "";
+      const btn = s.linkStyle === "button" && e.url ? `<div class="gb-evi-act">${button({ label: s.buttonLabel || ctx.t("Details"), url: e.url, ghost: true })}</div>` : "";
+      if (s.layout === "table") return `<li class="gb-evi" data-gb-date="${esc(e.date)}"><time class="gb-evt-d" datetime="${esc(e.date)}">${esc(fmt(e.date, { month: "short", day: "numeric", year: "numeric" }))}${s.showTime && e.time ? `<span class="gb-meta"> ${esc(e.time)}</span>` : ""}${rel}</time><h3 class="gb-evi-title">${t}${badge}</h3>${s.showPlace ? `<span class="gb-evt-p gb-meta">${esc(e.place)}</span>` : ""}${btn}</li>`;
+      return `<li class="gb-evi" data-gb-date="${esc(e.date)}">${lead}<div class="gb-evi-body"><h3 class="gb-evi-title">${t}${badge}</h3>${meta}</div>${btn}</li>`;
+    };
+    let items = ""; let last = "";
+    for (const e of sorted) {
+      if (s.groupBy === "month") { const m = e.date.slice(0, 7); if (m !== last) { last = m; items += `<li class="gb-evm" data-gb-mh><h3 class="gb-evm-t">${esc(fmt(e.date, { month: "long", year: "numeric" }))}</h3></li>`; } }
+      items += item(e);
+    }
+    const cls = `gb-evl gb-evl-${s.layout} gb-evs-${s.cardStyle} gb-evw-${s.listWidth} gb-evc-${s.columns}${s.highlightNext ? " gb-ev-hl" : ""}`;
+    const attrs = `${s.hidePast ? " data-gb-hidepast" : ""}${s.hidePast && s.maxShown ? ` data-gb-max="${s.maxShown}"` : ""}${s.showRelative && s.hidePast ? ` data-t-today="${esc(ctx.t("Today"))}" data-t-tomorrow="${esc(ctx.t("Tomorrow"))}" data-t-in="${esc(ctx.t("In {n} days"))}"` : ""}`;
+    return wrap("event-list", s, ctx, `${head(s, ctx)}<ol class="${cls}"${attrs}>${items}</ol>${s.hidePast && s.emptyText ? `<p class="gb-ev-empty gb-align-center" hidden>${esc(ctx.t("No upcoming events"))}</p>` : ""}`, id);
   },
-  css: `${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evi{display:flex;gap:1.1rem;align-items:center;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-evi-title{margin:0 0 .2rem;font-size:1.1rem}.gb-evi-title a{color:var(--gb-text);text-decoration:none}.gb-evi-title a:hover{color:var(--gb-link)}.gb-evi-body p{margin:0}.gb-ev-empty{color:var(--gb-muted)}.gb-ev-empty[hidden]{display:none}.gb-evi[hidden]{display:none}`,
+  css: `${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evw-normal{max-width:44rem}.gb-evl-list{gap:1rem}.gb-evw-narrow{max-width:34rem}.gb-evw-wide{max-width:64rem}.gb-evw-full{max-width:none}
+.gb-evi{display:flex;gap:1.1rem;align-items:center;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-evi-title{margin:0 0 .2rem;font-size:1.1rem}.gb-evi-title a{color:var(--gb-text);text-decoration:none}.gb-evi-title a:hover{color:var(--gb-link)}.gb-evi-body{flex:1;min-width:0}.gb-evi-body p{margin:0}.gb-evi-act{flex:none;margin-inline-start:auto}.gb-evi-act .gb-btn{padding:.35rem .9rem;font-size:.9rem}.gb-evi-when{flex:none;min-width:3.5rem;text-align:center;line-height:1.1;color:var(--gb-link)}.gb-evi-when b{display:block;font-size:1.7rem;font-family:var(--gb-font-h)}.gb-evi-rel{color:var(--gb-link);font-weight:600}
+.gb-ev-empty{color:var(--gb-muted)}.gb-ev-empty[hidden]{display:none}.gb-evi[hidden],.gb-evm[hidden]{display:none}
+.gb-evs-soft .gb-evi{border-color:transparent}.gb-evs-flat .gb-evi{border:0;border-block-end:1px solid var(--gb-line);border-radius:0;background:none;padding-inline:0}
+.gb-evm{margin-block-start:.6rem}.gb-evm-t{margin:0;font-size:.85rem;text-transform:uppercase;letter-spacing:.1em;color:var(--gb-muted)}.gb-evl>.gb-evm:first-child{margin-block-start:0}
+.gb-ev-hl .gb-evi[data-gb-next]{border-color:var(--gb-brand);box-shadow:var(--gb-shadow)}.gb-ev-hl .gb-evi[data-gb-next] .gb-evi-title{color:var(--gb-link)}
+.gb-evl-cards.gb-evw-normal{max-width:64rem}.gb-evl-cards.gb-evw-narrow{max-width:44rem}.gb-evl-cards{grid-template-columns:repeat(var(--gb-evcols,2),minmax(0,1fr));align-items:stretch}.gb-evc-2{--gb-evcols:2}.gb-evc-3{--gb-evcols:3}.gb-evl-cards .gb-evm{grid-column:1/-1}.gb-evl-cards .gb-evi{flex-direction:column;align-items:flex-start;gap:.8rem}.gb-evl-cards .gb-evi-act{margin-inline-start:0;margin-block-start:auto}
+.gb-evl-timeline{position:relative;gap:0;padding-inline-start:1.6rem}.gb-evl-timeline::before{content:"";position:absolute;inset-block:.4rem;inset-inline-start:.45rem;inline-size:2px;background:var(--gb-line)}.gb-evl-timeline .gb-evi{position:relative;border:0;background:none;padding-block:.8rem;padding-inline:0;border-radius:0}.gb-evl-timeline .gb-evi-dot{position:absolute;inset-inline-start:-1.6rem;inset-block-start:1.25rem;inline-size:.95rem;block-size:.95rem;border-radius:50%;background:var(--gb-brand);box-shadow:0 0 0 4px var(--gb-bg)}.gb-evl-timeline .gb-evm{padding-block:.5rem}.gb-evl-timeline.gb-evs-bordered .gb-evi,.gb-evl-timeline.gb-evs-soft .gb-evi{padding-inline:1rem;border-radius:var(--gb-radius);background:var(--gb-surface);margin-block:.35rem}
+.gb-evl-table{gap:0}.gb-evl-table .gb-evi{display:grid;grid-template-columns:minmax(8rem,12rem) minmax(0,1fr) minmax(0,.7fr) auto;gap:1rem;border-radius:0;border-width:0 0 1px;background:none;padding-inline:.5rem}.gb-evl-table.gb-evs-bordered .gb-evi:nth-child(odd){background:var(--gb-surface)}.gb-evl-table .gb-evi-title{margin:0}.gb-evt-d{font-weight:600}.gb-evt-d .gb-meta{display:block;font-weight:400}.gb-evt-p{min-width:0}
+@media(max-width:720px){.gb-evl-cards{grid-template-columns:1fr}.gb-evl-table .gb-evi{grid-template-columns:1fr;gap:.2rem}.gb-evi{flex-wrap:wrap}}`,
 };
 
 // ---- Event spotlight ----
