@@ -66,7 +66,7 @@ Keys are encrypted on disk and never shown again. **Test** checks the connection
 
 ![The starter gallery](img/04-starter-gallery.png)
 
-Name the theme and, if you like, link it to a site now. These are the twelve starters:
+Name the theme and, if you like, link it to a site now. These are the thirteen starters (the Literary starter is described below the pictures):
 
 | | | | |
 |---|---|---|---|
@@ -75,6 +75,10 @@ Name the theme and, if you like, link it to a site now. These are the twelve sta
 | ![Social club](img/starter-social-club.png) Social club | ![Podcast](img/starter-podcast.png) Podcast | ![Café and restaurant](img/starter-restaurant.png) Café & restaurant | ![Help centre](img/starter-docs.png) Help centre & docs |
 
 **Podcast:** the latest episode with a player, an episode list with show-note links, where to listen, the hosts and listener mail; show notes are ordinary posts. **Café & restaurant:** menu, opening hours, a booking button, reviews and a "Find us" block, plus a *Menu* page template (create a Ghost page and choose that template). **Help centre & docs:** a big search box, a topic index, a short how-to, grouped FAQs, a system-status panel and a changelog, with a table of contents on every guide.
+
+**Literary:** a warm serif look: a dark title band under a transparent header, a raised white sheet holding alternating story entries, a post page with the text on a sheet over the cover and dark "keep reading" tiles, plus *Membership* and *Authors* page templates (create a Ghost page and choose the template). For the serif headings add EB Garamond under *Design → Fonts*; without it the theme uses Garamond or Georgia.
+
+**Paper sheets and overlap.** Every section has a **Frame** choice *paper* (a raised sheet in the Surface colour with a soft shadow) and an **Overlap** setting (none, small, medium, large) that pulls the section up over the one above it, so a sheet or a row of cards overlaps the end of a hero. The *Post feed* has a **zigzag** layout: one large entry per row, the picture alternating left and right and standing out of the sheet edge (stacked on phones). *Authors* has a **profile** style: dark cards with the picture, name, bio and website / Facebook / X links from each author's Ghost profile. *Related posts* has a **tiles** style: dark picture tiles with the title over them and a last tile that links to the post's tag. The *Newsletter* sign-up can **type** the ending of its text line (one ending per line); a screen reader gets the whole sentence and the first ending shows when motion is off.
 
 All starters use the newer post header layouts (for example *magazine* for the newsletter, *dark* for the portfolio, *framed* for the social club and café), so articles look as designed as the home page.
 

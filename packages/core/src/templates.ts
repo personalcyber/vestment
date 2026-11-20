@@ -265,6 +265,27 @@ export const TEMPLATES: TemplateDef[] = [
         mk("cta", { title: "Still stuck?", text: "Our team answers within one working day.", buttonLabel: "Contact support", buttonUrl: "/contact/", background: "brand" }),
       ] }), { subscribeLabel: "Sign in", showSubscribe: true }),
   },
+  {
+    id: "dandelion", name: "Literary", description: "A warm serif publication: a dark title band, a raised white sheet holding alternating story entries, dark author cards and a typed newsletter line. Add EB Garamond under Design \u2192 Fonts for the full look.", tags: ["Writing", "Magazine", "Blog"],
+    build: (n, s) => {
+      const hero = (title: string, subtitle: string) => mk("hero-minimal", { title, subtitle, background: "gradient-custom", bgFrom: "#16264a", bgTo: "#0a1426", align: "center", spaceAbove: 2.5, spaceBelow: 2.5 });
+      const t = theme(n, s, { brand: "#a08a52", bg: "#f9f8f4", text: "#1c1c1c", muted: "#5d5d5d", surface: "#ffffff", fontHeading: '"EB Garamond", Garamond, Georgia, serif', fontBody: 'system-ui, -apple-system, "Segoe UI", sans-serif', radius: 6, shadow: "soft", spacing: "normal", darkMode: "toggle", titleAlign: "center", button: { size: "md", weight: 600, uppercase: false, hover: "lift", corners: "theme" } },
+        standardPages({ postAlign: "center", postHeader: { layout: "cover-center", dek: true, titleSize: "large", coverHeight: "medium" }, feed: { layout: "zigzag", showExcerpt: true, pagination: "infinite" },
+          home: [
+            hero("Welcome to Dandelion", "A quiet home for essays, poems and stories, written slowly and read the same way."),
+            mk("post-feed", { layout: "zigzag", limit: 6, width: "narrow", frame: "paper", overlap: "medium", showTag: true, showAuthor: true, showExcerpt: true, pagination: "infinite" }),
+            mk("newsletter", { title: "Join Our Newsletter", text: "Get the latest updates delivered right to your", typed: "inbox\nphone\ndoorstep", width: "narrow" }),
+          ] }), { bg: "transparent", overlay: true, lightText: true, border: "none", showSubscribe: false, showSearch: true }, { poweredBy: true });
+      const price = mk("pricing-toggle", { title: "", frame: "paper", overlap: "large", startYearly: true, plans: [
+        { name: "Free", monthly: "$0", yearly: "$0", features: "Access to subscriber posts\nSupport independent publishing", buttonLabel: "Sign up", url: "#/portal/signup", badge: "" },
+        { name: "Premium", monthly: "$9", yearly: "$90", features: "Full access to all private posts\nRegular updates with new content\nSupport independent publishing", buttonLabel: "Sign up", url: "#/portal/signup", badge: "" },
+        { name: "Premium Plus", monthly: "$19", yearly: "$190", features: "Everything in Premium\nMembers-only events\nA say in what we write next", buttonLabel: "Sign up", url: "#/portal/signup", badge: "" }] });
+      const membership = [hero("Membership", "Unlock full access and see the entire library of subscribers-only content. Choose your plan below."), price];
+      const authors = [hero("Authors", ""), mk("authors-grid", { title: "", style: "profile", columns: 2, limit: 12, overlap: "medium" })];
+      const post = [mk("post-header", { layout: "cover-center", dek: true, titleSize: "large", coverHeight: "medium", showAuthor: true, width: "full", spaceAbove: 0, spaceBelow: 2.5 }), mk("post-content", { progressBar: true, width: "narrow", frame: "paper", overlap: "medium" }), mk("related-posts", { style: "tiles", limit: 2, relatedBy: "tag" })];
+      return Theme.parse({ ...t, pages: { ...t.pages, post, "custom-membership": membership, "custom-authors": authors }, customTemplates: { membership: { name: "Membership", brand: "" }, authors: { name: "Authors", brand: "" } } });
+    },
+  },
 ];
 
 export const templateInfos = (): TemplateInfo[] => TEMPLATES.map(({ id, name, description, tags }) => ({ id, name, description, tags }));

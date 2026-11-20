@@ -53,7 +53,8 @@ export const BgFields = {
 /** Style settings every page section shares (FR-DS-07/08). */
 export const Common = z.object({
   width: z.enum(["narrow", "normal", "wide", "full"]).default("normal"),
-  frame: z.enum(["full", "contained"]).default("full").describe("full: the section (and its background) reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it."),
+  frame: z.enum(["full", "contained", "paper"]).default("full").describe("full: the section (and its background) reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it. paper: a raised sheet with a soft shadow, in the Surface colour, that images may overlap."),
+  overlap: z.enum(["none", "small", "medium", "large"]).default("none").describe("Pull this section up over the one above it, so a panel or cards overlap the end of a hero. Works best with the paper or contained frame."),
   background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "cover", "glow", "dots", "grid"]).default("none")
     .describe("gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay. cover: the publication cover image set in Ghost (Settings \u2192 Design), darkened by Overlay; a site without one shows a plain section."),
   ...BgFields,
