@@ -94,7 +94,16 @@ Every section also takes common settings: width, background (colour, gradient, i
 
 Requires **Node.js 22.17 or newer** (it uses the built-in `node:sqlite`).
 
-**With Docker**
+**With Docker, guided (recommended for a server)**
+
+```bash
+git clone https://github.com/personalcyber/ghostbuilder && cd ghostbuilder
+./install.sh
+```
+
+It asks a few questions, writes `.env`, and starts the editor with HTTPS through Caddy (certificate verified by DNS) or a Cloudflare tunnel. See [`docs/DEPLOY.md`](docs/DEPLOY.md#guided-install-recommended).
+
+**With Docker, by hand**
 
 ```bash
 git clone https://github.com/personalcyber/ghostbuilder && cd ghostbuilder

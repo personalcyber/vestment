@@ -2,7 +2,36 @@
 
 GhostBuilder is a single Node.js process (Node 22.17 or newer) with a SQLite file and a folder of uploaded images. One person owns the install; it can manage several Ghost sites.
 
-## Quick start (Docker)
+## Guided install (recommended)
+
+Clone the repository on the server and run the script. It asks a few questions, writes `.env` (readable only by you), builds and starts everything, and waits for the editor to answer.
+
+```bash
+git clone <this repo> && cd ghostbuilder
+./install.sh
+```
+
+It needs Docker with the Compose plugin. You choose how the editor is reached over HTTPS:
+
+| Choice | What it does | Good for |
+|---|---|---|
+| **caddy** | Runs Caddy and gets a certificate by **DNS verification** through your DNS provider (Cloudflare, Route 53, DigitalOcean or Namecheap). The image is built locally with that provider's plugin. | A VPS, or a home server: no inbound port is needed to obtain the certificate. |
+| **tunnel** | Runs `cloudflared` with your tunnel token. No open ports and no certificate to manage. | A home server behind a router, or a host you cannot open ports on. |
+| **none** | Starts only the editor on `127.0.0.1:4747`. | A proxy you already run, or a LAN-only test. |
+
+What it asks, in order: the HTTPS choice, the public address, whether visitors' browsers can reach that address from the internet, then the choice's details (DNS provider and API token with permission to edit DNS records, a certificate email; or the tunnel token), then optional AI endpoint, model and PageSpeed key. Tokens are typed hidden and are never printed.
+
+**Visitors must be able to reach the editor.** Forms, waitlists, RSVPs and 404 reports on your deployed Ghost themes post from visitors' browsers to the editor's public address. Behind a router that means a forwarded port 443 (caddy) or a tunnel. The script warns you if you say it is not reachable.
+
+**Cloudflare tunnel, one step in the dashboard.** In *Zero Trust → Networks → Tunnels* create a tunnel, copy its token into the script, then add a public hostname that points your address to `http://ghost-editor:4747`.
+
+Run it again at any time: your existing answers are the defaults (saved secrets are kept when you press Enter), unrelated lines in `.env` are kept, and it asks before overwriting. `./install.sh --update` pulls, rebuilds and restarts. The encryption key is not in `.env`: it lives in the data volume, so back the volume up as described below.
+
+For automation, `./install.sh --yes` takes its answers from variables instead of asking: `GB_MODE` (caddy, tunnel, none), `GB_DOMAIN`, `GB_INTERNET` (yes/no), `GB_DNS_PROVIDER` (cloudflare, route53, digitalocean, namecheap), `GB_DNS_TOKEN`, `GB_ACME_EMAIL`, `GB_NAMECHEAP_USER`, `GB_AWS_ACCESS_KEY_ID`, `GB_AWS_SECRET_ACCESS_KEY`, `GB_AWS_REGION`, `GB_TUNNEL_TOKEN`, `GB_TRUST_PROXY` (none mode), `GB_OLLAMA_URL`, `GB_OLLAMA_MODEL`, `GB_PSI_KEY`. `--dry-run` writes the env file and checks the Compose configuration without starting anything.
+
+The rest of this page is the manual route and the reference.
+
+## Quick start by hand (Docker)
 
 ```bash
 git clone <this repo> && cd ghostbuilder
@@ -10,8 +39,6 @@ docker compose up -d
 ```
 
 Open http://localhost:4747, create the owner account, and **save the recovery code** it shows. Then connect a Ghost site (its address and an Admin API key from *Ghost Admin → Settings → Integrations → Add custom integration*).
-
-> The Dockerfile and compose file have **not been built or run** by their author (no Docker daemon was available). Check the first build yourself.
 
 Without Docker:
 
