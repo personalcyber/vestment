@@ -105,7 +105,7 @@ export const tagSpotlight: SectionDef<typeof TagSpotSchema> = {
     const q = s.tag ? `filter="slug:${s.tag}" limit="1" include="count.posts"` : `order="count.posts desc" limit="all" include="count.posts"`;
     return wrap("tag-spotlight", s, ctx, `{{#get "tags" ${q}}}{{#foreach tags visibility="public" limit="1"}}${tagShown(body)}{{/foreach}}{{/get}}`, id);
   },
-  css: `.gb-ts{padding:1.5rem;border-radius:var(--gb-radius);border:1px solid color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 45%,transparent);background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 9%,transparent)}.gb-ts-head{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem}.gb-ts-head>div{flex:1 1 16rem;min-width:0}.gb-ts-ico{width:56px;height:56px;border-radius:50%;object-fit:cover}.gb-ts-name{margin:0}.gb-ts-desc{margin:.25rem 0 0;color:var(--gb-muted)}
+  css: `.gb-ts{padding:1.5rem;border-radius:var(--gb-radius);border:1px solid color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 45%,transparent);background:color-mix(in srgb,var(--gb-tag,var(--gb-brand)) 9%,var(--gb-bg))}.gb-ts-head{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem}.gb-ts-head>div{flex:1 1 16rem;min-width:0}.gb-ts-ico{width:56px;height:56px;border-radius:50%;object-fit:cover}.gb-ts-name{margin:0}.gb-ts-desc{margin:.25rem 0 0;color:var(--gb-muted)}
 .gb-ts-posts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem}.gb-ts-posts a{display:flex;flex-direction:column;gap:.5rem;color:var(--gb-text);text-decoration:none;font-weight:600}.gb-ts-posts a:hover{color:var(--gb-link)}.gb-ts-posts img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:calc(var(--gb-radius)/1.5)}`,
 };
 

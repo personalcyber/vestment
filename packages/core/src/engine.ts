@@ -117,9 +117,9 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
     const pctx: RenderCtx = { ...ctx, page: p };
     let { html, css, usesPost } = renderSections(theme, sectionsFor(p), pctx);
     if ((p === "post" || p === "page") && !usesPost) {
-      // Ghost requires a {{#post}} block in post/page templates: guarantee it (NFR-03).
-      const fb = getDef("post-content"); html += fb.render(fb.schema.parse({}), pctx, undefined); css.add(fb.css ?? "");
-      warnings.push(`${p}: no section renders the post body; a Post content section was added automatically.`);
+      // Ghost requires a {{#post}} block in post/page templates (NFR-03). An empty one satisfies it and shows nothing: the body appears only where a Post content section is added.
+      html += "{{#post}}{{/post}}";
+      warnings.push(`${p}: no Post content section, so the ${p === "post" ? "post" : "page"} body is not shown. Add a Post content section to show it.`);
     }
     addCss(css);
     const beacon = p === "error" && !opts.preview && ctx.formEndpoint ? `\n<script>try{if({{statusCode}}===404&&navigator.sendBeacon)navigator.sendBeacon("${ctx.formEndpoint.replace(/[^\w:/.\-]/g, "")}/e/missing",new Blob([JSON.stringify({path:location.pathname,ref:document.referrer})],{type:"text/plain"}))}catch(e){}</script>` : "";
@@ -132,7 +132,7 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   for (const key of Object.keys(theme.pages).filter(isCustomPage)) {
     const slug = key.slice(7); const meta = theme.customTemplates[slug]; const pctx: RenderCtx = { ...ctx, page: "page" };
     let { html, css, usesPost } = renderSections(theme, theme.pages[key as "home"], pctx);
-    if (!usesPost) { const fb = getDef("post-content"); html += fb.render(fb.schema.parse({}), pctx, undefined); css.add(fb.css ?? ""); warnings.push(`Template “${meta?.name ?? slug}”: no section renders the page body; a Post content section was added automatically.`); }
+    if (!usesPost) { html += "{{#post}}{{/post}}"; warnings.push(`Template “${meta?.name ?? slug}”: no Post content section, so the page body is not shown. Add a Post content section to show it.`); }
     addCss(css);
     // An accent of its own: re-point the colour tokens for this page only (the white/black button text is chosen the same way the theme does).
     const brandStyle = meta?.brand ? `<style>:root{--gb-brand:${meta.brand};--gb-on-brand:${onBrandColor(meta.brand)}}</style>\n` : "";

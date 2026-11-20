@@ -575,9 +575,9 @@ describe("custom page templates (Ghost custom-*.hbs, FR-DS-04)", () => {
     expect(() => applyCommand(t, { op: "setTemplateBrand", slug: "landing", brand: "red" })).toThrow(); t = applyCommand(t, { op: "setTemplateBrand", slug: "landing", brand: "" }); expect(buildTheme(t).files.get("custom-landing.hbs") as string).not.toContain("--gb-brand:");
     expect(buildTheme(t).files.has("custom-landing.hbs")).toBe(true); expect(buildTheme(applyCommand(t, { op: "removeTemplate", slug: "landing" })).files.has("custom-landing.hbs")).toBe(false);
   });
-  it("adds the page body if every section was removed, with a warning, so Ghost always accepts the template", () => {
+  it("shows no body if every section was removed (an empty post block keeps Ghost happy), with a warning", () => {
     let t = add(createTheme("T", "t"), "Empty"); for (const s of [...t.pages["custom-empty" as "home"]]) t = applyCommand(t, { op: "removeSection", page: "custom-empty", id: s.id });
-    const b = buildTheme(t); expect(b.files.get("custom-empty.hbs") as string).toContain("{{#post}}"); expect(b.warnings.join(" ")).toMatch(/Template “Empty”: no section renders the page body/);
+    const b = buildTheme(t); expect(b.files.get("custom-empty.hbs") as string).toContain("{{#post}}"); expect(b.warnings.join(" ")).toMatch(/Template “Empty”: no Post content section, so the page body is not shown/); expect(b.files.get("custom-empty.hbs") as string).toContain("{{#post}}{{/post}}"); expect(b.files.get("custom-empty.hbs") as string).not.toContain("gb-prose");
   });
   it("previews a template with real helpers, and a theme without templates is unchanged", () => {
     let t = add(createTheme("T", "t"), "Landing"); t = applyCommand(t, { op: "addSection", page: "custom-landing", type: "hero", settings: { title: "Custom landing hero" } });

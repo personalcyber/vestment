@@ -76,3 +76,12 @@ describe("full-height heroes fill the screen below the header", () => {
     expect(buildTheme(h).files.get("assets/css/screen.css") as string).toMatch(/\.gb-ht-full\{[^}]*var\(--gb-fullh\) - \(var\(--gb-pt,1\)/);
   });
 });
+
+describe("cards are solid on coloured and picture backgrounds", () => {
+  it("the surface colour used by cards is opaque inside brand, gradient, image and video sections", () => {
+    const css = buildTheme(createTheme("T", "t")).files.get("assets/css/screen.css") as string;
+    const rule = css.match(/\.gb-bg-brand,\.gb-bg-gradient[^{]*\{([^}]*)\}/)![1];
+    const surface = rule.match(/--gb-surface:([^;]*);/)![1];
+    expect(surface).not.toContain("transparent");
+  });
+});
