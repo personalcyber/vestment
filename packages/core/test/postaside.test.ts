@@ -17,7 +17,12 @@ describe("posts + sidebar sections", () => {
   });
   it("events show date tiles, the weekday and place, and link only when given an address", () => {
     const { tpl } = build("feed-events-aside", { events: [{ date: "2026-12-05", time: "10:00", title: "Market", place: "Square", url: "/market/" }, { date: "2026-12-12", title: "Mic", url: "" }] });
-    expect(tpl).toContain('datetime="2026-12-05"'); expect(tpl).toContain("Saturday · 10:00 · Square"); expect(tpl).toContain('href="/market/">Market</a>'); expect(tpl).not.toContain(">Mic</a>");
+    expect(tpl).toContain('datetime="2026-12-05"'); expect(tpl).toContain("Saturday · 10:00"); expect(tpl).toContain('<p class="gb-pe-evp">Square</p>'); expect(tpl).not.toContain("gb-pe-evp\">Mic"); expect(tpl).toContain('href="/market/">Market</a>'); expect(tpl).not.toContain(">Mic</a>");
+  });
+  it("the events list counts down to the next event and has an empty state the page script can reveal", () => {
+    const { tpl, css } = build("feed-events-aside", {}) as any;
+    expect(tpl).toContain("data-gb-rel"); expect(tpl).toContain('data-t-tomorrow="Tomorrow"'); expect(tpl).toContain('class="gb-ev-empty gb-pe-none" hidden>No upcoming events');
+    expect(css).toContain(".gb-pe-none.gb-ev-empty");
   });
   it("a badly formatted event date is refused, and the subscribe card can be switched off", () => {
     let t: any = createFromTemplate("blank", "T", "t");
