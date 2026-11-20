@@ -96,7 +96,7 @@ export const newsletter: SectionDef<typeof NewsletterSchema> = {
     const form = portalSignup("", s.buttonLabel, s.buttonIcon, s.buttonIconPos);
     return wrap("newsletter", s, ctx, `<div class="gb-cta gb-ctl-${s.layout}"><div class="gb-cta-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}</div><div class="gb-nl-action">${form}${s.note ? `<p class="gb-nl-note gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div></div>`, id);
   },
-  css: `.gb-nl-action{min-width:0}.gb-nl-action .gb-form{margin-inline:auto}.gb-ctl-split .gb-nl-action{flex:1 1 22rem;max-width:32rem}.gb-ctl-split .gb-nl-action .gb-form{margin-inline:0}.gb-nl-note{margin:.6rem 0 0;text-align:center}.gb-ctl-split .gb-nl-note{text-align:start}`,
+  css: `.gb-nl-action{min-width:0}.gb-nl-action .gb-form{margin-inline:auto}.gb-ctl-split .gb-nl-action{flex:1 1 22rem;max-width:32rem}.gb-ctl-split .gb-nl-action .gb-form{margin-inline:0;text-align:start}.gb-nl-note{margin:.6rem 0 0;text-align:center}.gb-ctl-split .gb-nl-note{text-align:start}`,
 };
 
 /** The picture viewer opened by the theme script from any [data-gb-lightbox] list (shared by every section that offers it). */

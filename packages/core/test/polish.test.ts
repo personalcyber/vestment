@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createTheme, applyCommand, buildTheme, renderPage } from "../src/index.ts";
+import { createFromTemplate, createTheme, applyCommand, buildTheme, renderPage } from "../src/index.ts";
 
 const out = (type: string, settings: object = {}, page: any = "home") => {
   let t = createTheme("P", "p"); for (const s of [...(t.pages[page as "home"] as any[])]) t = applyCommand(t, { op: "removeSection", page, id: s.id } as any);
@@ -140,5 +140,18 @@ describe("tags grid columns", () => {
     expect(css).toContain(".gb-tgc-2{grid-template-columns:repeat(2,minmax(0,1fr))}"); expect(css).toContain(".gb-tgc-3{grid-template-columns:repeat(3,minmax(0,1fr))}"); expect(css).toContain(".gb-tgc-4{grid-template-columns:repeat(4,minmax(0,1fr))}");
     expect(css).not.toMatch(/\.gb-tgc-[234]\{grid-template-columns:repeat\(auto-fill/);
     expect(css).toContain("@media(max-width:960px){.gb-tgc-3,.gb-tgc-4{grid-template-columns:repeat(2,minmax(0,1fr))}}");
+  });
+});
+
+describe("sign-up button alignment", () => {
+  const home = (type: string, settings: any = {}) => { let t: any = createFromTemplate("blank", "T", "t"); t = applyCommand(t, { op: "addSection", page: "home", type, settings } as any); const f = buildTheme(t, { preview: true }).files; return { tpl: String(f.get("home.hbs")), css: String(f.get("assets/css/screen.css")) }; };
+  it("the Portal sign-up wrapper is a block, so the button follows the section's text-align (centred stays centred, start stays at the start)", () => {
+    for (const type of ["newsletter", "hero-newsletter", "hero-form"]) { const { tpl, css } = home(type); expect(tpl, type).toContain("gb-form gb-form-portal"); expect(css, type).toContain(".gb-form-portal{display:block}"); }
+    expect(home("newsletter", { layout: "split" }).css).toContain(".gb-ctl-split .gb-nl-action .gb-form{margin-inline:0;text-align:start}");
+  });
+  it("wrapped rows in centred sections are centred line by line", () => {
+    expect(home("hero-proof", { align: "center" }).css).toContain(".gb-hpr.gb-align-center .gb-hpr-text{justify-content:center}");
+    let t: any = createFromTemplate("blank", "T", "t"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-byline", settings: {} } as any);
+    expect(String(buildTheme(t, { preview: true }).files.get("assets/css/screen.css"))).toContain(".gb-bl.gb-align-center .gb-bl-facts{justify-content:center}");
   });
 });
