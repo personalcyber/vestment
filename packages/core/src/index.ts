@@ -1,6 +1,7 @@
 export * from "./model.ts";
 export * from "./commands.ts";
 export * from "./engine.ts";
+export * from "./manifest.ts";
 export * from "./preview.ts";
 export { parseIcs, googleIcsUrl, type FeedEvent } from "./ics.ts";
 export { applyCalendars, calendarSources } from "./calendars.ts";
