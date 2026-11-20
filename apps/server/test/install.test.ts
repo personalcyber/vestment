@@ -126,7 +126,7 @@ describe("install.sh interactive", () => {
   });
   it("the tunnel and no-proxy paths", () => {
     const t = walk(["2", "editor.example.com", "y", "eyJtok", "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: "eyJtok" });
-    const n = walk(["3", "192.168.1.5:4747", "n", "n", "", "", ""]); expect(n.status, n.out).toBe(0); expect(n.env).toMatchObject({ COMPOSE_PROFILES: "", GHOSTBUILDER_SECURE_COOKIES: "0", GHOSTBUILDER_TRUST_PROXY: "0" }); expect(n.out).toMatch(/forms/i);
+    const n = walk(["3", "192.168.1.5:4747", "n", "n", "n", "", "", ""]); expect(n.status, n.out).toBe(0); expect(n.env).toMatchObject({ COMPOSE_PROFILES: "", GHOSTBUILDER_SECURE_COOKIES: "0", GHOSTBUILDER_TRUST_PROXY: "0" }); expect(n.out).toMatch(/forms/i);
   });
   it("a re-run offers existing values, keeps secrets on empty input, and keeps unrelated keys", () => {
     const f = join(tmp(), ".env"); expect(install(CF, [], f).status).toBe(0); writeFileSync(f, readFileSync(f, "utf8") + "FOO='bar'\n");
@@ -145,5 +145,57 @@ describe("install.sh interactive", () => {
   });
   it("input ending mid-way exits 1 and writes nothing", () => {
     const w = walk(["1", "editor.example.com", "y"]); expect(w.status).toBe(1); expect(w.out).toMatch(/input ended/i); expect(existsSync(w.f)).toBe(false);
+  });
+});
+
+// ---- fixes from the branch review ----
+/** Run install.sh for real (no --dry-run) with stand-in docker/git/curl on the PATH; returns what was called. */
+function stubbed(answers: Record<string, string>, args: string[], file: string, cwd = ROOT) {
+  const bin = tmp(); const log = join(bin, "calls.log");
+  for (const [name, body] of Object.entries({ docker: 'echo "docker $*" >> "$STUB_LOG"; [ "$1 $2" = "compose ps" ] && exit 0; exit 0', git: 'echo "git $*" >> "$STUB_LOG"', curl: "exit 0", getent: "exit 0" })) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), ...args, "--env-file", file], { encoding: "utf8", cwd, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, STUB_LOG: log, ...answers } });
+  return { ...r, out: `${r.stdout}${r.stderr}`, calls: existsSync(log) ? readFileSync(log, "utf8") : "", env: existsSync(file) ? parseEnv(file) : {} };
+}
+
+describe("install.sh start-up path and re-runs", () => {
+  it("switching caddy to tunnel stops the old Caddy, then starts the stack", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f);
+    const r = stubbed({ GB_MODE: "tunnel", GB_TUNNEL_TOKEN: "eyJ" }, ["--yes"], f); expect(r.status, r.out).toBe(0);
+    expect(r.calls).toMatch(/rm -sf caddy/); expect(r.calls).not.toMatch(/rm -sf cloudflared/); expect(r.calls).toContain("up -d --build");
+    expect(r.calls.indexOf("rm -sf caddy")).toBeLessThan(r.calls.indexOf("up -d --build"));
+  });
+  it("--update needs an existing env file, then pulls and restarts", () => {
+    const none = stubbed({}, ["--update"], join(tmp(), ".env")); expect(none.status).toBe(1); expect(none.out).toMatch(/install\.sh first/);
+    const f = join(tmp(), ".env"); install(CF, [], f); const r = stubbed({}, ["--update"], f); expect(r.status, r.out).toBe(0); expect(r.calls).toContain("git pull --ff-only"); expect(r.calls).toContain("up -d --build");
+  });
+  it("a relative --env-file means relative to where you ran the script, not the repo", () => {
+    const dir = tmp(); const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", "prod.env"], { encoding: "utf8", cwd: dir, env: { PATH: process.env.PATH!, HOME: process.env.HOME!, ...CF } });
+    expect(r.status, r.stderr).toBe(0); expect(existsSync(join(dir, "prod.env"))).toBe(true); expect(existsSync(join(ROOT, "prod.env"))).toBe(false);
+  });
+  it("env files are kept out of git and out of the Docker image (only .env.example is shipped)", () => {
+    for (const f of [".dockerignore", ".gitignore"]) { const t = readFileSync(join(ROOT, f), "utf8").split("\n"); expect(t, f).toContain(".env"); expect(t, f).toContain(".env.*"); expect(t, f).toContain("!.env.example"); }
+  });
+  it("none mode can listen on all interfaces for a LAN test; the default stays loopback", () => {
+    expect(install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747", GB_LAN: "yes" }).env.GB_BIND).toBe("0.0.0.0");
+    expect(install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747" }).env.GB_BIND).toBeUndefined();
+    expect(install(CF).env.GB_BIND).toBeUndefined();
+    if (haveDocker) expect(compose("GB_BIND=0.0.0.0\n").services["ghost-editor"].ports[0].host_ip).toBe("0.0.0.0");
+  });
+  it("Enter on the Route 53 region takes the shown default; empty or malformed answers are asked again", () => {
+    const r = walk(["1", "editor.example.com", "y", "2", "AKIA1", "sec", "", "me@example.com", "", "", ""]); expect(r.status, r.out).toBe(0); expect(r.env.AWS_REGION).toBe("us-east-1");
+    const t = walk(["1", "editor.example.com", "y", "1", "", "tok9", "not-an-email", "me@example.com", "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ DNS_API_TOKEN: "tok9", GB_ACME_EMAIL: "me@example.com" });
+  });
+  it("re-run: caddy to none keeps https; none keeps its trust-proxy choice; hand-edited double quotes are read", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f);
+    expect(install({ GB_MODE: "none" }, [], f).env).toMatchObject({ GHOSTBUILDER_PUBLIC_URL: "https://editor.example.com", GHOSTBUILDER_SECURE_COOKIES: "1" });
+    const g = join(tmp(), ".env"); install({ GB_MODE: "none", GB_DOMAIN: "https://e.example.com", GB_TRUST_PROXY: "1" }, [], g);
+    expect(install({ GB_MODE: "none" }, [], g).env.GHOSTBUILDER_TRUST_PROXY).toBe("1");
+    const h = join(tmp(), ".env"); writeFileSync(h, `COMPOSE_PROFILES="caddy"\nGB_DOMAIN="editor.example.com"\nGB_DNS_PLUGIN="cloudflare"\nGB_ACME_EMAIL="me@example.com"\nDNS_API_TOKEN="tok123"\n`);
+    const r = install({ GB_MODE: "caddy" }, [], h); expect(r.status, r.out).toBe(0); expect(r.env).toMatchObject({ GB_DOMAIN: "editor.example.com", DNS_API_TOKEN: "tok123" });
+  });
+  it("answers in the shell do not override the env file when Compose runs", () => {
+    const f = join(tmp(), ".env"); const r = stubbed({ ...CF, GB_DOMAIN: "https://Editor.Example.com/", COMPOSE_PROFILES: "oops" }, ["--yes"], f); expect(r.status, r.out).toBe(0);
+    expect(r.calls).toContain("up -d --build"); // the stub cannot see env, so check the script scrubs them:
+    expect(readFileSync(join(ROOT, "install.sh"), "utf8")).toMatch(/env (-u [A-Z_]+ )+docker compose|dc\(\)/);
   });
 });

@@ -1310,7 +1310,7 @@ Rules:
     return defs.map((f, i) => ({ name: names[i], label: f.label, type: f.type, required: !!f.required, options: f.options ?? [] }));
   };
   const ipSalt = () => { let v = kvGet("ip_salt"); if (!v) { v = randomBytes(16).toString("hex"); kvSet("ip_salt", v); } return v; };
-  const clientIp = (c: Context): string => (trustProxy ? c.req.header("x-forwarded-for")?.split(",")[0].trim() : undefined) ?? (c.env as any)?.incoming?.socket?.remoteAddress ?? "local";
+  const clientIp = (c: Context): string => (trustProxy ? c.req.header("x-forwarded-for")?.split(",").pop()?.trim() : undefined) ?? (c.env as any)?.incoming?.socket?.remoteAddress ?? "local";
   const hits = new Map<string, number[]>();
   const limited = (key: string, max: number, windowMs = 60_000) => {
     const t = now(); const arr = (hits.get(key) ?? []).filter((x) => t - x < windowMs); if (arr.length >= max) { hits.set(key, arr); return true; }

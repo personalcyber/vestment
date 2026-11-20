@@ -7,7 +7,7 @@ services:
     image: ghost-editor:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:4747:4747"        # loopback only; reach it through Caddy, a tunnel or your own TLS proxy (docs/DEPLOY.md)
+      - "${GB_BIND:-127.0.0.1}:4747:4747"   # this machine only unless GB_BIND says otherwise (install.sh, none mode); reach it through Caddy, a tunnel or your own TLS proxy (docs/DEPLOY.md)
     volumes:
       - ghost-editor-data:/data      # database, uploaded images AND kek.key: back all of it up together
     environment:

@@ -17,17 +17,19 @@ It needs Docker with the Compose plugin. You choose how the editor is reached ov
 |---|---|---|
 | **caddy** | Runs Caddy and gets a certificate by **DNS verification** through your DNS provider (Cloudflare, Route 53, DigitalOcean or Namecheap). The image is built locally with that provider's plugin. | A VPS, or a home server: no inbound port is needed to obtain the certificate. |
 | **tunnel** | Runs `cloudflared` with your tunnel token. No open ports and no certificate to manage. | A home server behind a router, or a host you cannot open ports on. |
-| **none** | Starts only the editor on `127.0.0.1:4747`. | A proxy you already run, or a LAN-only test. |
+| **none** | Starts only the editor on `127.0.0.1:4747` (this machine only), or on every network interface if you say so, for a LAN test without a proxy. | A proxy you already run on this host, or a LAN-only test. |
 
 What it asks, in order: the HTTPS choice, the public address, whether visitors' browsers can reach that address from the internet, then the choice's details (DNS provider and API token with permission to edit DNS records, a certificate email; or the tunnel token), then optional AI endpoint, model and PageSpeed key. Tokens are typed hidden and are never printed.
 
 **Visitors must be able to reach the editor.** Forms, waitlists, RSVPs and 404 reports on your deployed Ghost themes post from visitors' browsers to the editor's public address. Behind a router that means a forwarded port 443 (caddy) or a tunnel. The script warns you if you say it is not reachable.
 
+**Namecheap** only accepts API calls from IP addresses you have allow-listed in its API settings: add this server's address first.
+
 **Cloudflare tunnel, one step in the dashboard.** In *Zero Trust → Networks → Tunnels* create a tunnel, copy its token into the script, then add a public hostname that points your address to `http://ghost-editor:4747`.
 
-Run it again at any time: your existing answers are the defaults (saved secrets are kept when you press Enter), unrelated lines in `.env` are kept, and it asks before overwriting. `./install.sh --update` pulls, rebuilds and restarts. The encryption key is not in `.env`: it lives in the data volume, so back the volume up as described below.
+Run it again at any time: your existing answers are the defaults (saved secrets are kept when you press Enter), unrelated `KEY=value` lines in `.env` are kept (comments are not), and it asks before overwriting (`--yes` overwrites without asking, so keep your own copy if you edited the file). If you switch the HTTPS choice, the front end you left (Caddy or the tunnel) is stopped and removed. `./install.sh --update` pulls, rebuilds and restarts. The encryption key is not in `.env`: it lives in the data volume, so back the volume up as described below.
 
-For automation, `./install.sh --yes` takes its answers from variables instead of asking: `GB_MODE` (caddy, tunnel, none), `GB_DOMAIN`, `GB_INTERNET` (yes/no), `GB_DNS_PROVIDER` (cloudflare, route53, digitalocean, namecheap), `GB_DNS_TOKEN`, `GB_ACME_EMAIL`, `GB_NAMECHEAP_USER`, `GB_AWS_ACCESS_KEY_ID`, `GB_AWS_SECRET_ACCESS_KEY`, `GB_AWS_REGION`, `GB_TUNNEL_TOKEN`, `GB_TRUST_PROXY` (none mode), `GB_OLLAMA_URL`, `GB_OLLAMA_MODEL`, `GB_PSI_KEY`. `--dry-run` writes the env file and checks the Compose configuration without starting anything.
+For automation, `./install.sh --yes` takes its answers from variables instead of asking: `GB_MODE` (caddy, tunnel, none), `GB_DOMAIN`, `GB_INTERNET` (yes/no), `GB_DNS_PROVIDER` (cloudflare, route53, digitalocean, namecheap), `GB_DNS_TOKEN`, `GB_ACME_EMAIL`, `GB_NAMECHEAP_USER`, `GB_AWS_ACCESS_KEY_ID`, `GB_AWS_SECRET_ACCESS_KEY`, `GB_AWS_REGION`, `GB_TUNNEL_TOKEN`, `GB_TRUST_PROXY` and `GB_LAN` (none mode), `GB_OLLAMA_URL`, `GB_OLLAMA_MODEL`, `GB_PSI_KEY`. `--dry-run` writes the env file and checks the Compose configuration without starting anything.
 
 The rest of this page is the manual route and the reference.
 
@@ -57,7 +59,7 @@ editor.example.com {
 }
 ```
 
-Then set `GHOSTBUILDER_SECURE_COOKIES=1` (session cookies get the Secure flag) and, because the proxy sets `X-Forwarded-For`, `GHOSTBUILDER_TRUST_PROXY=1` (rate limits then see real visitor addresses). Do not set `TRUST_PROXY` if visitors can reach the editor directly: they could fake the header.
+Then set `GHOSTBUILDER_SECURE_COOKIES=1` (session cookies get the Secure flag) and, because the proxy sets `X-Forwarded-For`, `GHOSTBUILDER_TRUST_PROXY=1` (rate limits then see real visitor addresses; with this on, the editor uses the **last** address in `X-Forwarded-For`, the one your single trusted proxy appended, because earlier entries can be written by the visitor). Do not set `TRUST_PROXY` if visitors can reach the editor directly: they could fake the header.
 
 ## Settings (environment variables)
 
@@ -83,6 +85,8 @@ API keys for photo and logo search live in the dashboard (*Integrations*), not i
 Back up the whole data folder (`/data` in Docker): `ghostbuilder.db`, the `assets/` images and `kek.key`. The key file is what makes the stored Ghost credentials readable, so a database restored without it can't connect to your sites (you would re-enter the keys). Stop the container (or use `sqlite3 .backup`) while copying the database.
 
 ## Upgrading
+
+**From a version before the guided install:** the compose file used to hard-code `GHOSTBUILDER_SECURE_COOKIES=1` and `GHOSTBUILDER_TRUST_PROXY=1`; they now come from `.env`, and with no `.env` they default to off. Run `./install.sh` once (choose *none* if you keep your own proxy) before `docker compose up`, or you will lose the Secure cookie flag. If you edited `docker-compose.yml`, `git pull` will refuse until you stash or revert that edit.
 
 ```bash
 git pull && docker compose build && docker compose up -d
