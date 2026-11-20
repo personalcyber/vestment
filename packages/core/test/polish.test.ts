@@ -112,3 +112,23 @@ describe("section background: publication cover image", () => {
     const o = out("features", { background: "cover" }).html; expect(o).toContain("gb-bg-image"); expect(o).toContain("gb-bgm-img"); expect(o).not.toContain("{{");
   });
 });
+
+describe("event list options", () => {
+  const ev = (settings: object) => out("event-list", settings).html;
+  it("renders every layout, date style and grouping", () => {
+    expect(ev({ layout: "cards", columns: 3 })).toMatch(/gb-evl gb-evl-cards[^"]* gb-evc-3/);
+    expect(ev({ layout: "timeline" })).toContain("gb-evi-dot");
+    expect(ev({ layout: "table" })).toContain("gb-evt-d"); expect(ev({ layout: "table" })).not.toContain("gb-tile");
+    expect(ev({ dateStyle: "plain" })).toContain("gb-evi-when"); expect(ev({ dateStyle: "plain" })).not.toContain("gb-tile");
+    expect(ev({ dateStyle: "none" })).not.toMatch(/gb-tile|gb-evi-when/);
+    const m = ev({ groupBy: "month" }); expect(m).toContain("data-gb-mh"); expect((m.match(/data-gb-mh/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(ev({ groupBy: "none" })).not.toContain("data-gb-mh");
+  });
+  it("hides the parts you switch off and offers buttons, relative dates and a cap", () => {
+    const h = ev({ showPlace: false, showTag: false, showTime: false }); expect(h).not.toContain("Town Hall"); expect(h).not.toContain("gb-badge"); expect(h).not.toContain("7:00 pm");
+    const b = ev({ linkStyle: "button", buttonLabel: "See more", items: [{ date: "2099-01-01", time: "", title: "A", place: "", url: "/x/", tag: "" }] }); expect(b).toContain("See more"); expect(b).toContain('href="/x/"'); expect(b).not.toContain('<a href="/x/">A</a>');
+    const r = ev({ showRelative: true, maxShown: 2 }); expect(r).toContain("data-gb-rel"); expect(r).toContain('data-gb-max="2"'); expect(r).toContain("data-t-today");
+    expect(ev({ hidePast: false, showRelative: true, maxShown: 2 })).not.toContain("data-gb-rel");
+    expect(ev({ highlightNext: true })).toContain("gb-ev-hl");
+  });
+});

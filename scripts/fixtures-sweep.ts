@@ -33,6 +33,11 @@ for (const def of registry.values()) {
   if (def.global || !("cardImage" in (def.schema as any).shape)) continue; const page = PAGE_TYPES.find((p) => def.pages.includes("*") || def.pages.includes(p as any)); if (!page) continue;
   for (const ci of ["top", "left", "right", "cover"]) { let t = fresh(page); t = applyCommand(t, { op: "addSection", page, type: def.type, settings: { cardImage: ci } }); emit(`${def.type}@card-${ci}`, t, page, "main"); }
 }
+// event list: every layout, date style and card style, with month headings, the next-event highlight, relative dates, buttons
+for (const layout of ["list", "cards", "timeline", "table"]) for (const dateStyle of ["tile", "plain", "none"]) for (const cardStyle of ["bordered", "soft", "flat"]) {
+  let t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "event-list", settings: { layout, dateStyle, cardStyle, groupBy: "month", highlightNext: true, showRelative: true, linkStyle: "button", columns: 3, items: [{ date: "2099-03-12", time: "7:00 pm", title: "Community meetup", place: "Town Hall", url: "/a/", tag: "Meetup" }, { date: "2099-03-20", time: "10:00 am", title: "Spring workshop", place: "Online", url: "", tag: "Workshop" }, { date: "2099-05-21", time: "6:30 pm", title: "Annual gathering with a rather long name to test wrapping", place: "The Old Mill", url: "/b/", tag: "" }] } } as any);
+  emit(`event-list@${layout}-${dateStyle}-${cardStyle}`, t, "home", "main");
+}
 // hero layouts with a picture (the brightest possible one), and the carousel
 for (const layout of ["background", "image-left", "image-right", "stacked"]) for (const overlay of ["light", "medium", "strong"]) { let t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero", settings: { layout, overlay, image: "https://x.test/fx/white.svg" } }); emit(`hero@layout-${layout}-${overlay}`, t, "home", "main"); }
 // post header layouts (cover on the brightest possible picture is judged against its overlay)
