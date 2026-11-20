@@ -47,7 +47,7 @@ export const postSidebar: SectionDef<typeof SidebarSchema> = {
 .gb-widget{padding-bottom:1.25rem;border-bottom:1px solid var(--gb-line)}.gb-widget:last-child{border-bottom:0}.gb-w-title{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;color:var(--gb-muted);margin:0 0 .75rem}.gb-w-site{margin:0 0 .25rem}
 .gb-w-list,.gb-tagcloud{list-style:none;margin:0;padding:0}.gb-w-list li{padding:.4rem 0}.gb-w-list a{color:var(--gb-text);text-decoration:none}.gb-w-list a:hover{color:var(--gb-link)}.gb-w-list .gb-meta{display:block;margin:.1rem 0 0}
 .gb-tagcloud{display:flex;flex-wrap:wrap;gap:.4rem}.gb-tagcloud a{display:inline-block;padding:.15rem .65rem;border:1px solid var(--gb-line);border-radius:99px;text-decoration:none;color:var(--gb-text);font-size:.85rem}.gb-tagcloud a:hover{border-color:var(--gb-brand);color:var(--gb-link)}
-.gb-form-stack{flex-direction:column;margin:.5rem 0 0;max-width:none}.gb-widget .gb-btn{text-align:center}
+.gb-form-stack{display:flex;flex-direction:column;margin:.5rem 0 0;max-width:none}.gb-widget .gb-btn{text-align:center}
 .gb-toc-box summary{cursor:pointer;font-weight:600;margin-bottom:.5rem}.gb-toc-list{list-style:none;margin:0;padding:0;max-height:45vh;overflow:auto}.gb-toc-list a{display:block;padding:.25rem .6rem;border-inline-start:2px solid var(--gb-line);color:var(--gb-muted);text-decoration:none;font-size:.9rem}
 .gb-toc-list .gb-toc-sub a{padding-inline-start:1.4rem}.gb-toc-list a:hover{color:var(--gb-text)}.gb-toc-list a[aria-current=true]{border-inline-start-color:var(--gb-brand);color:var(--gb-link);font-weight:600}
 @media(max-width:900px){.gb-post-layout,.gb-side-left{grid-template-columns:minmax(0,1fr);gap:2rem}.gb-side-left .gb-sidebar{order:0}.gb-sticky-side .gb-sidebar{position:static}}

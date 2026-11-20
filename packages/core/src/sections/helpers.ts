@@ -74,7 +74,7 @@ export function button(o: { label: string; url: string; ghost?: boolean; icon?: 
 
 /** Sign-up call to action: opens Ghost's own Portal sign-up, which asks for name and email and lets the visitor choose to join or subscribe (free or paid). Replaces the old email-only inline form. */
 export function portalSignup(cls: string, label: string, icon?: string, pos?: string, extra = ""): string {
-  return `<div class="gb-form ${cls}">${button({ label, url: "#/portal/signup", icon, pos, extra: 'data-portal="signup"' + extra })}</div>`;
+  return `<div class="gb-form gb-form-portal ${cls}">${button({ label, url: "#/portal/signup", icon, pos, extra: 'data-portal="signup"' + extra })}</div>`;
 }
 
 /** A third-party iframe. When the cookie banner is on, it carries no `src` (so nothing contacts the provider) until the visitor accepts cookies or presses Load content (FR-FORM-03). */
