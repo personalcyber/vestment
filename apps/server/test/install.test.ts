@@ -199,3 +199,11 @@ describe("install.sh start-up path and re-runs", () => {
     expect(readFileSync(join(ROOT, "install.sh"), "utf8")).toMatch(/env (-u [A-Z_]+ )+docker compose|dc\(\)/);
   });
 });
+
+describe("install guide", () => {
+  it("every screenshot INSTALL.md shows exists, and the guide is linked from the README and DEPLOY.md", () => {
+    const guide = readFileSync(join(ROOT, "docs/INSTALL.md"), "utf8"); const imgs = [...guide.matchAll(/\]\((img\/[^)]+)\)/g)].map((m) => m[1]);
+    expect(imgs.length).toBeGreaterThanOrEqual(5); for (const i of imgs) expect(existsSync(join(ROOT, "docs", i)), i).toBe(true);
+    for (const f of ["README.md", "docs/DEPLOY.md"]) expect(readFileSync(join(ROOT, f), "utf8"), f).toContain("INSTALL.md");
+  });
+});

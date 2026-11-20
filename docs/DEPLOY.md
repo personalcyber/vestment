@@ -4,6 +4,8 @@ GhostBuilder is a single Node.js process (Node 22.17 or newer) with a SQLite fil
 
 ## Guided install (recommended)
 
+A step-by-step walkthrough with screenshots, provider token setup and troubleshooting is in [`INSTALL.md`](INSTALL.md).
+
 Clone the repository on the server and run the script. It asks a few questions, writes `.env` (readable only by you), builds and starts everything, and waits for the editor to answer.
 
 ```bash

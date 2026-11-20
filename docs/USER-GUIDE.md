@@ -26,7 +26,7 @@ GhostBuilder is a visual editor for Ghost themes that you run yourself. You desi
 
 ## 1. Install and first run
 
-You need Node 22.17 or newer, or Docker. See [`DEPLOY.md`](DEPLOY.md) for the full guide (TLS proxy, every setting, backups).
+You need Node 22.17 or newer, or Docker. To install on a server with HTTPS, follow [`INSTALL.md`](INSTALL.md) (a guided script with screenshots); [`DEPLOY.md`](DEPLOY.md) has every setting and the backup notes. To try it on your own computer:
 
 ```bash
 npm install

@@ -101,7 +101,7 @@ git clone https://github.com/personalcyber/ghostbuilder && cd ghostbuilder
 ./install.sh
 ```
 
-It asks a few questions, writes `.env`, and starts the editor with HTTPS through Caddy (certificate verified by DNS) or a Cloudflare tunnel. See [`docs/DEPLOY.md`](docs/DEPLOY.md#guided-install-recommended).
+It asks a few questions, writes `.env`, and starts the editor with HTTPS through Caddy (certificate verified by DNS) or a Cloudflare tunnel. Step by step, with screenshots: [`docs/INSTALL.md`](docs/INSTALL.md); every setting: [`docs/DEPLOY.md`](docs/DEPLOY.md#guided-install-recommended).
 
 **With Docker, by hand**
 
@@ -194,6 +194,7 @@ GhostBuilder is licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](N
 ## Documentation
 
 - [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md): a guided tour with screenshots
+- [`docs/INSTALL.md`](docs/INSTALL.md): installing on a server with the guided script (Caddy or a Cloudflare tunnel), with screenshots
 - [`docs/DEPLOY.md`](docs/DEPLOY.md): running it, TLS, backups, upgrades, every setting
 - [`docs/SPEC.md`](docs/SPEC.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md): what it is meant to do and how far along each part is
 - [`docs/NFR-AUDIT.md`](docs/NFR-AUDIT.md): what is proven and what is not
