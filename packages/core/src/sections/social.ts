@@ -87,6 +87,7 @@ const NewsletterSchema = Common.extend({
   placeholder: z.string().default("you@example.com").describe("@unused"), buttonLabel: z.string().default("Subscribe"), buttonIcon: IconField, buttonIconPos: IconPosField, success: z.string().default("Check your inbox to confirm.").describe("@unused"),
   label: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("newsletter-section").describe("@unused"),
   layout: z.enum(["center", "split", "panel"]).default("center").describe("center: centred. split: the words on the left, the sign-up form on the right. panel: centred inside a tinted, rounded panel."),
+  typed: z.string().max(400).default("").describe("Optional: one ending per line. The text line is then typed out with each ending after it, like \u201cGet the latest updates delivered right to your\u201d + inbox / phone / door. Shows the first ending when motion is off."),
   note: z.string().max(160).default("").describe("A small line under the form, like “No spam. Unsubscribe any time.”"),
 });
 export const newsletter: SectionDef<typeof NewsletterSchema> = {
@@ -94,9 +95,9 @@ export const newsletter: SectionDef<typeof NewsletterSchema> = {
   render(s, ctx, id) {
     // Ghost's own members form (data-members-form): works with no dependency on the editor (NFR-02).
     const form = portalSignup("", s.buttonLabel, s.buttonIcon, s.buttonIconPos);
-    return wrap("newsletter", s, ctx, `<div class="gb-cta gb-ctl-${s.layout}"><div class="gb-cta-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? `<p${F(ctx, "text")}>${esc(s.text)}</p>` : ""}</div><div class="gb-nl-action">${form}${s.note ? `<p class="gb-nl-note gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div></div>`, id);
+    return wrap("newsletter", s, ctx, `<div class="gb-cta gb-ctl-${s.layout}"><div class="gb-cta-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h${s.titleLevel}${F(ctx, "title")}>${esc(s.title)}</h${s.titleLevel}>${s.text ? (() => { const ws = s.typed.split("\n").map((w) => w.replace(/[|]/g, " ").trim()).filter(Boolean).slice(0, 8); return ws.length ? `<p class="gb-nl-typed"><span class="gb-sr">${esc(s.text)} ${esc(ws.join(", "))}</span><span aria-hidden="true"><span${F(ctx, "text")}>${esc(s.text)}</span> <span class="gb-nl-tw" data-gb-type="${esc(ws.join("|"))}" data-speed="normal">${esc(ws[0])}</span><span class="gb-nl-caret"></span></span></p>` : `<p${F(ctx, "text")}>${esc(s.text)}</p>`; })() : ""}</div><div class="gb-nl-action">${form}${s.note ? `<p class="gb-nl-note gb-meta"${F(ctx, "note")}>${esc(s.note)}</p>` : ""}</div></div>`, id);
   },
-  css: `.gb-nl-action{min-width:0}.gb-nl-action .gb-form{margin-inline:auto}.gb-ctl-split .gb-nl-action{flex:1 1 22rem;max-width:32rem}.gb-ctl-split .gb-nl-action .gb-form{margin-inline:0;text-align:start}.gb-nl-note{margin:.6rem 0 0;text-align:center}.gb-ctl-split .gb-nl-note{text-align:start}`,
+  css: `.gb-nl-typed{min-block-size:1.6em}.gb-nl-tw{color:var(--gb-link)}.gb-nl-caret{display:inline-block;inline-size:.07em;block-size:.95em;margin-inline:.06em;vertical-align:-.1em;background:currentColor;animation:gb-nltw 1s steps(1) infinite}@keyframes gb-nltw{50%{opacity:0}}@media(prefers-reduced-motion:reduce){.gb-nl-caret{animation:none}}.gb-nl-action{min-width:0}.gb-nl-action .gb-form{margin-inline:auto}.gb-ctl-split .gb-nl-action{flex:1 1 22rem;max-width:32rem}.gb-ctl-split .gb-nl-action .gb-form{margin-inline:0;text-align:start}.gb-nl-note{margin:.6rem 0 0;text-align:center}.gb-ctl-split .gb-nl-note{text-align:start}`,
 };
 
 /** The picture viewer opened by the theme script from any [data-gb-lightbox] list (shared by every section that offers it). */
