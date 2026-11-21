@@ -31,6 +31,8 @@ What it asks, in order: the HTTPS choice, the public address, whether visitors' 
 
 Run it again at any time: your existing answers are the defaults (saved secrets are kept when you press Enter), unrelated `KEY=value` lines in `.env` are kept (comments are not), and it asks before overwriting (`--yes` overwrites without asking, so keep your own copy if you edited the file). If you switch the HTTPS choice, the front end you left (Caddy or the tunnel) is stopped and removed. `./install.sh --update` pulls, rebuilds and restarts. The encryption key is not in `.env`: it lives in the data volume, so back the volume up as described below.
 
+For caddy with Cloudflare DNS the installer tests the token (active, zone visible, DNS editable, using a temporary TXT record it removes again). In `--yes` mode a bad token is a warning; `GB_VERIFY_TOKEN=strict` makes it stop the install and `GB_VERIFY_TOKEN=no` skips the test (a `--dry-run` still runs it).
+
 For automation, `./install.sh --yes` takes its answers from variables instead of asking: `GB_MODE` (caddy, tunnel, none), `GB_DOMAIN`, `GB_INTERNET` (yes/no), `GB_DNS_PROVIDER` (cloudflare, route53, digitalocean, namecheap), `GB_DNS_TOKEN`, `GB_ACME_EMAIL`, `GB_NAMECHEAP_USER`, `GB_AWS_ACCESS_KEY_ID`, `GB_AWS_SECRET_ACCESS_KEY`, `GB_AWS_REGION`, `GB_TUNNEL_TOKEN`, `GB_TRUST_PROXY` and `GB_LAN` (none mode), `GB_OLLAMA_URL`, `GB_OLLAMA_MODEL`, `GB_PSI_KEY`. `--dry-run` writes the env file and checks the Compose configuration without starting anything.
 
 The rest of this page is the manual route and the reference.

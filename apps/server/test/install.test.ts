@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -55,7 +56,7 @@ describe.skipIf(!haveDocker)("docker-compose profiles", () => {
 const parseEnv = (f: string) => Object.fromEntries(readFileSync(f, "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1).replace(/^'(.*)'$/s, "$1")]; }));
 function install(answers: Record<string, string>, extra: string[] = [], file?: string) {
   const f = file ?? join(tmp(), ".env");
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, ...answers } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no", ...answers } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
 const CF = { GB_MODE: "caddy", GB_DOMAIN: "editor.example.com", GB_DNS_PROVIDER: "cloudflare", GB_DNS_TOKEN: "tok123", GB_ACME_EMAIL: "me@example.com" };
@@ -120,7 +121,7 @@ describe("install.sh --yes --dry-run", () => {
 /** Run the real prompts, feeding `lines` on stdin (no TTY). */
 function walk(lines: string[], file?: string, extra: string[] = []) {
   const f = file ?? join(tmp(), ".env");
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME! } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no" } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
 // answer order: mode, domain, reachable from the internet, then mode specifics, then optional AI endpoint / model / PageSpeed key
@@ -163,7 +164,7 @@ describe("install.sh interactive", () => {
 function stubbed(answers: Record<string, string>, args: string[], file: string, cwd = ROOT) {
   const bin = tmp(); const log = join(bin, "calls.log");
   for (const [name, body] of Object.entries({ docker: 'echo "docker $*" >> "$STUB_LOG"; [ "$1 $2" = "compose ps" ] && exit 0; exit 0', git: 'echo "git $*" >> "$STUB_LOG"', curl: "exit 0", getent: "exit 0", ss: 'echo State' })) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), ...args, "--env-file", file], { encoding: "utf8", cwd, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, STUB_LOG: log, ...answers } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), ...args, "--env-file", file], { encoding: "utf8", cwd, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, STUB_LOG: log, GB_VERIFY_TOKEN: "no", ...answers } });
   return { ...r, out: `${r.stdout}${r.stderr}`, calls: existsSync(log) ? readFileSync(log, "utf8") : "", env: existsSync(file) ? parseEnv(file) : {} };
 }
 
@@ -185,7 +186,7 @@ describe("install.sh start-up path and re-runs", () => {
     const f = join(tmp(), ".env"); install(CF, [], f); const r = stubbed({}, ["--update"], f); expect(r.status, r.out).toBe(0); expect(r.calls).toContain("git pull --ff-only"); expect(r.calls).toContain("up -d --build");
   });
   it("a relative --env-file means relative to where you ran the script, not the repo", () => {
-    const dir = tmp(); const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", "prod.env"], { encoding: "utf8", cwd: dir, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, ...CF } });
+    const dir = tmp(); const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", "prod.env"], { encoding: "utf8", cwd: dir, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no", ...CF } });
     expect(r.status, r.stderr).toBe(0); expect(existsSync(join(dir, "prod.env"))).toBe(true); expect(existsSync(join(ROOT, "prod.env"))).toBe(false);
   });
   it("env files are kept out of git and out of the Docker image (only .env.example is shipped)", () => {
@@ -236,7 +237,7 @@ function withPorts(busy: number[], answers: Record<string, string>, file?: strin
   const bin = tmp(); const f = file ?? join(tmp(), ".env");
   writeFileSync(join(bin, "ss"), `#!/bin/sh\necho "State Recv-Q Send-Q Local Address:Port Peer Address:Port"\nfor p in ${busy.join(" ")}; do echo "LISTEN 0 4096 0.0.0.0:$p 0.0.0.0:*"; done\n`); chmodSync(join(bin, "ss"), 0o755);
   writeFileSync(join(bin, "docker"), `#!/bin/sh\n[ "$1 $2" = "compose version" ] && exit 0\n[ "$3" = "port" ] || [ "$1" = compose ] && for a in "$@"; do [ "$a" = port ] && { ${own ? `echo "0.0.0.0:${own}"` : "exit 1"}; exit 0; }; done\nexit 0\n`); chmodSync(join(bin, "docker"), 0o755);
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f], { encoding: "utf8", cwd: ROOT, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, GB_MODE: "none", GB_DOMAIN: "192.168.1.5", ...answers } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f], { encoding: "utf8", cwd: ROOT, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, GB_MODE: "none", GB_DOMAIN: "192.168.1.5", GB_VERIFY_TOKEN: "no", ...answers } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
 describe("install.sh port for none mode", () => {
@@ -303,8 +304,83 @@ describe("install.sh messages", () => {
     const stub = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
     stub("git", `case "$1" in rev-parse) n=$(cat "${state}" 2>/dev/null || echo 0); if [ "$SAME" = 1 ]; then echo aaaaaaa1111; else echo $([ "$n" = 0 ] && echo aaaaaaa1111 || echo bbbbbbb2222); echo 1 > "${state}"; fi ;; pull) echo 1 > "${state}" ;; log) echo "bbbbbbb Add the Updates tab"; echo "ccccccc Fix a thing" ;; esac`);
     for (const n of ["docker", "curl", "getent"]) stub(n, "exit 0"); stub("ss", "echo State");
-    const run = (extra: Record<string, string>) => spawnSync("bash", [join(ROOT, "install.sh"), "--update", "--env-file", f], { encoding: "utf8", cwd: ROOT, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, ...extra } });
+    const run = (extra: Record<string, string>) => spawnSync("bash", [join(ROOT, "install.sh"), "--update", "--env-file", f], { encoding: "utf8", cwd: ROOT, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no", ...extra } });
     const a = run({}); const out = `${a.stdout}${a.stderr}`; expect(a.status, out).toBe(0); expect(out).toMatch(/aaaaaaa -> bbbbbbb/); expect(out).toContain("Add the Updates tab"); expect(out).toContain("Fix a thing");
     writeFileSync(state, "0"); const b = run({ SAME: "1" }); expect(`${b.stdout}${b.stderr}`).toMatch(/Already on the newest code \(aaaaaaa\)/);
+  });
+});
+
+// ---- the Cloudflare token test (against a stand-in Cloudflare API) ----
+type Req = { method: string; url: string; auth: string; body: string };
+type Behaviour = { verify?: "active" | "account" | "expired"; zones?: string[]; zoneRefused?: boolean; edit?: boolean; del?: boolean; tokens?: Record<string, Partial<Behaviour>> };
+const ZID = "0123456789abcdef0123456789abcdef", RID = "fedcba9876543210fedcba9876543210";
+async function mockCloudflare(b: Behaviour) {
+  const seen: Req[] = [];
+  const server: Server = createServer((rq: IncomingMessage, res) => {
+    let body = ""; rq.on("data", (c) => (body += c)); rq.on("end", () => {
+      const auth = String(rq.headers.authorization ?? ""); const tok = auth.replace("Bearer ", ""); const o = { verify: "active", zones: ["example.com"], edit: true, del: true, ...b, ...(b.tokens?.[tok] ?? {}) } as Behaviour;
+      seen.push({ method: rq.method!, url: rq.url!, auth, body }); const send = (code: number, j: unknown) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(j)); };
+      const fail = (code: number, message: string) => send(code, { success: false, errors: [{ code: 10000, message }], result: null });
+      if (rq.url === "/user/tokens/verify") return o.verify === "account" ? fail(401, "Invalid API Token") : send(200, { success: true, result: { id: "t1", status: o.verify === "expired" ? "expired" : "active", expires_on: "2027-01-01T00:00:00Z" } });
+      const z = /^\/zones\?name=([^&]+)/.exec(rq.url!); if (z) { if (o.zoneRefused) return fail(403, "Authentication error"); return send(200, { success: true, result: (o.zones ?? []).includes(decodeURIComponent(z[1])) ? [{ id: ZID, name: decodeURIComponent(z[1]) }] : [] }); }
+      if (rq.method === "POST" && rq.url === `/zones/${ZID}/dns_records`) return o.edit ? send(200, { success: true, result: { id: RID } }) : fail(403, "Requires permission \"#dns_records:edit\" to create DNS records");
+      if (rq.method === "DELETE" && rq.url === `/zones/${ZID}/dns_records/${RID}`) return o.del ? send(200, { success: true, result: { id: RID } }) : fail(403, "no delete");
+      fail(404, "not found " + rq.url);
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r)); const port = (server.address() as any).port;
+  return { seen, base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
+/** Async, because the stand-in API lives in this process. */
+function run(args: string[], env: Record<string, string>, input = ""): Promise<{ status: number | null; out: string; file: string }> {
+  const file = join(tmp(), ".env");
+  return new Promise((resolveRun) => {
+    const c = spawn("bash", [join(ROOT, "install.sh"), ...args, "--dry-run", "--env-file", file], { cwd: ROOT, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, ...env } });
+    let out = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (out += d)); c.on("close", (status) => resolveRun({ status, out, file })); c.stdin.end(input);
+  });
+}
+const cfEnv = (base: string, extra: Record<string, string> = {}) => ({ ...CF, CF_API_BASE: base, ...extra });
+const withCf = async (b: Behaviour, fn: (m: Awaited<ReturnType<typeof mockCloudflare>>) => Promise<void>) => { const m = await mockCloudflare(b); try { await fn(m); } finally { await m.close(); } };
+
+describe("install.sh tests the Cloudflare token", () => {
+  it("passes a token that is active, sees the zone (from the domain's parent) and can edit DNS, and cleans up after itself", () => withCf({}, async (m) => {
+    const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain("[ok] the token is active (expires 2027-01-01)"); expect(r.out).toContain("[ok] it can read the zone example.com"); expect(r.out).toContain("[ok] it can edit DNS records");
+    expect(m.seen.map((x) => `${x.method} ${x.url}`)).toEqual(["GET /user/tokens/verify", "GET /zones?name=editor.example.com&status=active", "GET /zones?name=example.com&status=active", `POST /zones/${ZID}/dns_records`, `DELETE /zones/${ZID}/dns_records/${RID}`]);
+    expect(JSON.parse(m.seen[3].body)).toMatchObject({ type: "TXT", name: "_vestment-token-check.editor.example.com" }); expect(m.seen.every((x) => x.auth === "Bearer tok123")).toBe(true);
+    expect(r.out).not.toContain("tok123"); expect(readFileSync(r.file, "utf8")).toContain("DNS_API_TOKEN='tok123'");
+  }));
+  it("copes with an account-owned token that the user-token endpoint will not verify", () => withCf({ verify: "account" }, async (m) => {
+    const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0); expect(r.out).toMatch(/\[-\] Cloudflare would not verify it as a user token/); expect(r.out).toContain("[ok] it can edit DNS records");
+  }));
+  it("says so when the token is expired", () => withCf({ verify: "expired" }, async (m) => {
+    const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toMatch(/\[x\] the token is not active: expired/); expect(m.seen.some((x) => x.method === "POST")).toBe(false);
+  }));
+  it("names the missing permission or zone, warns in --yes, and stops only in strict mode", async () => {
+    await withCf({ zones: ["other.org"] }, async (m) => {
+      const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0); expect(r.out).toMatch(/\[x\] the token cannot see a Cloudflare zone for editor\.example\.com/); expect(r.out).toMatch(/WARNING: continuing, but Caddy will not get a certificate/);
+      expect(m.seen.some((x) => x.method === "POST")).toBe(false); const strict = await run(["--yes"], cfEnv(m.base, { GB_VERIFY_TOKEN: "strict" })); expect(strict.status).toBe(1); expect(strict.out).toMatch(/cannot do what Caddy needs/); expect(existsSync(strict.file)).toBe(false);
+    });
+    await withCf({ zoneRefused: true }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toMatch(/\[x\] Cloudflare refused the token \(Authentication error\)\. It needs Zone -> Zone -> Read/); });
+    await withCf({ edit: false }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toContain("[ok] it can read the zone example.com"); expect(r.out).toMatch(/\[x\] it cannot edit DNS records on example\.com .*Zone -> DNS -> Edit/); expect(m.seen.some((x) => x.method === "DELETE")).toBe(false); });
+    await withCf({ del: false }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toMatch(/\[!\] it created the test record but could not delete it: remove _vestment-token-check\.editor\.example\.com/); });
+  });
+  it("does not fail the install when Cloudflare cannot be reached", async () => {
+    const r = await run(["--yes"], cfEnv("http://127.0.0.1:9")); expect(r.status, r.out).toBe(0); expect(r.out).toMatch(/\[\?\] could not reach Cloudflare/); expect(r.out).not.toMatch(/WARNING: continuing/);
+  });
+  it("GB_VERIFY_TOKEN=no skips it, and other DNS providers and the tunnel make no Cloudflare call", () => withCf({}, async (m) => {
+    expect((await run(["--yes"], cfEnv(m.base, { GB_VERIFY_TOKEN: "no" }))).status).toBe(0);
+    const doc = await run(["--yes"], cfEnv(m.base, { GB_DNS_PROVIDER: "digitalocean" })); expect(doc.status, doc.out).toBe(0);
+    const t = await run(["--yes"], { GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJ", CF_API_BASE: m.base }); expect(t.status, t.out).toBe(0);
+    expect(m.seen).toEqual([]);
+  }));
+  it("interactive: a token that is not enough offers retry, continue or stop", async () => {
+    const lines = (tokens: string[], act: string[]) => ["1", "editor.example.com", "y", "1", tokens[0], ...act, ...tokens.slice(1), "me@example.com", "", "", ""].join("\n") + "\n";
+    await withCf({ tokens: { badtoken: { edit: false } } }, async (m) => {
+      const retry = await run([], { CF_API_BASE: m.base }, lines(["badtoken", "goodtoken"], ["retry"])); expect(retry.status, retry.out).toBe(0);
+      expect(retry.out).toMatch(/This token is not enough for Caddy/); expect(readFileSync(retry.file, "utf8")).toContain("DNS_API_TOKEN='goodtoken'"); expect(new Set(m.seen.map((x) => x.auth))).toEqual(new Set(["Bearer badtoken", "Bearer goodtoken"]));
+      const cont = await run([], { CF_API_BASE: m.base }, lines(["badtoken"], ["continue"])); expect(cont.status, cont.out).toBe(0); expect(readFileSync(cont.file, "utf8")).toContain("DNS_API_TOKEN='badtoken'");
+      const stop = await run([], { CF_API_BASE: m.base }, lines(["badtoken"], ["stop"])); expect(stop.status).toBe(1); expect(stop.out).toMatch(/nothing was written/); expect(existsSync(stop.file)).toBe(false);
+    });
   });
 });

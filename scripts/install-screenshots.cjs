@@ -10,7 +10,7 @@ for (const [n, body] of Object.entries({ docker: "exit 0", git: "exit 0", curl: 
 /** Run install.sh in a pty, typing `answers` one at a time (hidden prompts echo nothing, like a real terminal). */
 function session(answers, envFile) {
   const feeder = `for a in ${answers.map((a) => `'${a}'`).join(" ")}; do sleep 0.5; printf '%s\\n' "$a"; done; sleep 1`;
-  const r = spawnSync("bash", ["-c", `( ${feeder} ) | script -qfc "bash ${ROOT}/install.sh --env-file ${envFile}" /dev/null`], { encoding: "utf8", cwd: ROOT, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TERM: "dumb" } });
+  const r = spawnSync("bash", ["-c", `( ${feeder} ) | script -qfc "bash ${ROOT}/install.sh --env-file ${envFile}" /dev/null`], { encoding: "utf8", cwd: ROOT, env: { ...process.env, GB_VERIFY_TOKEN: "no", PATH: `${bin}:${process.env.PATH}`, TERM: "dumb" } });
   return r.stdout.split(envFile).join("/home/admin/vestment/.env").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "").replace(/^(.*)$/m, "$1");
 }
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");

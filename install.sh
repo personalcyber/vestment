@@ -7,6 +7,7 @@
 #   ./install.sh --yes           no questions: answers come from GB_* environment variables (see docs/DEPLOY.md)
 #   ./install.sh --dry-run       write the env file but do not start anything
 #   ./install.sh --env-file F    use F instead of ./.env
+#   (caddy + Cloudflare: the token is tested for Zone Read and DNS Edit; GB_VERIFY_TOKEN=no skips that, =strict makes a bad token stop the install)
 #
 # What it does: asks how people will reach the editor, writes a settings file (.env, readable by you only),
 # builds the editor image and starts it with Docker Compose, then checks that it answers. It never touches your
@@ -125,6 +126,10 @@ build_env() {
       set_env AWS_ACCESS_KEY_ID "$GB_AWS_ACCESS_KEY_ID"; set_env AWS_SECRET_ACCESS_KEY "$GB_AWS_SECRET_ACCESS_KEY"; set_env AWS_REGION "$GB_AWS_REGION"
     else
       require_answer GB_DNS_TOKEN; check_value GB_DNS_TOKEN "$GB_DNS_TOKEN"; set_env DNS_API_TOKEN "$GB_DNS_TOKEN"
+      # non-interactive runs test the token here (interactive runs already did while asking); GB_VERIFY_TOKEN=no skips, =strict makes a bad token fatal
+      if [ "$YES" = 1 ] && [ "$prov" = cloudflare ] && [ "${GB_VERIFY_TOKEN:-yes}" != no ]; then
+        verify_cloudflare "$GB_DNS_TOKEN" "$dom"; case $? in 1) [ "${GB_VERIFY_TOKEN:-}" = strict ] && die "the Cloudflare token cannot do what Caddy needs (see above)" 1; warn "continuing, but Caddy will not get a certificate until the token is fixed" ;; esac
+      fi
       if [ "$prov" = namecheap ]; then require_answer GB_NAMECHEAP_USER; check_value GB_NAMECHEAP_USER "$GB_NAMECHEAP_USER"; set_env NAMECHEAP_USER "$GB_NAMECHEAP_USER"; fi
     fi
   fi
@@ -249,6 +254,19 @@ EOT
         ask_req GB_AWS_ACCESS_KEY_ID ask GB_AWS_ACCESS_KEY_ID "AWS access key id"; ask_req GB_AWS_SECRET_ACCESS_KEY ask_secret GB_AWS_SECRET_ACCESS_KEY "AWS secret access key"; ask GB_AWS_REGION "AWS region" us-east-1
       else
         ask_req GB_DNS_TOKEN ask_secret GB_DNS_TOKEN "API token ($GB_DNS_PROVIDER, DNS edit permission)"
+        if [ "$GB_DNS_PROVIDER" = cloudflare ] && [ "${GB_VERIFY_TOKEN:-yes}" != no ]; then
+          local act rc
+          while :; do
+            verify_cloudflare "$GB_DNS_TOKEN" "$(norm_domain "$GB_DOMAIN")"; rc=$?
+            [ "$rc" = 1 ] || break
+            act=""; ask_choice act "This token is not enough for Caddy. retry = paste another token, continue = use it anyway, stop = quit without writing anything." retry continue stop
+            case "$act" in
+              retry) GB_DNS_TOKEN=""; ask_req GB_DNS_TOKEN ask_secret GB_DNS_TOKEN "API token (cloudflare, DNS edit permission)" ;;
+              continue) break ;;
+              stop) die "stopped at your request; nothing was written" 1 ;;
+            esac
+          done
+        fi
         [ "$GB_DNS_PROVIDER" = namecheap ] && { echo "Namecheap only accepts API calls from IP addresses you have allow-listed: add this server's address in its API settings." >&2; ask_req GB_NAMECHEAP_USER ask GB_NAMECHEAP_USER "Namecheap API user name"; }
       fi
       while :; do ask_req GB_ACME_EMAIL ask GB_ACME_EMAIL "Email for certificate notices"; [[ "$GB_ACME_EMAIL" =~ ^[^@[:space:]{}]+@[^@[:space:]{}]+\.[^@[:space:]{}]+$ ]] && break; echo "That does not look like an email address." >&2; GB_ACME_EMAIL=""; done ;;
@@ -281,6 +299,51 @@ summary() {
   printf '  %-17s %s\n' "Reached through" "$how" "Public address" "${ENVV[VESTMENT_PUBLIC_URL]:-}" "Editor port" "$port" "Cookies" "$cookies" "Reverse proxy" "$proxy" "Starts" "$starts"
   [ -z "$secrets" ] || printf '  %-17s %s\n' "Secrets" "$secrets saved in the settings file only (not shown here)"
   printf '  %-17s %s\n' "Settings file" "$ENV_FILE (mode 600)"
+}
+
+# ---- Cloudflare DNS token: test what it can do before Caddy depends on it ----
+# Caddy proves domain ownership by adding a temporary _acme-challenge TXT record, so the token needs Zone:Read on the
+# domain's zone and DNS:Edit. We check exactly that: the token is active, the zone is visible, and a temporary TXT
+# record can be created and removed. Returns 0 = enough, 1 = a definite problem, 2 = could not tell (offline, odd answer).
+CF_API="${CF_API_BASE:-https://api.cloudflare.com/client/v4}"
+cfsay() { printf '%s\n' "$*" >&2; }
+cf_call() { # <token> <METHOD> <path> [json body] : sets CF_BODY and CF_CODE; the token never appears in the process list
+  local tok="${1//\\/\\\\}"; tok="${tok//\"/\\\"}"; local out
+  out="$(printf 'header = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' "$tok" | curl -sS -m 15 --connect-timeout 8 -K - -X "$2" ${4:+--data "$4"} -w '\n%{http_code}' "$CF_API$3" 2>/dev/null)" || { CF_BODY=""; CF_CODE=000; return 0; }
+  CF_CODE="${out##*$'\n'}"; CF_BODY="${out%$'\n'*}"
+}
+cf_ok() { grep -q '"success"[[:space:]]*:[[:space:]]*true' <<<"$CF_BODY"; }
+cf_id() { sed -n 's/.*"result"[[:space:]]*:[[:space:]]*\[\{0,1\}{[[:space:]]*"id"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' <<<"$CF_BODY" | head -1; }
+cf_msg() { sed -n 's/.*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$CF_BODY" | head -1; }
+verify_cloudflare() { # <token> <domain>
+  local tok="$1" dom="$2" zid="" zone="" cand rest exp rid
+  cfsay ""; cfsay "Testing the Cloudflare token (it must be able to read your zone and edit its DNS records)..."
+  cf_call "$tok" GET /user/tokens/verify
+  if [ "$CF_CODE" = 000 ]; then cfsay "  [?] could not reach Cloudflare to test the token (offline, or a firewall in the way). Skipping the test."; return 2; fi
+  if cf_ok && grep -q '"status"[[:space:]]*:[[:space:]]*"active"' <<<"$CF_BODY"; then
+    exp="$(sed -n 's/.*"expires_on"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$CF_BODY" | head -1)"
+    cfsay "  [ok] the token is active${exp:+ (expires ${exp%%T*})}"
+  elif grep -qi 'expired\|disabled' <<<"$CF_BODY" && grep -q '"status"' <<<"$CF_BODY"; then cfsay "  [x] the token is not active: $(sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$CF_BODY" | head -1). Create a new one."; return 1
+  else cfsay "  [-] Cloudflare would not verify it as a user token (normal for an account-owned token); testing what it can do instead"; fi
+  # the zone is the domain or its closest parent that the token can see (editor.example.com -> example.com)
+  rest="$dom"
+  while [[ "$rest" == *.* ]]; do
+    cf_call "$tok" GET "/zones?name=$rest&status=active"
+    if [ "$CF_CODE" = 000 ]; then cfsay "  [?] lost the connection to Cloudflare. Skipping the rest of the test."; return 2; fi
+    if cf_ok && [ -n "$(cf_id)" ]; then zid="$(cf_id)"; zone="$rest"; break; fi
+    if [ "$CF_CODE" = 401 ] || [ "$CF_CODE" = 403 ]; then cfsay "  [x] Cloudflare refused the token ($(cf_msg)). It needs Zone -> Zone -> Read; use the \"Edit zone DNS\" template."; return 1; fi
+    rest="${rest#*.}"
+  done
+  if [ -z "$zid" ]; then cfsay "  [x] the token cannot see a Cloudflare zone for $dom. Either the domain is not on this Cloudflare account, or the token is limited to other zones: under Zone Resources include the zone for this domain."; return 1; fi
+  cfsay "  [ok] it can read the zone $zone"
+  cf_call "$tok" POST "/zones/$zid/dns_records" "{\"type\":\"TXT\",\"name\":\"_vestment-token-check.$dom\",\"content\":\"temporary check made by the Vestment installer; safe to delete\",\"ttl\":60}"
+  if [ "$CF_CODE" = 000 ]; then cfsay "  [?] lost the connection to Cloudflare. Skipping the rest of the test."; return 2; fi
+  if ! cf_ok || [ -z "$(cf_id)" ]; then cfsay "  [x] it cannot edit DNS records on $zone ($(cf_msg)). Add the permission Zone -> DNS -> Edit; without it Caddy cannot get a certificate."; return 1; fi
+  rid="$(cf_id)"
+  cf_call "$tok" DELETE "/zones/$zid/dns_records/$rid"
+  if cf_ok; then cfsay "  [ok] it can edit DNS records (a temporary TXT record was created and removed again)"
+  else cfsay "  [!] it created the test record but could not delete it: remove _vestment-token-check.$dom from the Cloudflare DNS page. (Caddy removes its own challenge records, so it also needs DNS -> Edit to clean up.)"; return 1; fi
+  return 0
 }
 
 # ---- checks and start-up ----

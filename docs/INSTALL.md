@@ -31,6 +31,7 @@ Do this before you start, so you can paste the values in. Skip the parts for cho
 Caddy proves you own the domain by creating a temporary DNS record, so it needs a credential that can edit your DNS records. Point the domain's `A` record at your server's public address first (at home, use your router's public address or a dynamic-DNS name).
 
 - **Cloudflare:** *My Profile → API Tokens → Create Token → Edit zone DNS* template. Limit it to your zone. It needs *Zone → Zone → Read* and *Zone → DNS → Edit*.
+  The installer **tests the token as soon as you paste it**: it checks that the token is active, that it can see the zone for your domain, and that it can edit DNS (it adds a temporary `_vestment-token-check` TXT record and deletes it again). If something is missing it says which permission, and offers to retry with another token, continue anyway, or stop. If Cloudflare cannot be reached the test is skipped.
 - **DigitalOcean:** *API → Tokens → Generate New Token* with write access.
 - **Route 53:** create an IAM user with an access key and this policy (replace `ZONEID`), then note the key id, secret and region:
   ```json
