@@ -7,9 +7,10 @@ import { randomBytes } from "node:crypto";
 import { unzipSync } from "fflate";
 import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
+import { readManifest } from "@ghost-editor/core";
 
 // ---- a mock Ghost Admin API that records what it receives ----
-const received: { path: string; method: string; auth?: string; zipNames?: string[]; body?: any; raw?: string }[] = [];
+const received: { path: string; method: string; auth?: string; zipNames?: string[]; zip?: Uint8Array; body?: any; raw?: string }[] = [];
 let liveNav: { label: string; url: string }[] = [{ label: "Real Nav", url: "http://x/real/" }];
 let pagesOnSite: Record<string, { id: string; custom_template: string }> = {}; let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false;
 beforeAll(async () => {
@@ -21,7 +22,7 @@ beforeAll(async () => {
       // multipart: find the zip bytes (PK header) and list its entries
       const i = body.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
       const end = body.lastIndexOf(Buffer.from("\r\n--"));
-      try { rec.zipNames = Object.keys(unzipSync(new Uint8Array(body.subarray(i, end)))); } catch { rec.zipNames = ["<unreadable>"]; }
+      try { rec.zip = new Uint8Array(body.subarray(i, end)); rec.zipNames = Object.keys(unzipSync(rec.zip)); } catch { rec.zipNames = ["<unreadable>"]; }
     } else if (req.url?.includes("/redirects/upload")) { rec.raw = body.toString();
     } else if (body.length) { try { rec.body = JSON.parse(body.toString()); } catch { /* not json */ } }
     received.push(rec);
@@ -426,6 +427,20 @@ describe("assets + export + deploy", () => {
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["package.json", "default.hbs", "index.hbs", "post.hbs", "home.hbs", "routes.yaml"]));
     expect(new TextDecoder().decode(files["home.hbs"])).toContain(`{{asset "images/${a.file}"}}`);
   });
+  it("exports a zip that carries the theme manifest at its root, with the stored model and picture metadata", async () => {
+    const { req } = setup();
+    await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const a = await (await req("POST", "/api/assets", PNG)).json();
+    await req("PATCH", `/api/images/${a.file}`, { alt: "A tiny picture" });
+    const t = await (await req("POST", "/api/themes", { name: "Manifest" })).json();
+    await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateSection", id: t.theme.pages.home[0].id, settings: { image: a.ref } }] });
+    const z = new Uint8Array(await (await req("GET", `/api/themes/${t.id}/export.zip`)).arrayBuffer());
+    expect(Object.keys(unzipSync(z))).toContain("ghostbuilder.json"); expect(Object.keys(unzipSync(z)).filter((k) => k.endsWith("ghostbuilder.json"))).toEqual(["ghostbuilder.json"]);
+    const r = readManifest(z); expect(r.ok).toBe(true); if (!r.ok) return;
+    const stored = await (await req("GET", `/api/themes/${t.id}`)).json();
+    expect(r.theme).toEqual(stored.theme);
+    expect(r.images.get(a.file)?.alt).toBe("A tiny picture");
+  });
   it("deploys via Admin API with a valid JWT and records pipeline steps; surfaces Ghost refusals", async () => {
     const { req } = setup();
     await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
@@ -445,6 +460,7 @@ describe("assets + export + deploy", () => {
     expect(received.some((r) => r.path?.includes("/redirects/upload"))).toBe(false); // nothing to upload: step skipped
     const up = received.find((r) => r.path?.includes("/themes/upload"))!;
     expect(up.zipNames).toContain("package.json");
+    expect(up.zipNames).toContain("ghostbuilder.json"); expect(readManifest(up.zip!).ok).toBe(true); // the deployed zip can be imported again
     // JWT shape
     const jwt = up.auth!.replace("Ghost ", "").split(".");
     expect(JSON.parse(Buffer.from(jwt[0], "base64url").toString())).toMatchObject({ alg: "HS256", kid: ADMIN_KEY.split(":")[0] });
