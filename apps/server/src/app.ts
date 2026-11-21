@@ -24,6 +24,7 @@ import { mountTokenRoutes } from "./tokenRoutes.ts";
 import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeSecurityPolicy } from "./policy.ts";
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { mountMigrateRoutes } from "./migrateRoutes.ts";
+import { mountUpdateRoutes, type UpdateOpts } from "./updates.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { createAuditLog, type AuditFilter, type AuditScope } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
@@ -39,7 +40,7 @@ import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Re
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts> }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -58,7 +59,7 @@ const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -100,6 +101,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   mountTokenRoutes({ app, db, auth, audit, principalOf });
   const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Vestment" });
   mountMigrateRoutes({ app, db, kek, assetDir, auth, audit, principalOf });
+  const env = process.env; mountUpdateRoutes({ app, auth, audit, principalOf, opts: { dir: env.VESTMENT_UPDATE_DIR || join(dataDir, "update"), commit: env.VESTMENT_COMMIT, built: env.VESTMENT_BUILT, version: env.VESTMENT_VERSION, repo: env.VESTMENT_UPDATE_REPO, branch: env.VESTMENT_UPDATE_BRANCH, api: env.VESTMENT_UPDATE_API, check: env.VESTMENT_UPDATE_CHECK !== "0", ...updates } });
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);

@@ -341,3 +341,9 @@ What moves: accounts, roles and per-site access, password hashes, authenticator-
 What does not move: passkeys (they only work on the domain they were made on, so people add them again), sessions, invitations, the audit log (the new install starts its own record, and notes the import in it), deploy history, SEO audit results and 404 reports.
 
 Importing never overwrites: anything that already exists (matched by id, and for people by username) is left as it is. If the bundle's owner would be a second owner, they are added as an admin. The preview step changes nothing. After moving, the new install re-encrypts every secret under its own `kek.key`; keep that file backed up, as the bundle is not a backup.
+
+## Updating the editor
+
+**Administration → Updates** (owner only) shows the commit you are running, the newest commit on GitHub and what changed in between. **Update now** asks the server to pull the new code and rebuild; the editor is unavailable for a minute or two, and if the new version does not start the previous one is restored automatically. Your data, themes and settings are not touched. Deployed themes are not changed either: redeploy a theme to give it the newest generator.
+
+Update now needs a small helper on the server, because the editor is not allowed to control Docker. Until it is on, the button is off and the page says so. On the server, in the Vestment folder, run `./install.sh --enable-updater` once (see the deploy guide).

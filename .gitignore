@@ -14,3 +14,4 @@ images-results.png
 lightbox.png
 .env.*
 !.env.example
+/update/

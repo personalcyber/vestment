@@ -76,6 +76,8 @@ Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: t
 | `VESTMENT_SECURE_COOKIES` | off | `1` when served over https. |
 | `VESTMENT_TRUST_PROXY` | off | `1` only behind a proxy you control. |
 | `VESTMENT_IMAGE_PROVIDERS` | built-in | JSON to point Unsplash/Pexels/Logo.dev at mirrors and to allow extra image hosts. |
+| `VESTMENT_UPDATE_REPO` / `VESTMENT_UPDATE_BRANCH` | `personalcyber/vestment` / `main` | Where Administration → Updates looks for new code. |
+| `VESTMENT_UPDATE_CHECK` | `1` | `0` stops the editor asking GitHub for the newest commit. |
 | `VESTMENT_PSI_KEY` / `VESTMENT_PSI_API` | none | Google PageSpeed key (higher quota) / a mirror of its API. |
 | `VESTMENT_PLAYWRIGHT` / `VESTMENT_CHROMIUM` / `VESTMENT_CHROMIUM_NOSANDBOX` | none | Optional page screenshots: path to a Playwright install (otherwise `npm install playwright` in the project), a Chromium binary, and `1` to run Chromium without its sandbox (needed as root in a container). Not part of the Docker image. |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | `http://127.0.0.1:11434/v1` / `llama3.1` | The default assistant model. Change provider in *AI & agents*. Inside Docker use `host.docker.internal` to reach a model on the host. |
@@ -97,6 +99,21 @@ git pull && docker compose build && docker compose up -d
 ```
 
 Database changes are applied automatically on start and are additive. Take a backup first.
+
+### One-click updates (Administration → Updates)
+
+The owner can see whether GitHub has newer code and update from the admin panel. The editor container is deliberately not given access to Docker (that would be root on the host), so a small job on the **host** does the work:
+
+```bash
+./install.sh --enable-updater      # once, in the Vestment folder; ./install.sh --disable-updater turns it off
+```
+
+This adds a per-user cron entry that runs `deploy/updater.sh` every minute. The editor only drops a request file in `./update/`; the script then runs `git pull --ff-only` and `docker compose up -d --build` (stamping the new commit into the image), waits for the editor to answer, and **rolls back to the previous commit if it does not**. If `git pull` cannot fast-forward (local changes, diverged history) nothing is changed and the panel says so. Progress and the log appear in the panel; the same log is kept in `~/.vestment-updater/update.log`.
+
+- The folder needs Docker access for the user whose cron runs it. Settings the rebuild needs that are not in `.env` (for example `GB_BIND=0.0.0.0` or `COMPOSE_PROJECT_NAME`) go in `update/updater.env`.
+- Nothing the editor writes is executed or used as a path by the script; a request is just "go" plus an id.
+- Until you run `--enable-updater` the panel still shows what is new and how to turn updates on. Images built without the installer or the updater do not know their commit; rebuild once with `GB_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
+- Themes already deployed to Ghost are not changed by an update; redeploy a theme to give it the new generator code.
 
 ## Security notes
 
