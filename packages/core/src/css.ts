@@ -73,7 +73,7 @@ h1,h2,h3,h4{font-family:var(--gb-font-h);line-height:1.2;text-wrap:balance}h1,.g
 .gb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.gb-muted{color:var(--gb-muted)}
 .gb-main{min-height:60vh}.gb-main:has(>.gb-pagebg-scroll){position:relative}
 .gb-pagebg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}.gb-pagebg-scroll{position:absolute}.gb-pagebg-img{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover;object-position:var(--gb-op,center)}.gb-pagebg-shade{position:absolute;inset:0;background:color-mix(in srgb,var(--gb-bg) calc(var(--gb-ov,.35)*100%),transparent)}.gb-pagebg-dark .gb-pagebg-shade{background:rgba(0,0,0,var(--gb-ov,.35))}
-body:has(.gb-pagebg-dark) :is(.gb-bg-none,.gb-bg-glass){--gb-text:#f4f4f5;--gb-muted:#d4d4d8;--gb-link:#c7d2fe;--gb-line:rgba(255,255,255,.22);--gb-surface:rgba(255,255,255,.1)}
+body:has(.gb-pagebg-dark) :is(.gb-bg-none,.gb-bg-glass){--gb-text:#f4f4f5;--gb-muted:#d4d4d8;--gb-link:#c7d2fe;--gb-line:rgba(255,255,255,.22);--gb-surface:rgba(255,255,255,.1);color:var(--gb-text)}
 .gb-bg-glass{background:color-mix(in srgb,var(--gb-bg) 70%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 ${SHARED_CSS}
 ${MEMBERS_FORM_CSS}

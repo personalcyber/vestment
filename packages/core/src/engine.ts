@@ -116,8 +116,8 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   const bodyClass = (p: PageType) => p;
   /** The picture behind a page (a fixed or scrolling layer, decorative), put in front of the page's sections. */
   const pageBg = (key: string, c: RenderCtx): string => {
-    const b = theme.pageBackgrounds[key]; if (!b) return ""; const dm = c.dims(b.image);
-    return `<div class="gb-pagebg gb-pagebg-${b.effect} gb-pagebg-${b.tone}" style="--gb-ov:${b.overlay / 100};--gb-op:${b.position}" aria-hidden="true"><img class="gb-pagebg-img" src="${c.img(b.image)}" alt="" width="${dm?.w ?? 1600}" height="${dm?.h ?? 900}" decoding="async"><div class="gb-pagebg-shade"></div></div>`;
+    const b = theme.pageBackgrounds[key]; if (!b) return ""; const src = c.img(b.image); if (!src) return ""; const dm = c.dims(b.image);
+    return `<div class="gb-pagebg gb-pagebg-${b.effect} gb-pagebg-${b.tone}" style="--gb-ov:${b.overlay / 100};--gb-op:${b.position}" aria-hidden="true"><img class="gb-pagebg-img" src="${src}" alt="" width="${dm?.w ?? 1600}" height="${dm?.h ?? 900}" decoding="async"><div class="gb-pagebg-shade"></div></div>`;
   };
   for (const p of PAGE_TYPES) {
     const pctx: RenderCtx = { ...ctx, page: p };

@@ -51,6 +51,13 @@ describe("page background: theme output", () => {
   it("leaves themes without a background exactly as they were", () => { const t = createFromTemplate("starter", "S", "s"); expect(buildTheme(t).files.get("home.hbs")).not.toContain("gb-pagebg"); });
 });
 
+describe("page background: unsafe pictures", () => {
+  it("draws no layer for an address that is not a usable picture, and keeps hostile text out of the markup", () => {
+    for (const bad of ["javascript:alert(1)", "data:text/html,<script>1</script>"]) expect(home(withBg({ image: bad })), bad).not.toContain("gb-pagebg");
+    const h = home(withBg({ image: 'https://x.test/a.jpg" onerror="alert(1)' })); expect(h).not.toMatch(/\sonerror=["']/); expect(h).toContain("&quot;"); expect(home(withBg({ image: "https://x.test/{{@site.title}}.jpg" }))).not.toContain("{{@site.title}}");
+  });
+});
+
 describe("transparent and glass sections", () => {
   it("offers a glass background: a translucent, blurred panel that keeps text readable over the picture", () => {
     const t = applyCommand(withBg({}), { op: "addSection", page: "home", type: "text", settings: { background: "glass", title: "Hi" } });

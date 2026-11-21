@@ -288,6 +288,23 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             <button className="link small" onClick={async () => { const n = prompt("Rename template", tplMeta.name); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</button>
             <button className="link small danger" onClick={async () => { if (confirm(`Delete the template “${tplMeta.name}” and its sections? (Undo with Ctrl+Z.)`)) { if (await send([{ op: "removeTemplate", slug: tplSlug }])) { setPage("home"); setSel(null); } } }}>Delete</button>
             <p className="hint small">Choose it for a page or post in Ghost Admin: <i>Page settings → Template</i>. After you deploy, Ghost lists it as “{tplSlug.split("-").map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ")}” (named from its file, custom-{tplSlug}.hbs).</p></div>}
+          {canEdit && (() => {
+            type PB = { image: string; effect: string; overlay: number; tone: string; position: string };
+            const bg = (t as unknown as { pageBackgrounds?: Record<string, PB> }).pageBackgrounds?.[page];
+            const set = (patch: Record<string, unknown>) => void send([{ op: "setPageBackground", page, background: { effect: "fixed", overlay: 35, tone: "light", position: "center", ...(bg ?? {}), ...patch } }]);
+            return (
+              <details className="pagebg" open={!!bg}>
+                <summary>Page background{bg ? " · on" : ""}</summary>
+                <ImageInput label="Picture behind this page" value={bg?.image ?? ""} siteId={view.siteId} onChange={(v) => { if (!v) void send([{ op: "setPageBackground", page, background: null }]); else set({ image: v }); }} />
+                {bg && <div className="stack">
+                  <label>Behaviour<select value={bg.effect} onChange={(e) => set({ effect: e.target.value })}><option value="fixed">Stays still as the page scrolls</option><option value="scroll">Scrolls with the page</option></select></label>
+                  <label>Picture is<select value={bg.tone} onChange={(e) => set({ tone: e.target.value })}><option value="light">Light (text stays dark)</option><option value="dark">Dark (text turns light)</option></select></label>
+                  <label>Fade over the picture: {bg.overlay}%<input type="range" min={0} max={90} step={5} key={bg.overlay} defaultValue={bg.overlay} aria-label="Fade over the picture, in percent" onPointerUp={(e) => set({ overlay: Number(e.currentTarget.value) })} onKeyUp={(e) => set({ overlay: Number(e.currentTarget.value) })} /></label>
+                  <label>Focus<select value={bg.position} onChange={(e) => set({ position: e.target.value })}>{["center", "top", "bottom", "left", "right"].map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
+                  <p className="hint small">Sections whose Background is <i>None</i> (or <i>Glass</i>, a see-through blurred panel) let the picture show through as the page scrolls.</p>
+                </div>}
+              </details>);
+          })()}
           <label className="check small leftopt" hidden={!canEdit} title="Blog, tag and author pages use one layout so it never jumps between them"><input type="checkbox" checked={t.archive === "shared"} onChange={(e) => void send([{ op: "setArchive", mode: e.target.checked ? "shared" : "own" }])} /> Tag &amp; author pages share the Blog layout</label>
           <h3>Global</h3>
           <ul className="sections">
