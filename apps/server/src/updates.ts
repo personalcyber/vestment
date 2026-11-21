@@ -8,7 +8,7 @@ import { HttpError } from "./errors.ts";
 export interface UpdateOpts {
   /** Folder shared with the host updater (compose mounts ./update here). */ dir: string;
   /** Commit this build was made from (VESTMENT_COMMIT, set at image build time). */ commit?: string; built?: string; version?: string;
-  repo?: string; branch?: string; api?: string; check?: boolean; now?: () => number;
+  repo?: string; branch?: string; api?: string; /** read-only GitHub token for a private repository */ token?: string; check?: boolean; now?: () => number;
   /** GET a JSON document (tests replace it). */ fetchJson?: (url: string) => Promise<any>;
 }
 type Deps = { app: Hono; auth: Auth; audit: (actor: string, action: string, detail?: unknown) => void; principalOf: (c: Context) => Principal } & { opts: UpdateOpts };
@@ -24,7 +24,13 @@ const tail = (f: string, max = 6000): string[] => {
 
 export function mountUpdateRoutes({ app, auth, audit, principalOf, opts }: Deps) {
   const now = opts.now ?? Date.now; const repo = opts.repo ?? "personalcyber/vestment", branch = opts.branch ?? "main", api = (opts.api ?? "https://api.github.com").replace(/\/+$/, "");
-  const get = opts.fetchJson ?? (async (url: string) => { const r = await fetch(url, { headers: { accept: "application/vnd.github+json", "user-agent": "Vestment-update-check" }, signal: AbortSignal.timeout(10_000) }); if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? "GitHub is rate-limiting update checks; try again later." : `GitHub answered ${r.status}.`); return r.json(); });
+  const get = opts.fetchJson ?? (async (url: string) => {
+    const headers: Record<string, string> = { accept: "application/vnd.github+json", "user-agent": "Vestment-update-check" }; if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) throw new Error(r.status === 429 || (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") ? "GitHub is rate-limiting update checks; try again later."
+      : r.status === 404 || r.status === 401 || r.status === 403 ? `GitHub answered ${r.status}: ${opts.token ? "the token cannot read this repository (it needs read access to Contents), or the repository name is wrong." : "the repository is private or the name is wrong. For a private repository set VESTMENT_UPDATE_TOKEN to a read-only GitHub token."}`
+      : `GitHub answered ${r.status}.`);
+    return r.json(); });
   const current = (opts.commit ?? "").toLowerCase(); const known = SHA.test(current);
   const reqFile = join(opts.dir, "request.json"), statusFile = join(opts.dir, "status.json"), beatFile = join(opts.dir, "watcher.json"), logFile = join(opts.dir, "update.log");
   try { mkdirSync(opts.dir, { recursive: true }); } catch { /* reported when a request is made */ }

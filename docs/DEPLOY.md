@@ -84,6 +84,7 @@ Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: t
 | `VESTMENT_IMAGE_PROVIDERS` | built-in | JSON to point Unsplash/Pexels/Logo.dev at mirrors and to allow extra image hosts. |
 | `GB_PORT` | `4747` | none mode only: the host port the editor is published on. The installer starts at 4747 (or the `GB_PORT` you give it) and moves up until it finds a free one; a re-run keeps the port this install's own editor already holds. |
 | `VESTMENT_UPDATE_REPO` / `VESTMENT_UPDATE_BRANCH` | `personalcyber/vestment` / `main` | Where Administration → Updates looks for new code. |
+| `VESTMENT_UPDATE_TOKEN` | unset | A read-only GitHub token (fine-grained, Contents: read) for a **private** repository; without it GitHub answers 404 and Updates cannot check. The host updater uses the clone's own git credentials. |
 | `VESTMENT_UPDATE_CHECK` | `1` | `0` stops the editor asking GitHub for the newest commit. |
 | `VESTMENT_PSI_KEY` / `VESTMENT_PSI_API` | none | Google PageSpeed key (higher quota) / a mirror of its API. |
 | `VESTMENT_PLAYWRIGHT` / `VESTMENT_CHROMIUM` / `VESTMENT_CHROMIUM_NOSANDBOX` | none | Optional page screenshots: path to a Playwright install (otherwise `npm install playwright` in the project), a Chromium binary, and `1` to run Chromium without its sandbox (needed as root in a container). Not part of the Docker image. |

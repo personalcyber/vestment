@@ -101,7 +101,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   mountTokenRoutes({ app, db, auth, audit, principalOf });
   const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Vestment" });
   mountMigrateRoutes({ app, db, kek, assetDir, auth, audit, principalOf });
-  const env = process.env; mountUpdateRoutes({ app, auth, audit, principalOf, opts: { dir: env.VESTMENT_UPDATE_DIR || join(dataDir, "update"), commit: env.VESTMENT_COMMIT, built: env.VESTMENT_BUILT, version: env.VESTMENT_VERSION, repo: env.VESTMENT_UPDATE_REPO, branch: env.VESTMENT_UPDATE_BRANCH, api: env.VESTMENT_UPDATE_API, check: env.VESTMENT_UPDATE_CHECK !== "0", ...updates } });
+  const env = process.env; mountUpdateRoutes({ app, auth, audit, principalOf, opts: { dir: env.VESTMENT_UPDATE_DIR || join(dataDir, "update"), commit: env.VESTMENT_COMMIT, built: env.VESTMENT_BUILT, version: env.VESTMENT_VERSION, repo: env.VESTMENT_UPDATE_REPO, branch: env.VESTMENT_UPDATE_BRANCH, api: env.VESTMENT_UPDATE_API, token: env.VESTMENT_UPDATE_TOKEN || undefined, check: env.VESTMENT_UPDATE_CHECK !== "0", ...updates } });
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);

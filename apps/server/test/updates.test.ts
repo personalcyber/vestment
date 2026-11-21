@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
 import { boot, setupOwner, addUser, type Booted } from "./helpers.ts";
 
 const CUR = "a".repeat(40), NEW = "b".repeat(40);
@@ -13,6 +14,29 @@ const gh = (calls: string[] = [], over: Record<string, any> = {}) => async (url:
 };
 const mk = (extra: Record<string, any> = {}) => { const dir = mkdtempSync(join(tmpdir(), "gb-upd-")); const calls: string[] = []; const b = boot({ updates: { dir, commit: CUR, built: "2026-11-01T00:00:00Z", version: "0.1.0", fetchJson: gh(calls), ...extra } }); return { b, dir, calls }; };
 const beat = (dir: string, at = new Date().toISOString()) => writeFileSync(join(dir, "watcher.json"), JSON.stringify({ at, commit: CUR }));
+
+describe("in-app updates: private repository", () => {
+  async function privateGitHub(secret: string) {
+    const seen: string[] = []; const srv = createServer((rq, res) => {
+      seen.push(String(rq.headers.authorization ?? "")); res.setHeader("content-type", "application/json");
+      if (rq.headers.authorization !== `Bearer ${secret}`) { res.statusCode = 404; return void res.end('{"message":"Not Found"}'); }
+      res.end(JSON.stringify(rq.url!.endsWith("/commits/main") ? { sha: NEW, html_url: "u", commit: { message: "Newest", committer: { date: "2026-11-20T00:00:00Z" } } } : { status: "ahead", ahead_by: 1, commits: [] }));
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    return { seen, api: `http://127.0.0.1:${(srv.address() as any).port}`, close: () => new Promise<void>((r) => srv.close(() => r())) };
+  }
+  const real = (api: string, token?: string) => { const dir = mkdtempSync(join(tmpdir(), "gb-upd-")); return boot({ updates: { dir, commit: CUR, api, token } }); };
+  it("a 404 says the repository is private and names the setting; a token makes the check work", async () => {
+    const g = await privateGitHub("ghp_secret");
+    try {
+      const o1 = await setupOwner(real(g.api)); const s1 = await o1.c.json("GET", "/api/update/status");
+      expect(JSON.stringify(s1)).toContain("VESTMENT_UPDATE_TOKEN"); expect(JSON.stringify(s1)).toContain("private");
+      const o2 = await setupOwner(real(g.api, "ghp_secret")); const s2 = await o2.c.json("GET", "/api/update/status");
+      expect(JSON.stringify(s2)).not.toContain("private"); expect(JSON.stringify(s2)).toContain(NEW); expect(JSON.stringify(s2)).not.toContain("ghp_secret");
+      expect(g.seen).toContain("Bearer ghp_secret");
+    } finally { await g.close(); }
+  });
+});
 
 describe("in-app updates", () => {
   it("shows what is running, what GitHub has, and the commits in between", async () => {
