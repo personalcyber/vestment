@@ -35,7 +35,7 @@ warn() { echo "WARNING: $*" >&2; }
 # ---- the env map: keys we write, in a fixed order ----
 declare -A ENVV=()
 EXTRA=()
-KEYS=(COMPOSE_PROFILES VESTMENT_PUBLIC_URL VESTMENT_SECURE_COOKIES VESTMENT_TRUST_PROXY GB_BIND GB_DOMAIN GB_DNS_PLUGIN GB_ACME_EMAIL DNS_API_TOKEN NAMECHEAP_USER AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION TUNNEL_TOKEN OLLAMA_URL OLLAMA_MODEL VESTMENT_PSI_KEY)
+KEYS=(COMPOSE_FILE COMPOSE_PROFILES VESTMENT_PUBLIC_URL VESTMENT_SECURE_COOKIES VESTMENT_TRUST_PROXY GB_BIND GB_DOMAIN GB_DNS_PLUGIN GB_ACME_EMAIL DNS_API_TOKEN NAMECHEAP_USER AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION TUNNEL_TOKEN OLLAMA_URL OLLAMA_MODEL VESTMENT_PSI_KEY)
 set_env() { ENVV["$1"]="$2"; }
 unset_env() { unset "ENVV[$1]"; }
 
@@ -77,14 +77,15 @@ build_env() {
     # your own proxy or a LAN address: [scheme://]host[:port], taken as given (http when no scheme)
     dom="${GB_DOMAIN%/}"; dom="${dom,,}"; [[ "$dom" =~ ^(https?://)?[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$ ]] || die "GB_DOMAIN must look like host, host:port or https://host (no path)"
     [[ "$dom" =~ ^https?:// ]] || dom="http://$dom"
-    set_env COMPOSE_PROFILES ""; set_env VESTMENT_PUBLIC_URL "$dom"
+    set_env COMPOSE_PROFILES ""; unset_env COMPOSE_FILE; set_env VESTMENT_PUBLIC_URL "$dom"
     [[ "$dom" =~ ^https:// ]] && set_env VESTMENT_SECURE_COOKIES 1 || set_env VESTMENT_SECURE_COOKIES 0
     [ "${GB_TRUST_PROXY:-0}" = 1 ] && set_env VESTMENT_TRUST_PROXY 1 || set_env VESTMENT_TRUST_PROXY 0
     # listen on every network interface (a LAN test with no proxy); otherwise this machine only
     case "${GB_LAN:-no}" in yes|1|true) set_env GB_BIND 0.0.0.0 ;; esac
   else
     dom="$(norm_domain "$GB_DOMAIN")" || die "GB_DOMAIN must be a plain host name such as editor.example.com (no path or port)"
-    set_env COMPOSE_PROFILES "$mode"; set_env VESTMENT_PUBLIC_URL "https://$dom"; set_env VESTMENT_SECURE_COOKIES 1; set_env VESTMENT_TRUST_PROXY 1
+    set_env COMPOSE_PROFILES "$mode"; set_env COMPOSE_FILE docker-compose.yml   # skips docker-compose.override.yml: the editor stays off every host port
+    set_env VESTMENT_PUBLIC_URL "https://$dom"; set_env VESTMENT_SECURE_COOKIES 1; set_env VESTMENT_TRUST_PROXY 1
     set_env GB_DOMAIN "$dom"
   fi
   if [ "$mode" = caddy ]; then
@@ -245,6 +246,11 @@ preflight() {
 wait_health() { # <url> <seconds>
   local i; for i in $(seq 1 "$2"); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1
 }
+# With caddy or tunnel the editor publishes no host port, so ask it from inside its own container.
+internal_only() { [ -n "${ENVV[COMPOSE_FILE]:-}" ]; }
+wait_inside() { # <seconds>
+  local i; for i in $(seq 1 "$1"); do dc exec -T ghost-editor node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4747)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1 && return 0; sleep 1; done; return 1
+}
 start() {
   # A front end you switched away from keeps running (Compose ignores services outside the active profile): stop it first.
   local prof="${ENVV[COMPOSE_PROFILES]:-}" svc want
@@ -254,7 +260,7 @@ start() {
   done
   mkdir -p "$REPO/update" 2>/dev/null && chmod 777 "$REPO/update" 2>/dev/null   # the editor writes update requests here; Docker would otherwise create it owned by root
   GB_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" GB_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" dc up -d --build || die "docker compose failed" 1
-  if wait_health http://127.0.0.1:4747/api/health 90; then echo "The editor is up."; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
+  if { internal_only && wait_inside 90; } || { ! internal_only && wait_health http://127.0.0.1:4747/api/health 90; }; then echo "The editor is up."; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
 }
 
 # ---- one-click updates: a per-user cron job runs deploy/updater.sh (see docs/DEPLOY.md) ----
@@ -279,6 +285,8 @@ if [ "$UPDATE" = 1 ]; then
   [ -f "$ENV_FILE" ] || die "there is no $ENV_FILE: run ./install.sh first" 1
   for k in "${!EXIST[@]}"; do ENVV[$k]="${EXIST[$k]}"; done
   git pull --ff-only || die "git pull failed: resolve it, then run ./install.sh --update again" 1
+  # Installs made before the editor stopped publishing a port behind caddy/tunnel: switch them over.
+  case "${ENVV[COMPOSE_PROFILES]:-}" in caddy|tunnel) if [ -z "${ENVV[COMPOSE_FILE]:-}" ]; then set_env COMPOSE_FILE docker-compose.yml; write_env "$ENV_FILE" && echo "Updated $ENV_FILE: the editor is no longer published on a host port; ${ENVV[COMPOSE_PROFILES]} reaches it over the Docker network."; fi ;; esac
   preflight; start; exit 0
 fi
 seed_defaults

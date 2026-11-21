@@ -11,7 +11,7 @@ const tmp = () => mkdtempSync(join(tmpdir(), "gb-install-"));
 /** `docker compose config --format json` for an env file, with the profile(s) set through the file. */
 function compose(env: string, file?: string): any {
   const d = tmp(); const f = file ?? join(d, ".env"); if (!file) writeFileSync(f, env);
-  const r = spawnSync("docker", ["compose", "--env-file", f, "-f", join(ROOT, "docker-compose.yml"), "config", "--format", "json"], { encoding: "utf8", env: { PATH: process.env.PATH!, HOME: process.env.HOME! } });
+  const r = spawnSync("docker", ["compose", "--env-file", f, "--project-directory", ROOT, "config", "--format", "json"], { encoding: "utf8", env: { PATH: process.env.PATH!, HOME: process.env.HOME! } });
   if (r.status !== 0) throw new Error(r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -24,14 +24,22 @@ describe.skipIf(!haveDocker)("docker-compose profiles", () => {
     expect(e.VESTMENT_PUBLIC_URL).toBe("http://localhost:4747"); expect(e.VESTMENT_SECURE_COOKIES).toBe("0"); expect(e.VESTMENT_TRUST_PROXY).toBe("0");
   });
   it("the caddy profile adds Caddy on 80/443 and keeps the editor on loopback", () => {
-    const c = compose("COMPOSE_PROFILES=caddy\nGB_DOMAIN=editor.example.com\nGB_DNS_PLUGIN=cloudflare\n");
+    const c = compose("COMPOSE_PROFILES=caddy\nGB_DOMAIN=editor.example.com\nGB_DNS_PLUGIN=cloudflare\nCOMPOSE_FILE=docker-compose.yml\n");
     expect(Object.keys(c.services).sort()).toEqual(["caddy", "ghost-editor"]);
     expect(c.services.caddy.ports.map((p: any) => `${p.published}/${p.protocol}`).sort()).toEqual(["443/tcp", "443/udp", "80/tcp"]);
     expect(c.services.caddy.build.args.DNS_PLUGIN).toBe("cloudflare");
-    expect(c.services["ghost-editor"].ports.every((p: any) => p.host_ip === "127.0.0.1")).toBe(true);
+    expect(c.services["ghost-editor"].ports ?? []).toEqual([]);   // Caddy reaches ghost-editor:4747 over the compose network
+  });
+  it("none mode publishes the editor on this machine only, or every interface when asked", () => {
+    const one = (env: string) => compose(env).services["ghost-editor"].ports.map((p: any) => `${p.host_ip}:${p.published}->${p.target}`);
+    expect(one("")).toEqual(["127.0.0.1:4747->4747"]); expect(one("GB_BIND=0.0.0.0\n")).toEqual(["0.0.0.0:4747->4747"]);
+  });
+  it("caddy and tunnel never publish the editor, whatever GB_BIND says", () => {
+    for (const env of ["COMPOSE_PROFILES=caddy\nGB_DOMAIN=e.example.com\nGB_DNS_PLUGIN=cloudflare\nCOMPOSE_FILE=docker-compose.yml\nGB_BIND=0.0.0.0\n", "COMPOSE_PROFILES=tunnel\nTUNNEL_TOKEN=abc\nCOMPOSE_FILE=docker-compose.yml\nGB_BIND=0.0.0.0\n"])
+      expect(compose(env).services["ghost-editor"].ports ?? []).toEqual([]);
   });
   it("the tunnel profile adds cloudflared with no published ports", () => {
-    const c = compose("COMPOSE_PROFILES=tunnel\nTUNNEL_TOKEN=abc\n");
+    const c = compose("COMPOSE_PROFILES=tunnel\nTUNNEL_TOKEN=abc\nCOMPOSE_FILE=docker-compose.yml\n");
     expect(Object.keys(c.services).sort()).toEqual(["cloudflared", "ghost-editor"]);
     expect(c.services.cloudflared.ports ?? []).toEqual([]); expect(c.services.cloudflared.environment.TUNNEL_TOKEN).toBe("abc");
   });
@@ -164,6 +172,12 @@ describe("install.sh start-up path and re-runs", () => {
     expect(r.calls).toMatch(/rm -sf caddy/); expect(r.calls).not.toMatch(/rm -sf cloudflared/); expect(r.calls).toContain("up -d --build");
     expect(r.calls.indexOf("rm -sf caddy")).toBeLessThan(r.calls.indexOf("up -d --build"));
   });
+  it("--update moves an older caddy install onto the internal network, and checks health from inside the container", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f); writeFileSync(f, readFileSync(f, "utf8").replace(/^COMPOSE_FILE=.*\n/m, "")); expect(parseEnv(f).COMPOSE_FILE).toBeUndefined();
+    const r = stubbed({}, ["--update"], f); expect(r.status, r.out).toBe(0); expect(parseEnv(f).COMPOSE_FILE).toBe("docker-compose.yml"); expect(r.out).toMatch(/no longer published/);
+    expect(r.calls).toMatch(/exec -T ghost-editor node -e/); expect(statSync(f).mode & 0o777).toBe(0o600);
+    const n = join(tmp(), ".env"); install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747" }, [], n); const q = stubbed({}, ["--update"], n); expect(q.status, q.out).toBe(0); expect(parseEnv(n).COMPOSE_FILE).toBeUndefined(); expect(q.calls).not.toMatch(/exec -T/);
+  });
   it("--update needs an existing env file, then pulls and restarts", () => {
     const none = stubbed({}, ["--update"], join(tmp(), ".env")); expect(none.status).toBe(1); expect(none.out).toMatch(/install\.sh first/);
     const f = join(tmp(), ".env"); install(CF, [], f); const r = stubbed({}, ["--update"], f); expect(r.status, r.out).toBe(0); expect(r.calls).toContain("git pull --ff-only"); expect(r.calls).toContain("up -d --build");
@@ -184,6 +198,12 @@ describe("install.sh start-up path and re-runs", () => {
   it("Enter on the Route 53 region takes the shown default; empty or malformed answers are asked again", () => {
     const r = walk(["1", "editor.example.com", "y", "2", "AKIA1", "sec", "", "me@example.com", "", "", ""]); expect(r.status, r.out).toBe(0); expect(r.env.AWS_REGION).toBe("us-east-1");
     const t = walk(["1", "editor.example.com", "y", "1", "", "tok9", "not-an-email", "me@example.com", "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ DNS_API_TOKEN: "tok9", GB_ACME_EMAIL: "me@example.com" });
+  });
+  it("caddy and tunnel skip the port-publishing override; none does not, and switching back removes it", () => {
+    const f = join(tmp(), ".env"); expect(install(CF, [], f).env.COMPOSE_FILE).toBe("docker-compose.yml");
+    expect(install({ GB_MODE: "none" }, [], f).env.COMPOSE_FILE).toBeUndefined();
+    expect(install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJabc" }).env.COMPOSE_FILE).toBe("docker-compose.yml");
+    expect(install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747", GB_LAN: "yes" }).env).toMatchObject({ GB_BIND: "0.0.0.0" });
   });
   it("re-run: caddy to none keeps https; none keeps its trust-proxy choice; hand-edited double quotes are read", () => {
     const f = join(tmp(), ".env"); install(CF, [], f);
