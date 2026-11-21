@@ -4,8 +4,22 @@ import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { DateStr, asFormat, fmt, head, initials, lvl, tile, TILE_CSS, validDate, HeadAlign } from "./kit.ts";
 import { formMarkup, FormFields } from "./forms.ts";
+import { googleSubscribeUrl } from "../ics.ts";
 
 // ---- Event list ----
+/** The "Add to Google Calendar" fields shared by the event list and the month calendar. */
+const AddFields = {
+  addButton: z.boolean().default(false).describe("Show a button that lets a visitor add your Google Calendar to their own calendars. Needs a public Google Calendar: the one in the box below, or the shared one set under Design → Events calendar."),
+  addLabel: z.string().max(40).default("Add to Google Calendar").describe("Text of the button."),
+};
+/** The button, or nothing when it is off or there is no public calendar to add (a private iCal address is never used). */
+function addToCalendar(s: { addButton?: boolean; addLabel?: string; googleCalendar?: string; useSiteCalendar?: boolean }, ctx: { design: { calendar?: { google?: string } }; t: (k: string) => string }): string {
+  if (!s.addButton) return "";
+  const src = String(s.googleCalendar ?? "").trim() || (s.useSiteCalendar === false ? "" : String(ctx.design.calendar?.google ?? "").trim());
+  const href = googleSubscribeUrl(src); if (!href) return "";
+  return `<p class="gb-ev-sub">${button({ label: s.addLabel || ctx.t("Add to Google Calendar"), url: href, ghost: true, icon: "calendar-plus", extra: 'target="_blank" rel="noopener noreferrer"' })}</p>`;
+}
+const SUB_CSS = ".gb-ev-sub{margin:1.5rem 0 0;text-align:center}";
 const EventListSchema = Common.extend({
   title: z.string().default("Upcoming events"), titleLevel: lvl.default(2), headAlign: HeadAlign, hidePast: z.boolean().default(true), emptyText: z.boolean().default(true),
   layout: z.enum(["list", "cards", "timeline", "table"]).default("list").describe("list: one event per row. cards: a grid of cards. timeline: a vertical line with a dot for each event. table: compact rows with a column each for date, event and place."),
@@ -22,6 +36,7 @@ const EventListSchema = Common.extend({
   buttonLabel: z.string().max(40).default("Details").describe("Text of the button (button link style)."),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one). A calendar entered in the box below is used instead."),
   googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
+  ...AddFields,
   googleLimit: z.number().int().min(1).max(100).default(10).describe("The most events to take from the Google Calendar (the soonest first). Events you list yourself are not counted."),
   items: z.array(z.object({ date: DateStr, time: asFormat(z.string().max(40), "time-text").default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), tag: z.string().max(30).default("") })).max(400)
     .default([{ date: "2027-03-12", time: "7:00 pm", title: "Community meetup", place: "Town Hall", url: "", tag: "Meetup" }, { date: "2027-04-02", time: "10:00 am", title: "Spring workshop", place: "Online", url: "", tag: "Workshop" }, { date: "2027-05-21", time: "6:30 pm", title: "Annual gathering", place: "The Old Mill", url: "", tag: "" }]),
@@ -49,9 +64,9 @@ export const eventList: SectionDef<typeof EventListSchema> = {
     }
     const cls = `gb-evl gb-evl-${s.layout} gb-evs-${s.cardStyle} gb-evw-${s.listWidth} gb-evc-${s.columns}${s.highlightNext ? " gb-ev-hl" : ""}`;
     const attrs = `${s.hidePast ? " data-gb-hidepast" : ""}${s.hidePast && s.maxShown ? ` data-gb-max="${s.maxShown}"` : ""}${s.showRelative && s.hidePast ? ` data-t-today="${esc(ctx.t("Today"))}" data-t-tomorrow="${esc(ctx.t("Tomorrow"))}" data-t-in="${esc(ctx.t("In {n} days"))}"` : ""}`;
-    return wrap("event-list", s, ctx, `${head(s, ctx)}<ol class="${cls}"${attrs}>${items}</ol>${s.hidePast && s.emptyText ? `<p class="gb-ev-empty gb-align-center" hidden>${esc(ctx.t("No upcoming events"))}</p>` : ""}`, id);
+    return wrap("event-list", s, ctx, `${head(s, ctx)}<ol class="${cls}"${attrs}>${items}</ol>${s.hidePast && s.emptyText ? `<p class="gb-ev-empty gb-align-center" hidden>${esc(ctx.t("No upcoming events"))}</p>` : ""}${addToCalendar(s, ctx)}`, id);
   },
-  css: `${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evw-normal{max-width:44rem}.gb-evl-list{gap:1rem}.gb-evw-narrow{max-width:34rem}.gb-evw-wide{max-width:64rem}.gb-evw-full{max-width:none}
+  css: `${SUB_CSS}${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evw-normal{max-width:44rem}.gb-evl-list{gap:1rem}.gb-evw-narrow{max-width:34rem}.gb-evw-wide{max-width:64rem}.gb-evw-full{max-width:none}
 .gb-evi{display:flex;gap:1.1rem;align-items:center;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-evi-title{margin:0 0 .2rem;font-size:1.1rem}.gb-evi-title a{color:var(--gb-text);text-decoration:none}.gb-evi-title a:hover{color:var(--gb-link)}.gb-evi-body{flex:1;min-width:0}.gb-evi-body p{margin:0}.gb-evi-act{flex:none;margin-inline-start:auto}.gb-evi-act .gb-btn{padding:.35rem .9rem;font-size:.9rem}.gb-evi-when{flex:none;min-width:3.5rem;text-align:center;line-height:1.1;color:var(--gb-link)}.gb-evi-when b{display:block;font-size:1.7rem;font-family:var(--gb-font-h)}.gb-evi-rel{color:var(--gb-link);font-weight:600}
 .gb-ev-empty{color:var(--gb-muted)}.gb-ev-empty[hidden]{display:none}.gb-evi[hidden],.gb-evm[hidden]{display:none}
 .gb-evs-soft .gb-evi{border-color:transparent}.gb-evs-flat .gb-evi{border:0;border-block-end:1px solid var(--gb-line);border-radius:0;background:none;padding-inline:0}
@@ -85,6 +100,7 @@ const CalSchema = Common.extend({
   followToday: z.boolean().default(true).describe("Open on the visitor's current month and highlight today. The calendar then covers 12 months from the start month above; set that a little before today."),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one). A calendar entered in the box below is used instead."),
   googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
+  ...AddFields,
   events: z.array(z.string().max(200)).max(400).default(["2027-03-12 | Community meetup", "2027-03-26 | Book club"]).describe("One per line: YYYY-MM-DD | Title | optional link"),
 });
 export const calendarMonth: SectionDef<typeof CalSchema> = {
@@ -112,11 +128,11 @@ export const calendarMonth: SectionDef<typeof CalSchema> = {
       return total === 1 ? table : `<div class="gb-cal-slide" role="group" aria-label="${esc(month)}" data-gb-m="${ym}"${k >= s.months ? " hidden" : ""}>${table}</div>`;
     };
     const panels = Array.from({ length: total }, (_, k) => panel(k)).join("");
-    if (total === 1) return wrap("calendar-month", s, ctx, `${head(s, ctx)}<div data-gb-cal data-gb-n="1" data-gb-start="${s.year}-${s.month}"${s.followToday ? " data-gb-follow" : ""}>${panels}</div>`, id);
+    if (total === 1) return wrap("calendar-month", s, ctx, `${head(s, ctx)}<div data-gb-cal data-gb-n="1" data-gb-start="${s.year}-${s.month}"${s.followToday ? " data-gb-follow" : ""}>${panels}</div>${addToCalendar(s, ctx)}`, id);
     const bar = `<div class="gb-calc-bar" hidden><button class="gb-calc-btn" type="button" data-gb-cprev aria-label="${esc(ctx.t("Previous month"))}">‹</button><span class="gb-calc-label" aria-live="polite"></span><button class="gb-calc-btn" type="button" data-gb-cnext aria-label="${esc(ctx.t("Next month"))}">›</button></div>`;
-    return wrap("calendar-month", s, ctx, `${head(s, ctx)}<div class="gb-calc" data-gb-cal data-gb-n="${s.months}" data-gb-start="${s.year}-${s.month}"${s.followToday ? " data-gb-follow" : ""}>${bar}<div class="gb-calc-track">${panels}</div><div class="gb-calc-dots" hidden></div></div>`, id);
+    return wrap("calendar-month", s, ctx, `${head(s, ctx)}<div class="gb-calc" data-gb-cal data-gb-n="${s.months}" data-gb-start="${s.year}-${s.month}"${s.followToday ? " data-gb-follow" : ""}>${bar}<div class="gb-calc-track">${panels}</div><div class="gb-calc-dots" hidden></div></div>${addToCalendar(s, ctx)}`, id);
   },
-  css: `.gb-cal{width:100%;border-collapse:collapse;table-layout:fixed}.gb-cal caption{font-family:var(--gb-font-h);font-size:1.3rem;font-weight:700;padding-bottom:.75rem;text-align:start}.gb-cal th{padding:.4rem;font-size:.8rem;color:var(--gb-muted);text-transform:uppercase}.gb-cal abbr{text-decoration:none}.gb-cal td{height:5.5rem;vertical-align:top;padding:.35rem;border:1px solid var(--gb-line);font-size:.85rem;overflow:hidden}.gb-cal-off{background:var(--gb-surface);opacity:.5}.gb-cal-has{background:var(--gb-surface)}.gb-cal-n{display:block;font-weight:600;margin-bottom:.2rem}.gb-cal-ev{display:block;padding:.1rem .35rem;margin-top:.15rem;border-radius:4px;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.75rem;line-height:1.3}.gb-cal-ev a{color:inherit;text-decoration:none}.gb-cal-list{display:none;list-style:none;margin:1rem 0 0;padding:0}.gb-cal-list li{padding:.35rem 0;border-bottom:1px solid var(--gb-line)}.gb-cal-list b{display:inline-block;min-width:2rem}
+  css: `${SUB_CSS}.gb-cal{width:100%;border-collapse:collapse;table-layout:fixed}.gb-cal caption{font-family:var(--gb-font-h);font-size:1.3rem;font-weight:700;padding-bottom:.75rem;text-align:start}.gb-cal th{padding:.4rem;font-size:.8rem;color:var(--gb-muted);text-transform:uppercase}.gb-cal abbr{text-decoration:none}.gb-cal td{height:5.5rem;vertical-align:top;padding:.35rem;border:1px solid var(--gb-line);font-size:.85rem;overflow:hidden}.gb-cal-off{background:var(--gb-surface);opacity:.5}.gb-cal-has{background:var(--gb-surface)}.gb-cal-n{display:block;font-weight:600;margin-bottom:.2rem}.gb-cal-ev{display:block;padding:.1rem .35rem;margin-top:.15rem;border-radius:4px;background:var(--gb-brand);color:var(--gb-on-brand);font-size:.75rem;line-height:1.3}.gb-cal-ev a{color:inherit;text-decoration:none}.gb-cal-list{display:none;list-style:none;margin:1rem 0 0;padding:0}.gb-cal-list li{padding:.35rem 0;border-bottom:1px solid var(--gb-line)}.gb-cal-list b{display:inline-block;min-width:2rem}
 .gb-calc{min-width:0}.gb-calc-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;overscroll-behavior-x:contain}.gb-cal-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start}.gb-cal-slide[hidden]{display:none}
 .gb-calc-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-block-end:.5rem}.gb-calc-bar[hidden]{display:none}.gb-calc-label{font-family:var(--gb-font-h);font-weight:700;font-size:1.1rem}.gb-calc-btn{width:2.5rem;height:2.5rem;border:1px solid var(--gb-line);border-radius:50%;background:var(--gb-surface);color:var(--gb-text);font-size:1.2rem;line-height:1;cursor:pointer}.gb-calc-btn:disabled{opacity:.35;cursor:default}.gb-calc-btn:not(:disabled):hover{border-color:var(--gb-brand)}
 .gb-calc-dots{display:flex;justify-content:center;gap:.1rem;margin-block-start:.75rem}.gb-calc-dots[hidden]{display:none}.gb-calc-dot{display:grid;place-items:center;width:1.5rem;height:1.5rem;padding:0;border:0;background:none;cursor:pointer}.gb-calc-dot::after{content:"";width:.6rem;height:.6rem;border-radius:50%;background:var(--gb-line)}.gb-calc-dot[aria-current="true"]::after{background:var(--gb-brand)}

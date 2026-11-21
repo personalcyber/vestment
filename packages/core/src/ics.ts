@@ -121,3 +121,13 @@ export function googleIcsUrl(src: string): string | null {
   if (/^[A-Za-z0-9._%+@#-]+$/.test(s)) return `https://calendar.google.com/calendar/ical/${encodeURIComponent(s)}/public/basic.ics`;
   return null;
 }
+
+/** The link that makes Google Calendar offer to add a public calendar to the visitor's own calendars, from a calendar id, a public iCal link or an embed link. A private iCal address (it contains a secret) gives null: it must never be put on a public page. */
+export function googleSubscribeUrl(src: string): string | null {
+  const s = src.trim().replace(/^webcal:\/\//i, "https://"); if (!s) return null;
+  let id = "";
+  const ical = /^https:\/\/calendar\.google\.com\/calendar\/ical\/([^/?#\s]+)\/(public|private[^/]*)\/[^?#\s]*\.ics/i.exec(s);
+  if (ical) { if (!/^public$/i.test(ical[2])) return null; id = decodeURIComponent(ical[1]); }
+  else { const embed = /^https:\/\/calendar\.google\.com\/calendar\/(?:u\/\d+\/)?embed\?(?:[^#\s]*&)?src=([^&#\s]+)/i.exec(s); if (embed) id = decodeURIComponent(embed[1]); else if (/^[A-Za-z0-9._%+@#-]+$/.test(s)) id = decodeURIComponent(s); }
+  return id ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(id)}` : null;
+}
