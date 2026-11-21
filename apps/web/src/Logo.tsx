@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { applyUiTheme, getUiTheme, type UiTheme } from "./uiTheme.ts";
+
 /** The Vestment mark: a plain serif "V" in candle gold. A word mark only: no imagery, and nothing that suggests Ghost made or endorses it. Decorative beside the product name, so hidden from screen readers. */
 export function Logo({ size = 32 }: { size?: number }) {
   return (
@@ -8,7 +11,13 @@ export function Logo({ size = 32 }: { size?: number }) {
   );
 }
 
+/** Auto / Light / Dark for the editor itself. */
+export function ThemePicker() {
+  const [v, setV] = useState<UiTheme>(getUiTheme());
+  return <label className="themepick">Colours<select aria-label="Editor colour theme" value={v} onChange={(e) => { const t = e.target.value as UiTheme; setV(t); applyUiTheme(t); }}><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>;
+}
+
 /** The trademark line Ghost's guidelines ask for; shown at the foot of every signed-out and signed-in screen. */
 export function LegalFooter() {
-  return <footer className="legal small muted">Ghost is a trademark of Ghost Foundation - <a href="https://ghost.org" target="_blank" rel="noreferrer">https://ghost.org</a>. Vestment is an independent tool and is not made or endorsed by Ghost.</footer>;
+  return <footer className="legal small muted">Ghost is a trademark of Ghost Foundation - <a href="https://ghost.org" target="_blank" rel="noreferrer">https://ghost.org</a>. Vestment is an independent tool and is not made or endorsed by Ghost.<ThemePicker /></footer>;
 }
