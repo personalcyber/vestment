@@ -125,7 +125,7 @@ build_env() {
       local v; for v in GB_AWS_ACCESS_KEY_ID GB_AWS_SECRET_ACCESS_KEY GB_AWS_REGION; do require_answer "$v"; check_value "$v" "${!v}"; done
       set_env AWS_ACCESS_KEY_ID "$GB_AWS_ACCESS_KEY_ID"; set_env AWS_SECRET_ACCESS_KEY "$GB_AWS_SECRET_ACCESS_KEY"; set_env AWS_REGION "$GB_AWS_REGION"
     else
-      require_answer GB_DNS_TOKEN; check_value GB_DNS_TOKEN "$GB_DNS_TOKEN"; set_env DNS_API_TOKEN "$GB_DNS_TOKEN"
+      require_answer GB_DNS_TOKEN; tidy_dns_token; check_value GB_DNS_TOKEN "$GB_DNS_TOKEN"; set_env DNS_API_TOKEN "$GB_DNS_TOKEN"
       # non-interactive runs test the token here (interactive runs already did while asking); GB_VERIFY_TOKEN=no skips, =strict makes a bad token fatal
       if [ "$YES" = 1 ] && [ "$prov" = cloudflare ] && [ "${GB_VERIFY_TOKEN:-yes}" != no ]; then
         verify_cloudflare "$GB_DNS_TOKEN" "$dom"; case $? in 1) [ "${GB_VERIFY_TOKEN:-}" = strict ] && die "the Cloudflare token cannot do what Caddy needs (see above)" 1; warn "continuing, but Caddy will not get a certificate until the token is fixed" ;; esac
@@ -253,7 +253,7 @@ EOT
       if [ "$GB_DNS_PROVIDER" = route53 ]; then
         ask_req GB_AWS_ACCESS_KEY_ID ask GB_AWS_ACCESS_KEY_ID "AWS access key id"; ask_req GB_AWS_SECRET_ACCESS_KEY ask_secret GB_AWS_SECRET_ACCESS_KEY "AWS secret access key"; ask GB_AWS_REGION "AWS region" us-east-1
       else
-        ask_req GB_DNS_TOKEN ask_secret GB_DNS_TOKEN "API token ($GB_DNS_PROVIDER, DNS edit permission)"
+        ask_req GB_DNS_TOKEN ask_secret GB_DNS_TOKEN "API token ($GB_DNS_PROVIDER, DNS edit permission)"; tidy_dns_token
         if [ "$GB_DNS_PROVIDER" = cloudflare ] && [ "${GB_VERIFY_TOKEN:-yes}" != no ]; then
           local act rc
           while :; do
@@ -261,7 +261,7 @@ EOT
             [ "$rc" = 1 ] || break
             act=""; ask_choice act "This token is not enough for Caddy. retry = paste another token, continue = use it anyway, stop = quit without writing anything." retry continue stop
             case "$act" in
-              retry) GB_DNS_TOKEN=""; ask_req GB_DNS_TOKEN ask_secret GB_DNS_TOKEN "API token (cloudflare, DNS edit permission)" ;;
+              retry) GB_DNS_TOKEN=""; ask_req GB_DNS_TOKEN ask_secret GB_DNS_TOKEN "API token (cloudflare, DNS edit permission)"; tidy_dns_token ;;
               continue) break ;;
               stop) die "stopped at your request; nothing was written" 1 ;;
             esac
@@ -306,6 +306,23 @@ summary() {
 # domain's zone and DNS:Edit. We check exactly that: the token is active, the zone is visible, and a temporary TXT
 # record can be created and removed. Returns 0 = enough, 1 = a definite problem, 2 = could not tell (offline, odd answer).
 CF_API="${CF_API_BASE:-https://api.cloudflare.com/client/v4}"
+# Pasted tokens often carry stray bytes: surrounding spaces, quotes, a "Bearer " or "CLOUDFLARE_API_TOKEN=" prefix, or
+# terminal paste markers (ESC[200~ ... ESC[201~). Any of them makes Cloudflare see a different token than the one you made.
+clean_token() {
+  local t="$1" i
+  t="${t//$'\e'\[200~/}"; t="${t//$'\e'\[201~/}"; t="${t//[$'\r\n\t']/}"
+  for i in 1 2; do
+    t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
+    t="${t#[\"\']}"; t="${t%[\"\']}"
+    t="${t#[Bb]earer }"; t="${t#[A-Za-z_]*=}"
+  done
+  printf '%s' "$t"
+}
+tidy_dns_token() { # Cloudflare only: tidy the pasted token in GB_DNS_TOKEN and say so when something was removed
+  [ "${GB_DNS_PROVIDER:-}" = cloudflare ] || return 0
+  local c; c="$(clean_token "$GB_DNS_TOKEN")"
+  [ "$c" = "$GB_DNS_TOKEN" ] || { printf '%s\n' "  [-] removed stray characters from the pasted Cloudflare token (spaces, quotes or a prefix)" >&2; GB_DNS_TOKEN="$c"; }
+}
 cfsay() { printf '%s\n' "$*" >&2; }
 cf_call() { # <token> <METHOD> <path> [json body] : sets CF_BODY and CF_CODE; the token never appears in the process list
   local tok="${1//\\/\\\\}"; tok="${tok//\"/\\\"}"; local out
@@ -316,7 +333,8 @@ cf_ok() { grep -q '"success"[[:space:]]*:[[:space:]]*true' <<<"$CF_BODY"; }
 cf_id() { sed -n 's/.*"result"[[:space:]]*:[[:space:]]*\[\{0,1\}{[[:space:]]*"id"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' <<<"$CF_BODY" | head -1; }
 cf_msg() { sed -n 's/.*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$CF_BODY" | head -1; }
 verify_cloudflare() { # <token> <domain>
-  local tok="$1" dom="$2" zid="" zone="" cand rest exp rid
+  local tok dom="$2" zid="" zone="" cand rest exp rid
+  tok="$(clean_token "$1")"
   cfsay ""; cfsay "Testing the Cloudflare token (it must be able to read your zone and edit its DNS records)..."
   cf_call "$tok" GET /user/tokens/verify
   if [ "$CF_CODE" = 000 ]; then cfsay "  [?] could not reach Cloudflare to test the token (offline, or a firewall in the way). Skipping the test."; return 2; fi
@@ -331,7 +349,7 @@ verify_cloudflare() { # <token> <domain>
     cf_call "$tok" GET "/zones?name=$rest&status=active"
     if [ "$CF_CODE" = 000 ]; then cfsay "  [?] lost the connection to Cloudflare. Skipping the rest of the test."; return 2; fi
     if cf_ok && [ -n "$(cf_id)" ]; then zid="$(cf_id)"; zone="$rest"; break; fi
-    if [ "$CF_CODE" = 401 ] || [ "$CF_CODE" = 403 ]; then cfsay "  [x] Cloudflare refused the token ($(cf_msg)). It needs Zone -> Zone -> Read; use the \"Edit zone DNS\" template."; return 1; fi
+    if [ "$CF_CODE" = 401 ] || [ "$CF_CODE" = 403 ]; then cfsay "  [x] Cloudflare refused the token ($(cf_msg)); it sent ${#tok} characters ending ...${tok: -4}. A Cloudflare API token is 40 characters; a Global API Key or a Tunnel token will not work. It needs Zone -> Zone -> Read; use the \"Edit zone DNS\" template."; return 1; fi
     rest="${rest#*.}"
   done
   if [ -z "$zid" ]; then cfsay "  [x] the token cannot see a Cloudflare zone for $dom. Either the domain is not on this Cloudflare account, or the token is limited to other zones: under Zone Resources include the zone for this domain."; return 1; fi
