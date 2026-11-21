@@ -350,6 +350,10 @@ describe("install.sh tests the Cloudflare token", () => {
     expect(JSON.parse(m.seen[3].body)).toMatchObject({ type: "TXT", name: "_vestment-token-check.editor.example.com" }); expect(m.seen.every((x) => x.auth === "Bearer tok123")).toBe(true);
     expect(r.out).not.toContain("tok123"); expect(readFileSync(r.file, "utf8")).toContain("DNS_API_TOKEN='tok123'");
   }));
+  it("cleans a messily pasted token (quotes, Bearer prefix, spaces) before testing and saving it", () => withCf({}, async (m) => {
+    const r = await run(["--yes"], cfEnv(m.base, { GB_DNS_TOKEN: ' "Bearer tok123" ' })); expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain("removed stray characters"); expect(m.seen.every((x) => x.auth === "Bearer tok123")).toBe(true); expect(readFileSync(r.file, "utf8")).toContain("DNS_API_TOKEN='tok123'");
+  }));
   it("copes with an account-owned token that the user-token endpoint will not verify", () => withCf({ verify: "account" }, async (m) => {
     const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0); expect(r.out).toMatch(/\[-\] Cloudflare would not verify it as a user token/); expect(r.out).toContain("[ok] it can edit DNS records");
   }));
@@ -361,7 +365,7 @@ describe("install.sh tests the Cloudflare token", () => {
       const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0); expect(r.out).toMatch(/\[x\] the token cannot see a Cloudflare zone for editor\.example\.com/); expect(r.out).toMatch(/WARNING: continuing, but Caddy will not get a certificate/);
       expect(m.seen.some((x) => x.method === "POST")).toBe(false); const strict = await run(["--yes"], cfEnv(m.base, { GB_VERIFY_TOKEN: "strict" })); expect(strict.status).toBe(1); expect(strict.out).toMatch(/cannot do what Caddy needs/); expect(existsSync(strict.file)).toBe(false);
     });
-    await withCf({ zoneRefused: true }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toMatch(/\[x\] Cloudflare refused the token \(Authentication error\)\. It needs Zone -> Zone -> Read/); });
+    await withCf({ zoneRefused: true }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toMatch(/\[x\] Cloudflare refused the token \(Authentication error\); it sent 6 characters ending \.\.\.k123\. .*It needs Zone -> Zone -> Read/); });
     await withCf({ edit: false }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toContain("[ok] it can read the zone example.com"); expect(r.out).toMatch(/\[x\] it cannot edit DNS records on example\.com .*Zone -> DNS -> Edit/); expect(m.seen.some((x) => x.method === "DELETE")).toBe(false); });
     await withCf({ del: false }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toMatch(/\[!\] it created the test record but could not delete it: remove _vestment-token-check\.editor\.example\.com/); });
   });
