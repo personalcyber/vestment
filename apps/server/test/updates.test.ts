@@ -85,3 +85,10 @@ describe("in-app updates", () => {
     expect((await o.c.json("GET", "/api/update/status")).state).toBe("failed");
   });
 });
+
+describe("release version", () => {
+  it("is the root package.json version unless VESTMENT_VERSION overrides it", async () => {
+    const { VERSION } = await import("../src/version.ts"); const root = JSON.parse(readFileSync(join(__dirname, "../../../package.json"), "utf8")).version;
+    expect(root).toBe("1.0.0"); expect(VERSION).toBe(process.env.VESTMENT_VERSION || root);
+  });
+});
