@@ -10,8 +10,8 @@ services:
         GB_BUILT: "${GB_BUILT:-}"
     image: ghost-editor:latest
     restart: unless-stopped
-    ports:
-      - "${GB_BIND:-127.0.0.1}:4747:4747"   # this machine only unless GB_BIND says otherwise (install.sh, none mode); reach it through Caddy, a tunnel or your own TLS proxy (docs/DEPLOY.md)
+    # No ports here: Caddy and cloudflared reach the editor as ghost-editor:4747 on the compose network, so it is never published.
+    # docker-compose.override.yml (loaded automatically unless COMPOSE_FILE is set) publishes it to this machine for "none" mode.
     volumes:
       - ghost-editor-data:/data      # database, uploaded images AND kek.key: back all of it up together
       - ./update:/update             # request/answer files shared with deploy/updater.sh (Administration → Updates)

@@ -11,7 +11,7 @@ for (const [n, body] of Object.entries({ docker: "exit 0", git: "exit 0", curl: 
 function session(answers, envFile) {
   const feeder = `for a in ${answers.map((a) => `'${a}'`).join(" ")}; do sleep 0.5; printf '%s\\n' "$a"; done; sleep 1`;
   const r = spawnSync("bash", ["-c", `( ${feeder} ) | script -qfc "bash ${ROOT}/install.sh --env-file ${envFile}" /dev/null`], { encoding: "utf8", cwd: ROOT, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TERM: "dumb" } });
-  return r.stdout.split(envFile).join("/home/admin/ghostbuilder/.env").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "").replace(/^(.*)$/m, "$1");
+  return r.stdout.split(envFile).join("/home/admin/vestment/.env").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "").replace(/^(.*)$/m, "$1");
 }
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const paint = (t) => esc(t).replace(/^(WARNING:.*)$/gm, '<span class="w">$1</span>').replace(/^(ERROR:.*)$/gm, '<span class="e">$1</span>').replace(/^(\$ .*)$/gm, '<span class="c">$1</span>');
@@ -20,7 +20,7 @@ const page = (title, text) => `<!doctype html><meta charset=utf-8><style>body{ma
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 940, height: 600 }, deviceScaleFactor: 1 });
   const shot = async (name, title, text) => { await p.setContent(page(title, text)); await p.locator(".win").screenshot({ path: path.join(OUT, name + ".png") }); console.log("shot", name); };
-  const user = "admin@server: ~/ghostbuilder";
+  const user = "admin@server: ~/vestment";
   // Caddy + Cloudflare DNS
   const caddyEnv = path.join(tmp, "caddy.env");
   const c = session(["1", "editor.example.com", "y", "1", "cf-demo-token-0000", "admin@example.com", "", "", ""], caddyEnv);

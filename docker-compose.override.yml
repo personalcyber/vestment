@@ -1,0 +1,7 @@
+# Loaded automatically by `docker compose` when COMPOSE_FILE is not set: publishes the editor for "none" mode (your own proxy, or a LAN test).
+# install.sh sets COMPOSE_FILE=docker-compose.yml for caddy and tunnel, which skips this file, so nothing is published and
+# the front end reaches the editor over the compose network only.
+services:
+  ghost-editor:
+    ports:
+      - "${GB_BIND:-127.0.0.1}:${GB_PORT:-4747}:4747"   # this machine only unless GB_BIND says otherwise; GB_PORT is the next free port when 4747 is taken (install.sh, none mode)

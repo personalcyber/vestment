@@ -7,11 +7,13 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(__dirname, "../../..");
 const haveDocker = spawnSync("docker", ["compose", "version"]).status === 0;
 const tmp = () => mkdtempSync(join(tmpdir(), "gb-install-"));
+/** A stand-in `ss` that reports nothing listening, so these tests do not depend on which ports this machine is using (the real editor may hold 4747). */
+const QUIET = (() => { const d = mkdtempSync(join(tmpdir(), "gb-quiet-")); writeFileSync(join(d, "ss"), '#!/bin/sh\necho "State Recv-Q Send-Q Local Address:Port Peer Address:Port"\n'); chmodSync(join(d, "ss"), 0o755); return d; })();
 
 /** `docker compose config --format json` for an env file, with the profile(s) set through the file. */
 function compose(env: string, file?: string): any {
   const d = tmp(); const f = file ?? join(d, ".env"); if (!file) writeFileSync(f, env);
-  const r = spawnSync("docker", ["compose", "--env-file", f, "-f", join(ROOT, "docker-compose.yml"), "config", "--format", "json"], { encoding: "utf8", env: { PATH: process.env.PATH!, HOME: process.env.HOME! } });
+  const r = spawnSync("docker", ["compose", "--env-file", f, "--project-directory", ROOT, "config", "--format", "json"], { encoding: "utf8", env: { PATH: process.env.PATH!, HOME: process.env.HOME! } });
   if (r.status !== 0) throw new Error(r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -24,14 +26,22 @@ describe.skipIf(!haveDocker)("docker-compose profiles", () => {
     expect(e.VESTMENT_PUBLIC_URL).toBe("http://localhost:4747"); expect(e.VESTMENT_SECURE_COOKIES).toBe("0"); expect(e.VESTMENT_TRUST_PROXY).toBe("0");
   });
   it("the caddy profile adds Caddy on 80/443 and keeps the editor on loopback", () => {
-    const c = compose("COMPOSE_PROFILES=caddy\nGB_DOMAIN=editor.example.com\nGB_DNS_PLUGIN=cloudflare\n");
+    const c = compose("COMPOSE_PROFILES=caddy\nGB_DOMAIN=editor.example.com\nGB_DNS_PLUGIN=cloudflare\nCOMPOSE_FILE=docker-compose.yml\n");
     expect(Object.keys(c.services).sort()).toEqual(["caddy", "ghost-editor"]);
     expect(c.services.caddy.ports.map((p: any) => `${p.published}/${p.protocol}`).sort()).toEqual(["443/tcp", "443/udp", "80/tcp"]);
     expect(c.services.caddy.build.args.DNS_PLUGIN).toBe("cloudflare");
-    expect(c.services["ghost-editor"].ports.every((p: any) => p.host_ip === "127.0.0.1")).toBe(true);
+    expect(c.services["ghost-editor"].ports ?? []).toEqual([]);   // Caddy reaches ghost-editor:4747 over the compose network
+  });
+  it("none mode publishes the editor on this machine only, or every interface when asked", () => {
+    const one = (env: string) => compose(env).services["ghost-editor"].ports.map((p: any) => `${p.host_ip}:${p.published}->${p.target}`);
+    expect(one("")).toEqual(["127.0.0.1:4747->4747"]); expect(one("GB_BIND=0.0.0.0\n")).toEqual(["0.0.0.0:4747->4747"]);
+  });
+  it("caddy and tunnel never publish the editor, whatever GB_BIND says", () => {
+    for (const env of ["COMPOSE_PROFILES=caddy\nGB_DOMAIN=e.example.com\nGB_DNS_PLUGIN=cloudflare\nCOMPOSE_FILE=docker-compose.yml\nGB_BIND=0.0.0.0\n", "COMPOSE_PROFILES=tunnel\nTUNNEL_TOKEN=abc\nCOMPOSE_FILE=docker-compose.yml\nGB_BIND=0.0.0.0\n"])
+      expect(compose(env).services["ghost-editor"].ports ?? []).toEqual([]);
   });
   it("the tunnel profile adds cloudflared with no published ports", () => {
-    const c = compose("COMPOSE_PROFILES=tunnel\nTUNNEL_TOKEN=abc\n");
+    const c = compose("COMPOSE_PROFILES=tunnel\nTUNNEL_TOKEN=abc\nCOMPOSE_FILE=docker-compose.yml\n");
     expect(Object.keys(c.services).sort()).toEqual(["cloudflared", "ghost-editor"]);
     expect(c.services.cloudflared.ports ?? []).toEqual([]); expect(c.services.cloudflared.environment.TUNNEL_TOKEN).toBe("abc");
   });
@@ -45,7 +55,7 @@ describe.skipIf(!haveDocker)("docker-compose profiles", () => {
 const parseEnv = (f: string) => Object.fromEntries(readFileSync(f, "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1).replace(/^'(.*)'$/s, "$1")]; }));
 function install(answers: Record<string, string>, extra: string[] = [], file?: string) {
   const f = file ?? join(tmp(), ".env");
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, env: { PATH: process.env.PATH!, HOME: process.env.HOME!, ...answers } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, ...answers } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
 const CF = { GB_MODE: "caddy", GB_DOMAIN: "editor.example.com", GB_DNS_PROVIDER: "cloudflare", GB_DNS_TOKEN: "tok123", GB_ACME_EMAIL: "me@example.com" };
@@ -110,7 +120,7 @@ describe("install.sh --yes --dry-run", () => {
 /** Run the real prompts, feeding `lines` on stdin (no TTY). */
 function walk(lines: string[], file?: string, extra: string[] = []) {
   const f = file ?? join(tmp(), ".env");
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: process.env.PATH!, HOME: process.env.HOME! } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME! } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
 // answer order: mode, domain, reachable from the internet, then mode specifics, then optional AI endpoint / model / PageSpeed key
@@ -152,7 +162,7 @@ describe("install.sh interactive", () => {
 /** Run install.sh for real (no --dry-run) with stand-in docker/git/curl on the PATH; returns what was called. */
 function stubbed(answers: Record<string, string>, args: string[], file: string, cwd = ROOT) {
   const bin = tmp(); const log = join(bin, "calls.log");
-  for (const [name, body] of Object.entries({ docker: 'echo "docker $*" >> "$STUB_LOG"; [ "$1 $2" = "compose ps" ] && exit 0; exit 0', git: 'echo "git $*" >> "$STUB_LOG"', curl: "exit 0", getent: "exit 0" })) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
+  for (const [name, body] of Object.entries({ docker: 'echo "docker $*" >> "$STUB_LOG"; [ "$1 $2" = "compose ps" ] && exit 0; exit 0', git: 'echo "git $*" >> "$STUB_LOG"', curl: "exit 0", getent: "exit 0", ss: 'echo State' })) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
   const r = spawnSync("bash", [join(ROOT, "install.sh"), ...args, "--env-file", file], { encoding: "utf8", cwd, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, STUB_LOG: log, ...answers } });
   return { ...r, out: `${r.stdout}${r.stderr}`, calls: existsSync(log) ? readFileSync(log, "utf8") : "", env: existsSync(file) ? parseEnv(file) : {} };
 }
@@ -164,12 +174,18 @@ describe("install.sh start-up path and re-runs", () => {
     expect(r.calls).toMatch(/rm -sf caddy/); expect(r.calls).not.toMatch(/rm -sf cloudflared/); expect(r.calls).toContain("up -d --build");
     expect(r.calls.indexOf("rm -sf caddy")).toBeLessThan(r.calls.indexOf("up -d --build"));
   });
+  it("--update moves an older caddy install onto the internal network, and checks health from inside the container", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f); writeFileSync(f, readFileSync(f, "utf8").replace(/^COMPOSE_FILE=.*\n/m, "")); expect(parseEnv(f).COMPOSE_FILE).toBeUndefined();
+    const r = stubbed({}, ["--update"], f); expect(r.status, r.out).toBe(0); expect(parseEnv(f).COMPOSE_FILE).toBe("docker-compose.yml"); expect(r.out).toMatch(/no longer published/);
+    expect(r.calls).toMatch(/exec -T ghost-editor node -e/); expect(statSync(f).mode & 0o777).toBe(0o600);
+    const n = join(tmp(), ".env"); install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747" }, [], n); const q = stubbed({}, ["--update"], n); expect(q.status, q.out).toBe(0); expect(parseEnv(n).COMPOSE_FILE).toBeUndefined(); expect(q.calls).not.toMatch(/exec -T/);
+  });
   it("--update needs an existing env file, then pulls and restarts", () => {
     const none = stubbed({}, ["--update"], join(tmp(), ".env")); expect(none.status).toBe(1); expect(none.out).toMatch(/install\.sh first/);
     const f = join(tmp(), ".env"); install(CF, [], f); const r = stubbed({}, ["--update"], f); expect(r.status, r.out).toBe(0); expect(r.calls).toContain("git pull --ff-only"); expect(r.calls).toContain("up -d --build");
   });
   it("a relative --env-file means relative to where you ran the script, not the repo", () => {
-    const dir = tmp(); const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", "prod.env"], { encoding: "utf8", cwd: dir, env: { PATH: process.env.PATH!, HOME: process.env.HOME!, ...CF } });
+    const dir = tmp(); const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", "prod.env"], { encoding: "utf8", cwd: dir, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, ...CF } });
     expect(r.status, r.stderr).toBe(0); expect(existsSync(join(dir, "prod.env"))).toBe(true); expect(existsSync(join(ROOT, "prod.env"))).toBe(false);
   });
   it("env files are kept out of git and out of the Docker image (only .env.example is shipped)", () => {
@@ -184,6 +200,12 @@ describe("install.sh start-up path and re-runs", () => {
   it("Enter on the Route 53 region takes the shown default; empty or malformed answers are asked again", () => {
     const r = walk(["1", "editor.example.com", "y", "2", "AKIA1", "sec", "", "me@example.com", "", "", ""]); expect(r.status, r.out).toBe(0); expect(r.env.AWS_REGION).toBe("us-east-1");
     const t = walk(["1", "editor.example.com", "y", "1", "", "tok9", "not-an-email", "me@example.com", "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ DNS_API_TOKEN: "tok9", GB_ACME_EMAIL: "me@example.com" });
+  });
+  it("caddy and tunnel skip the port-publishing override; none does not, and switching back removes it", () => {
+    const f = join(tmp(), ".env"); expect(install(CF, [], f).env.COMPOSE_FILE).toBe("docker-compose.yml");
+    expect(install({ GB_MODE: "none" }, [], f).env.COMPOSE_FILE).toBeUndefined();
+    expect(install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJabc" }).env.COMPOSE_FILE).toBe("docker-compose.yml");
+    expect(install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747", GB_LAN: "yes" }).env).toMatchObject({ GB_BIND: "0.0.0.0" });
   });
   it("re-run: caddy to none keeps https; none keeps its trust-proxy choice; hand-edited double quotes are read", () => {
     const f = join(tmp(), ".env"); install(CF, [], f);
@@ -205,5 +227,84 @@ describe("install guide", () => {
     const guide = readFileSync(join(ROOT, "docs/INSTALL.md"), "utf8"); const imgs = [...guide.matchAll(/\]\((img\/[^)]+)\)/g)].map((m) => m[1]);
     expect(imgs.length).toBeGreaterThanOrEqual(5); for (const i of imgs) expect(existsSync(join(ROOT, "docs", i)), i).toBe(true);
     for (const f of ["README.md", "docs/DEPLOY.md"]) expect(readFileSync(join(ROOT, f), "utf8"), f).toContain("INSTALL.md");
+  });
+});
+
+// ---- the editor's published port: 4747, or the next free one ----
+/** install.sh --yes --dry-run with a stand-in `ss` that reports these ports as listening (and a docker that says which port this install's own editor holds). */
+function withPorts(busy: number[], answers: Record<string, string>, file?: string, own = "") {
+  const bin = tmp(); const f = file ?? join(tmp(), ".env");
+  writeFileSync(join(bin, "ss"), `#!/bin/sh\necho "State Recv-Q Send-Q Local Address:Port Peer Address:Port"\nfor p in ${busy.join(" ")}; do echo "LISTEN 0 4096 0.0.0.0:$p 0.0.0.0:*"; done\n`); chmodSync(join(bin, "ss"), 0o755);
+  writeFileSync(join(bin, "docker"), `#!/bin/sh\n[ "$1 $2" = "compose version" ] && exit 0\n[ "$3" = "port" ] || [ "$1" = compose ] && for a in "$@"; do [ "$a" = port ] && { ${own ? `echo "0.0.0.0:${own}"` : "exit 1"}; exit 0; }; done\nexit 0\n`); chmodSync(join(bin, "docker"), 0o755);
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f], { encoding: "utf8", cwd: ROOT, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, GB_MODE: "none", GB_DOMAIN: "192.168.1.5", ...answers } });
+  return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
+}
+describe("install.sh port for none mode", () => {
+  it("uses 4747 when it is free and writes no GB_PORT", () => {
+    const r = withPorts([22, 80], {}); expect(r.status, r.out).toBe(0); expect(r.env.GB_PORT).toBeUndefined(); expect(r.out).not.toMatch(/is in use/);
+  });
+  it("moves up one port at a time until it finds a free one", () => {
+    const a = withPorts([4747], {}); expect(a.status, a.out).toBe(0); expect(a.env.GB_PORT).toBe("4748"); expect(a.out).toMatch(/Port 4747 is in use .* port 4748/);
+    expect(withPorts([4747, 4748, 4749], {}).env.GB_PORT).toBe("4750");
+    expect(withPorts([4748], {}).env.GB_PORT).toBeUndefined(); // 4747 is free, so a busy 4748 does not matter
+  });
+  it("starts from GB_PORT when it is given, and refuses a nonsense one by falling back to 4747", () => {
+    expect(withPorts([8080], { GB_PORT: "8080" }).env.GB_PORT).toBe("8081"); expect(withPorts([], { GB_PORT: "8080" }).env.GB_PORT).toBe("8080");
+    expect(withPorts([], { GB_PORT: "80" }).env.GB_PORT).toBeUndefined(); expect(withPorts([], { GB_PORT: "banana" }).env.GB_PORT).toBeUndefined();
+  });
+  it("an address that spelled out :4747 follows the editor to its new port", () => {
+    const r = withPorts([4747], { GB_DOMAIN: "http://192.168.1.5:4747" }); expect(r.env).toMatchObject({ GB_PORT: "4748", VESTMENT_PUBLIC_URL: "http://192.168.1.5:4748" });
+    expect(withPorts([4747], { GB_DOMAIN: "https://editor.example.com" }).env.VESTMENT_PUBLIC_URL).toBe("https://editor.example.com");
+  });
+  it("a re-run keeps the port its own editor already holds instead of moving again", () => {
+    const f = join(tmp(), ".env"); expect(withPorts([4747], {}, f).env.GB_PORT).toBe("4748");
+    const again = withPorts([4747, 4748], {}, f, "4748"); expect(again.env.GB_PORT).toBe("4748");           // 4748 is busy, but it is ours
+    expect(withPorts([4747, 4748], {}, f).env.GB_PORT).toBe("4749");                                       // busy and not ours: move on
+    const dflt = withPorts([4747], {}, join(tmp(), ".env"), "4747"); expect(dflt.env.GB_PORT).toBeUndefined(); // our own editor on 4747 stays on 4747
+  });
+  it("caddy and tunnel publish nothing, so a busy 4747 is ignored", () => {
+    const r = withPorts([4747], CF); expect(r.status, r.out).toBe(0); expect(r.env.GB_PORT).toBeUndefined();
+  });
+  it("Compose publishes the chosen port on the editor's 4747", () => {
+    const one = (env: string) => compose(env).services["ghost-editor"].ports.map((p: any) => `${p.host_ip}:${p.published}->${p.target}`);
+    expect(one("GB_PORT=4748\n")).toEqual(["127.0.0.1:4748->4747"]); expect(one("GB_PORT=4750\nGB_BIND=0.0.0.0\n")).toEqual(["0.0.0.0:4750->4747"]); expect(one("")).toEqual(["127.0.0.1:4747->4747"]);
+  });
+});
+
+// ---- what the installer tells the person installing ----
+describe("install.sh messages", () => {
+  it("--help explains what the script does and what it does not touch", () => {
+    const r = spawnSync("bash", [join(ROOT, "install.sh"), "--help"], { encoding: "utf8" }); expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/never touches your\s+Ghost site/); expect(r.stdout).toMatch(/Docker with the Compose plugin/); expect(r.stdout).toContain("--enable-updater");
+  });
+  it("shows a summary before writing, with secrets hidden and the port story told per mode", () => {
+    const c = install(CF); expect(c.out).toMatch(/What will be set up/); expect(c.out).toMatch(/Reached through\s+Caddy with automatic HTTPS \(DNS provider: cloudflare\)/);
+    expect(c.out).toMatch(/Editor port\s+none published: caddy reaches the editor over the private Docker network/); expect(c.out).toMatch(/Secrets\s+DNS credentials saved in the settings file only/); expect(c.out).not.toContain("tok123");
+    expect(c.out.indexOf("What will be set up")).toBeLessThan(c.out.indexOf("Wrote "));
+    const n = install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5" }); expect(n.out).toMatch(/published on 127\.0\.0\.1:4747 \(this machine only\)/); expect(n.out).toMatch(/not Secure \(plain http/);
+    const l = install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5", GB_LAN: "yes" }); expect(l.out).toMatch(/published on 0\.0\.0\.0:4747 \(every network interface: anyone on your network can reach it\)/);
+    const t = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJsecret" }); expect(t.out).toMatch(/Secrets\s+tunnel token/); expect(t.out).not.toContain("eyJsecret");
+  });
+  it("the interactive run opens with what will happen and numbers its steps", () => {
+    const r = walk(["1", "editor.example.com", "y", "1", "tok", "me@example.com", "", "", ""]); expect(r.status, r.out).toBe(0);
+    expect(r.out).toMatch(/It does not touch your Ghost site/); expect(r.out).toMatch(/nothing is written until you confirm/); for (const n of ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3"]) expect(r.out).toContain(n);
+    expect(r.out).toMatch(/Caddy proves you own the domain/);
+  });
+  it("a finished install reports its checks and says what to do next, per mode", () => {
+    const f = join(tmp(), ".env"); const r = stubbed(CF, ["--yes"], f); expect(r.status, r.out).toBe(0);
+    for (const t of ["Checking this machine", "[ok] Docker", "[ok] the configuration is valid", "Building and starting", "[ok] the editor is up and answering /api/health", "Done. What to do next"]) expect(r.out, t).toContain(t);
+    expect(r.out).toMatch(/Open https:\/\/editor\.example\.com and create the owner account/); expect(r.out).toMatch(/recovery code/); expect(r.out).toMatch(/certificate/); expect(r.out).toContain("Integrations -> Add custom integration");
+    expect(r.out).toContain("--enable-updater"); expect(r.out).toContain("Administration -> Move install"); expect(r.out).toContain("docker compose logs -f ghost-editor");
+    const t = stubbed({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJ" }, ["--yes"], join(tmp(), ".env")); expect(t.out).toContain("Public hostnames");
+    const n = stubbed({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5", GB_LAN: "yes" }, ["--yes"], join(tmp(), ".env")); expect(n.out).toMatch(/Anyone on your network can reach this address over plain http/); expect(n.out).toContain("[ok] port 4747 is available");
+  });
+  it("--update says what changed, or that nothing did", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f); const bin = tmp(); const state = join(bin, "n");
+    const stub = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+    stub("git", `case "$1" in rev-parse) n=$(cat "${state}" 2>/dev/null || echo 0); if [ "$SAME" = 1 ]; then echo aaaaaaa1111; else echo $([ "$n" = 0 ] && echo aaaaaaa1111 || echo bbbbbbb2222); echo 1 > "${state}"; fi ;; pull) echo 1 > "${state}" ;; log) echo "bbbbbbb Add the Updates tab"; echo "ccccccc Fix a thing" ;; esac`);
+    for (const n of ["docker", "curl", "getent"]) stub(n, "exit 0"); stub("ss", "echo State");
+    const run = (extra: Record<string, string>) => spawnSync("bash", [join(ROOT, "install.sh"), "--update", "--env-file", f], { encoding: "utf8", cwd: ROOT, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, ...extra } });
+    const a = run({}); const out = `${a.stdout}${a.stderr}`; expect(a.status, out).toBe(0); expect(out).toMatch(/aaaaaaa -> bbbbbbb/); expect(out).toContain("Add the Updates tab"); expect(out).toContain("Fix a thing");
+    writeFileSync(state, "0"); const b = run({ SAME: "1" }); expect(`${b.stdout}${b.stderr}`).toMatch(/Already on the newest code \(aaaaaaa\)/);
   });
 });

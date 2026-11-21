@@ -6,7 +6,7 @@ Vestment is a single Node.js process (Node 22.17 or newer) with a SQLite file an
 
 A step-by-step walkthrough with screenshots, provider token setup and troubleshooting is in [`INSTALL.md`](INSTALL.md).
 
-Clone the repository on the server and run the script. It asks a few questions, writes `.env` (readable only by you), builds and starts everything, and waits for the editor to answer.
+Clone the repository on the server and run the script. It asks a few questions, writes `.env` (readable only by you), builds and starts everything, and waits for the editor to answer. It numbers its steps, shows a summary of what it is about to set up (secrets hidden) before writing anything, reports its checks (Docker, the configuration, ports, DNS), and ends with what to do next for the mode you chose. `./install.sh --help` explains it, and `./install.sh --update` shows what changed in the new code.
 
 ```bash
 git clone <this repo> && cd vestment
@@ -19,7 +19,7 @@ It needs Docker with the Compose plugin. You choose how the editor is reached ov
 |---|---|---|
 | **caddy** | Runs Caddy and gets a certificate by **DNS verification** through your DNS provider (Cloudflare, Route 53, DigitalOcean or Namecheap). The image is built locally with that provider's plugin. | A VPS, or a home server: no inbound port is needed to obtain the certificate. |
 | **tunnel** | Runs `cloudflared` with your tunnel token. No open ports and no certificate to manage. | A home server behind a router, or a host you cannot open ports on. |
-| **none** | Starts only the editor on `127.0.0.1:4747` (this machine only), or on every network interface if you say so, for a LAN test without a proxy. | A proxy you already run on this host, or a LAN-only test. |
+| **none** | Starts only the editor, published on `127.0.0.1:4747` (or the next free port if 4747 is taken: the installer tells you which) (this machine only), or on every network interface if you say so, for a LAN test without a proxy. | A proxy you already run on this host, or a LAN-only test. |
 
 What it asks, in order: the HTTPS choice, the public address, whether visitors' browsers can reach that address from the internet, then the choice's details (DNS provider and API token with permission to edit DNS records, a certificate email; or the tunnel token), then optional AI endpoint, model and PageSpeed key. Tokens are typed hidden and are never printed.
 
@@ -44,6 +44,8 @@ docker compose up -d
 
 Open http://localhost:4747, create the owner account, and **save the recovery code** it shows. Then connect a Ghost site (its address and an Admin API key from *Ghost Admin → Settings → Integrations → Add custom integration*).
 
+With the `caddy` or `tunnel` profile by hand, also set `COMPOSE_FILE=docker-compose.yml` in `.env`. Plain `docker compose` adds `docker-compose.override.yml`, which publishes the editor's port to this machine (what "none" mode wants); setting `COMPOSE_FILE` skips it.
+
 Without Docker:
 
 ```bash
@@ -52,6 +54,8 @@ VESTMENT_DATA=./data npx tsx apps/server/src/main.ts      # listens on 127.0.0.1
 ```
 
 ## Put TLS in front
+
+With **caddy** or **tunnel** the editor has no published port at all, not even on loopback: Caddy and cloudflared reach it as `ghost-editor:4747` over the private Docker network, and the only way in from outside is through them. (`./install.sh` sets `COMPOSE_FILE=docker-compose.yml` for these modes, and `./install.sh --update` switches an older install over.) To reach the editor directly for debugging, use `docker compose exec ghost-editor ...` or temporarily run without `COMPOSE_FILE`.
 
 The server speaks plain HTTP and listens on loopback by default. Expose it only through a reverse proxy that terminates TLS, for example Caddy:
 
@@ -76,6 +80,7 @@ Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: t
 | `VESTMENT_SECURE_COOKIES` | off | `1` when served over https. |
 | `VESTMENT_TRUST_PROXY` | off | `1` only behind a proxy you control. |
 | `VESTMENT_IMAGE_PROVIDERS` | built-in | JSON to point Unsplash/Pexels/Logo.dev at mirrors and to allow extra image hosts. |
+| `GB_PORT` | `4747` | none mode only: the host port the editor is published on. The installer starts at 4747 (or the `GB_PORT` you give it) and moves up until it finds a free one; a re-run keeps the port this install's own editor already holds. |
 | `VESTMENT_UPDATE_REPO` / `VESTMENT_UPDATE_BRANCH` | `personalcyber/vestment` / `main` | Where Administration → Updates looks for new code. |
 | `VESTMENT_UPDATE_CHECK` | `1` | `0` stops the editor asking GitHub for the newest commit. |
 | `VESTMENT_PSI_KEY` / `VESTMENT_PSI_API` | none | Google PageSpeed key (higher quota) / a mirror of its API. |
@@ -110,7 +115,7 @@ The owner can see whether GitHub has newer code and update from the admin panel.
 
 This adds a per-user cron entry that runs `deploy/updater.sh` every minute. The editor only drops a request file in `./update/`; the script then runs `git pull --ff-only` and `docker compose up -d --build` (stamping the new commit into the image), waits for the editor to answer, and **rolls back to the previous commit if it does not**. If `git pull` cannot fast-forward (local changes, diverged history) nothing is changed and the panel says so. Progress and the log appear in the panel; the same log is kept in `~/.vestment-updater/update.log`.
 
-- The folder needs Docker access for the user whose cron runs it. Settings the rebuild needs that are not in `.env` (for example `GB_BIND=0.0.0.0` or `COMPOSE_PROJECT_NAME`) go in `update/updater.env`.
+- The folder needs Docker access for the user whose cron runs it. Settings the rebuild needs that are not in `.env` (for example `GB_BIND=0.0.0.0` in none mode, or `COMPOSE_PROJECT_NAME`) go in `update/updater.env`.
 - Nothing the editor writes is executed or used as a path by the script; a request is just "go" plus an id.
 - Until you run `--enable-updater` the panel still shows what is new and how to turn updates on. Images built without the installer or the updater do not know their commit; rebuild once with `GB_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
 - Themes already deployed to Ghost are not changed by an update; redeploy a theme to give it the new generator code.
