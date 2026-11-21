@@ -264,7 +264,7 @@ If the server has Playwright and a Chromium installed, the same dialog downloads
 
 ![The assistant](img/18-assistant.png)
 
-It needs a model: the default is a local [Ollama](https://ollama.com); OpenRouter and any OpenAI-compatible endpoint also work (*AI & agents* on the dashboard). Reading pictures needs a model that accepts images.
+It needs a model: the default is a local [Ollama](https://ollama.com); OpenRouter and any OpenAI-compatible endpoint also work (*AI & agents* on the dashboard). Once the provider and address are filled in, the **Model** field becomes a dropdown of the models that provider offers (nothing is saved until you press Save). Pick one, choose *Other* to type a name that is not listed, or press *Refresh the list*. If the provider cannot be reached the field stays a plain text box and says why. A key you have already saved is used for the list only when the address is the saved one. Reading pictures needs a model that accepts images.
 
 ![AI and agents settings](img/24-ai-agents.png)
 

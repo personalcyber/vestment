@@ -1277,6 +1277,19 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       return c.json({ ok: true, models: names.slice(0, 50), modelFound: names.length ? names.some((n) => n === cfg.model || n.startsWith(cfg.model + ":")) : null });
     } catch (e) { if (e instanceof HttpError) throw e; return fail(502, `Could not reach ${new URL(cfg.baseUrl).host}. Is it running?`); }
   });
+  /** The models a provider offers, for the dropdown in the AI settings. Uses the values in the form (nothing is saved); the saved key is reused only for the saved address, so it is never sent to a different URL. */
+  app.post("/api/ai/models", async (c) => {
+    const b = z.object({ provider: z.enum(["ollama", "openrouter", "custom"]), baseUrl: z.string().url().refine((u) => /^https?:\/\//.test(u), "must be http(s)"), apiKey: z.string().max(500).optional() }).parse(await c.req.json());
+    const base = b.baseUrl.replace(/\/+$/, ""); const saved = llmConfig();
+    const key = b.apiKey || (saved.apiKey && saved.baseUrl.replace(/\/+$/, "") === base ? saved.apiKey : undefined);
+    try {
+      const res = await fetch(`${base}/models`, { signal: AbortSignal.timeout(10_000), headers: key ? { Authorization: `Bearer ${key}` } : {} });
+      if (!res.ok) return fail(502, `The provider answered ${res.status} when asked for its models. Check the address${key ? " and API key" : ""}.`);
+      const j: any = await res.json().catch(() => ({}));
+      const names = [...new Set<string>((j.data ?? j.models ?? []).map((m: any) => String(m.id ?? m.name ?? "")).filter(Boolean))].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
+      return c.json({ models: names.slice(0, 500) });
+    } catch (e) { if (e instanceof HttpError) throw e; return fail(502, `Could not reach ${new URL(base).host}. Is it running?`); }
+  });
   const chatting = new Set<string>();
   const SYSTEM = (name: string) => `You are the design assistant inside a visual Ghost theme editor, editing the theme "${name}". You change the theme ONLY by calling tools.
 Rules:

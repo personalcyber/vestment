@@ -55,7 +55,7 @@ export const ROUTE_RULES: Rule[] = [
   R("WRITE", /^\/api\/(assets|fonts|images|my-sections)(\/.*)?$/, "none", "library.write"),
   R("WRITE", /^\/api\/calendar\/check$/, "none", "authenticated"),
   // ---- instance administration ----
-  R("ANY", /^\/api\/(integrations|ai\/(config|test))(\/.*)?$/, "none", "admin.settings"),
+  R("ANY", /^\/api\/(integrations|ai\/(config|test|models))(\/.*)?$/, "none", "admin.settings"),
   R("ANY", /^\/api\/settings(\/.*)?$/, "none", "admin.settings"),
   R("ANY", /^\/api\/users(\/.*)?$/, "none", "admin.users"),
   R("ANY", /^\/api\/audit(\/.*)?$/, "none", "admin.audit"),
