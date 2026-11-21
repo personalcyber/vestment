@@ -39,6 +39,6 @@ var out = sum(); ws(); if (bad || i < s.length || !isFinite(out)) return null; r
 let compiled: ((expr: string, vars: Record<string, number>) => number | null) | undefined;
 /** Evaluate a calculator formula; null for anything that is not a finite number (unknown name, division by zero, bad syntax, too long or deep). */
 export function evalFormula(expr: string, vars: Record<string, number>): number | null {
-  compiled ??= new Function("expr", "vars", CALC_BODY) as typeof compiled;
+  compiled ??= new Function("expr", "vars", CALC_BODY) as unknown as typeof compiled;
   try { return compiled!(expr, vars); } catch { return null; }
 }

@@ -24,3 +24,55 @@ describe("formula parser", () => {
     expect(evalFormula("(".repeat(10) + "1" + ")".repeat(10), v)).toBe(1);
   });
 });
+
+import { createTheme, applyCommand, buildTheme, renderPage, getDef } from "../src/index.ts";
+const add = (type: string, settings: Record<string, unknown> = {}) => applyCommand(createTheme("T", "t"), { op: "addSection", page: "home", type, settings });
+const live = (t: ReturnType<typeof add>) => buildTheme(t).files.get("home.hbs") as string;
+const css = (t: ReturnType<typeof add>) => buildTheme(t).files.get("assets/css/screen.css") as string;
+
+describe("calculator section", () => {
+  const inputs = [{ label: "Guests", kind: "slider", min: 1, max: 20, step: 1, default: 4, prefix: "", suffix: "", options: "" }, { label: "Nights", kind: "number", min: 1, max: 30, step: 1, default: 3, prefix: "", suffix: " nights", options: "" }, { label: "Room", kind: "choice", min: 0, max: 100, step: 1, default: 140, prefix: "$", suffix: "", options: "Standard = 90\nDeluxe = 140" }];
+  it("shows the result for the default inputs without JavaScript, and wires the live recompute", () => {
+    const t = add("calculator", { inputs, outputs: [{ label: "Estimated total", formula: "ceil(a / 2) * b * c", prefix: "$", suffix: "", decimals: 0 }] });
+    const html = live(t);
+    expect(html).toContain('data-gb-calc'); expect(html).toContain('aria-live="polite"'); expect(html).toMatch(/gb-calc-ov">\$840</); // ceil(4/2) * 3 * 140
+    expect(html).toContain('data-formula="ceil(a / 2) * b * c"'); expect(html).toContain('data-var="a"'); expect(html).toContain('data-var="c"');
+    expect(html).toMatch(/<option value="140" selected>Deluxe<\/option>/);
+    expect(buildTheme(t).files.get("assets/js/main.js")).toContain("data-gb-calc");
+  });
+  it("shows a neutral note in the preview, and nothing live, for a bad formula", () => {
+    const t = add("calculator", { inputs, outputs: [{ label: "Total", formula: "a +", prefix: "", suffix: "", decimals: 0 }, { label: "Fine", formula: "a * 2", prefix: "", suffix: "", decimals: 0 }] });
+    expect(renderPage(t, "home", { assetBase: "/a/" })).toContain("Check the formula"); expect(live(t)).not.toContain("Check the formula");
+    expect(live(t)).toContain("Fine"); expect(live(t)).not.toContain(">Total<");
+  });
+  it("escapes what it prints and carries no inline script", () => {
+    const html = live(add("calculator", { title: "<img src=x onerror=alert(1)>", inputs: [{ ...inputs[0], label: "<b>x</b>" }] }));
+    expect(html).not.toContain("<img src=x"); expect(html).not.toContain("<b>x</b>"); expect(html).not.toMatch(/<script(?![^>]*ld\+json)/);
+  });
+});
+
+describe("quiz section", () => {
+  const q = { questions: [{ question: "Q1?", answers: [{ text: "A1", result: 1 }, { text: "A2", result: 2 }] }, { question: "Q2?", answers: [{ text: "B1", result: 2 }, { text: "B2", result: 1 }] }], results: [{ title: "Plan one", text: "t1", image: "", buttonLabel: "Pick one", buttonUrl: "/one/" }, { title: "Plan two", text: "t2", image: "", buttonLabel: "", buttonUrl: "" }] };
+  it("lists every question and every possible result without JavaScript", () => {
+    const html = live(add("quiz", q));
+    for (const s of ["Q1?", "Q2?", "A1", "B2", "Plan one", "Plan two", 'data-gb-quiz', "/one/"]) expect(html).toContain(s);
+    expect(html).toMatch(/data-r="2"/); expect(html).not.toMatch(/gb-quiz-q[^>]*hidden/); expect(html).not.toMatch(/gb-quiz-r[^>]*hidden/); // nothing is hidden until the script runs
+  });
+  it("ships the step script and the strings it needs", () => {
+    const t = add("quiz", q); expect(buildTheme(t).files.get("assets/js/main.js")).toContain("data-gb-quiz"); expect(live(t)).toContain('data-q="Question"'); expect(live(t)).toContain("Start again");
+  });
+});
+
+describe("image hotspots section", () => {
+  const spots = [{ x: 20, y: 30, title: "Counter", text: "Where you order", url: "", urlLabel: "" }, { x: 80, y: 75, title: "Garden", text: "Sit outside", url: "/garden/", urlLabel: "See the garden" }];
+  it("draws numbered pins, a tooltip each, and the same notes as a list", () => {
+    const html = live(add("image-hotspots", { spots }));
+    expect(html.match(/class="gb-hs-btn"/g)?.length).toBe(2); expect(html).toContain('style="--x:20%;--y:30%"'); expect(html).toContain("Where you order"); expect(html.match(/gb-hs-list/g)?.length).toBeGreaterThan(0); expect(html).toContain('href="/garden/"');
+  });
+  it("keeps tooltips inside the picture by flipping them near the right and bottom edges", () => {
+    const html = live(add("image-hotspots", { spots })); expect(html).toMatch(/gb-hs-pin gb-hs-r gb-hs-b/); // x 80, y 75
+  });
+  it("works with no script at all", () => { expect(css(add("image-hotspots", { spots }))).toContain(".gb-hs-pin:focus-within .gb-hs-tip"); });
+});
+
+describe("registry", () => { it("knows the three sections, each with a description", () => { for (const t of ["calculator", "quiz", "image-hotspots"]) expect(getDef(t).description, t).toBeTruthy(); }); });

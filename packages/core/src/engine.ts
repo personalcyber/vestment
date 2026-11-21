@@ -1,4 +1,5 @@
 import { usesRecommendations } from "./recommendations.ts";
+import { CALC_BODY } from "./calc.ts";
 import { PAGE_TEMPLATE, PAGE_TYPES, DEFAULT_STRINGS, isCustomPage, type PageType, type Theme, type Section, type DesignSystem } from "./model.ts";
 import { getDef, defaultsFor } from "./registry.ts";
 import type { RenderCtx } from "./sections/types.ts";
@@ -535,6 +536,26 @@ const MAIN_JS = `(function(){
     on(pv,"click",function(){step(-1)});on(nx,"click",function(){step(1)});on(tr,"scroll",ui);on(window,"resize",ui);box.appendChild(pv);box.appendChild(nx);ui()});
   // before / after slider: the divider follows the range input (mouse, touch and keyboard)
   [].forEach.call(d.querySelectorAll("[data-gb-compare]"),function(box){var r=box.querySelector(".gb-ic-range");if(!r)return;function set(){box.style.setProperty("--gb-pos",r.value+"%")}on(r,"input",set);set();var drag=false;function at(e){var b=box.getBoundingClientRect(),x=(e.clientX-b.left)/b.width;if(getComputedStyle(box).direction==="rtl")x=1-x;r.value=Math.max(0,Math.min(100,Math.round(x*100)));set()}on(box,"pointerdown",function(e){drag=true;at(e);try{box.setPointerCapture(e.pointerId)}catch(x){}});on(box,"pointermove",function(e){if(drag)at(e)});on(box,"pointerup",function(){drag=false});on(box,"pointercancel",function(){drag=false})});
+
+  // calculator: recompute each result from the inputs (a small formula reader, never eval)
+  function gbCalc(expr,vars){${CALC_BODY}}
+  [].forEach.call(d.querySelectorAll("[data-gb-calc]"),function(box){
+    var ins=box.querySelectorAll("[data-var]"),outs=box.querySelectorAll(".gb-calc-o");
+    function run(){var vars={};[].forEach.call(ins,function(el){var n=parseFloat(el.value);vars[el.getAttribute("data-var")]=isNaN(n)?NaN:n;var o=el.parentNode.querySelector(".gb-calc-v");if(o)o.textContent=(el.getAttribute("data-pre")||"")+el.value+(el.getAttribute("data-suf")||"")});
+      [].forEach.call(outs,function(p){var v=gbCalc(p.getAttribute("data-formula"),vars),el=p.querySelector(".gb-calc-ov"),dec=parseInt(p.getAttribute("data-dec")||"0",10);
+        el.textContent=v===null?"\u2014":(p.getAttribute("data-pre")||"")+v.toLocaleString(undefined,{minimumFractionDigits:dec,maximumFractionDigits:dec})+(p.getAttribute("data-suf")||"")})}
+    [].forEach.call(ins,function(el){on(el,"input",run);on(el,"change",run)});run()});
+  // find-your-fit quiz: one question at a time, the result with the most picks wins (ties go to the first)
+  [].forEach.call(d.querySelectorAll("[data-gb-quiz]"),function(q){
+    var qs=[].slice.call(q.querySelectorAll(".gb-quiz-q")),rs=[].slice.call(q.querySelectorAll(".gb-quiz-r")),again=q.querySelector(".gb-quiz-again"),bar=q.querySelector(".gb-quiz-bar"),fill=q.querySelector(".gb-quiz-fill"),step=q.querySelector(".gb-quiz-step"),picks=[],at=0;
+    q.classList.add("gb-quiz-live");
+    function show(){qs.forEach(function(x,i){x.hidden=i!==at});rs.forEach(function(r){r.hidden=true});again.hidden=true;bar.hidden=false;step.hidden=false;fill.style.inlineSize=(at/qs.length*100)+"%";step.textContent=q.getAttribute("data-q")+" "+(at+1)+" "+q.getAttribute("data-of")+" "+qs.length}
+    function finish(){qs.forEach(function(x){x.hidden=true});bar.hidden=true;step.hidden=true;var n={},best=0,win=1;picks.forEach(function(p){n[p]=(n[p]||0)+1});for(var k=1;k<=rs.length;k++){if((n[k]||0)>best){best=n[k];win=k}}
+      rs.forEach(function(r,i){r.hidden=i+1!==win});again.hidden=false;var h=rs[win-1];if(h){h.setAttribute("tabindex","-1");h.focus()}}
+    qs.forEach(function(x){[].forEach.call(x.querySelectorAll(".gb-quiz-a"),function(a){a.setAttribute("role","button");a.setAttribute("tabindex","0");
+      function pick(){picks.push(parseInt(a.getAttribute("data-r"),10));at++;if(at>=qs.length)finish();else show()}
+      on(a,"click",pick);on(a,"keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();pick()}})})});
+    on(again,"click",function(){picks=[];at=0;show()});show()});
   // share bar: copy the address of the page
   [].forEach.call(d.querySelectorAll("[data-gb-copylink]"),function(b){on(b,"click",function(){var u=location.href.split("#")[0],note=b.closest(".gb-sh")&&b.closest(".gb-sh").querySelector(".gb-sh-note");
     function done(){b.className+=" gb-sh-done";if(note)note.textContent=b.getAttribute("data-done")||"";setTimeout(function(){b.className=b.className.replace(" gb-sh-done","")},2000)}
