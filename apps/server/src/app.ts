@@ -16,7 +16,7 @@ import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData, ghostCardCss } from "./livedata.ts";
-import { applyCalendars, withManifest, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, withManifest, readManifest, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -485,6 +485,42 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const b = z.object({ name: z.string().min(1).max(80), siteId: z.string().optional(), template: z.string().default("starter") }).parse(await c.req.json());
     const p = principalOf(c); if (b.siteId) access.assert(p, "theme.edit", b.siteId); else access.assert(p, "library.write");
     return c.json(createThemeRecord(b.name, b.siteId, b.template, actor(c)), 201);
+  });
+  // ---------- importing a theme that is installed on a mapped site (second editor, recovery) ----------
+  const GHOST_OWN_THEMES = new Set(["casper", "source"]);
+  const IMPORT_STATUS: Record<string, number> = { "not-a-zip": 422, "no-manifest": 422, unsafe: 422, "too-large": 413, "bad-manifest": 422, "newer-format": 422 };
+  const downloadOrFail = async (siteId: string, name: string) => {
+    try { return await ghost.downloadTheme(conn(siteId), name); } catch (e) { return fail(e instanceof GhostError && e.status === 413 ? 413 : 502, (e as Error).message); }
+  };
+  const listSiteThemes = async (siteId: string) => {
+    const gc = conn(siteId); const r = await ghost.themes(gc); const out: { name: string; active: boolean; importable: boolean; reason?: string }[] = [];
+    for (const t of (r?.themes ?? []) as { name: string; active: boolean }[]) {
+      if (GHOST_OWN_THEMES.has(t.name)) continue;
+      try { const m = readManifest(await ghost.downloadTheme(gc, t.name)); out.push(m.ok ? { name: t.name, active: !!t.active, importable: true } : { name: t.name, active: !!t.active, importable: false, reason: m.message }); }
+      catch (e) { out.push({ name: t.name, active: !!t.active, importable: false, reason: (e as Error).message }); }
+    }
+    return { themes: out };
+  };
+  const importSiteTheme = async (siteId: string, name: string, by: string) => {
+    one("SELECT 1 FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
+    const m = readManifest(await downloadOrFail(siteId, name)); if (!m.ok) return fail(IMPORT_STATUS[m.reason] ?? 422, m.message);
+    const warnings: string[] = [];
+    for (const [file, img] of m.images) {
+      try { const stored = storeAsset(img.bytes, { alt: img.alt, credit: img.credit, source: "import" }); if (stored.file !== file) warnings.push(`Picture ${file} was stored as ${stored.file}.`); }
+      catch (e) { warnings.push(`Picture ${file} was skipped: ${(e as Error).message}`); }
+    }
+    const taken = new Set((q("SELECT name FROM themes") as Row[]).map((r) => String(r.name)));
+    let themeName = m.theme.name; for (let n = 2; taken.has(themeName); n++) themeName = `${m.theme.name} ${n}`;
+    const id = uid();
+    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by) VALUES(?,?,?,0,?,?,?)", id, siteId, themeName, now(), now(), requestContext.getStore()?.principal?.userId ?? null);
+    run("INSERT INTO history(theme_id,seq,doc) VALUES(?,0,?)", id, JSON.stringify(m.theme));
+    audit(by, "theme.imported", { id, site: siteId, from: name });
+    const l = loadTheme(id); return { theme: themeView(l.row, l.doc), warnings };
+  };
+  app.get("/api/sites/:id/themes", async (c) => c.json(await listSiteThemes(c.req.param("id"))));
+  app.post("/api/sites/:id/themes/import", async (c) => {
+    const b = z.object({ name: z.string().min(1).max(200) }).parse(await c.req.json());
+    return c.json(await importSiteTheme(c.req.param("id"), b.name, actor(c)), 201);
   });
   // Images in the theme that have no description (FR-SEO-06): count them, and write them with a model that can see pictures.
   const ASSET_REF = /^asset:([a-f0-9]{8,64}\.[a-z0-9]{2,5})$/;

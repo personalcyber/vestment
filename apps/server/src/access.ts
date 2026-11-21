@@ -26,6 +26,7 @@ export const ROUTE_RULES: Rule[] = [
   R("GET", /^\/api\/sites\/([^/]+)\/(ghost-settings|routes-backup)$/, "site", "site.manage"),
   R("GET", /^\/api\/sites\/([^/]+)(\/(preview-data|missing|audits|speed|menu|sample-content|ghost-library))?$/, "site", "site.view"),
   R("WRITE", /^\/api\/sites\/([^/]+)\/(audit|speed)$/, "site", "theme.edit"),
+  R("WRITE", /^\/api\/sites\/([^/]+)\/themes\/import$/, "site", "theme.edit"),
   R("ANY", /^\/api\/sites\/([^/]+)(\/.*)?$/, "site", "site.manage"),
   R("GET", /^\/api\/sites$/, "none", "authenticated"), R("WRITE", /^\/api\/sites$/, "none", "site.create"),
   // ---- one theme ----
