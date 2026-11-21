@@ -107,6 +107,10 @@ Database changes are applied automatically on start and are additive. Take a bac
 - `node:sqlite` is still marked experimental by Node; the server prints a warning on start. It works on Node 22.17+.
 - Nothing here has been run against a production Ghost install by its author: deploy to a staging site first, and keep *Upload only* (don't activate) until you've looked at the result.
 
+## Moving to a new install
+
+To promote a test install to production, use **Administration → Move install** (see the user guide): export an encrypted bundle on the old install, then restore it from the new install's setup screen. The new install keeps its own `kek.key`; set `VESTMENT_PUBLIC_URL` there. Copying the whole data folder also works, but it carries the old install's `kek.key` and all test data with it.
+
 ## Checks you can run
 
 ```bash

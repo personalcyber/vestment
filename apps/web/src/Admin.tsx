@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Me, type Site } from "./api.ts";
 import { AuditView } from "./AuditView.tsx";
+import { Migrate } from "./Migrate.tsx";
 
 type User = { id: string; username: string; displayName: string; role: "owner" | "admin" | "user"; status: string; lastLogin: number | null; methods: { password: boolean; totp: boolean; passkeys: number }; sites: { siteId: string; role: string }[] };
 type Policy = { requireMfa: "none" | "admins" | "everyone"; allowPassword: boolean; sessionIdleMinutes: number; sessionAbsoluteDays: number; lockoutThreshold: number; lockoutMinutes: number; auditRetentionDays: number };
@@ -8,18 +9,19 @@ const ROLES = ["viewer", "editor", "manager"] as const;
 const when = (t: number | null) => (t ? new Date(t).toLocaleString() : "never");
 
 export function Admin({ me, onClose }: { me: Me; onClose: () => void }) {
-  const [tab, setTab] = useState<"users" | "access" | "security" | "audit">("users"); const [users, setUsers] = useState<User[]>([]); const [sites, setSites] = useState<Site[]>([]); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [tab, setTab] = useState<"users" | "access" | "security" | "audit" | "migrate">("users"); const [users, setUsers] = useState<User[]>([]); const [sites, setSites] = useState<Site[]>([]); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => { setUsers(await api.get<User[]>("/api/users")); setSites(await api.get<Site[]>("/api/sites")); }, []);
   useEffect(() => { void load(); }, [load]);
   const run = async (fn: () => Promise<unknown>, ok?: string) => { setMsg(null); try { await fn(); if (ok) setMsg({ ok: true, text: ok }); await load(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } };
   return (
     <div className="modal" onClick={onClose}><div className="card gallery admin" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Administration">
       <div className="adminhead"><h2>Administration</h2><button onClick={onClose}>Close</button></div>
-      <div className="tabs" role="tablist">{(["users", "access", "security", "audit"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{{ users: "Users", access: "Site access", security: "Security policy", audit: "Audit log" }[t]}</button>)}</div>
+      <div className="tabs" role="tablist">{(["users", "access", "security", "audit", ...(me.role === "owner" ? ["migrate" as const] : [])] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{{ users: "Users", access: "Site access", security: "Security policy", audit: "Audit log", migrate: "Move install" }[t]}</button>)}</div>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       {tab === "users" && <Users me={me} users={users} sites={sites} run={run} />}
       {tab === "access" && <Access users={users} sites={sites} run={run} />}
       {tab === "security" && <PolicyForm />}
+      {tab === "migrate" && me.role === "owner" && <Migrate />}
       {tab === "audit" && <AuditView endpoint="/api/audit" admin users={users} />}
     </div></div>
   );

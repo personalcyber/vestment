@@ -15,7 +15,7 @@ export const DEFAULT_POLICY: Policy = { sessionIdleMs: 12 * 3600_000, sessionAbs
 /** Who is making the current request, for code that only has the audit helper (set per request by the auth middleware). */
 export const requestContext = new AsyncLocalStorage<{ principal?: Principal; info: ReqInfo }>();
 export const currentPrincipal = (c: Context): Principal => c.get("principal" as never) as Principal;
-const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\/(setup|login|login\/mfa|status)$/, /^\/api\/auth\/passkeys\/(status|login\/(options|verify))$/, /^\/api\/invites\//];
+const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\/(setup|setup-import|login|login\/mfa|status)$/, /^\/api\/auth\/passkeys\/(status|login\/(options|verify))$/, /^\/api\/invites\//];
 
 export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; trustProxy: boolean; now?: () => number; policy?: () => Policy; ipSalt: () => string }) {
   const { db, secureCookies, trustProxy } = deps; const now = deps.now ?? Date.now; const policy = deps.policy ?? (() => DEFAULT_POLICY);

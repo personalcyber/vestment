@@ -58,6 +58,7 @@ export const ROUTE_RULES: Rule[] = [
   R("ANY", /^\/api\/(integrations|ai\/(config|test|models))(\/.*)?$/, "none", "admin.settings"),
   R("ANY", /^\/api\/settings(\/.*)?$/, "none", "admin.settings"),
   R("ANY", /^\/api\/users(\/.*)?$/, "none", "admin.users"),
+  R("ANY", /^\/api\/migrate(\/.*)?$/, "none", "admin.settings"), // the handlers narrow this to the owner
   R("ANY", /^\/api\/audit(\/.*)?$/, "none", "admin.audit"),
 ];
 
@@ -103,7 +104,7 @@ export function createAccess(deps: { db: DatabaseSync; formSite: (formId: string
 
   const scopeMw: MiddlewareHandler = async (c, next) => {
     const path = c.req.path; if (!path.startsWith("/api/")) return next();
-    if (/^\/api\/(health|auth\/(setup|login|login\/mfa|status)|auth\/passkeys\/(status|login\/.*)|invites\/.*)$/.test(path)) return next();
+    if (/^\/api\/(health|auth\/(setup|setup-import|login|login\/mfa|status)|auth\/passkeys\/(status|login\/.*)|invites\/.*)$/.test(path)) return next();
     const p = c.get("principal" as never) as Principal | undefined; if (!p) return next();
     const write = !["GET", "HEAD", "OPTIONS"].includes(c.req.method);
     const rule = ROUTE_RULES.find((r) => (r.m === "ANY" || (r.m === "GET") === !write) && r.re.test(path));

@@ -23,6 +23,7 @@ import { mountMfaRoutes } from "./mfaRoutes.ts";
 import { mountTokenRoutes } from "./tokenRoutes.ts";
 import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeSecurityPolicy } from "./policy.ts";
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
+import { mountMigrateRoutes } from "./migrateRoutes.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { createAuditLog, type AuditFilter, type AuditScope } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
@@ -98,6 +99,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   mountPasskeyRoutes({ app, db, auth, audit, principalOf, publicUrl: publicBase, env: { rpId: process.env.VESTMENT_RP_ID, origin: process.env.VESTMENT_ORIGIN } });
   mountTokenRoutes({ app, db, auth, audit, principalOf });
   const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Vestment" });
+  mountMigrateRoutes({ app, db, kek, assetDir, auth, audit, principalOf });
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);

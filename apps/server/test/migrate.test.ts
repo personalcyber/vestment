@@ -1,49 +1,87 @@
 import { describe, it, expect } from "vitest";
-import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openDb } from "../src/db.ts";
-import { chainHash } from "../src/auditlog.ts";
+import { boot, setupOwner, addUser, PW, type Booted } from "./helpers.ts";
+import { decrypt, encrypt } from "../src/crypto.ts";
+import { importBundle } from "../src/migrate.ts";
 
-/** A database as the previous release left it: single owner, one API token, plain sessions and audit rows. */
-function legacy(): string {
-  const file = join(mkdtempSync(join(tmpdir(), "gb-mig-")), "old.db"); const db = new DatabaseSync(file);
-  db.exec(`CREATE TABLE owner(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, pw_hash TEXT NOT NULL, created INTEGER NOT NULL);
-    CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
-    CREATE TABLE api_token(id INTEGER PRIMARY KEY CHECK(id=1), token_hash TEXT NOT NULL, created INTEGER NOT NULL);
-    CREATE TABLE sites(id TEXT PRIMARY KEY, name TEXT NOT NULL, ghost_url TEXT NOT NULL, admin_key_enc TEXT NOT NULL, staff_token_enc TEXT, created INTEGER NOT NULL);
-    CREATE TABLE themes(id TEXT PRIMARY KEY, site_id TEXT REFERENCES sites(id) ON DELETE SET NULL, name TEXT NOT NULL, head INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL);
-    CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);`);
-  db.prepare("INSERT INTO owner VALUES(1,'alice','scrypt$salt$hash',1000)").run();
-  db.prepare("INSERT INTO api_token VALUES(1,'tokenhash',2000)").run();
-  db.prepare("INSERT INTO sessions VALUES('s1',9999999999999)").run(); db.prepare("INSERT INTO sessions VALUES('s2',9999999999999)").run();
-  db.prepare("INSERT INTO themes VALUES('t1',NULL,'Mine',0,1,1)").run();
-  for (const [i, a] of ["setup", "login", "site.created"].entries()) db.prepare("INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)").run(100 + i, i === 0 ? "owner" : "api", a, null);
-  db.close(); return file;
+const PASS = "a long shared passphrase";
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+
+/** A test install with an owner, a TOTP user with site access, a site with secrets, a theme, a picture and saved settings. */
+async function source() {
+  const b = boot(); const o = await setupOwner(b); const u = await addUser(b, "ed", "user");
+  b.db.prepare("INSERT INTO sites(id,name,ghost_url,admin_key_enc,staff_token_enc,created) VALUES('s1','Blog','https://blog.example',?,?,1)").run(encrypt(b.kek, "id:secret", "site:s1:admin"), encrypt(b.kek, "staff-token", "site:s1:staff"));
+  b.db.prepare("INSERT INTO site_members(user_id,site_id,role) VALUES(?,?,?)").run(u.id, "s1", "editor");
+  b.db.prepare("UPDATE users SET totp_secret_enc=? WHERE id=?").run(encrypt(b.kek, "JBSWY3DPEHPK3PXP", `user:${u.id}:totp`), u.id);
+  b.db.prepare("INSERT INTO passkeys(id,user_id,credential_id,public_key,counter,name,created) VALUES('k1',?,?,?,0,'k',1)").run(u.id, "cred", new Uint8Array([1]));
+  const t = await o.c.json("POST", "/api/themes", { name: "Mine", siteId: "s1" });
+  writeFileSync(join(b.dir, "assets", "pic1.png"), PNG); b.db.prepare("INSERT INTO assets(file,mime,size,created) VALUES('pic1.png','image/png',?,1)").run(PNG.length);
+  b.db.prepare("INSERT INTO kv(key,value) VALUES('llm_key',?)").run(encrypt(b.kek, "sk-test", "llm")); b.db.prepare("INSERT INTO kv(key,value) VALUES('llm','{\"provider\":\"x\"}')").run();
+  b.db.prepare("INSERT INTO submissions(id,form_id,theme_id,data,created) VALUES('sub1','f1',?, '{}',1)").run(t.id);
+  return { b, o, u, themeId: t.id as string };
 }
+const exportFile = async (s: Awaited<ReturnType<typeof source>>, groups: Record<string, boolean> = {}) => {
+  const r = await s.o.c.req("POST", "/api/migrate/export", { passphrase: PASS, groups }); expect(r.status).toBe(200); return new Uint8Array(await r.arrayBuffer());
+};
+const upload = async (b: Booted, c: { req: Function; cookie?: () => string }, path: string, bytes: Uint8Array, pass = PASS, extra: Record<string, string> = {}) => {
+  const fd = new FormData(); fd.set("file", new File([new Uint8Array(bytes)], "x.vestment-bundle")); fd.set("passphrase", pass); for (const [k, v] of Object.entries(extra)) fd.set(k, v);
+  const cookie = c.cookie?.() ?? ""; return b.app.request(path, { method: "POST", headers: cookie ? { cookie, "x-gb-csrf": "1" } : {}, body: fd });
+};
 
-describe("legacy single-owner upgrade", () => {
-  it("keeps the owner, API token, sessions, themes and audit history working", () => {
-    const file = legacy(); const db = openDb(file);
-    const users = db.prepare("SELECT username, role, status, pw_hash FROM users").all() as any[];
-    expect(users).toEqual([{ username: "alice", role: "owner", status: "active", pw_hash: "scrypt$salt$hash" }]);
-    const uid = (db.prepare("SELECT id FROM users").get() as any).id;
-    const tokens = db.prepare("SELECT name, scope, token_hash, user_id FROM api_tokens").all() as any[];
-    expect(tokens).toEqual([{ name: "Migrated token", scope: "full", token_hash: "tokenhash", user_id: uid }]);
-    const sess = db.prepare("SELECT id, user_id FROM sessions").all() as any[]; expect(sess).toHaveLength(2); for (const s of sess) { expect(s.user_id).toBe(uid); expect(s.id).toMatch(/^s_/); }
-    expect((db.prepare("SELECT created_by FROM themes").get() as any).created_by).toBe(uid);
-    const rows = db.prepare("SELECT id,ts,actor,actor_user_id,action,detail,site_id,theme_id,outcome,prev_hash,hash FROM audit ORDER BY id").all() as any[];
-    expect(rows.map((r) => r.actor)).toEqual(["owner", "api", "api"]); let prev = "";
-    for (const r of rows) { expect(r.outcome).toBe("ok"); expect(r.prev_hash).toBe(prev); expect(r.hash).toBe(chainHash(prev, r)); prev = r.hash; }
+describe("migration bundle", () => {
+  it("moves users, secrets, sites, themes and pictures to a fresh install with a different key", async () => {
+    const s = await source(); const bytes = await exportFile(s);
+    expect(Buffer.from(bytes).toString("latin1")).not.toContain("blog.example"); expect(Buffer.from(bytes).subarray(0, 5).toString()).toBe("VSTB1");
+    const t = boot(); expect((await t.client().json("GET", "/api/auth/status")).setupRequired).toBe(true);
+    const r = await upload(t, t.client(), "/api/auth/setup-import", bytes); expect(r.status).toBe(200);
+    const out = await r.json(); expect(out.inserted.users).toBe(2); expect(out.inserted.sites).toBe(1); expect(out.inserted.themes).toBe(1);
+    const site = t.db.prepare("SELECT * FROM sites WHERE id='s1'").get() as any;
+    expect(decrypt(t.kek, site.admin_key_enc, "site:s1:admin")).toBe("id:secret"); expect(decrypt(t.kek, site.staff_token_enc, "site:s1:staff")).toBe("staff-token");
+    const ed = t.db.prepare("SELECT * FROM users WHERE username='ed'").get() as any; expect(decrypt(t.kek, ed.totp_secret_enc, `user:${ed.id}:totp`)).toBe("JBSWY3DPEHPK3PXP");
+    expect(decrypt(t.kek, (t.db.prepare("SELECT value FROM kv WHERE key='llm_key'").get() as any).value, "llm")).toBe("sk-test");
+    expect(t.db.prepare("SELECT role FROM site_members WHERE user_id=? AND site_id='s1'").get(ed.id)).toEqual({ role: "editor" });
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM passkeys").get()).toEqual({ n: 0 });
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM submissions").get()).toEqual({ n: 0 }); // off by default
+    expect(readFileSync(join(t.dir, "assets", "pic1.png"))).toEqual(Buffer.from(PNG));
+    expect((t.db.prepare("SELECT COUNT(*) AS n FROM history WHERE theme_id=?").get(s.themeId) as any).n).toBeGreaterThan(0);
+    const login = t.client(); expect((await login.req("POST", "/api/auth/login", { username: "owner", password: PW })).status).toBe(200);
+    expect((await login.json("GET", "/api/themes")).length).toBe(1);
+    expect((t.db.prepare("SELECT action FROM audit WHERE action='migrate.import'").get() as any)?.action).toBe("migrate.import");
+    expect((await upload(t, t.client(), "/api/auth/setup-import", bytes)).status).toBe(409);
   });
-  it("is idempotent", () => {
-    const file = legacy(); openDb(file); const db = openDb(file);
-    expect((db.prepare("SELECT COUNT(*) AS n FROM users").get() as any).n).toBe(1); expect((db.prepare("SELECT COUNT(*) AS n FROM api_tokens").get() as any).n).toBe(1);
-    expect((db.prepare("SELECT COUNT(DISTINCT id) AS n FROM sessions").get() as any).n).toBe(2);
+
+  it("includes form submissions only when asked", async () => {
+    const s = await source(); const t = boot();
+    expect((await (await upload(t, t.client(), "/api/auth/setup-import", await exportFile(s, { submissions: true }))).json()).inserted.submissions).toBe(1);
   });
-  it("a fresh database has the new tables and no users", () => {
-    const db = openDb(":memory:"); expect((db.prepare("SELECT COUNT(*) AS n FROM users").get() as any).n).toBe(0);
-    for (const t of ["passkeys", "recovery_codes", "site_members", "invites", "login_challenges", "api_tokens"]) expect(() => db.prepare(`SELECT 1 FROM ${t}`).all()).not.toThrow();
+
+  it("refuses a wrong passphrase, a short one, a non-bundle file, and anyone but the owner", async () => {
+    const s = await source(); const bytes = await exportFile(s); const t = boot();
+    const bad = await upload(t, t.client(), "/api/auth/setup-import", bytes, "not the passphrase"); expect(bad.status).toBe(400); expect((await bad.json()).error).toMatch(/Wrong passphrase/);
+    expect((await upload(t, t.client(), "/api/auth/setup-import", new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]))).status).toBe(400);
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 0 });
+    expect((await s.o.c.req("POST", "/api/migrate/export", { passphrase: "short" })).status).toBe(400);
+    const admin = await addUser(s.b, "adm", "admin"); expect((await admin.c.req("POST", "/api/migrate/export", { passphrase: PASS })).status).toBe(403);
+    expect((await s.b.client().req("POST", "/api/migrate/export", { passphrase: PASS })).status).toBe(401);
+    expect((await s.b.app.request("/api/migrate/export", { method: "POST", headers: { authorization: `Bearer ${s.o.apiToken}`, "content-type": "application/json", "x-gb-csrf": "1" }, body: JSON.stringify({ passphrase: PASS }) })).status).toBe(403);
+  });
+
+  it("imports into a running install without overwriting, and demotes a second owner", async () => {
+    const s = await source(); const bytes = await exportFile(s); const t = boot(); const o = await setupOwner(t, "boss"); await addUser(t, "ed", "user");
+    const dry = await upload(t, o.c, "/api/migrate/import", bytes, PASS, { dryRun: "1" }); const d = await dry.json(); expect(d.dryRun).toBe(true); expect(d.inserted.sites).toBe(1);
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM sites").get()).toEqual({ n: 0 }); expect(existsSync(join(t.dir, "assets", "pic1.png"))).toBe(false);
+    const r = await (await upload(t, o.c, "/api/migrate/import", bytes)).json();
+    expect(r.skipped.users).toBe(1); expect(r.inserted.users).toBe(1); expect(r.warnings.join(" ")).toMatch(/imported as an admin/);
+    expect(t.db.prepare("SELECT role FROM users WHERE username='owner'").get()).toEqual({ role: "admin" });
+    expect((await (await upload(t, o.c, "/api/migrate/import", bytes)).json()).inserted.sites ?? 0).toBe(0);
+    expect((await upload(t, (await addUser(t, "adm", "admin")).c, "/api/migrate/import", bytes)).status).toBe(403);
+  });
+
+  it("rejects bundle file names that could escape the assets folder", async () => {
+    const s = await source(); const t = boot(); const { zipSync, strToU8 } = await import("fflate"); const { sealBundle } = await import("../src/bundle.ts");
+    const evil = zipSync({ "manifest.json": strToU8(JSON.stringify({ format: 1, groups: { library: true } })), "data.json": strToU8(JSON.stringify({ assets: [{ file: "../evil.png", mime: "image/png", size: 1, created: 1 }] })), "assets/../evil.png": new Uint8Array([1]) });
+    const res = await importBundle({ db: t.db, kek: t.kek, assetDir: join(t.dir, "assets") }, await sealBundle(evil, PASS), PASS);
+    expect(res.inserted.assets ?? 0).toBe(0); expect(res.warnings.join(" ")).toMatch(/missing from the bundle/); expect(existsSync(join(t.dir, "evil.png"))).toBe(false); void s;
   });
 });

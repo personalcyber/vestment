@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Logo } from "./Logo.tsx";
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { api, ApiError } from "./api.ts";
+import { ImportForm } from "./Migrate.tsx";
 
 type PasskeyStatus = { available: boolean; reason?: string };
 /** Can this browser and this address use passkeys? The server decides about the address; the browser about WebAuthn. */
@@ -26,7 +27,7 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
   const [username, setU] = useState(""); const [password, setP] = useState(""); const [error, setError] = useState(""); const [token, setToken] = useState("");
   const [step, setStep] = useState<{ challenge: string } | null>(null); const [code, setCode] = useState(""); const [useRecovery, setUseRecovery] = useState(false); const [busy, setBusy] = useState(false);
   const [inv, setInv] = useState<{ role: string; reset: boolean; username: string | null } | "bad" | null>(null);
-  const passkeys = usePasskeys();
+  const passkeys = usePasskeys(); const [restore, setRestore] = useState(false); useEffect(() => { if (mode === "login") setRestore(false); }, [mode]);
   useEffect(() => { if (invite) api.get<any>(`/api/invites/${invite}`).then(setInv).catch(() => setInv("bad")); }, [invite]);
   const done = () => { if (invite) history.replaceState(null, "", location.pathname + location.hash); onDone(); };
 
@@ -65,6 +66,8 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
     </form></div>
   );
   const joining = invite && inv && inv !== "bad";
+  if (restore) return (<div className="center auth"><div className="card narrow"><h1 className="brand"><Logo size={44} />Vestment</h1><p className="muted">Restore everything from a bundle exported by your other Vestment install. It brings the owner account with it.</p>
+    <ImportForm setup onDone={() => setTimeout(onDone, 1500)} /><button type="button" className="link" onClick={() => setRestore(false)}>Back</button></div></div>);
   return (
     <div className="center auth"><form className="card narrow" onSubmit={submit}>
       <h1 className="brand"><Logo size={44} />Vestment</h1>
@@ -73,6 +76,7 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
       <label>{joining && inv.reset ? "New password" : "Password"}<input type="password" value={password} onChange={(e) => setP(e.target.value)} autoComplete={mode === "setup" || joining ? "new-password" : "current-password"} required minLength={mode === "setup" || joining ? 10 : 1} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{joining ? "Create my account" : mode === "setup" ? "Create account" : "Sign in"}</button>
+      {mode === "setup" && !joining && <button type="button" className="link" onClick={() => setRestore(true)}>Moving from another install? Restore a migration bundle</button>}
       {mode === "login" && !joining && passkeys?.available && <><p className="muted small center-text">or</p><button type="button" disabled={busy} onClick={withPasskey}>Sign in with a passkey</button></>}
       {mode === "login" && !joining && passkeys && !passkeys.available && passkeys.reason && <p className="muted small" data-testid="passkey-note">Passkeys are not available here: {passkeys.reason}</p>}
     </form></div>

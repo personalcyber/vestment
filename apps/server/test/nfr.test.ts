@@ -50,7 +50,7 @@ import { boot as bootAuth } from "./helpers.ts";
 import { ruleFor } from "../src/access.ts";
 
 describe("every route is guarded", () => {
-  const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\/(setup|login|login\/mfa|status)$/, /^\/api\/auth\/passkeys\/(status|login\/(options|verify))$/, /^\/api\/invites\//];
+  const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\/(setup|setup-import|login|login\/mfa|status)$/, /^\/api\/auth\/passkeys\/(status|login\/(options|verify))$/, /^\/api\/invites\//];
   const routes = () => { const { app } = bootAuth(); return (app as any).routes as { method: string; path: string }[]; };
   const sample = (path: string) => path.replace(/:[A-Za-z]+\??/g, "x").replace(/\*/g, "x");
   it("has an access rule for every /api route, so a new route cannot ship unguarded", () => {
