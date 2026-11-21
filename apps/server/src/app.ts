@@ -16,7 +16,7 @@ import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData, ghostCardCss } from "./livedata.ts";
-import { applyCalendars, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, withManifest, readManifest, newFormKey, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -486,6 +486,49 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const p = principalOf(c); if (b.siteId) access.assert(p, "theme.edit", b.siteId); else access.assert(p, "library.write");
     return c.json(createThemeRecord(b.name, b.siteId, b.template, actor(c)), 201);
   });
+  // ---------- importing a theme that is installed on a mapped site (second editor, recovery) ----------
+  const GHOST_OWN_THEMES = new Set(["casper", "source"]);
+  const IMPORT_STATUS: Record<string, number> = { "not-a-zip": 422, "no-manifest": 422, unsafe: 422, "too-large": 413, "bad-manifest": 422, "newer-format": 422 };
+  const downloadOrFail = async (siteId: string, name: string) => {
+    try { return await ghost.downloadTheme(conn(siteId), name); } catch (e) { return fail(e instanceof GhostError && e.status === 413 ? 413 : 502, (e as Error).message); }
+  };
+  const listSiteThemes = async (siteId: string) => {
+    const gc = conn(siteId); const r = await ghost.themes(gc); const out: { name: string; active: boolean; importable: boolean; reason?: string }[] = [];
+    for (const t of (r?.themes ?? []) as { name: string; active: boolean }[]) {
+      if (GHOST_OWN_THEMES.has(t.name)) continue;
+      try { const m = readManifest(await ghost.downloadTheme(gc, t.name), { images: false }); out.push(m.ok ? { name: t.name, active: !!t.active, importable: true } : { name: t.name, active: !!t.active, importable: false, reason: m.message }); }
+      catch (e) { out.push({ name: t.name, active: !!t.active, importable: false, reason: (e as Error).message }); }
+    }
+    return { themes: out };
+  };
+  const importSiteTheme = async (siteId: string, name: string, by: string) => {
+    one("SELECT 1 FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
+    const m = readManifest(await downloadOrFail(siteId, name)); if (!m.ok) return fail(IMPORT_STATUS[m.reason] ?? 422, m.message);
+    const warnings: string[] = [];
+    for (const [file, img] of m.images) {
+      try { const stored = storeAsset(img.bytes, { alt: img.alt, credit: img.credit, source: "import" }); if (stored.file !== file) warnings.push(`Picture ${file} was stored as ${stored.file}.`); }
+      catch (e) { warnings.push(`Picture ${file} was skipped: ${(e as Error).message}`); }
+    }
+    for (const [file, f] of m.fonts) {
+      try { const stored = storeFont(f.bytes); if (stored.file !== file) warnings.push(`Font ${file} was stored as ${stored.file}.`); }
+      catch (e) { warnings.push(`Font ${file} was skipped: ${(e as Error).message}`); }
+    }
+    // A form id names the place its submissions live. Keep one that nothing here uses (recovery: live forms keep working); give a fresh one to any that another theme already has, so two copies never share entries.
+    const usedForms = new Set<string>(); for (const r of q("SELECT h.doc AS doc FROM themes t JOIN history h ON h.theme_id=t.id AND h.seq=t.head")) for (const x of eachSection(JSON.parse(r.doc) as Theme)) if (FORM_TYPES.includes(x.type) && typeof x.settings.formId === "string") usedForms.add(x.settings.formId);
+    for (const x of eachSection(m.theme)) if (FORM_TYPES.includes(x.type) && typeof x.settings.formId === "string" && usedForms.has(x.settings.formId)) x.settings.formId = newFormKey();
+    const taken = new Set((q("SELECT name FROM themes") as Row[]).map((r) => String(r.name)));
+    let themeName = m.theme.name; for (let n = 2; taken.has(themeName); n++) themeName = `${m.theme.name} ${n}`;
+    const id = uid();
+    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by) VALUES(?,?,?,0,?,?,?)", id, siteId, themeName, now(), now(), requestContext.getStore()?.principal?.userId ?? null);
+    run("INSERT INTO history(theme_id,seq,doc) VALUES(?,0,?)", id, JSON.stringify(m.theme));
+    audit(by, "theme.imported", { id, site: siteId, from: name });
+    const l = loadTheme(id); return { theme: themeView(l.row, l.doc), warnings };
+  };
+  app.get("/api/sites/:id/themes", async (c) => c.json(await listSiteThemes(c.req.param("id"))));
+  app.post("/api/sites/:id/themes/import", async (c) => {
+    const b = z.object({ name: z.string().min(1).max(200) }).parse(await c.req.json());
+    return c.json(await importSiteTheme(c.req.param("id"), b.name, actor(c)), 201);
+  });
   // Images in the theme that have no description (FR-SEO-06): count them, and write them with a model that can see pictures.
   const ASSET_REF = /^asset:([a-f0-9]{8,64}\.[a-z0-9]{2,5})$/;
   const altState = (id: string) => { const doc = loadTheme(id).doc; const all = missingAlts(doc); return { doc, all, describable: all.filter((t) => ASSET_REF.test(t.ref) && readAsset(ASSET_REF.exec(t.ref)![1])) }; };
@@ -599,16 +642,17 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     else { if (meta.alt) run("UPDATE assets SET alt=? WHERE file=? AND (alt IS NULL OR alt='')", meta.alt, file); if (meta.credit) run("UPDATE assets SET credit=? WHERE file=? AND (credit IS NULL OR credit='')", meta.credit, file); }
     return { ...assetView(one("SELECT * FROM assets WHERE file=?", file)!), existing: !!existing };
   };
-  app.post("/api/fonts", async (c) => {
-    const buf = new Uint8Array(await c.req.arrayBuffer());
+  /** Store a font once by content hash (the same check for an upload and for an imported theme). */
+  const storeFont = (buf: Uint8Array) => {
     if (!buf.length) return fail(400, "Empty upload");
     if (buf.length > 3 * 1024 * 1024) return fail(413, "Font too large (3 MB max)");
     const kind = FONT_MAGIC.find(([, , t]) => t(buf)); if (!kind) return fail(415, "Unsupported font (woff2, woff, ttf or otf)");
     const file = `${sha256(buf).slice(0, 32)}.${kind[0]}`;
     if (!existsSync(join(assetDir, file))) writeFileSync(join(assetDir, file), buf);
     if (!one("SELECT 1 FROM assets WHERE file=?", file)) run("INSERT INTO assets(file,mime,size,created,alt,credit,source,width,height) VALUES(?,?,?,?,?,?,?,?,?)", file, kind[1], buf.length, now(), "", "", "font", 0, 0);
-    return c.json({ file, ref: `asset:${file}`, mime: kind[1], size: buf.length }, 201);
-  });
+    return { file, ref: `asset:${file}`, mime: kind[1], size: buf.length };
+  };
+  app.post("/api/fonts", async (c) => c.json(storeFont(new Uint8Array(await c.req.arrayBuffer())), 201));
   const assetView = (r: Row) => ({ file: r.file, ref: `asset:${r.file}`, mime: r.mime, size: r.size, width: r.width ?? 0, height: r.height ?? 0, alt: r.alt ?? "", credit: r.credit ?? "", source: r.source ?? "", created: r.created });
   app.post("/api/assets", async (c) => {
     const alt = (c.req.query("alt") ?? "").slice(0, 300);
@@ -756,6 +800,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const gcal = createCalendarFeed(fetchIcs);
   const withCal = (doc: Theme, _siteId?: string | null) => applyCalendars(doc, gcal.events);
   const warmAll = async (doc: Theme, _siteId: string | null | undefined, force = false): Promise<string[]> => gcal.warm(doc, force).catch(() => []);
+  /** Make a built theme importable again: the stored model and its pictures' alt text and credits, in a root-level manifest. */
+  const addManifest = (files: Files, doc: Theme) => withManifest(files, doc, (f) => { const r = one("SELECT alt, credit FROM assets WHERE file=?", f); return r ? { alt: String(r.alt ?? ""), credit: String(r.credit ?? "") } : undefined; });
   const build = (doc: Theme, siteId?: string | null) => buildTheme(withCal(doc, siteId), { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {
@@ -832,7 +878,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return c.json({ ...(await validateTheme(b.files)), buildWarnings: b.warnings });
   });
   const exportZip = async (id: string): Promise<{ zip: Uint8Array; slug: string }> => {
-    const { doc, row } = loadTheme(id); await warmAll(doc, row.site_id, true); const b = build(doc, row.site_id);
+    const { doc, row } = loadTheme(id); await warmAll(doc, row.site_id, true); const b = build(doc, row.site_id); addManifest(b.files, doc);
     const report = await validateTheme(b.files);
     if (!report.ok) throw new HttpError(422, `Theme failed Ghost validation: ${report.errors.map((e) => e.rule).join("; ")}`);
     return { zip: zipFiles(b.files), slug: doc.slug };
@@ -877,7 +923,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       };
       try {
         await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
-        await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); built = build(doc, sid); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
+        await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); built = build(doc, sid); addManifest(built.files, doc); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
         await stepRun("validating", async () => {
           const files = built!.files;
           const r = await validateTheme(files);
@@ -1012,6 +1058,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       await ghost.putSettings(conn(sid), out, staffToken(sid)); audit(by, "ghost.settings.changed", { siteId: sid, keys: changed }); // never the values
       return { ok: true, changed };
     },
+    listSiteThemes: (sid) => listSiteThemes(sid),
+    importSiteTheme: (sid, name, by) => importSiteTheme(sid, name, by),
     getSiteMenu: async (sid) => ({ navigation: parseMenu(await readMenu(sid, "navigation")), secondary: parseMenu(await readMenu(sid, "secondary_navigation")) }),
     addMenuLink: (sid, link, by) => addMenuLink(sid, MenuLinkIn.parse(link), by),
     listMissingPages: (sid) => { one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return missingFor(sid); },
@@ -1499,7 +1547,7 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   undo_theme: { themeId: "THEME_ID" }, validate_theme: { themeId: "THEME_ID" },
   deploy_theme: { themeId: "THEME_ID", activate: true, confirmReplace: false },
   run_site_audit: { siteId: "SITE_ID" }, run_speed_test: { siteId: "SITE_ID", strategy: "mobile" }, list_missing_pages: { siteId: "SITE_ID" },
-  get_site_menu: { siteId: "SITE_ID" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
+  get_site_menu: { siteId: "SITE_ID" }, list_site_themes: { siteId: "SITE_ID" }, import_site_theme: { siteId: "SITE_ID", name: "my-theme" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
   get_site_settings: { siteId: "SITE_ID" }, update_site_settings: { siteId: "SITE_ID", accent_color: "#4f46e5", announcement: { text: "Spring sale this weekend", visibility: ["visitors"], background: "accent" } },
   create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", publish: false, tags: ["news"] },
 };

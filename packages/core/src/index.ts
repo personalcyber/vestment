@@ -1,13 +1,14 @@
 export * from "./model.ts";
 export * from "./commands.ts";
 export * from "./engine.ts";
+export * from "./manifest.ts";
 export * from "./preview.ts";
 export { parseIcs, googleIcsUrl, type FeedEvent } from "./ics.ts";
 export { applyCalendars, calendarSources } from "./calendars.ts";
 export { usesRecommendations } from "./recommendations.ts";
 export * from "./zip.ts";
 export { registry, getDef, defaultsFor } from "./registry.ts";
-export { uid, esc, menuUrl, redirectRegex, flattenMenu, parseMenu, splitDropdown, markerOf, DROPDOWN_MARKERS, type DropdownMarker } from "./util.ts";
+export { uid, esc, newFormKey, menuUrl, redirectRegex, flattenMenu, parseMenu, splitDropdown, markerOf, DROPDOWN_MARKERS, type DropdownMarker } from "./util.ts";
 export { describeFields, type FieldInfo } from "./introspect.ts";
 export { TEMPLATES, templateInfos, createFromTemplate, type TemplateInfo } from "./templates.ts";
 export { contrastWarnings, ratio as contrastRatio, type ContrastWarning } from "./contrast.ts";

@@ -109,6 +109,16 @@ export const ghost = {
   createMember: (c: GhostConn, m: { email: string; name?: string; label: string }) =>
     call(c, "/members/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ members: [{ email: m.email, ...(m.name ? { name: m.name } : {}), labels: m.label ? [{ name: m.label }] : [] }] }) }),
   themes: (c: GhostConn) => call(c, "/themes/"),
+  /** The zip of an installed theme (GET /themes/<name>/download/). Not JSON, so it does not go through call(). Capped at 50 MB. */
+  async downloadTheme(c: GhostConn, name: string): Promise<Uint8Array> {
+    const send = (auth: string) => fetch(`${c.url}/ghost/api/admin/themes/${encodeURIComponent(name)}/download/`, { redirect: "manual", signal: AbortSignal.timeout(60_000), headers: { Authorization: `Ghost ${auth}`, "Accept-Version": "v5.0" } });
+    let res = await send(adminJwt(c.adminKey));
+    if (res.status === 403 && c.staffToken) res = await send(staffAuth(c.staffToken));
+    if (!res.ok) throw new GhostError(`The site did not allow the theme download (Ghost responded ${res.status}).`, res.status);
+    const MAX = 50 * 1024 * 1024; if (Number(res.headers.get("content-length")) > MAX) throw new GhostError("The theme download is larger than the importer accepts.", 413);
+    const buf = new Uint8Array(await res.arrayBuffer()); if (buf.length > MAX) throw new GhostError("The theme download is larger than the importer accepts.", 413);
+    return buf;
+  },
   /** Write settings (navigation, accent_color…). Values are stored by Ghost as strings. */
   async putSettings(c: GhostConn, settings: Record<string, string>, altAuth?: string) {
     const body = JSON.stringify({ settings: Object.entries(settings).map(([key, value]) => ({ key, value })) });
