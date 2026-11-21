@@ -36,7 +36,7 @@ describe("study deck", () => {
 describe("surprise me", () => {
   it("renders a pool of posts from Ghost and a button that falls back to a normal link", () => {
     const html = live(add("surprise-me", { tag: "news", limit: 20, fallbackUrl: "/blog/" }));
-    expect(html).toContain("data-gb-surprise"); expect(html).toContain('href="/blog/"'); expect(html).toMatch(/\{\{#get "posts" limit="20"[^}]*filter="tag:news"[^}]*fields="url,title"/); expect(html).toContain('<a href="{{url}}">{{title}}</a>');
+    expect(html).toContain("data-gb-surprise"); expect(html).toContain('href="/blog/"'); expect(html).toMatch(/\{\{#get "posts" limit="20" filter="tag:news"\}\}/); expect(html).toContain('<a href="{{url}}">{{title}}</a>');
     expect(html).toContain("<details");
   });
   it("ships the picker script that avoids the page you are on", () => { const t = add("surprise-me"); expect(js(t)).toContain("data-gb-surprise"); });
@@ -53,4 +53,11 @@ describe("polish", () => {
     expect(live(add("surprise-me"))).toContain("gb-has-ico"); expect(live(add("surprise-me", { buttonIcon: "" }))).not.toContain("gb-has-ico");
   });
   it("the deck script shows a flip hint on every card face", () => { expect(js(add("study-deck"))).toContain("gb-sd-hint"); });
+});
+
+describe("review fixes", () => {
+  it("builds the surprise pool from whole posts so Ghost's url helper works, and hides an empty pool", () => {
+    const html = live(add("surprise-me", { limit: 50 })); expect(html).not.toContain("fields="); expect(html).toMatch(/\{\{#if posts\}\}.*<details/s);
+    expect(() => getDef("surprise-me").schema.parse({ limit: 51 })).toThrow();
+  });
 });
