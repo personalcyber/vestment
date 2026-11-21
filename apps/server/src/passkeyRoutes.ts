@@ -6,13 +6,13 @@ import type { Auth, Principal } from "./auth.ts";
 import { newId } from "./users.ts";
 
 export interface RpConfig { rpId: string; origin: string; available: boolean; reason?: string }
-/** Where passkeys are bound: from GHOSTBUILDER_RP_ID / GHOSTBUILDER_ORIGIN, else the public address, else the address the request came to. */
+/** Where passkeys are bound: from VESTMENT_RP_ID / VESTMENT_ORIGIN, else the public address, else the address the request came to. */
 export function rpConfig(env: { rpId?: string; origin?: string }, publicUrl: string | undefined, requestUrl: string): RpConfig {
   let origin: URL; try { origin = new URL(env.origin ?? publicUrl ?? requestUrl); } catch { return { rpId: "", origin: "", available: false, reason: "The editor's public address is not a valid URL." }; }
   const host = origin.hostname; const rpId = env.rpId ?? host.replace(/^\[|\]$/g, "");
   const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
   const local = host === "localhost" || host.endsWith(".localhost");
-  if (!(origin.protocol === "https:" || (origin.protocol === "http:" && local))) return { rpId, origin: origin.origin, available: false, reason: "Passkeys need a secure address (https, or localhost). Put the editor behind HTTPS and set GHOSTBUILDER_PUBLIC_URL." };
+  if (!(origin.protocol === "https:" || (origin.protocol === "http:" && local))) return { rpId, origin: origin.origin, available: false, reason: "Passkeys need a secure address (https, or localhost). Put the editor behind HTTPS and set VESTMENT_PUBLIC_URL." };
   if (isIp && !env.rpId) return { rpId, origin: origin.origin, available: false, reason: "Passkeys need a domain name, not an IP address." };
   return { rpId, origin: origin.origin, available: true };
 }

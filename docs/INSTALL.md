@@ -18,8 +18,8 @@ This guide takes a fresh VPS or a home server from nothing to a working editor w
 ## 2. Get the code
 
 ```bash
-git clone https://github.com/personalcyber/ghostbuilder
-cd ghostbuilder
+git clone https://github.com/personalcyber/vestment
+cd vestment
 ```
 
 ## 3. Prepare what the installer will ask for

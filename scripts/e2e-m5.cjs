@@ -23,7 +23,7 @@ const PAGES = { "/": html("Garden Notes Home", "Short", "Garden Notes", "Notes a
   for (const s of [site, llm]) await new Promise((r) => s.listen(0, "127.0.0.1", r));
   const siteUrl = `http://127.0.0.1:${site.address().port}`, llmUrl = `http://127.0.0.1:${llm.address().port}/v1`;
   const port = 4802; const base = `http://127.0.0.1:${port}`;
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1300, height: 1000 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));

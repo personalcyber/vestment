@@ -9,7 +9,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     res.end(JSON.stringify({ choices: [{ message: msg }] })); });
   for (const s of [ghost, llm]) await new Promise((r) => s.listen(0, "127.0.0.1", r));
   const ghostUrl = `http://127.0.0.1:${ghost.address().port}`, llmUrl = `http://127.0.0.1:${llm.address().port}/v1`; const port = 4831; const app = `http://127.0.0.1:${port}`;
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));

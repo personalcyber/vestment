@@ -99,7 +99,7 @@ Requires **Node.js 22.17 or newer** (it uses the built-in `node:sqlite`).
 **With Docker, guided (recommended for a server)**
 
 ```bash
-git clone https://github.com/personalcyber/ghostbuilder && cd ghostbuilder
+git clone https://github.com/personalcyber/vestment && cd vestment
 ./install.sh
 ```
 
@@ -108,7 +108,7 @@ It asks a few questions, writes `.env`, and starts the editor with HTTPS through
 **With Docker, by hand**
 
 ```bash
-git clone https://github.com/personalcyber/ghostbuilder && cd ghostbuilder
+git clone https://github.com/personalcyber/vestment && cd vestment
 docker compose up -d
 ```
 
@@ -117,7 +117,7 @@ docker compose up -d
 ```bash
 npm ci
 npm run build:web
-GHOSTBUILDER_DATA=./data npx tsx apps/server/src/main.ts     # http://127.0.0.1:4747
+VESTMENT_DATA=./data npx tsx apps/server/src/main.ts     # http://127.0.0.1:4747
 ```
 
 Open <http://localhost:4747>, create the owner account and **save the recovery code**. Then:
@@ -135,10 +135,10 @@ Everything is optional. The common settings (full table in [`docs/DEPLOY.md`](do
 
 | Variable | Purpose |
 |---|---|
-| `GHOSTBUILDER_DATA` | Folder for the database, uploaded images and the key file (default `./data`) |
-| `GHOSTBUILDER_PUBLIC_URL` | The public address of this editor. **Required for forms, waitlists and 404 reports to work on a deployed site** |
-| `GHOSTBUILDER_SECURE_COOKIES` / `GHOSTBUILDER_TRUST_PROXY` | Set to `1` behind an https reverse proxy |
-| `GHOSTBUILDER_KEK` | The 32-byte key that encrypts saved credentials (otherwise generated into `data/kek.key`; back it up) |
+| `VESTMENT_DATA` | Folder for the database, uploaded images and the key file (default `./data`) |
+| `VESTMENT_PUBLIC_URL` | The public address of this editor. **Required for forms, waitlists and 404 reports to work on a deployed site** |
+| `VESTMENT_SECURE_COOKIES` / `VESTMENT_TRUST_PROXY` | Set to `1` behind an https reverse proxy |
+| `VESTMENT_KEK` | The 32-byte key that encrypts saved credentials (otherwise generated into `data/kek.key`; back it up) |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | The default model for the AI assistant (any OpenAI-compatible endpoint works) |
 
 API keys for photo, logo and model providers are entered in the dashboard (*Integrations*, *AI & agents*), encrypted at rest and never shown again.

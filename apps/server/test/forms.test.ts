@@ -186,7 +186,7 @@ describe("public URL and deploys", () => {
     const d1 = await (await withUrl.api("POST", `/api/themes/${withUrl.theme.id}/deploy`, { confirmReplace: true })).json(); expect(d1.steps.find((s: any) => s.name === "building").note).toBeUndefined();
     const none = await boot(); await none.add("waitlist"); expect(await (await none.api("GET", "/api/config")).json()).toEqual({ publicUrl: null });
     const d2 = await (await none.api("POST", `/api/themes/${none.theme.id}/deploy`, { confirmReplace: true })).json(); expect(d2.status).toBe("done");
-    expect(d2.steps.find((s: any) => s.name === "building").note).toMatch(/GHOSTBUILDER_PUBLIC_URL/);
+    expect(d2.steps.find((s: any) => s.name === "building").note).toMatch(/VESTMENT_PUBLIC_URL/);
     const v = await (await none.api("POST", `/api/themes/${none.theme.id}/validate`, {})).json(); expect(v.ok).toBe(true); expect(v.buildWarnings.join()).toMatch(/public URL/);
   });
 });

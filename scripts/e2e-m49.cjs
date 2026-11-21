@@ -12,7 +12,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     res.end(JSON.stringify({ site: { title: "Mock Ghost", url: "http://127.0.0.1" }, settings: [] }));
   });
   await new Promise((r) => mock.listen(0, "127.0.0.1", r)); const mockUrl = `http://127.0.0.1:${mock.address().port}`;
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const H = { "x-gb-csrf": "1", "content-type": "application/json" };

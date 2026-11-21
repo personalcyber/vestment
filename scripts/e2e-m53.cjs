@@ -5,7 +5,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const pics = http.createServer((req, res) => { res.setHeader("content-type", "image/svg+xml"); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><defs><linearGradient id="g"><stop offset="0" stop-color="#0ea5e9"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="1600" height="900" fill="url(#g)"/></svg>'); });
   await new Promise((r) => pics.listen(0, "127.0.0.1", r)); const imgUrl = `http://127.0.0.1:${pics.address().port}/bg.svg`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gb-m53-")); execFileSync("npx", ["tsx", "scripts/fixtures-m53.ts", dir, imgUrl], { stdio: "inherit" });
-  const port = 4853; const app = `http://127.0.0.1:${port}`; const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(dir, "data") }, stdio: "ignore", detached: true });
+  const port = 4853; const app = `http://127.0.0.1:${port}`; const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(dir, "data") }, stdio: "ignore", detached: true });
   const b = await chromium.launch(); const errs = [];
   try {
     const ctx = await b.newContext({ viewport: { width: 1100, height: 700 } }); const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));

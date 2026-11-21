@@ -38,7 +38,7 @@ import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Re
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (GHOSTBUILDER_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (GHOSTBUILDER_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -69,7 +69,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const q = (sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
   const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as Row | undefined;
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
-  const auditLog = createAuditLog({ db, now: clock, stdout: process.env.GHOSTBUILDER_AUDIT_STDOUT === "1" });
+  const auditLog = createAuditLog({ db, now: clock, stdout: process.env.VESTMENT_AUDIT_STDOUT === "1" });
   const audit = (actor: string, action: string, detail: unknown = null, outcome: "ok" | "denied" | "failed" = "ok") => {
     const ctx = requestContext.getStore(); const d = (detail ?? {}) as Record<string, any>;
     auditLog.append({ outcome, ts: now(), actor, actorUserId: ctx?.principal?.userId ?? null, action, detail, siteId: typeof d.siteId === "string" ? d.siteId : action.startsWith("site.") && typeof d.id === "string" ? d.id : null,
@@ -95,7 +95,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
 
   const userRoutes = mountUserRoutes({ app, db, auth, access, audit, principalOf, publicBase });
-  mountPasskeyRoutes({ app, db, auth, audit, principalOf, publicUrl: publicBase, env: { rpId: process.env.GHOSTBUILDER_RP_ID, origin: process.env.GHOSTBUILDER_ORIGIN } });
+  mountPasskeyRoutes({ app, db, auth, audit, principalOf, publicUrl: publicBase, env: { rpId: process.env.VESTMENT_RP_ID, origin: process.env.VESTMENT_ORIGIN } });
   mountTokenRoutes({ app, db, auth, audit, principalOf });
   const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Vestment" });
 

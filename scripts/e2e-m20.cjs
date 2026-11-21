@@ -9,7 +9,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     if (u.startsWith("/ghost/api/admin/")) { res.setHeader("content-type", "application/json"); if (u.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }] })); return res.end("{}"); }
     if (u === "/sitemap.xml") return send(200, `<sitemapindex><sitemap><loc>${base}/sitemap-posts.xml</loc></sitemap></sitemapindex>`, "application/xml"); if (u === "/sitemap-posts.xml") return send(200, `<urlset><url><loc>${base}/p1/</loc></url></urlset>`, "application/xml"); if (u === "/robots.txt") return send(200, `Sitemap: ${base}/sitemap.xml`, "text/plain"); if (PAGES[u]) return send(200, PAGES[u]); send(404, "nf"); });
   await new Promise((r) => mock.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${mock.address().port}`; const port = 4820; const app = `http://127.0.0.1:${port}`;
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of (400|404|409)/.test(m.text()) && errs.push(m.text()));

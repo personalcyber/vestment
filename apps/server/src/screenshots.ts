@@ -13,12 +13,12 @@ const ORIGIN = "http://theme.invalid";
  * an internal address, an image from another site) is aborted, so a screenshot can never be used to probe the network the editor runs on.
  */
 const defaultLoader = (env: NodeJS.ProcessEnv): (() => Promise<any>) => async () => {
-  if (env.GHOSTBUILDER_PLAYWRIGHT) { const m = await import(pathToFileURL(resolve(env.GHOSTBUILDER_PLAYWRIGHT)).href); return m.default ?? m; } // a Playwright installed somewhere else (a global install, a shared tools folder)
+  if (env.VESTMENT_PLAYWRIGHT) { const m = await import(pathToFileURL(resolve(env.VESTMENT_PLAYWRIGHT)).href); return m.default ?? m; } // a Playwright installed somewhere else (a global install, a shared tools folder)
   const m = await import("playwright" as string); return m.default ?? m;
 };
 export function playwrightShooter(loader: () => Promise<any> = defaultLoader(process.env), env: NodeJS.ProcessEnv = process.env): Shooter {
   let chain: Promise<unknown> = Promise.resolve(); // one browser at a time
-  const launch = async (pw: any) => pw.chromium.launch({ headless: true, ...(env.GHOSTBUILDER_CHROMIUM ? { executablePath: env.GHOSTBUILDER_CHROMIUM } : {}), ...(env.GHOSTBUILDER_CHROMIUM_NOSANDBOX === "1" ? { args: ["--no-sandbox"] } : {}) });
+  const launch = async (pw: any) => pw.chromium.launch({ headless: true, ...(env.VESTMENT_CHROMIUM ? { executablePath: env.VESTMENT_CHROMIUM } : {}), ...(env.VESTMENT_CHROMIUM_NOSANDBOX === "1" ? { args: ["--no-sandbox"] } : {}) });
   return {
     async available() {
       let pw: any; try { pw = await loader(); } catch { return { ok: false, reason: "Playwright isn't installed on this server (npm install playwright, then npx playwright install chromium)." }; }

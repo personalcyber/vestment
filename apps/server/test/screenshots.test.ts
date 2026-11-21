@@ -50,7 +50,7 @@ describe.skipIf(!PW)("screenshots with a real browser", () => {
   let hits: string[] = []; let spy: Server; let spyUrl = "";
   beforeAll(async () => { spy = createServer((req, res) => { hits.push(req.url ?? ""); res.end("x"); }); await new Promise<void>((r) => spy.listen(0, "127.0.0.1", r)); spyUrl = `http://127.0.0.1:${(spy.address() as any).port}`; });
   afterAll(() => spy.close());
-  const shooter = () => playwrightShooter(async () => (await import(pathToFileURL(PW!).href)).default ?? (await import(pathToFileURL(PW!).href)), { ...process.env, GHOSTBUILDER_CHROMIUM_NOSANDBOX: "1" });
+  const shooter = () => playwrightShooter(async () => (await import(pathToFileURL(PW!).href)).default ?? (await import(pathToFileURL(PW!).href)), { ...process.env, VESTMENT_CHROMIUM_NOSANDBOX: "1" });
   it("renders a phone page at 2× with the right size, a taller full page, and a different picture in dark mode", async () => {
     const { api, theme } = await boot(shooter()); await api("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "updateDesign", patch: { darkMode: "auto" } }] });
     const shot = async (o: object) => new Uint8Array(await (await api("POST", `/api/themes/${theme.id}/screenshot`, { page: "home", ...o })).arrayBuffer());
