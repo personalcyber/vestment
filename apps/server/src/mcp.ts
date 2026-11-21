@@ -1,3 +1,4 @@
+import { VERSION } from "./version.ts";
 import { z } from "zod";
 import { inputSchema, toText, type Tool } from "./tools.ts";
 
@@ -18,7 +19,7 @@ export async function handleRpc(msg: any, tools: Tool[], by: string, audit: (too
     case "initialize": {
       const asked = msg.params?.protocolVersion;
       return ok(id, { protocolVersion: SUPPORTED.includes(asked) ? asked : SUPPORTED[0], capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "ghost-editor", version: "0.1.0" },
+        serverInfo: { name: "ghost-editor", version: VERSION },
         instructions: "Build and edit Ghost themes. Start with list_themes or create_theme, use list_section_types before adding sections, change themes with edit_theme, check with validate_theme. Deploying replaces a live theme only with confirmReplace=true." });
     }
     case "ping": return ok(id, {});
