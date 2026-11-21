@@ -435,7 +435,7 @@ describe("assets + export + deploy", () => {
     const t = await (await req("POST", "/api/themes", { name: "Manifest" })).json();
     await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateSection", id: t.theme.pages.home[0].id, settings: { image: a.ref } }] });
     const z = new Uint8Array(await (await req("GET", `/api/themes/${t.id}/export.zip`)).arrayBuffer());
-    expect(Object.keys(unzipSync(z))).toContain("ghostbuilder.json"); expect(Object.keys(unzipSync(z)).filter((k) => k.endsWith("ghostbuilder.json"))).toEqual(["ghostbuilder.json"]);
+    expect(Object.keys(unzipSync(z))).toContain("vestment.json"); expect(Object.keys(unzipSync(z)).filter((k) => k.endsWith("vestment.json"))).toEqual(["vestment.json"]);
     const r = readManifest(z); expect(r.ok).toBe(true); if (!r.ok) return;
     const stored = await (await req("GET", `/api/themes/${t.id}`)).json();
     expect(r.theme).toEqual(stored.theme);
@@ -460,7 +460,7 @@ describe("assets + export + deploy", () => {
     expect(received.some((r) => r.path?.includes("/redirects/upload"))).toBe(false); // nothing to upload: step skipped
     const up = received.find((r) => r.path?.includes("/themes/upload"))!;
     expect(up.zipNames).toContain("package.json");
-    expect(up.zipNames).toContain("ghostbuilder.json"); expect(readManifest(up.zip!).ok).toBe(true); // the deployed zip can be imported again
+    expect(up.zipNames).toContain("vestment.json"); expect(readManifest(up.zip!).ok).toBe(true); // the deployed zip can be imported again
     // JWT shape
     const jwt = up.auth!.replace("Ghost ", "").split(".");
     expect(JSON.parse(Buffer.from(jwt[0], "base64url").toString())).toMatchObject({ alg: "HS256", kid: ADMIN_KEY.split(":")[0] });

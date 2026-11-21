@@ -6,13 +6,13 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createApp } from "./app.ts";
 import { loadKek } from "./crypto.ts";
-import { openDb } from "./db.ts";
+import { dbPath, openDb } from "./db.ts";
 import { resetOwner } from "./users.ts";
 
 const dataDir = resolve(process.env.VESTMENT_DATA ?? "./data");
 const port = Number(process.env.PORT ?? 4747);
 const host = process.env.HOST ?? "127.0.0.1"; // loopback by default; put a TLS proxy in front to expose it
-const db = openDb(join(dataDir, "ghostbuilder.db"));
+const db = openDb(dbPath(dataDir));
 const kek = loadKek(join(dataDir, "kek.key"));
 
 // Recovery: `--reset-owner <username>` prints a one-time link and exits (nothing else is started).

@@ -1,7 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { migrateLegacyOwner } from "./users.ts";
+
+/** New installs use vestment.db; a data folder that already has the pre-rename ghostbuilder.db keeps using it. */
+export function dbPath(dataDir: string): string {
+  const legacy = join(dataDir, "ghostbuilder.db");
+  return existsSync(legacy) ? legacy : join(dataDir, "vestment.db");
+}
 
 export function openDb(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });

@@ -101,3 +101,13 @@ describe("zips written by streaming zippers (data descriptors, like many servers
     const r = readManifest(zip); expect(r.ok).toBe(true); if (r.ok) expect(r.theme.name).toBe("Streamed");
   });
 });
+
+describe("legacy manifest name", () => {
+  it("imports a zip whose manifest is still called ghostbuilder.json", () => {
+    const t = themeWithPicture(); const files = filesFor(t); withManifest(files, t, () => undefined);
+    expect(MANIFEST_FILE).toBe("vestment.json");
+    const legacy = new Map(files); legacy.set("ghostbuilder.json", legacy.get(MANIFEST_FILE)!); legacy.delete(MANIFEST_FILE);
+    const r = readManifest(zipFiles(legacy)); expect(r.ok).toBe(true);
+    if (r.ok) expect(r.theme).toEqual(t);
+  });
+});
