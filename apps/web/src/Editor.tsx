@@ -1,3 +1,4 @@
+import { ThemePicker } from "./Logo.tsx";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { MonthPicker, PickerInput } from "./Pickers.tsx";
@@ -255,6 +256,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         {view.siteId && canDeploy && <button className="tool" title="Ghost settings" onClick={() => setGsOpen(true)}>{T(LI.gear, "Ghost settings")}</button>}
         {canEdit && <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>}
         <button className="tool" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{LI.help}</button>
+        <ThemePicker />
         <i className="vr" aria-hidden="true" />
         <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
         <button className="tool" onClick={() => setPhoneOpen(true)} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
