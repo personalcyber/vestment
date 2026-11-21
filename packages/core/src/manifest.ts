@@ -3,7 +3,9 @@ import { Theme } from "./model.ts";
 import type { Files } from "./engine.ts";
 
 /** The file that makes a deployed theme importable again. At the zip root: Ghost serves only assets/ to the public. */
-export const MANIFEST_FILE = "ghostbuilder.json";
+export const MANIFEST_FILE = "vestment.json";
+/** Name used before the rename to Vestment; still read so themes deployed earlier can be imported. */
+export const LEGACY_MANIFEST_FILE = "ghostbuilder.json";
 export const MANIFEST_FORMAT = 1;
 export type ImageMeta = { alt: string; credit: string };
 
@@ -47,7 +49,7 @@ export function readManifest(zip: Uint8Array, limits: { bytes?: number; entries?
       if (UNSAFE_NAME.test(f.name)) throw new Abort("unsafe");
       if (entries > maxEntries || declared > maxBytes) throw new Abort("too-large");
       const media = wantMedia && (f.name.startsWith("assets/images/") || f.name.startsWith("assets/fonts/"));
-      if (f.name !== MANIFEST_FILE && !media) return;
+      if (f.name !== MANIFEST_FILE && f.name !== LEGACY_MANIFEST_FILE && !media) return;
       const chunks: Uint8Array[] = []; let n = 0;
       f.ondata = (err, chunk, final) => {
         if (err) throw err;
@@ -61,7 +63,7 @@ export function readManifest(zip: Uint8Array, limits: { bytes?: number; entries?
     if (e instanceof Abort) return e.reason === "unsafe" ? fail("unsafe", "The theme zip contains file names that are not allowed.") : fail("too-large", "The theme zip is larger than the importer accepts.");
     return fail("not-a-zip", "That file is not a readable theme zip.");
   }
-  const raw = got.get(MANIFEST_FILE);
+  const raw = got.get(MANIFEST_FILE) ?? got.get(LEGACY_MANIFEST_FILE);
   if (!raw) return fail("no-manifest", "This theme has no Vestment manifest. Redeploy it once from the editor that built it, then import.");
   let m: any; try { m = JSON.parse(new TextDecoder().decode(raw)); } catch { return fail("bad-manifest", "The theme's manifest is not valid."); }
   if (typeof m?.format === "number" && m.format > MANIFEST_FORMAT) return fail("newer-format", "This theme was made by a newer Vestment; update this editor to import it.");
