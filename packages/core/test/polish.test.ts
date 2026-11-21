@@ -155,3 +155,10 @@ describe("sign-up button alignment", () => {
     expect(String(buildTheme(t, { preview: true }).files.get("assets/css/screen.css"))).toContain(".gb-bl.gb-align-center .gb-bl-facts{justify-content:center}");
   });
 });
+
+describe("sticky footer", () => {
+  it("makes the page a column that fills the screen, with the main area taking the spare room", () => {
+    const css = buildTheme(createTheme("T", "t")).files.get("assets/css/screen.css") as string;
+    expect(css).toMatch(/body\{[^}]*display:flex[^}]*flex-direction:column[^}]*min-height:100(d|s)?vh/); expect(css).toMatch(/\.gb-main\{[^}]*flex:1 0 auto/);
+  });
+});
