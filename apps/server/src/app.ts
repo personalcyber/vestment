@@ -16,7 +16,7 @@ import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { mapLiveData, ghostCardCss } from "./livedata.ts";
-import { applyCalendars, withManifest, readManifest, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, withManifest, readManifest, newFormKey, googleIcsUrl, parseIcs, imageInfo, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, headingCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -496,7 +496,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const gc = conn(siteId); const r = await ghost.themes(gc); const out: { name: string; active: boolean; importable: boolean; reason?: string }[] = [];
     for (const t of (r?.themes ?? []) as { name: string; active: boolean }[]) {
       if (GHOST_OWN_THEMES.has(t.name)) continue;
-      try { const m = readManifest(await ghost.downloadTheme(gc, t.name)); out.push(m.ok ? { name: t.name, active: !!t.active, importable: true } : { name: t.name, active: !!t.active, importable: false, reason: m.message }); }
+      try { const m = readManifest(await ghost.downloadTheme(gc, t.name), { images: false }); out.push(m.ok ? { name: t.name, active: !!t.active, importable: true } : { name: t.name, active: !!t.active, importable: false, reason: m.message }); }
       catch (e) { out.push({ name: t.name, active: !!t.active, importable: false, reason: (e as Error).message }); }
     }
     return { themes: out };
@@ -509,6 +509,13 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       try { const stored = storeAsset(img.bytes, { alt: img.alt, credit: img.credit, source: "import" }); if (stored.file !== file) warnings.push(`Picture ${file} was stored as ${stored.file}.`); }
       catch (e) { warnings.push(`Picture ${file} was skipped: ${(e as Error).message}`); }
     }
+    for (const [file, f] of m.fonts) {
+      try { const stored = storeFont(f.bytes); if (stored.file !== file) warnings.push(`Font ${file} was stored as ${stored.file}.`); }
+      catch (e) { warnings.push(`Font ${file} was skipped: ${(e as Error).message}`); }
+    }
+    // A form id names the place its submissions live. Keep one that nothing here uses (recovery: live forms keep working); give a fresh one to any that another theme already has, so two copies never share entries.
+    const usedForms = new Set<string>(); for (const r of q("SELECT h.doc AS doc FROM themes t JOIN history h ON h.theme_id=t.id AND h.seq=t.head")) for (const x of eachSection(JSON.parse(r.doc) as Theme)) if (FORM_TYPES.includes(x.type) && typeof x.settings.formId === "string") usedForms.add(x.settings.formId);
+    for (const x of eachSection(m.theme)) if (FORM_TYPES.includes(x.type) && typeof x.settings.formId === "string" && usedForms.has(x.settings.formId)) x.settings.formId = newFormKey();
     const taken = new Set((q("SELECT name FROM themes") as Row[]).map((r) => String(r.name)));
     let themeName = m.theme.name; for (let n = 2; taken.has(themeName); n++) themeName = `${m.theme.name} ${n}`;
     const id = uid();
@@ -635,16 +642,17 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     else { if (meta.alt) run("UPDATE assets SET alt=? WHERE file=? AND (alt IS NULL OR alt='')", meta.alt, file); if (meta.credit) run("UPDATE assets SET credit=? WHERE file=? AND (credit IS NULL OR credit='')", meta.credit, file); }
     return { ...assetView(one("SELECT * FROM assets WHERE file=?", file)!), existing: !!existing };
   };
-  app.post("/api/fonts", async (c) => {
-    const buf = new Uint8Array(await c.req.arrayBuffer());
+  /** Store a font once by content hash (the same check for an upload and for an imported theme). */
+  const storeFont = (buf: Uint8Array) => {
     if (!buf.length) return fail(400, "Empty upload");
     if (buf.length > 3 * 1024 * 1024) return fail(413, "Font too large (3 MB max)");
     const kind = FONT_MAGIC.find(([, , t]) => t(buf)); if (!kind) return fail(415, "Unsupported font (woff2, woff, ttf or otf)");
     const file = `${sha256(buf).slice(0, 32)}.${kind[0]}`;
     if (!existsSync(join(assetDir, file))) writeFileSync(join(assetDir, file), buf);
     if (!one("SELECT 1 FROM assets WHERE file=?", file)) run("INSERT INTO assets(file,mime,size,created,alt,credit,source,width,height) VALUES(?,?,?,?,?,?,?,?,?)", file, kind[1], buf.length, now(), "", "", "font", 0, 0);
-    return c.json({ file, ref: `asset:${file}`, mime: kind[1], size: buf.length }, 201);
-  });
+    return { file, ref: `asset:${file}`, mime: kind[1], size: buf.length };
+  };
+  app.post("/api/fonts", async (c) => c.json(storeFont(new Uint8Array(await c.req.arrayBuffer())), 201));
   const assetView = (r: Row) => ({ file: r.file, ref: `asset:${r.file}`, mime: r.mime, size: r.size, width: r.width ?? 0, height: r.height ?? 0, alt: r.alt ?? "", credit: r.credit ?? "", source: r.source ?? "", created: r.created });
   app.post("/api/assets", async (c) => {
     const alt = (c.req.query("alt") ?? "").slice(0, 300);

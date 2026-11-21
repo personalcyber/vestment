@@ -111,7 +111,7 @@ export const ghost = {
   themes: (c: GhostConn) => call(c, "/themes/"),
   /** The zip of an installed theme (GET /themes/<name>/download/). Not JSON, so it does not go through call(). Capped at 50 MB. */
   async downloadTheme(c: GhostConn, name: string): Promise<Uint8Array> {
-    const send = (auth: string) => fetch(`${c.url}/ghost/api/admin/themes/${encodeURIComponent(name)}/download/`, { redirect: "manual", headers: { Authorization: `Ghost ${auth}`, "Accept-Version": "v5.0" } });
+    const send = (auth: string) => fetch(`${c.url}/ghost/api/admin/themes/${encodeURIComponent(name)}/download/`, { redirect: "manual", signal: AbortSignal.timeout(60_000), headers: { Authorization: `Ghost ${auth}`, "Accept-Version": "v5.0" } });
     let res = await send(adminJwt(c.adminKey));
     if (res.status === 403 && c.staffToken) res = await send(staffAuth(c.staffToken));
     if (!res.ok) throw new GhostError(`The site did not allow the theme download (Ghost responded ${res.status}).`, res.status);

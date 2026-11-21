@@ -88,3 +88,31 @@ describe("importing a theme installed on a mapped site", () => {
     expect((await ed.c.req("POST", `/api/sites/${w.site}/themes/import`, { name: "mine" })).status).toBe(201);
   });
 });
+
+describe("imported copies and the data they point at", () => {
+  const withForm = () => applyCommand(theme("Mine", PNG_FILE), { op: "addSection", page: "home", type: "waitlist", settings: {} });
+  const formIds = (doc: any) => JSON.stringify(doc).match(/f_[a-f0-9]{20}/g) ?? [];
+  it("keeps a form's id on recovery, but gives a second copy its own so submissions never mix", async () => {
+    const { owner, site } = await world(); const t = withForm(); const original = formIds(t); expect(original.length).toBeGreaterThan(0);
+    zips.mine = zipWith(t, { [PNG_FILE]: PNG });
+    const first = await (await owner.req("POST", `/api/sites/${site}/themes/import`, { name: "mine" })).json();
+    expect(formIds(first.theme.theme)).toEqual(original); // nothing else here uses it: live forms keep working after a recovery
+    const second = await (await owner.req("POST", `/api/sites/${site}/themes/import`, { name: "mine" })).json();
+    expect(formIds(second.theme.theme).length).toBe(original.length);
+    for (const id of formIds(second.theme.theme)) expect(original).not.toContain(id);
+    expect(formIds((await owner.json("GET", `/api/themes/${first.theme.id}`)).theme)).toEqual(original); // the first copy is untouched
+  });
+  it("restores uploaded fonts so the copy still deploys with its typography", async () => {
+    const { b, owner, site } = await world(); const WOFF2 = new Uint8Array([0x77, 0x4f, 0x46, 0x32, 9, 8, 7, 6]); const font = `${sha256(WOFF2).slice(0, 32)}.woff2`;
+    const t = applyCommand(theme("Mine", PNG_FILE), { op: "updateDesign", patch: { fonts: [{ family: "Mine", file: `asset:${font}`, weight: 400, style: "normal" }] } } as any);
+    const files: Files = buildTheme(t).files; files.set(`assets/images/${PNG_FILE}`, PNG); files.set(`assets/fonts/${font}`, WOFF2); withManifest(files, t, () => ({ alt: "", credit: "" })); zips.mine = zipFiles(files);
+    expect((await owner.req("POST", `/api/sites/${site}/themes/import`, { name: "mine" })).status).toBe(201);
+    expect((b.db.prepare("SELECT mime FROM assets WHERE file=?").get(font) as any)?.mime).toBe("font/woff2");
+  });
+  it("lists themes without inflating their pictures", async () => {
+    const { owner, site } = await world(); const big = new Uint8Array(3 * 1024 * 1024);
+    const t = theme("Mine", PNG_FILE); const files: Files = buildTheme(t).files; files.set(`assets/images/${PNG_FILE}`, big); withManifest(files, t, () => ({ alt: "", credit: "" })); zips.mine = zipFiles(files);
+    const t0 = Date.now(); const r = await owner.json("GET", `/api/sites/${site}/themes`);
+    expect(r.themes.find((x: any) => x.name === "mine").importable).toBe(true); expect(Date.now() - t0).toBeLessThan(3000);
+  });
+});
