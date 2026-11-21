@@ -19,14 +19,27 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     // hotspots: the tooltip opens on focus and holds the note
     const pin = p.locator(".gb-hs-btn").first(); const tip = p.locator(".gb-hs-tip").first(); assert(!(await tip.isVisible()), "the note is hidden until the pin is used");
     await pin.focus(); await p.waitForTimeout(250); assert(await tip.isVisible() && /order here/i.test(await tip.innerText()), "focusing a pin shows its note");
-    const inside = await p.evaluate(() => { const s = document.querySelector(".gb-hs-stage").getBoundingClientRect(); return [...document.querySelectorAll(".gb-hs-pin")].every((x) => { x.querySelector(".gb-hs-btn").focus(); const t = x.querySelector(".gb-hs-tip").getBoundingClientRect(); return t.left >= s.left - 2 && t.right <= s.right + 2; }); });
+    const inside = await p.evaluate(() => { const first = document.querySelectorAll(".gb-hs")[0]; const s = first.querySelector(".gb-hs-stage").getBoundingClientRect(); return [...first.querySelectorAll(".gb-hs-pin")].every((x) => { x.querySelector(".gb-hs-btn").focus(); const t = x.querySelector(".gb-hs-tip").getBoundingClientRect(); return t.left >= s.left - 2 && t.right <= s.right + 2; }); });
     assert(inside, "every tooltip stays inside the picture");
+    // quiz focus: after an answer the next question's first answer has focus; the same after Start again
+    await quiz.locator(".gb-quiz-q:visible .gb-quiz-a").first().click(); assert(await p.evaluate(() => { const a = document.activeElement; return !!a && a.classList.contains("gb-quiz-a") && !a.closest(".gb-quiz-q").hidden; }), "after an answer focus moves into the next question");
+    await quiz.locator(".gb-quiz-q:visible .gb-quiz-a").first().click(); await quiz.locator(".gb-quiz-q:visible .gb-quiz-a").first().click(); await quiz.locator(".gb-quiz-again").click(); assert(await p.evaluate(() => { const a = document.activeElement; return !!a && a.classList.contains("gb-quiz-a"); }), "after Start again focus is on the first question");
+    // a tie goes to the first result (answers 2, 1, 3 give each result one pick)
+    await quiz.locator(".gb-quiz-q:visible .gb-quiz-a[data-r='2']").click(); await quiz.locator(".gb-quiz-q:visible .gb-quiz-a[data-r='1']").click(); await quiz.locator(".gb-quiz-q:visible .gb-quiz-a[data-r='3']").click();
+    assert(/free newsletter/i.test(await quiz.locator(".gb-quiz-r:visible").innerText()), "a three-way tie goes to the first result"); await quiz.locator(".gb-quiz-again").click();
+    // number format: the visitor's language must not change the page's own format (no flash from $2,100 to $2.100)
+    const de = await (await b.newContext({ locale: "de-DE", viewport: { width: 1200, height: 900 } })).newPage(); await de.goto("file://" + dir + "/home.html");
+    await de.locator('.gb-calc [data-var="a"]').fill("10"); await de.dispatchEvent('.gb-calc [data-var="a"]', "input"); assert((await de.locator(".gb-calc-ov").first().innerText()) === "$2,100", "results keep one number format whatever the visitor's locale");
+    // hotspot tooltips on a phone: pins at the edges keep their notes readable and the page does not scroll sideways
+    await p.setViewportSize({ width: 360, height: 800 }); await p.waitForTimeout(200);
+    const edge = await p.evaluate(() => { const st = document.querySelectorAll(".gb-hs")[1]; const out = []; st.querySelectorAll(".gb-hs-btn").forEach((btn) => { btn.focus(); const r = btn.closest(".gb-hs-pin").querySelector(".gb-hs-tip").getBoundingClientRect(); out.push([Math.round(r.left), Math.round(r.right)]); }); return { out, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
+    assert(edge.sw <= edge.cw, "no sideways scroll with pins at the edges (360px)"); assert(edge.out.every(([l, r]) => l >= 0 && r <= edge.cw), "every note stays fully on screen at 360px: " + JSON.stringify(edge.out));
     // phone width: no sideways scroll
     await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(200); assert(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no sideways scroll on a phone");
     // without JavaScript: the quiz lists everything, the calculator keeps its starting result, hotspots still list their notes
     const q = await (await b.newContext({ javaScriptEnabled: false, viewport: { width: 1200, height: 900 } })).newPage(); await q.goto("file://" + dir + "/home.html");
     assert(await q.locator(".gb-quiz-q:visible").count() === 3 && await q.locator(".gb-quiz-r:visible").count() === 3, "without scripts the quiz shows every question and every result");
-    assert((await q.locator(".gb-calc-ov").first().innerText()) === "$840" && await q.locator(".gb-hs-list li:visible").count() === 3, "without scripts the calculator keeps its result and the hotspot notes are listed");
+    assert((await q.locator(".gb-calc-ov").first().innerText()) === "$840" && await q.locator(".gb-hs").first().locator(".gb-hs-list li:visible").count() === 3, "without scripts the calculator keeps its result and the hotspot notes are listed");
     assert(errs.length === 0, "no page errors: " + JSON.stringify(errs)); console.log("E2E-M51 PASS");
   } finally { await b.close(); }
 })().catch((e) => { console.error("E2E-M51 FAIL", e.message); process.exit(1); });

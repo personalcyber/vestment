@@ -31,7 +31,7 @@ const live = (t: ReturnType<typeof add>) => buildTheme(t).files.get("home.hbs") 
 const css = (t: ReturnType<typeof add>) => buildTheme(t).files.get("assets/css/screen.css") as string;
 
 describe("calculator section", () => {
-  const inputs = [{ label: "Guests", kind: "slider", min: 1, max: 20, step: 1, default: 4, prefix: "", suffix: "", options: "" }, { label: "Nights", kind: "number", min: 1, max: 30, step: 1, default: 3, prefix: "", suffix: " nights", options: "" }, { label: "Room", kind: "choice", min: 0, max: 100, step: 1, default: 140, prefix: "$", suffix: "", options: "Standard = 90\nDeluxe = 140" }];
+  const inputs = [{ label: "Guests", kind: "slider", min: 1, max: 20, step: 1, default: 4, prefix: "", suffix: "", options: [] }, { label: "Nights", kind: "number", min: 1, max: 30, step: 1, default: 3, prefix: "", suffix: " nights", options: [] }, { label: "Room", kind: "choice", min: 0, max: 100, step: 1, default: 140, prefix: "$", suffix: "", options: ["Standard = 90", "Deluxe = 140"] }];
   it("shows the result for the default inputs without JavaScript, and wires the live recompute", () => {
     const t = add("calculator", { inputs, outputs: [{ label: "Estimated total", formula: "ceil(a / 2) * b * c", prefix: "$", suffix: "", decimals: 0 }] });
     const html = live(t);
@@ -76,3 +76,23 @@ describe("image hotspots section", () => {
 });
 
 describe("registry", () => { it("knows the three sections, each with a description", () => { for (const t of ["calculator", "quiz", "image-hotspots"]) expect(getDef(t).description, t).toBeTruthy(); }); });
+
+
+describe("fixes from the review", () => {
+  const base = [{ label: "A", kind: "number", min: 0, max: 100, step: 1, default: 2, prefix: "", suffix: "", options: [] }, { label: "B", kind: "number", min: 0, max: 100, step: 1, default: 1, prefix: "", suffix: "", options: [] }, { label: "C", kind: "number", min: 0, max: 100, step: 1, default: 0, prefix: "", suffix: "", options: [] }];
+  const outs = (formula: string) => [{ label: "Out", formula, prefix: "", suffix: "", decimals: 0 }];
+  it("lets the editor show the choice options one per line", async () => {
+    const { describeFields } = await import("../src/index.ts");
+    const f = describeFields(getDef("calculator").schema).find((x) => x.key === "inputs")!; expect(JSON.stringify(f)).toMatch(/options/); expect(Array.isArray((getDef("calculator").schema.parse({}) as any).inputs[2].options)).toBe(true);
+  });
+  it("shows the variable letters only in the editor preview, never to visitors", () => {
+    const t = add("calculator", { inputs: base, outputs: outs("a") }); expect(live(t)).not.toMatch(/\(a\)/); expect(renderPage(t, "home", { assetBase: "/a/" })).toMatch(/\(a\)/);
+  });
+  it("judges a formula once, the same way for the preview note and the live site", () => {
+    const html = (f: string) => ({ live: live(add("calculator", { inputs: base, outputs: outs(f) })), prev: renderPage(add("calculator", { inputs: base, outputs: outs(f) }), "home", { assetBase: "/a/" }) });
+    for (const ok of ["a / (b - 1)", "a / c - 1", "a * 2"]) { const h = html(ok); expect(h.live, ok).toContain('<p class="gb-calc-o"'); expect(h.prev, ok).not.toContain("Check the formula"); } // valid even if the starting values divide by zero
+    const typo = html("d * 2"); expect(typo.live).not.toContain('<p class="gb-calc-o"'); expect(typo.prev).toContain("Check the formula"); // d is not an input
+    expect(html("a +").live).not.toContain('<p class="gb-calc-o"');
+  });
+  it("reads a formula typed over several lines or with tabs", () => { expect(evalFormula("a\n+\tb", { a: 1, b: 2 })).toBe(3); });
+});

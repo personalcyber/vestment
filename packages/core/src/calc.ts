@@ -7,7 +7,7 @@
 export const CALC_BODY = String.raw`
 var s = String(expr == null ? "" : expr); if (s.length > 200) return null;
 var i = 0, depth = 0, bad = false;
-function ws() { while (i < s.length && s.charAt(i) === " ") i++; }
+function ws() { while (i < s.length && s.charAt(i) <= " ") i++; }
 function isD(c) { return c >= "0" && c <= "9"; }
 function isL(c) { return (c >= "a" && c <= "z") || (c >= "A" && c <= "Z"); }
 function num() { var st = i; while (i < s.length && (isD(s.charAt(i)) || s.charAt(i) === ".")) i++; var t = s.slice(st, i); if (t === "" || t === "." || t.split(".").length > 2) { bad = true; return 0; } return parseFloat(t); }
