@@ -48,6 +48,7 @@ Provider screens change; if a step looks different, the provider's own API-token
 
 1. In Cloudflare **Zero Trust → Networks → Tunnels**, choose **Create a tunnel → Cloudflared**, and name it.
 2. On the next screen copy the **token**: the long string after `--token` in the install command shown. You only paste the token; you do not run that command.
+   The installer checks the shape: a tunnel token is a long string starting with `eyJ`. A Cloudflare **API token** (starts with `cfut_` or `cfat_`) is refused with an explanation, and a pasted `cloudflared service install <token>` line is trimmed to the token.
 3. Leave the dashboard open: after the installer finishes you add the public hostname (step 5).
 
 ## 4. Run the installer

@@ -133,7 +133,9 @@ build_env() {
       if [ "$prov" = namecheap ]; then require_answer GB_NAMECHEAP_USER; check_value GB_NAMECHEAP_USER "$GB_NAMECHEAP_USER"; set_env NAMECHEAP_USER "$GB_NAMECHEAP_USER"; fi
     fi
   fi
-  if [ "$mode" = tunnel ]; then require_answer GB_TUNNEL_TOKEN; check_value GB_TUNNEL_TOKEN "$GB_TUNNEL_TOKEN"; set_env TUNNEL_TOKEN "$GB_TUNNEL_TOKEN"; fi
+  if [ "$mode" = tunnel ]; then require_answer GB_TUNNEL_TOKEN; GB_TUNNEL_TOKEN="$(clean_tunnel_token "$GB_TUNNEL_TOKEN")"
+    if [ "${GB_VERIFY_TOKEN:-yes}" != no ]; then why="$(tunnel_token_problem "$GB_TUNNEL_TOKEN")" || die "GB_TUNNEL_TOKEN: $why" 1; fi
+    check_value GB_TUNNEL_TOKEN "$GB_TUNNEL_TOKEN"; set_env TUNNEL_TOKEN "$GB_TUNNEL_TOKEN"; fi
   local pair
   for pair in OLLAMA_URL:GB_OLLAMA_URL OLLAMA_MODEL:GB_OLLAMA_MODEL VESTMENT_PSI_KEY:GB_PSI_KEY; do
     local key="${pair%%:*}" var="${pair##*:}"
@@ -271,7 +273,12 @@ EOT
       fi
       while :; do ask_req GB_ACME_EMAIL ask GB_ACME_EMAIL "Email for certificate notices"; [[ "$GB_ACME_EMAIL" =~ ^[^@[:space:]{}]+@[^@[:space:]{}]+\.[^@[:space:]{}]+$ ]] && break; echo "That does not look like an email address." >&2; GB_ACME_EMAIL=""; done ;;
     tunnel) echo "  In Cloudflare Zero Trust, create a tunnel (Networks -> Tunnels) and copy its token; the public hostname is added afterwards." >&2
-      ask_req GB_TUNNEL_TOKEN ask_secret GB_TUNNEL_TOKEN "Cloudflare tunnel token" ;;
+      while :; do
+        ask_req GB_TUNNEL_TOKEN ask_secret GB_TUNNEL_TOKEN "Cloudflare tunnel token"; GB_TUNNEL_TOKEN="$(clean_tunnel_token "$GB_TUNNEL_TOKEN")"
+        [ "${GB_VERIFY_TOKEN:-yes}" = no ] && break
+        why="$(tunnel_token_problem "$GB_TUNNEL_TOKEN")" && break
+        echo "  [x] $why" >&2; GB_TUNNEL_TOKEN=""
+      done ;;
     none)
       echo "  Choose whether other machines on your network may reach the editor, and whether a proxy you run sits in front of it." >&2
       local lan tp; [ "${GB_LAN:-}" = yes ] && lan=y || lan=n; [ "${GB_TRUST_PROXY:-}" = 1 ] && tp=y || tp=n
@@ -314,7 +321,7 @@ clean_token() {
   for i in 1 2; do
     t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
     t="${t#[\"\']}"; t="${t%[\"\']}"
-    t="${t#[Bb]earer }"; t="${t#[A-Za-z_]*=}"
+    t="${t#[Bb]earer }"; [[ "$t" =~ ^[A-Z][A-Z0-9_]*=(.+)$ ]] && t="${BASH_REMATCH[1]}"
   done
   printf '%s' "$t"
 }
@@ -322,6 +329,17 @@ tidy_dns_token() { # Cloudflare only: tidy the pasted token in GB_DNS_TOKEN and 
   [ "${GB_DNS_PROVIDER:-}" = cloudflare ] || return 0
   local c; c="$(clean_token "$GB_DNS_TOKEN")"
   [ "$c" = "$GB_DNS_TOKEN" ] || { printf '%s\n' "  [-] removed stray characters from the pasted Cloudflare token (spaces, quotes or a prefix)" >&2; GB_DNS_TOKEN="$c"; }
+}
+# A tunnel token is base64 of {"a":<account id>,"t":<tunnel id>,"s":<secret>} and starts with eyJ. People often paste the whole
+# "cloudflared service install <token>" line, or a Cloudflare API token (cfut_/cfat_...), which cloudflared rejects as "not valid".
+clean_tunnel_token() { local t; t="$(clean_token "$1")"; [[ "$t" == *[[:space:]]* ]] && t="${t##*[[:space:]]}"; printf '%s' "$t"; }
+tunnel_token_problem() { # <token> : prints why it is wrong and returns 1, or returns 0
+  local t="$1" j
+  case "$t" in cf[a-z][a-z]_*) echo "that is a Cloudflare API token (it starts with ${t:0:5}), not a tunnel token. A tunnel token is much longer and starts with eyJ: Cloudflare Zero Trust > Networks > Tunnels > your tunnel > Configure, then copy the token from the install command."; return 1 ;; esac
+  command -v base64 >/dev/null 2>&1 || return 0
+  j="$(printf '%s' "$t" | base64 -d 2>/dev/null | tr -d '\000')" || j=""
+  if grep -q '"a"' <<<"$j" && grep -q '"t"' <<<"$j" && grep -q '"s"' <<<"$j"; then return 0; fi
+  echo "that does not look like a tunnel token (${#t} characters). It should be one long string starting with eyJ: Cloudflare Zero Trust > Networks > Tunnels > your tunnel > Configure, then copy the token from the install command."; return 1
 }
 cfsay() { printf '%s\n' "$*" >&2; }
 cf_call() { # <token> <METHOD> <path> [json body] : sets CF_BODY and CF_CODE; the token never appears in the process list

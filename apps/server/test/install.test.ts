@@ -59,6 +59,8 @@ function install(answers: Record<string, string>, extra: string[] = [], file?: s
   const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no", ...answers } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
+/** A tunnel token has the real shape: base64 of {"a":account,"t":tunnel,"s":secret}. */
+const TUN = Buffer.from(JSON.stringify({ a: "0".repeat(32), t: "11111111-2222-3333-4444-555555555555", s: "c2VjcmV0" })).toString("base64");
 const CF = { GB_MODE: "caddy", GB_DOMAIN: "editor.example.com", GB_DNS_PROVIDER: "cloudflare", GB_DNS_TOKEN: "tok123", GB_ACME_EMAIL: "me@example.com" };
 
 describe("install.sh --yes --dry-run", () => {
@@ -79,8 +81,8 @@ describe("install.sh --yes --dry-run", () => {
     const miss = install({ ...CF, GB_DNS_PROVIDER: "namecheap" }); expect(miss.status).toBe(2); expect(miss.out).toContain("GB_NAMECHEAP_USER");
   });
   it("tunnel", () => {
-    const r = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJabc" }); expect(r.status, r.out).toBe(0);
-    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1", VESTMENT_TRUST_PROXY: "1", TUNNEL_TOKEN: "eyJabc" });
+    const r = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: TUN }); expect(r.status, r.out).toBe(0);
+    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1", VESTMENT_TRUST_PROXY: "1", TUNNEL_TOKEN: TUN });
     expect(r.env.GB_DNS_PLUGIN).toBeUndefined(); expect(r.out).toContain("http://ghost-editor:4747");
   });
   it("none with a LAN http address never sets Secure cookies or trusts a proxy", () => {
@@ -119,9 +121,9 @@ describe("install.sh --yes --dry-run", () => {
 
 // ---- install.sh (interactive walkthrough, re-runs) ----
 /** Run the real prompts, feeding `lines` on stdin (no TTY). */
-function walk(lines: string[], file?: string, extra: string[] = []) {
+function walk(lines: string[], file?: string, extra: string[] = [], env: Record<string, string> = {}) {
   const f = file ?? join(tmp(), ".env");
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no" } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no", ...env } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
 // answer order: mode, domain, reachable from the internet, then mode specifics, then optional AI endpoint / model / PageSpeed key
@@ -136,7 +138,7 @@ describe("install.sh interactive", () => {
     const w = walk(["9", "1", "not a domain", "Editor.Example.com", "y", "1", "tok123", "me@example.com", "", "", ""]); expect(w.status, w.out).toBe(0); expect(w.env.GB_DOMAIN).toBe("editor.example.com");
   });
   it("the tunnel and no-proxy paths", () => {
-    const t = walk(["2", "editor.example.com", "y", "eyJtok", "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: "eyJtok" });
+    const t = walk(["2", "editor.example.com", "y", TUN, "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: TUN });
     const n = walk(["3", "192.168.1.5:4747", "n", "n", "n", "", "", ""]); expect(n.status, n.out).toBe(0); expect(n.env).toMatchObject({ COMPOSE_PROFILES: "", VESTMENT_SECURE_COOKIES: "0", VESTMENT_TRUST_PROXY: "0" }); expect(n.out).toMatch(/forms/i);
   });
   it("a re-run offers existing values, keeps secrets on empty input, and keeps unrelated keys", () => {
@@ -146,8 +148,8 @@ describe("install.sh interactive", () => {
   });
   it("switching caddy to tunnel drops the stale Caddy keys", () => {
     const f = join(tmp(), ".env"); install(CF, [], f); writeFileSync(f, readFileSync(f, "utf8") + "FOO='bar'\n");
-    const r = install({ GB_MODE: "tunnel", GB_TUNNEL_TOKEN: "eyJ" }, [], f); expect(r.status, r.out).toBe(0);
-    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: "eyJ", GB_DOMAIN: "editor.example.com", FOO: "bar" });
+    const r = install({ GB_MODE: "tunnel", GB_TUNNEL_TOKEN: TUN }, [], f); expect(r.status, r.out).toBe(0);
+    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: TUN, GB_DOMAIN: "editor.example.com", FOO: "bar" });
     for (const k of ["DNS_API_TOKEN", "GB_DNS_PLUGIN", "GB_ACME_EMAIL"]) expect(r.env[k], k).toBeUndefined();
   });
   it("declining the overwrite leaves the file byte-identical", () => {
@@ -171,7 +173,7 @@ function stubbed(answers: Record<string, string>, args: string[], file: string, 
 describe("install.sh start-up path and re-runs", () => {
   it("switching caddy to tunnel stops the old Caddy, then starts the stack", () => {
     const f = join(tmp(), ".env"); install(CF, [], f);
-    const r = stubbed({ GB_MODE: "tunnel", GB_TUNNEL_TOKEN: "eyJ" }, ["--yes"], f); expect(r.status, r.out).toBe(0);
+    const r = stubbed({ GB_MODE: "tunnel", GB_TUNNEL_TOKEN: TUN }, ["--yes"], f); expect(r.status, r.out).toBe(0);
     expect(r.calls).toMatch(/rm -sf caddy/); expect(r.calls).not.toMatch(/rm -sf cloudflared/); expect(r.calls).toContain("up -d --build");
     expect(r.calls.indexOf("rm -sf caddy")).toBeLessThan(r.calls.indexOf("up -d --build"));
   });
@@ -205,7 +207,7 @@ describe("install.sh start-up path and re-runs", () => {
   it("caddy and tunnel skip the port-publishing override; none does not, and switching back removes it", () => {
     const f = join(tmp(), ".env"); expect(install(CF, [], f).env.COMPOSE_FILE).toBe("docker-compose.yml");
     expect(install({ GB_MODE: "none" }, [], f).env.COMPOSE_FILE).toBeUndefined();
-    expect(install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJabc" }).env.COMPOSE_FILE).toBe("docker-compose.yml");
+    expect(install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: TUN }).env.COMPOSE_FILE).toBe("docker-compose.yml");
     expect(install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747", GB_LAN: "yes" }).env).toMatchObject({ GB_BIND: "0.0.0.0" });
   });
   it("re-run: caddy to none keeps https; none keeps its trust-proxy choice; hand-edited double quotes are read", () => {
@@ -284,7 +286,7 @@ describe("install.sh messages", () => {
     expect(c.out.indexOf("What will be set up")).toBeLessThan(c.out.indexOf("Wrote "));
     const n = install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5" }); expect(n.out).toMatch(/published on 127\.0\.0\.1:4747 \(this machine only\)/); expect(n.out).toMatch(/not Secure \(plain http/);
     const l = install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5", GB_LAN: "yes" }); expect(l.out).toMatch(/published on 0\.0\.0\.0:4747 \(every network interface: anyone on your network can reach it\)/);
-    const t = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJsecret" }); expect(t.out).toMatch(/Secrets\s+tunnel token/); expect(t.out).not.toContain("eyJsecret");
+    const t = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: TUN }); expect(t.out).toMatch(/Secrets\s+tunnel token/); expect(t.out).not.toContain(TUN);
   });
   it("the interactive run opens with what will happen and numbers its steps", () => {
     const r = walk(["1", "editor.example.com", "y", "1", "tok", "me@example.com", "", "", ""]); expect(r.status, r.out).toBe(0);
@@ -296,7 +298,7 @@ describe("install.sh messages", () => {
     for (const t of ["Checking this machine", "[ok] Docker", "[ok] the configuration is valid", "Building and starting", "[ok] the editor is up and answering /api/health", "Done. What to do next"]) expect(r.out, t).toContain(t);
     expect(r.out).toMatch(/Open https:\/\/editor\.example\.com and create the owner account/); expect(r.out).toMatch(/recovery code/); expect(r.out).toMatch(/certificate/); expect(r.out).toContain("Integrations -> Add custom integration");
     expect(r.out).toContain("--enable-updater"); expect(r.out).toContain("Administration -> Move install"); expect(r.out).toContain("docker compose logs -f ghost-editor");
-    const t = stubbed({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJ" }, ["--yes"], join(tmp(), ".env")); expect(t.out).toContain("Public hostnames");
+    const t = stubbed({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: TUN }, ["--yes"], join(tmp(), ".env")); expect(t.out).toContain("Public hostnames");
     const n = stubbed({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5", GB_LAN: "yes" }, ["--yes"], join(tmp(), ".env")); expect(n.out).toMatch(/Anyone on your network can reach this address over plain http/); expect(n.out).toContain("[ok] port 4747 is available");
   });
   it("--update says what changed, or that nothing did", () => {
@@ -344,6 +346,27 @@ function run(args: string[], env: Record<string, string>, input = ""): Promise<{
 const cfEnv = (base: string, extra: Record<string, string> = {}) => ({ ...CF, CF_API_BASE: base, ...extra });
 const withCf = async (b: Behaviour, fn: (m: Awaited<ReturnType<typeof mockCloudflare>>) => Promise<void>) => { const m = await mockCloudflare(b); try { await fn(m); } finally { await m.close(); } };
 
+describe("install.sh checks the tunnel token", () => {
+  const T = { GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_VERIFY_TOKEN: "yes" };
+  it("refuses a Cloudflare API token pasted as the tunnel token, and says what a tunnel token is", () => {
+    const r = install({ ...T, GB_TUNNEL_TOKEN: "cfut_" + "a".repeat(48) }); expect(r.status).not.toBe(0);
+    expect(r.out).toContain("Cloudflare API token (it starts with cfut_)"); expect(r.out).toContain("starts with eyJ"); expect(r.out).not.toContain("a".repeat(48));
+  });
+  it("refuses text that is not a tunnel token, unless GB_VERIFY_TOKEN=no", () => {
+    expect(install({ ...T, GB_TUNNEL_TOKEN: "not-a-token" }).out).toContain("does not look like a tunnel token");
+    expect(install({ ...T, GB_TUNNEL_TOKEN: "not-a-token", GB_VERIFY_TOKEN: "no" }).status).toBe(0);
+  });
+  it("keeps base64 padding and accepts the whole 'cloudflared service install <token>' line", () => {
+    const padded = Buffer.from('{"a":"x","t":"y","s":"zz"}').toString("base64"); expect(padded).toMatch(/=$/);
+    expect(install({ ...T, GB_TUNNEL_TOKEN: padded }).env.TUNNEL_TOKEN).toBe(padded);
+    expect(install({ ...T, GB_TUNNEL_TOKEN: `sudo cloudflared service install ${TUN}` }).env.TUNNEL_TOKEN).toBe(TUN);
+  });
+  it("interactive: a wrong token is explained and asked for again", () => {
+    const t = walk(["2", "editor.example.com", "y", "cfut_" + "b".repeat(48), TUN, "", "", ""], undefined, [], { GB_VERIFY_TOKEN: "yes" }); expect(t.status, t.out).toBe(0);
+    expect(t.out).toContain("[x] that is a Cloudflare API token"); expect(t.env.TUNNEL_TOKEN).toBe(TUN);
+  });
+});
+
 describe("install.sh tests the Cloudflare token", () => {
   it("passes a token that is active, sees the zone (from the domain's parent) and can edit DNS, and cleans up after itself", () => withCf({}, async (m) => {
     const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0);
@@ -382,7 +405,7 @@ describe("install.sh tests the Cloudflare token", () => {
   it("GB_VERIFY_TOKEN=no skips it, and other DNS providers and the tunnel make no Cloudflare call", () => withCf({}, async (m) => {
     expect((await run(["--yes"], cfEnv(m.base, { GB_VERIFY_TOKEN: "no" }))).status).toBe(0);
     const doc = await run(["--yes"], cfEnv(m.base, { GB_DNS_PROVIDER: "digitalocean" })); expect(doc.status, doc.out).toBe(0);
-    const t = await run(["--yes"], { GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJ", CF_API_BASE: m.base }); expect(t.status, t.out).toBe(0);
+    const t = await run(["--yes"], { GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: TUN, CF_API_BASE: m.base }); expect(t.status, t.out).toBe(0);
     expect(m.seen).toEqual([]);
   }));
   it("interactive: a token that is not enough offers retry, continue or stop", async () => {
