@@ -280,7 +280,7 @@ describe("post sidebar", () => {
   });
   it("stacks under the article on small screens, stays in view on large ones, and previews with real data", () => {
     const t = withSidebar(); const css = buildTheme(t).files.get("assets/css/screen.css") as string;
-    expect(css).toContain(".gb-sticky-side .gb-sidebar{position:sticky;top:5.5rem}"); expect(css).toContain(".gb-unstick{position:static}"); expect(css).not.toMatch(/gb-sidebar\{[^}]*max-height/); // never clip a tall sidebar behind an invisible scrollbar expect(css).toMatch(/@media\(max-width:900px\)\{\.gb-post-layout,\.gb-side-left\{grid-template-columns:minmax\(0,1fr\)/); expect(css).toContain(".gb-side-hide-phone .gb-sidebar{display:none}");
+    expect(css).toContain(".gb-sticky-side .gb-sidebar{position:sticky;inset-block-start:var(--gb-sb-top,calc(var(--gb-hdr,0px) + 1.25rem))}"); expect(css).not.toContain("gb-unstick"); expect(css).not.toMatch(/gb-sidebar\{[^}]*max-height/); // never clip a tall sidebar behind an invisible scrollbar expect(css).toMatch(/@media\(max-width:900px\)\{\.gb-post-layout,\.gb-side-left\{grid-template-columns:minmax\(0,1fr\)/); expect(css).toContain(".gb-side-hide-phone .gb-sidebar{display:none}");
     const html = renderPage(t, "post"); expect(html).not.toMatch(/\{\{/); expect(html).toContain("Recent posts"); expect(html).toContain("Welcome to the new site"); expect(html).toContain("My Publication"); expect(html).toContain("Updates"); // sample recent posts, site name, topics
     expect(html).toContain("gb-post-layout");
     const tag = renderPage(withSidebar({ widgets: [{ type: "tags", title: "Tags" }] }), "post"); expect(tag).toContain('class="gb-tagcloud"'); expect(tag).toContain("/tag/updates/");

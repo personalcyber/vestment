@@ -618,10 +618,15 @@ const MAIN_JS = `(function(){
     function sched(){if(!tick){tick=true;requestAnimationFrame(spy)}}
     on(window,"scroll",sched,{passive:true});on(window,"resize",sched);spy()});
 
-  // a sticky sidebar only stays pinned when ALL of it fits on screen; a taller one scrolls with the page so nothing is unreachable
-  d.querySelectorAll(".gb-sticky-side .gb-sidebar").forEach(function(sb){
-    function fit(){sb.classList.remove("gb-unstick");if(sb.getBoundingClientRect().height>innerHeight-110)sb.classList.add("gb-unstick")}
-    fit();on(window,"resize",fit);on(window,"load",fit);sb.querySelectorAll("details").forEach(function(x){on(x,"toggle",fit)})});
+  // a sticky sidebar stays in view below a sticky header; one taller than the screen scrolls until its bottom shows, then stays pinned
+  var hdr=d.querySelector(".gb-header.gb-sticky");
+  function hdrH(){if(!hdr)return 0;var c=getComputedStyle(hdr);return hdr.getBoundingClientRect().height+(parseFloat(c.top)||0)}
+  function setHdr(){d.documentElement.style.setProperty("--gb-hdr",hdrH()+"px")}
+  if(hdr){setHdr();on(window,"resize",setHdr);on(window,"load",setHdr)}
+  d.querySelectorAll(".gb-sticky-side .gb-sidebar,[class*='-sticky']>aside,.gb-sst-side,.gb-fqs-side").forEach(function(sb){
+    function fit(){var top=hdrH()+20,h=sb.getBoundingClientRect().height;if(h>innerHeight-top-16)top=innerHeight-h-16;sb.style.setProperty("--gb-sb-top",top+"px")}
+    fit();on(window,"resize",fit);on(window,"load",fit);sb.querySelectorAll("details").forEach(function(x){on(x,"toggle",fit)});
+    if(window.ResizeObserver)new ResizeObserver(fit).observe(sb)});
 
   // "Load more" / infinite scroll for post feeds (the <noscript> page links remain the no-JS fallback)
   d.querySelectorAll("[data-gb-more]").forEach(function(btn){

@@ -18,11 +18,11 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     for (const w of ["about", "toc", "recent", "tags", "subscribe", "share"]) assert((await p.locator(`.gb-widget-${w}`).count()) === 1, `widget: ${w}`);
     assert((await p.locator(".gb-widget-recent li").count()) >= 3 && (await p.locator(".gb-tagcloud a").count()) >= 1, "recent posts and tags are filled from the site's data");
     assert((await p.locator(".gb-form-stack input").evaluate((e) => getComputedStyle(e).borderTopWidth)) === "1px" && (await p.locator(".gb-ok").evaluate((e) => getComputedStyle(e).display)) === "none", "the subscribe box is styled (even without a Newsletter section)");
-    // a sidebar taller than the screen must NOT be pinned (or its lower widgets would be unreachable)
-    assert(await p.locator(".gb-sidebar").evaluate((e) => e.classList.contains("gb-unstick") && getComputedStyle(e).position === "static"), "a sidebar taller than the screen scrolls with the page instead of being pinned");
+    // a sidebar taller than the screen scrolls until its bottom shows, then stays pinned (every widget reachable, still in view)
+    assert(await p.locator(".gb-sidebar").evaluate((e) => getComputedStyle(e).position === "sticky" && parseFloat(getComputedStyle(e).top) < 0), "a sidebar taller than the screen is sticky with a negative offset so its bottom is what pins");
     await p.locator(".gb-widget-subscribe form").scrollIntoViewIfNeeded(); await p.waitForTimeout(150); const sub = await box(p, ".gb-widget-subscribe form"); assert(sub.y >= 0 && sub.b <= 800 && await p.locator(".gb-widget-subscribe input").isVisible(), "so its last widget (the subscribe form) can always be scrolled into view and used"); await p.close();
     // a sidebar that fits stays pinned
-    p = await open("sb-right"); { const hh = await p.locator(".gb-sidebar").evaluate((e) => Math.round(e.getBoundingClientRect().height)); assert(!(await p.locator(".gb-sidebar").evaluate((e) => e.classList.contains("gb-unstick"))), `a sidebar that fits on screen is pinned (${hh}px tall in an 800px window)`); }
+    p = await open("sb-right"); { const hh = await p.locator(".gb-sidebar").evaluate((e) => Math.round(e.getBoundingClientRect().height)); assert((await p.locator(".gb-sidebar").evaluate((e) => parseFloat(getComputedStyle(e).top))) > 0, `a sidebar that fits on screen is pinned (${hh}px tall in an 800px window)`); }
     await p.evaluate(() => window.scrollTo(0, 2500)); await p.waitForTimeout(150); const st = await box(p, ".gb-sidebar"); assert(st.y >= 60 && st.y <= 100, `sticky: the sidebar stays in view while the article scrolls (top ${st.y}px)`);
     // TOC
     const links = p.locator("[data-gb-toc-list] a"); const n = await links.count(); const hs = await p.locator(".gb-post-layout article h2, .gb-post-layout article h3").count();

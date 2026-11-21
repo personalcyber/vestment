@@ -33,7 +33,7 @@ const DEF_PICKS = [{ kind: "Book", title: "The Long Way Home", by: "A. Writer", 
 const frame = (p: string, s: any, ctx: any, feed: string, aside: string) =>
   `${head(s, ctx)}<div class="gb-${p} gb-${p}-${s.sidebarSide}${s.sticky ? ` gb-${p}-sticky` : ""}"><div class="gb-${p}-main">${feed}</div><aside class="gb-${p}-side" aria-label="${esc(ctx.t("Sidebar"))}">${aside}</aside></div>`;
 const frameCss = (p: string) => `.gb-${p}{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,22rem);gap:clamp(1.5rem,4vw,3rem);align-items:start}.gb-${p}-end{grid-template-columns:minmax(0,1fr) minmax(15rem,22rem)}.gb-${p}-start{grid-template-columns:minmax(15rem,22rem) minmax(0,1fr)}.gb-${p}-start .gb-${p}-side{order:-1}
-.gb-${p}-main,.gb-${p}-side{min-width:0}.gb-${p}-sticky .gb-${p}-side{position:sticky;inset-block-start:1.25rem}
+.gb-${p}-main,.gb-${p}-side{min-width:0}.gb-${p}-sticky .gb-${p}-side{position:sticky;inset-block-start:var(--gb-sb-top,calc(var(--gb-hdr,0px) + 1.25rem))}
 @media(max-width:860px){.gb-${p},.gb-${p}-start{grid-template-columns:minmax(0,1fr)}.gb-${p}-start .gb-${p}-side{order:0}.gb-${p}-sticky .gb-${p}-side{position:static}}`;
 const meta = (s: any, ctx: any) => { const m = [dateMeta, s.showAuthor ? `{{#primary_author}}<span>${esc(ctx.t("By"))} {{name}}</span>{{/primary_author}}` : ""].filter(Boolean).join('<span aria-hidden="true"> · </span>'); return `<p class="gb-meta">${m}</p>`; };
 const thumb = (c: string) => `{{#if feature_image}}<a class="${c}" href="{{url}}" tabindex="-1" aria-hidden="true"><img ${responsiveSrc("feature_image", "9rem", "s")} ${alt} width="144" height="144" loading="lazy"></a>{{/if}}`;

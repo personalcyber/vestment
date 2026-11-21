@@ -43,7 +43,7 @@ export const postSidebar: SectionDef<typeof SidebarSchema> = {
   },
   css: `${PROSE_CSS}
 .gb-post-layout{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:3rem;align-items:start}.gb-side-left{grid-template-columns:19rem minmax(0,1fr)}.gb-side-left .gb-sidebar{order:-1}
-.gb-sidebar{display:flex;flex-direction:column;gap:1.75rem}.gb-sticky-side .gb-sidebar{position:sticky;top:5.5rem}.gb-sticky-side .gb-sidebar.gb-unstick{position:static}
+.gb-sidebar{display:flex;flex-direction:column;gap:1.75rem}.gb-sticky-side .gb-sidebar{position:sticky;inset-block-start:var(--gb-sb-top,calc(var(--gb-hdr,0px) + 1.25rem))}
 .gb-widget{padding-bottom:1.25rem;border-bottom:1px solid var(--gb-line)}.gb-widget:last-child{border-bottom:0}.gb-w-title{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;color:var(--gb-muted);margin:0 0 .75rem}.gb-w-site{margin:0 0 .25rem}
 .gb-w-list,.gb-tagcloud{list-style:none;margin:0;padding:0}.gb-w-list li{padding:.4rem 0}.gb-w-list a{color:var(--gb-text);text-decoration:none}.gb-w-list a:hover{color:var(--gb-link)}.gb-w-list .gb-meta{display:block;margin:.1rem 0 0}
 .gb-tagcloud{display:flex;flex-wrap:wrap;gap:.4rem}.gb-tagcloud a{display:inline-block;padding:.15rem .65rem;border:1px solid var(--gb-line);border-radius:99px;text-decoration:none;color:var(--gb-text);font-size:.85rem}.gb-tagcloud a:hover{border-color:var(--gb-brand);color:var(--gb-link)}
