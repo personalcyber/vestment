@@ -328,3 +328,16 @@ On the dashboard, each connected site has **SEO audit** and **Speed test**.
 ## Light and dark editor
 
 The editor follows your system's light or dark setting. To choose yourself, click the sun / moon icon in the top bar (on the dashboard and in the editor; on the sign-in screens it sits in the top corner). Each click cycles Auto (half-filled circle, follows your system), Light (sun) and Dark (moon). The choice is kept in this browser only. It changes the editor, not the themes you build; the preview's own light/dark switch is separate.
+
+## Move to another install
+
+Use this to move a whole installation, for example from a test install to production. In **Administration → Move install** (owner only; you may be asked for your password again):
+
+1. **Export.** Tick what to bring: users and access, sites and their Ghost keys, themes with their history, Wardrobe and pictures, settings, and (off by default) form entries. Choose a passphrase of at least 12 characters and download the `.vestment-bundle` file. The file holds your Ghost keys and other secrets, so it is encrypted with that passphrase. **Without the passphrase it cannot be opened, and it cannot be recovered.**
+2. **Restore on the new install.** On a fresh install the setup screen has *Moving from another install? Restore a migration bundle*. Choose the file, enter the passphrase, check the preview, then **Import now**. The owner account comes with the bundle: sign in with the old username and password. On an install that is already running, use **Administration → Move install → Import**.
+
+What moves: accounts, roles and per-site access, password hashes, authenticator-app secrets, recovery codes, API tokens, sites with their Admin key and staff token, themes with undo history and saved versions, Wardrobe, uploaded pictures and fonts, AI and image-provider keys, and the sign-in security policy. Ids are kept, so forms already deployed on your Ghost site keep sending entries to the right place once the new install's `VESTMENT_PUBLIC_URL` is set.
+
+What does not move: passkeys (they only work on the domain they were made on, so people add them again), sessions, invitations, the audit log (the new install starts its own record, and notes the import in it), deploy history, SEO audit results and 404 reports.
+
+Importing never overwrites: anything that already exists (matched by id, and for people by username) is left as it is. If the bundle's owner would be a second owner, they are added as an admin. The preview step changes nothing. After moving, the new install re-encrypts every secret under its own `kek.key`; keep that file backed up, as the bundle is not a backup.

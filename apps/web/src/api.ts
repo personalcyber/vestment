@@ -27,6 +27,13 @@ export const api = {
   patch: <T,>(p: string, b: unknown) => req<T>("PATCH", p, b),
   put: <T,>(p: string, b: unknown) => req<T>("PUT", p, b),
   del: <T,>(p: string) => req<T>("DELETE", p),
+  /** POST JSON or a form and return the raw Response (downloads, multipart); asks for the password again once when the server wants a fresh sign-in. */
+  async raw(path: string, body: unknown, retried = false): Promise<Response> {
+    const form = body instanceof FormData;
+    const res = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "x-gb-csrf": "1", ...(form ? {} : { "content-type": "application/json" }) }, body: form ? body : JSON.stringify(body) });
+    if (res.status === 403 && reauthHandler && !retried) { const j = await res.clone().json().catch(() => ({} as any)); if (j.code === "reauth_required" && (await reauthHandler())) return api.raw(path, body, true); }
+    return res;
+  },
   /** POST a raw file body (images) and return the JSON reply. */
   async postFile<T>(path: string, file: File): Promise<T> {
     const res = await fetch(path, { method: "POST", headers: { "x-gb-csrf": "1" }, body: file });
