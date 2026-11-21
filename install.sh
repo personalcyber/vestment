@@ -332,6 +332,23 @@ cf_call() { # <token> <METHOD> <path> [json body] : sets CF_BODY and CF_CODE; th
 cf_ok() { grep -q '"success"[[:space:]]*:[[:space:]]*true' <<<"$CF_BODY"; }
 cf_id() { sed -n 's/.*"result"[[:space:]]*:[[:space:]]*\[\{0,1\}{[[:space:]]*"id"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' <<<"$CF_BODY" | head -1; }
 cf_msg() { sed -n 's/.*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$CF_BODY" | head -1; }
+# Lists what the token was granted, when Cloudflare lets the token read its own definition (it needs "API Tokens: Read";
+# otherwise we say so, and the tests below still prove the two permissions Caddy needs).
+cf_list_permissions() { # <token> <verify response body>
+  local tid names n
+  tid="$(sed -n 's/.*"result"[[:space:]]*:[[:space:]]*{[[:space:]]*"id"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' <<<"$2" | head -1)"
+  [ -n "$tid" ] || return 0
+  cf_call "$1" GET "/user/tokens/$tid"
+  if cf_ok; then
+    names="$(grep -o '"permission_groups"[^]]*]' <<<"$CF_BODY" | grep -o '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*:[[:space:]]*"\(.*\)"/\1/' | sort -u)"
+    if [ -n "$names" ]; then
+      cfsay "  [i] permissions on this token:"; while IFS= read -r n; do cfsay "        - $n"; done <<<"$names"
+      grep -qi 'DNS Write\|DNS Edit' <<<"$names" || cfsay "  [!] no DNS edit permission is listed: add Zone -> DNS -> Edit"
+      grep -qi 'Zone Read\|Zone Write' <<<"$names" || cfsay "  [!] no Zone read permission is listed: add Zone -> Zone -> Read"
+    fi
+  else cfsay "  [i] the token cannot list its own permissions (that needs API Tokens: Read); testing what it can do instead"
+  fi
+}
 verify_cloudflare() { # <token> <domain>
   local tok dom="$2" zid="" zone="" cand rest exp rid
   tok="$(clean_token "$1")"
@@ -341,6 +358,7 @@ verify_cloudflare() { # <token> <domain>
   if cf_ok && grep -q '"status"[[:space:]]*:[[:space:]]*"active"' <<<"$CF_BODY"; then
     exp="$(sed -n 's/.*"expires_on"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$CF_BODY" | head -1)"
     cfsay "  [ok] the token is active${exp:+ (expires ${exp%%T*})}"
+    cf_list_permissions "$tok" "$CF_BODY"
   elif grep -qi 'expired\|disabled' <<<"$CF_BODY" && grep -q '"status"' <<<"$CF_BODY"; then cfsay "  [x] the token is not active: $(sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$CF_BODY" | head -1). Create a new one."; return 1
   else cfsay "  [-] Cloudflare would not verify it as a user token (normal for an account-owned token); testing what it can do instead"; fi
   # the zone is the domain or its closest parent that the token can see (editor.example.com -> example.com)
