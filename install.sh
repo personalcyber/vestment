@@ -7,6 +7,11 @@
 #   ./install.sh --yes           no questions: answers come from GB_* environment variables (see docs/DEPLOY.md)
 #   ./install.sh --dry-run       write the env file but do not start anything
 #   ./install.sh --env-file F    use F instead of ./.env
+#
+# What it does: asks how people will reach the editor, writes a settings file (.env, readable by you only),
+# builds the editor image and starts it with Docker Compose, then checks that it answers. It never touches your
+# Ghost site. Re-run it any time to change an answer; your current answers are offered as the defaults.
+# It needs Docker with the Compose plugin and curl. Full guide: docs/DEPLOY.md
 if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then echo "ERROR: bash 4 or newer is required (on macOS: brew install bash)" >&2; exit 2; fi
 set -uo pipefail
 START_DIR="$PWD"; REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$REPO"
@@ -20,7 +25,7 @@ while [ $# -gt 0 ]; do
     --enable-updater) UPDATER=on ;;
     --disable-updater) UPDATER=off ;;
     --env-file) shift; ENV_FILE="${1:-}"; [ -n "$ENV_FILE" ] || { echo "--env-file needs a path" >&2; exit 2; } ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,/^[^#]/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -29,6 +34,9 @@ done
 case "$ENV_FILE" in "") ENV_FILE="$REPO/.env" ;; /*) ;; *) ENV_FILE="$START_DIR/$ENV_FILE" ;; esac
 TMPENV=""; trap '[ -z "$TMPENV" ] || rm -f "$TMPENV"' EXIT
 
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then B=$'\033[1m'; G=$'\033[32m'; Z=$'\033[0m'; else B=""; G=""; Z=""; fi
+step() { printf '\n%s%s%s\n' "$B" "$*" "$Z"; }
+okline() { printf '  %s[ok]%s %s\n' "$G" "$Z" "$*"; }
 die() { echo "ERROR: $*" >&2; exit "${2:-2}"; }
 warn() { echo "WARNING: $*" >&2; }
 
@@ -208,20 +216,34 @@ domain_ok() { # mode-aware check used while asking
 }
 
 interactive() {
-  echo "Vestment setup. Press Enter to accept a value shown in [brackets]." >&2
+  cat >&2 <<EOT
+Vestment setup
+  A few questions (about two minutes), then it writes a settings file only you can read, builds
+  the editor and starts it with Docker. It does not touch your Ghost site. Press Enter to accept a
+  value shown in [brackets]; nothing is written until you confirm at the end.
+
+Step 1 of 3: how will people reach the editor?
+  caddy   Caddy serves it over HTTPS with a free certificate, verified through your DNS provider
+          (Cloudflare, Route 53, DigitalOcean or Namecheap). For a server or home machine with a domain.
+  tunnel  A Cloudflare tunnel connects out to Cloudflare: no open ports, no certificate to manage.
+  none    Only the editor starts. For an HTTPS proxy you already run here, or a LAN-only test over http.
+  With caddy or tunnel the editor is never published on a port of this machine: they reach it over a
+  private Docker network.
+EOT
   ask_choice GB_MODE "How should the editor be reached over HTTPS?" caddy tunnel none
-  case "$GB_MODE" in
-    caddy) echo "Caddy: a certificate is requested through your DNS provider, so no inbound port is needed to get it." >&2 ;;
-    tunnel) echo "Cloudflare tunnel: no open ports and no certificate to manage." >&2 ;;
-    none) echo "None: use this when a proxy you run already serves HTTPS, or for a LAN-only test." >&2 ;;
-  esac
   # moving from caddy/tunnel to none: the editor is still served over https by your own proxy, so suggest that address
   if [ "$GB_MODE" = none ] && [ -n "${EXIST[COMPOSE_PROFILES]:-}" ] && [ "${GB_DOMAIN:-}" = "${EXIST[GB_DOMAIN]:-}" ]; then GB_DOMAIN="${EXIST[VESTMENT_PUBLIC_URL]:-$GB_DOMAIN}"; fi
+  echo >&2; echo "Step 2 of 3: the address" >&2
+  echo "  Browsers use this address to reach the editor. Forms, waitlists, RSVPs and 404 reports on your" >&2
+  echo "  deployed Ghost themes post to it from visitors' browsers." >&2
   local hint="editor.example.com"; [ "$GB_MODE" = none ] && hint="host, host:port or https://host"
   while :; do ask GB_DOMAIN "Public address of this editor ($hint)"; domain_ok "${GB_DOMAIN:-}" && break; echo "That is not a valid address for this mode." >&2; GB_DOMAIN=""; done
   ask_yn GB_INTERNET "Will visitors' browsers reach this address from the internet? (needed for forms, waitlists and RSVPs on your sites)" y
+  echo >&2; echo "Step 3 of 3: details for $GB_MODE" >&2
   case "$GB_MODE" in
     caddy)
+      echo "  Caddy proves you own the domain with a temporary DNS record, so it needs an API token that can" >&2
+      echo "  edit DNS records. The token is stored only in the settings file." >&2
       ask_choice GB_DNS_PROVIDER "DNS provider that hosts the domain:" cloudflare route53 digitalocean namecheap
       if [ "$GB_DNS_PROVIDER" = route53 ]; then
         ask_req GB_AWS_ACCESS_KEY_ID ask GB_AWS_ACCESS_KEY_ID "AWS access key id"; ask_req GB_AWS_SECRET_ACCESS_KEY ask_secret GB_AWS_SECRET_ACCESS_KEY "AWS secret access key"; ask GB_AWS_REGION "AWS region" us-east-1
@@ -230,14 +252,35 @@ interactive() {
         [ "$GB_DNS_PROVIDER" = namecheap ] && { echo "Namecheap only accepts API calls from IP addresses you have allow-listed: add this server's address in its API settings." >&2; ask_req GB_NAMECHEAP_USER ask GB_NAMECHEAP_USER "Namecheap API user name"; }
       fi
       while :; do ask_req GB_ACME_EMAIL ask GB_ACME_EMAIL "Email for certificate notices"; [[ "$GB_ACME_EMAIL" =~ ^[^@[:space:]{}]+@[^@[:space:]{}]+\.[^@[:space:]{}]+$ ]] && break; echo "That does not look like an email address." >&2; GB_ACME_EMAIL=""; done ;;
-    tunnel) ask_req GB_TUNNEL_TOKEN ask_secret GB_TUNNEL_TOKEN "Cloudflare tunnel token" ;;
+    tunnel) echo "  In Cloudflare Zero Trust, create a tunnel (Networks -> Tunnels) and copy its token; the public hostname is added afterwards." >&2
+      ask_req GB_TUNNEL_TOKEN ask_secret GB_TUNNEL_TOKEN "Cloudflare tunnel token" ;;
     none)
+      echo "  Choose whether other machines on your network may reach the editor, and whether a proxy you run sits in front of it." >&2
       local lan tp; [ "${GB_LAN:-}" = yes ] && lan=y || lan=n; [ "${GB_TRUST_PROXY:-}" = 1 ] && tp=y || tp=n
       ask_yn lan "Should the editor listen on every network interface, so other machines on your network can reach it? (no: this machine only, for a proxy running here)" "$lan"; [ "$lan" = yes ] && GB_LAN=yes || GB_LAN=no
       ask_yn tp "Is a reverse proxy that you control in front of the editor (sets X-Forwarded-For)?" "$tp"; [ "$tp" = yes ] && GB_TRUST_PROXY=1 || GB_TRUST_PROXY=0 ;;
   esac
-  echo "Optional (Enter to skip):" >&2
+  echo >&2; echo "Optional (Enter to skip; these can be set later in the editor or the settings file):" >&2
   ask GB_OLLAMA_URL "AI model endpoint (OpenAI-compatible, e.g. http://host.docker.internal:11434/v1)"; ask GB_OLLAMA_MODEL "AI model name"; ask_secret GB_PSI_KEY "Google PageSpeed API key"
+}
+
+# ---- what is about to happen, shown before anything is written ----
+summary() {
+  local m="${ENVV[COMPOSE_PROFILES]:-none}" how reach port cookies proxy starts secrets=""
+  case "$m" in
+    caddy) how="Caddy with automatic HTTPS (DNS provider: ${ENVV[GB_DNS_PLUGIN]:-?})"; starts="editor, caddy" ;;
+    tunnel) how="Cloudflare tunnel"; starts="editor, cloudflared" ;;
+    *) how="the editor alone (your own proxy, or a plain LAN address)"; starts="editor" ;;
+  esac
+  if [ -n "${ENVV[COMPOSE_FILE]:-}" ]; then port="none published: $m reaches the editor over the private Docker network"
+  else port="published on ${ENVV[GB_BIND]:-127.0.0.1}:${ENVV[GB_PORT]:-4747}$([ -z "${ENVV[GB_BIND]:-}" ] && echo " (this machine only)" || echo " (every network interface: anyone on your network can reach it)")"; fi
+  [ "${ENVV[VESTMENT_SECURE_COOKIES]:-0}" = 1 ] && cookies="Secure (HTTPS only)" || cookies="not Secure (plain http: do not use this over the internet)"
+  [ "${ENVV[VESTMENT_TRUST_PROXY]:-0}" = 1 ] && proxy="trusted (visitor addresses come from X-Forwarded-For)" || proxy="not trusted"
+  [ -n "${ENVV[DNS_API_TOKEN]:-}${ENVV[AWS_SECRET_ACCESS_KEY]:-}" ] && secrets="DNS credentials"; [ -n "${ENVV[TUNNEL_TOKEN]:-}" ] && secrets="tunnel token"
+  step "What will be set up"
+  printf '  %-17s %s\n' "Reached through" "$how" "Public address" "${ENVV[VESTMENT_PUBLIC_URL]:-}" "Editor port" "$port" "Cookies" "$cookies" "Reverse proxy" "$proxy" "Starts" "$starts"
+  [ -z "$secrets" ] || printf '  %-17s %s\n' "Secrets" "$secrets saved in the settings file only (not shown here)"
+  printf '  %-17s %s\n' "Settings file" "$ENV_FILE (mode 600)"
 }
 
 # ---- checks and start-up ----
@@ -252,12 +295,19 @@ preflight() {
   have_docker || die "Docker with the Compose plugin is required (https://docs.docker.com/engine/install/)" 1
   command -v curl >/dev/null 2>&1 || die "curl is required (it checks that the editor started)" 1
   dc config -q >/dev/null 2>&1 || die "docker compose rejects the configuration: run 'docker compose --env-file $ENV_FILE config' to see why" 1
+  step "Checking this machine"
+  local dv cv; dv="$(docker version --format '{{.Server.Version}}' 2>/dev/null)"; cv="$(docker compose version --short 2>/dev/null)"
+  okline "Docker ${dv:-found} with Compose ${cv:-found}"
+  okline "the configuration is valid"
+  [ -n "${ENVV[COMPOSE_FILE]:-}" ] || okline "port ${ENVV[GB_PORT]:-4747} is available for the editor"
   if [ "${ENVV[COMPOSE_PROFILES]:-}" = caddy ] && [ -z "$(dc ps -q caddy 2>/dev/null)" ]; then
-    local p; for p in 80 443; do port_busy "$p" && warn "port $p is already in use on this machine; Caddy needs it"; done
+    local p busy=0; for p in 80 443; do if port_busy "$p"; then busy=1; warn "port $p is already in use on this machine; Caddy needs it"; fi; done
+    [ "$busy" = 1 ] || okline "ports 80 and 443 are free for Caddy"
   fi
   local d="${ENVV[GB_DOMAIN]:-}"
   if [ -n "$d" ] && command -v getent >/dev/null 2>&1 && ! getent hosts "$d" >/dev/null 2>&1; then
     warn "$d does not resolve yet; point its DNS record at this server (or the tunnel) before you visit it"
+  elif [ -n "$d" ] && command -v getent >/dev/null 2>&1; then okline "$d resolves"
   fi
 }
 wait_health() { # <url> <seconds>
@@ -276,8 +326,33 @@ start() {
     [ "$prof" = "$want" ] || dc --profile caddy --profile tunnel rm -sf "$svc" >/dev/null 2>&1
   done
   mkdir -p "$REPO/update" 2>/dev/null && chmod 777 "$REPO/update" 2>/dev/null   # the editor writes update requests here; Docker would otherwise create it owned by root
+  step "Building and starting"
+  echo "  Building the editor image. The first build downloads Node and the dependencies and takes a few minutes; later ones are quicker."
+  local t0=$SECONDS
   GB_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" GB_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" dc up -d --build || die "docker compose failed" 1
-  if { internal_only && wait_inside 90; } || { ! internal_only && wait_health "http://127.0.0.1:${ENVV[GB_PORT]:-4747}/api/health" 90; }; then echo "The editor is up."; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
+  if { internal_only && wait_inside 90; } || { ! internal_only && wait_health "http://127.0.0.1:${ENVV[GB_PORT]:-4747}/api/health" 90; }; then okline "the editor is up and answering /api/health ($((SECONDS - t0))s)"; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
+}
+
+next_steps() {
+  local url="${ENVV[VESTMENT_PUBLIC_URL]:-}" m="${ENVV[COMPOSE_PROFILES]:-none}"
+  step "Done. What to do next"
+  echo "  1. Open $url and create the owner account (username and password; add an authenticator app or a passkey afterwards)."
+  echo "     Save the recovery code it shows: it is the way back in if you lose your sign-in."
+  case "$m" in
+    caddy) echo "     The first visit can take a minute or two while Caddy gets its certificate. If the page does not load: docker compose logs caddy" ;;
+    tunnel) echo "     First, in Cloudflare Zero Trust -> Networks -> Tunnels -> your tunnel -> Public hostnames, route ${ENVV[GB_DOMAIN]:-your hostname} to http://ghost-editor:4747." ;;
+    *) [ "${ENVV[GB_BIND]:-}" = 0.0.0.0 ] && echo "     Anyone on your network can reach this address over plain http: use it for testing only." ;;
+  esac
+  echo "  2. Connect your Ghost site: in Ghost Admin go to Settings -> Integrations -> Add custom integration, and paste the Admin API key into the editor."
+  echo "  3. Optional: run ./install.sh --enable-updater so Administration -> Updates can update this install in one click."
+  echo
+  echo "  Your data (database, pictures and the encryption key) lives in the Docker volume ending in ghost-editor-data. Back it up: without the key"
+  echo "  the saved Ghost keys cannot be read. Moving to another server later: Administration -> Move install."
+  echo "  Useful commands (run in the Vestment folder):"
+  echo "    docker compose logs -f ghost-editor     watch the editor's log"
+  echo "    ./install.sh --update                   pull the newest code and rebuild"
+  echo "    ./install.sh                            change an answer (your current ones are the defaults)"
+  echo "  Guides: docs/DEPLOY.md and docs/USER-GUIDE.md"
 }
 
 # ---- one-click updates: a per-user cron job runs deploy/updater.sh (see docs/DEPLOY.md) ----
@@ -301,7 +376,12 @@ load_env
 if [ "$UPDATE" = 1 ]; then
   [ -f "$ENV_FILE" ] || die "there is no $ENV_FILE: run ./install.sh first" 1
   for k in "${!EXIST[@]}"; do ENVV[$k]="${EXIST[$k]}"; done
-  git pull --ff-only || die "git pull failed: resolve it, then run ./install.sh --update again" 1
+  before="$(git rev-parse HEAD 2>/dev/null || true)"
+  step "Updating"
+  git pull --ff-only || die "git pull failed: resolve it, then run ./install.sh --update again. (Local changes or a diverged history stop a fast-forward; nothing was changed.)" 1
+  after="$(git rev-parse HEAD 2>/dev/null || true)"
+  if [ -n "$before" ] && [ "$before" = "$after" ]; then echo "  Already on the newest code (${after:0:7}); rebuilding anyway so the container matches it."
+  elif [ -n "$before" ] && [ -n "$after" ]; then echo "  ${before:0:7} -> ${after:0:7}"; git log --oneline "$before..$after" 2>/dev/null | head -10 | sed 's/^/    /'; fi
   # Installs made before the editor stopped publishing a port behind caddy/tunnel: switch them over.
   case "${ENVV[COMPOSE_PROFILES]:-}" in caddy|tunnel) if [ -z "${ENVV[COMPOSE_FILE]:-}" ]; then set_env COMPOSE_FILE docker-compose.yml; write_env "$ENV_FILE" && echo "Updated $ENV_FILE: the editor is no longer published on a host port; ${ENVV[COMPOSE_PROFILES]} reaches it over the Docker network."; fi ;; esac
   preflight; start; exit 0
@@ -309,13 +389,15 @@ fi
 seed_defaults
 if [ "$YES" != 1 ]; then interactive; fi
 build_env
+summary
 if [ "$YES" != 1 ] && [ -f "$ENV_FILE" ]; then
   ask_yn OK "Overwrite $ENV_FILE with these answers?" y
   [ "$OK" = yes ] || { echo "Left $ENV_FILE unchanged."; exit 0; }
 fi
 write_env "$ENV_FILE" || die "could not write $ENV_FILE" 1
+echo
 echo "Wrote $ENV_FILE (mode 600)."
-if [ "${ENVV[COMPOSE_PROFILES]}" = tunnel ]; then
+if [ "${ENVV[COMPOSE_PROFILES]}" = tunnel ] && [ "$DRY" = 1 ]; then
   echo "In Cloudflare Zero Trust -> Networks -> Tunnels -> your tunnel -> Public hostnames, route ${ENVV[GB_DOMAIN]} to http://ghost-editor:4747."
 fi
 if [ "$DRY" = 1 ]; then
@@ -323,7 +405,4 @@ if [ "$DRY" = 1 ]; then
   echo "Dry run: would run: docker compose up -d --build"; exit 0
 fi
 preflight; start
-echo
-echo "Open ${ENVV[VESTMENT_PUBLIC_URL]}, create the owner account, and save the recovery code it shows."
-echo "To update from the admin panel later, run ./install.sh --enable-updater once."
-echo "Back up the Docker volume that ends in ghost-editor-data (docker volume ls): it holds the database, images and the encryption key."
+next_steps

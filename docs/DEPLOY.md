@@ -6,7 +6,7 @@ Vestment is a single Node.js process (Node 22.17 or newer) with a SQLite file an
 
 A step-by-step walkthrough with screenshots, provider token setup and troubleshooting is in [`INSTALL.md`](INSTALL.md).
 
-Clone the repository on the server and run the script. It asks a few questions, writes `.env` (readable only by you), builds and starts everything, and waits for the editor to answer.
+Clone the repository on the server and run the script. It asks a few questions, writes `.env` (readable only by you), builds and starts everything, and waits for the editor to answer. It numbers its steps, shows a summary of what it is about to set up (secrets hidden) before writing anything, reports its checks (Docker, the configuration, ports, DNS), and ends with what to do next for the mode you chose. `./install.sh --help` explains it, and `./install.sh --update` shows what changed in the new code.
 
 ```bash
 git clone <this repo> && cd vestment

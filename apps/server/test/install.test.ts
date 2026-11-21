@@ -270,3 +270,41 @@ describe("install.sh port for none mode", () => {
     expect(one("GB_PORT=4748\n")).toEqual(["127.0.0.1:4748->4747"]); expect(one("GB_PORT=4750\nGB_BIND=0.0.0.0\n")).toEqual(["0.0.0.0:4750->4747"]); expect(one("")).toEqual(["127.0.0.1:4747->4747"]);
   });
 });
+
+// ---- what the installer tells the person installing ----
+describe("install.sh messages", () => {
+  it("--help explains what the script does and what it does not touch", () => {
+    const r = spawnSync("bash", [join(ROOT, "install.sh"), "--help"], { encoding: "utf8" }); expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/never touches your\s+Ghost site/); expect(r.stdout).toMatch(/Docker with the Compose plugin/); expect(r.stdout).toContain("--enable-updater");
+  });
+  it("shows a summary before writing, with secrets hidden and the port story told per mode", () => {
+    const c = install(CF); expect(c.out).toMatch(/What will be set up/); expect(c.out).toMatch(/Reached through\s+Caddy with automatic HTTPS \(DNS provider: cloudflare\)/);
+    expect(c.out).toMatch(/Editor port\s+none published: caddy reaches the editor over the private Docker network/); expect(c.out).toMatch(/Secrets\s+DNS credentials saved in the settings file only/); expect(c.out).not.toContain("tok123");
+    expect(c.out.indexOf("What will be set up")).toBeLessThan(c.out.indexOf("Wrote "));
+    const n = install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5" }); expect(n.out).toMatch(/published on 127\.0\.0\.1:4747 \(this machine only\)/); expect(n.out).toMatch(/not Secure \(plain http/);
+    const l = install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5", GB_LAN: "yes" }); expect(l.out).toMatch(/published on 0\.0\.0\.0:4747 \(every network interface: anyone on your network can reach it\)/);
+    const t = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJsecret" }); expect(t.out).toMatch(/Secrets\s+tunnel token/); expect(t.out).not.toContain("eyJsecret");
+  });
+  it("the interactive run opens with what will happen and numbers its steps", () => {
+    const r = walk(["1", "editor.example.com", "y", "1", "tok", "me@example.com", "", "", ""]); expect(r.status, r.out).toBe(0);
+    expect(r.out).toMatch(/It does not touch your Ghost site/); expect(r.out).toMatch(/nothing is written until you confirm/); for (const n of ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3"]) expect(r.out).toContain(n);
+    expect(r.out).toMatch(/Caddy proves you own the domain/);
+  });
+  it("a finished install reports its checks and says what to do next, per mode", () => {
+    const f = join(tmp(), ".env"); const r = stubbed(CF, ["--yes"], f); expect(r.status, r.out).toBe(0);
+    for (const t of ["Checking this machine", "[ok] Docker", "[ok] the configuration is valid", "Building and starting", "[ok] the editor is up and answering /api/health", "Done. What to do next"]) expect(r.out, t).toContain(t);
+    expect(r.out).toMatch(/Open https:\/\/editor\.example\.com and create the owner account/); expect(r.out).toMatch(/recovery code/); expect(r.out).toMatch(/certificate/); expect(r.out).toContain("Integrations -> Add custom integration");
+    expect(r.out).toContain("--enable-updater"); expect(r.out).toContain("Administration -> Move install"); expect(r.out).toContain("docker compose logs -f ghost-editor");
+    const t = stubbed({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJ" }, ["--yes"], join(tmp(), ".env")); expect(t.out).toContain("Public hostnames");
+    const n = stubbed({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5", GB_LAN: "yes" }, ["--yes"], join(tmp(), ".env")); expect(n.out).toMatch(/Anyone on your network can reach this address over plain http/); expect(n.out).toContain("[ok] port 4747 is available");
+  });
+  it("--update says what changed, or that nothing did", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f); const bin = tmp(); const state = join(bin, "n");
+    const stub = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+    stub("git", `case "$1" in rev-parse) n=$(cat "${state}" 2>/dev/null || echo 0); if [ "$SAME" = 1 ]; then echo aaaaaaa1111; else echo $([ "$n" = 0 ] && echo aaaaaaa1111 || echo bbbbbbb2222); echo 1 > "${state}"; fi ;; pull) echo 1 > "${state}" ;; log) echo "bbbbbbb Add the Updates tab"; echo "ccccccc Fix a thing" ;; esac`);
+    for (const n of ["docker", "curl", "getent"]) stub(n, "exit 0"); stub("ss", "echo State");
+    const run = (extra: Record<string, string>) => spawnSync("bash", [join(ROOT, "install.sh"), "--update", "--env-file", f], { encoding: "utf8", cwd: ROOT, env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, ...extra } });
+    const a = run({}); const out = `${a.stdout}${a.stderr}`; expect(a.status, out).toBe(0); expect(out).toMatch(/aaaaaaa -> bbbbbbb/); expect(out).toContain("Add the Updates tab"); expect(out).toContain("Fix a thing");
+    writeFileSync(state, "0"); const b = run({ SAME: "1" }); expect(`${b.stdout}${b.stderr}`).toMatch(/Already on the newest code \(aaaaaaa\)/);
+  });
+});
