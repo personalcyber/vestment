@@ -19,7 +19,7 @@ It needs Docker with the Compose plugin. You choose how the editor is reached ov
 |---|---|---|
 | **caddy** | Runs Caddy and gets a certificate by **DNS verification** through your DNS provider (Cloudflare, Route 53, DigitalOcean or Namecheap). The image is built locally with that provider's plugin. | A VPS, or a home server: no inbound port is needed to obtain the certificate. |
 | **tunnel** | Runs `cloudflared` with your tunnel token. No open ports and no certificate to manage. | A home server behind a router, or a host you cannot open ports on. |
-| **none** | Starts only the editor, published on `127.0.0.1:4747` (this machine only), or on every network interface if you say so, for a LAN test without a proxy. | A proxy you already run on this host, or a LAN-only test. |
+| **none** | Starts only the editor, published on `127.0.0.1:4747` (or the next free port if 4747 is taken: the installer tells you which) (this machine only), or on every network interface if you say so, for a LAN test without a proxy. | A proxy you already run on this host, or a LAN-only test. |
 
 What it asks, in order: the HTTPS choice, the public address, whether visitors' browsers can reach that address from the internet, then the choice's details (DNS provider and API token with permission to edit DNS records, a certificate email; or the tunnel token), then optional AI endpoint, model and PageSpeed key. Tokens are typed hidden and are never printed.
 
@@ -80,6 +80,7 @@ Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: t
 | `VESTMENT_SECURE_COOKIES` | off | `1` when served over https. |
 | `VESTMENT_TRUST_PROXY` | off | `1` only behind a proxy you control. |
 | `VESTMENT_IMAGE_PROVIDERS` | built-in | JSON to point Unsplash/Pexels/Logo.dev at mirrors and to allow extra image hosts. |
+| `GB_PORT` | `4747` | none mode only: the host port the editor is published on. The installer starts at 4747 (or the `GB_PORT` you give it) and moves up until it finds a free one; a re-run keeps the port this install's own editor already holds. |
 | `VESTMENT_UPDATE_REPO` / `VESTMENT_UPDATE_BRANCH` | `personalcyber/vestment` / `main` | Where Administration → Updates looks for new code. |
 | `VESTMENT_UPDATE_CHECK` | `1` | `0` stops the editor asking GitHub for the newest commit. |
 | `VESTMENT_PSI_KEY` / `VESTMENT_PSI_API` | none | Google PageSpeed key (higher quota) / a mirror of its API. |

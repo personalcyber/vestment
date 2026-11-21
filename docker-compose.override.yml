@@ -4,4 +4,4 @@
 services:
   ghost-editor:
     ports:
-      - "${GB_BIND:-127.0.0.1}:4747:4747"   # this machine only unless GB_BIND says otherwise (install.sh, none mode)
+      - "${GB_BIND:-127.0.0.1}:${GB_PORT:-4747}:4747"   # this machine only unless GB_BIND says otherwise; GB_PORT is the next free port when 4747 is taken (install.sh, none mode)

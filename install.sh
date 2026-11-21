@@ -35,7 +35,7 @@ warn() { echo "WARNING: $*" >&2; }
 # ---- the env map: keys we write, in a fixed order ----
 declare -A ENVV=()
 EXTRA=()
-KEYS=(COMPOSE_FILE COMPOSE_PROFILES VESTMENT_PUBLIC_URL VESTMENT_SECURE_COOKIES VESTMENT_TRUST_PROXY GB_BIND GB_DOMAIN GB_DNS_PLUGIN GB_ACME_EMAIL DNS_API_TOKEN NAMECHEAP_USER AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION TUNNEL_TOKEN OLLAMA_URL OLLAMA_MODEL VESTMENT_PSI_KEY)
+KEYS=(GB_PORT COMPOSE_FILE COMPOSE_PROFILES VESTMENT_PUBLIC_URL VESTMENT_SECURE_COOKIES VESTMENT_TRUST_PROXY GB_BIND GB_DOMAIN GB_DNS_PLUGIN GB_ACME_EMAIL DNS_API_TOKEN NAMECHEAP_USER AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION TUNNEL_TOKEN OLLAMA_URL OLLAMA_MODEL VESTMENT_PSI_KEY)
 set_env() { ENVV["$1"]="$2"; }
 unset_env() { unset "ENVV[$1]"; }
 
@@ -67,6 +67,23 @@ write_env() { # <path>  — mode 600 from the start, replaced atomically
   } > "$tmp" && mv -f "$tmp" "$path" && chmod 600 "$path" && TMPENV=""
 }
 
+# ---- the editor's published port (none mode): 4747, or the next free one ----
+port_busy() { command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"; }
+own_port() { command -v docker >/dev/null 2>&1 && dc port ghost-editor 4747 2>/dev/null | head -1 | sed 's/.*://'; }   # the port this install's own editor already holds
+port_free() { port_busy "$1" || return 0; [ "$(own_port)" = "$1" ]; }
+choose_port() { # sets GB_PORT in the env map (only when it is not the default 4747)
+  local want="${EXIST[GB_PORT]:-${GB_PORT:-4747}}" p n=0
+  [[ "$want" =~ ^[0-9]{4,5}$ ]] && [ "$want" -ge 1024 ] && [ "$want" -le 65535 ] || want=4747
+  p="$want"
+  until port_free "$p"; do p=$((p + 1)); n=$((n + 1)); { [ "$p" -le 65535 ] && [ "$n" -le 200 ]; } || die "no free port found from $want upward: free one or set GB_PORT" 2; done
+  if [ "$p" != "$want" ]; then echo "Port $want is in use on this machine, so the editor will be published on port $p."; fi
+  if [ "$p" != 4747 ]; then
+    set_env GB_PORT "$p"
+    # an address that spelled out the default port follows the editor to its new one
+    case "${ENVV[VESTMENT_PUBLIC_URL]:-}" in *:4747) set_env VESTMENT_PUBLIC_URL "${ENVV[VESTMENT_PUBLIC_URL]%:4747}:$p" ;; esac
+  else unset_env GB_PORT; fi
+}
+
 # ---- turn the answers (GB_* variables) into the env map ----
 build_env() {
   local mode="${GB_MODE:-}" dom
@@ -82,6 +99,7 @@ build_env() {
     [ "${GB_TRUST_PROXY:-0}" = 1 ] && set_env VESTMENT_TRUST_PROXY 1 || set_env VESTMENT_TRUST_PROXY 0
     # listen on every network interface (a LAN test with no proxy); otherwise this machine only
     case "${GB_LAN:-no}" in yes|1|true) set_env GB_BIND 0.0.0.0 ;; esac
+    choose_port
   else
     dom="$(norm_domain "$GB_DOMAIN")" || die "GB_DOMAIN must be a plain host name such as editor.example.com (no path or port)"
     set_env COMPOSE_PROFILES "$mode"; set_env COMPOSE_FILE docker-compose.yml   # skips docker-compose.override.yml: the editor stays off every host port
@@ -230,7 +248,6 @@ dc() {
   for k in "${KEYS[@]}"; do unset_args+=(-u "$k"); done
   env "${unset_args[@]}" docker compose --env-file "$ENV_FILE" "$@"
 }
-port_busy() { command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"; }
 preflight() {
   have_docker || die "Docker with the Compose plugin is required (https://docs.docker.com/engine/install/)" 1
   command -v curl >/dev/null 2>&1 || die "curl is required (it checks that the editor started)" 1
@@ -260,7 +277,7 @@ start() {
   done
   mkdir -p "$REPO/update" 2>/dev/null && chmod 777 "$REPO/update" 2>/dev/null   # the editor writes update requests here; Docker would otherwise create it owned by root
   GB_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" GB_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" dc up -d --build || die "docker compose failed" 1
-  if { internal_only && wait_inside 90; } || { ! internal_only && wait_health http://127.0.0.1:4747/api/health 90; }; then echo "The editor is up."; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
+  if { internal_only && wait_inside 90; } || { ! internal_only && wait_health "http://127.0.0.1:${ENVV[GB_PORT]:-4747}/api/health" 90; }; then echo "The editor is up."; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
 }
 
 # ---- one-click updates: a per-user cron job runs deploy/updater.sh (see docs/DEPLOY.md) ----
