@@ -1,17 +1,19 @@
-<p align="center"><img src="docs/img/ghostbuilder-logo.svg" alt="GhostBuilder: a friendly ghost wearing a hard hat" width="140"></p>
+<p align="center"><img src="docs/img/vestment-logo.svg" alt="Vestment" width="140"></p>
 
-<h1 align="center">GhostBuilder</h1>
+<h1 align="center">Vestment for Ghost</h1>
 
-<p align="center"><b>A self-hosted visual theme editor for <a href="https://ghost.org">Ghost</a>.</b><br>
+<p align="center"><i>Dress your site.</i></p>
+
+<p align="center"><b>Vestment is a visual theme builder for <a href="https://ghost.org">Ghost</a>. Arrange sections and blocks, edit your routes, and export a theme you can upload.</b><br>
 Build a site from a library of ready-made sections, edit it in place, check it against Ghost's own validator, and deploy it to your Ghost site with one click.</p>
 
-<p align="center"><img src="docs/img/05-editor.png" alt="The GhostBuilder editor: the page on the left, the settings for the selected section on the right" width="860"></p>
+<p align="center"><img src="docs/img/05-editor.png" alt="The Vestment editor: the page on the left, the settings for the selected section on the right" width="860"></p>
 
 ---
 
 ## What it is
 
-Ghost themes are normally hand-written Handlebars templates. GhostBuilder lets anyone design one visually. You pick a starter, add sections (heroes, post lists, pricing tables, event feeds, galleries and about 180 more), click any text to edit it where it stands, tune one design system (colours, fonts, corners, spacing, dark mode), and press **Deploy**. GhostBuilder builds a real Ghost theme, runs it through `gscan` (Ghost's official theme validator), uploads it through the Admin API, activates it, and updates your navigation, redirects and accent colour at the same time. Or you can download the ZIP and upload it yourself.
+Ghost themes are normally hand-written Handlebars templates. Vestment lets anyone design one visually. You pick a starter, add sections (heroes, post lists, pricing tables, event feeds, galleries and about 180 more), click any text to edit it where it stands, tune one design system (colours, fonts, corners, spacing, dark mode), and press **Deploy**. Vestment builds a real Ghost theme, runs it through `gscan` (Ghost's official theme validator), uploads it through the Admin API, activates it, and updates your navigation, redirects and accent colour at the same time. Or you can download the ZIP and upload it yourself.
 
 It runs as one small Node.js process with a SQLite file and a folder of images. Nothing is sent to a third party unless you turn a feature on. It can manage several Ghost sites, several people (with roles, two-step sign-in and passkeys), and it can be driven by an AI assistant, an MCP client or a plain REST API as well as by hand.
 
@@ -34,12 +36,12 @@ It runs as one small Node.js process with a SQLite file and a folder of images. 
 **Design and edit**
 - **Click-in-place editor.** Select a section on the page, edit its settings in a generated form, double-click text to type directly, drag to reorder, copy/paste/duplicate with the keyboard, undo and redo every change, and keep named version snapshots. A phone preview and a **phone check** (overflow, contrast, tap size, small text) show problems and jump to them.
 - **One design system.** Colours with contrast warnings, heading and body fonts (system, or your own uploaded font files), corner radius, spacing, shadow, button style, card-image position, light/dark/auto dark mode, right-to-left layouts, custom CSS, cookie consent with Google Consent Mode v2, favicon and web-manifest options, SEO helpers (breadcrumb and FAQ structured data, `robots.txt`, `llms.txt`).
-- **Thirteen starters** (Blank, Simple site, Newsletter, Magazine, Personal blog, Product landing, Portfolio, Membership publication, Social club, Podcast, Café & restaurant, Help centre & docs, Literary), all fully editable, plus **custom page templates** (`custom-*.hbs`) with their own sections and accent colour, and **My sections** to save and reuse your own.
+- **Thirteen starters** (Blank, Simple site, Newsletter, Magazine, Personal blog, Product landing, Portfolio, Membership publication, Social club, Podcast, Café & restaurant, Help centre & docs, Literary), all fully editable, plus **custom page templates** (`custom-*.hbs`) with their own sections and accent colour, and **Wardrobe** to save and reuse your own.
 - **Words dialog.** Every visitor-facing string (buttons, labels, messages) can be reworded or translated.
 - **Real navigation.** Edit the Ghost menu beside the page. Two-level **dropdown menus** are recognised from Ghost's flat list by a label prefix (`>`, `|`, `»` or `- `), so a menu typed in Ghost Admin works too, with style options (card, plain or accent panel; caret or chevron; fade or slide; width) and keyboard navigation.
 - **Image library.** Upload (optimised and size-checked), search free photos (Unsplash, Pexels), logos (Logo.dev), and **reuse pictures already on your Ghost site**. Alt text can be written for you by a vision model. Pictures are content-addressed, checked by their bytes, and travel inside the theme.
 - **Events from Google Calendar.** Set one public Google Calendar under *Design → Events calendar* and every events list (event list, month calendar, the sidebar and feed sections) merges its events with the ones you type, sorts them, hides past events and shows only as many as you choose.
-- **Forms and waitlists.** Contact, general forms, RSVP and waitlist sections post to a small public endpoint on GhostBuilder (origin-checked, size-capped, rate-limited, spam-guarded). Entries are listed and exported as CSV in the editor.
+- **Forms and waitlists.** Contact, general forms, RSVP and waitlist sections post to a small public endpoint on Vestment (origin-checked, size-capped, rate-limited, spam-guarded). Entries are listed and exported as CSV in the editor.
 
 **Ship and maintain**
 - **Validated deploys.** A background pipeline saves, builds, validates with `gscan`, uploads, activates, then sets the menu, redirects and accent colour. It asks before replacing the live theme and records every step. Each deploy is kept so you can see what went live.
@@ -180,7 +182,7 @@ scripts/         browser end-to-end checks, section sweep, fixtures
 
 ## Honest limits
 
-GhostBuilder has been developed and tested against **mock Ghost, model and Google servers**, a handful of real Ghost checks aside. In particular, the AI assistant and MCP server have been exercised with scripted models and protocol-level tests, **not yet with a real model or a real MCP client** in the field, and the section library is checked in Chromium, WebKit and Firefox but not on every device. [`docs/NFR-AUDIT.md`](docs/NFR-AUDIT.md) is the running, candid list of what is and is not proven. Other known edges:
+Vestment has been developed and tested against **mock Ghost, model and Google servers**, a handful of real Ghost checks aside. In particular, the AI assistant and MCP server have been exercised with scripted models and protocol-level tests, **not yet with a real model or a real MCP client** in the field, and the section library is checked in Chromium, WebKit and Firefox but not on every device. [`docs/NFR-AUDIT.md`](docs/NFR-AUDIT.md) is the running, candid list of what is and is not proven. Other known edges:
 
 - Without JavaScript the dropdown menu shows Ghost's flat list with its prefixes visible, and a few interactive sections fall back to a plain grid or list.
 - Ghost's Admin API has no media-library listing, so the "pictures on your site" panel gathers what posts, pages, tags, authors and settings use.
@@ -189,7 +191,7 @@ GhostBuilder has been developed and tested against **mock Ghost, model and Googl
 
 ## Licence
 
-GhostBuilder is licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). **Themes you build with it are yours:** you may use, change and distribute them under any licence you like, with no attribution to GhostBuilder required. Every dependency is under a permissive licence (MIT, Apache-2.0, ISC, BSD); the two notices that must stay with a distribution (libvips under the LGPL, and caniuse-lite data under CC-BY) are in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md). A test (`apps/server/test/licenses.test.ts`) fails if a dependency with a copyleft or unknown licence is added.
+Vestment is licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). **Themes you build with it are yours:** you may use, change and distribute them under any licence you like, with no attribution to Vestment required. Every dependency is under a permissive licence (MIT, Apache-2.0, ISC, BSD); the two notices that must stay with a distribution (libvips under the LGPL, and caniuse-lite data under CC-BY) are in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md). A test (`apps/server/test/licenses.test.ts`) fails if a dependency with a copyleft or unknown licence is added.
 
 ## Documentation
 
@@ -202,4 +204,8 @@ GhostBuilder is licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](N
 
 ---
 
-<p align="center"><sub>GhostBuilder is an independent project and is not affiliated with or endorsed by Ghost Foundation. “Ghost” is a trademark of its owner.</sub></p>
+<p align="center"><sub>Vestment is an independent project and is not affiliated with or endorsed by Ghost Foundation. “Ghost” is a trademark of its owner.</sub></p>
+
+---
+
+Ghost is a trademark of Ghost Foundation - https://ghost.org. Vestment is an independent tool and is not made or endorsed by Ghost.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Logo } from "./Logo.tsx";
+import { Logo, LegalFooter } from "./Logo.tsx";
 import { api, setReauthHandler, type Me, type Site } from "./api.ts";
 import { Admin, SiteAccess } from "./Admin.tsx";
 import { Auth, ReauthDialog } from "./Login.tsx";
@@ -38,14 +38,14 @@ export function App() {
   useEffect(() => { void check(); }, [check]);
   const logout = async () => { await api.post("/api/auth/logout"); setMe(null); setState("login"); };
 
-  let view: React.ReactNode;
+  let view: React.ReactNode; let inEditor = false;
   if (state === "loading") view = <div className="center">Loading…</div>;
   else if (state === "setup" || state === "login") view = <Auth mode={state} onDone={check} invite={invite} />;
   else if (me?.needsEnrolment) view = <div className="center"><div className="card wide"><h2>Set up two-step verification</h2><p>Your administrator requires an authenticator app or a passkey before you can continue. Set one up below, then continue.</p>
       <div className="row"><button className="primary" onClick={check}>I have set one up — continue</button><button onClick={logout}>Sign out</button></div></div><Security me={me} onClose={check} /></div>;
-  else if (openTheme) view = <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />;
+  else if (openTheme) { inEditor = true; view = <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />; }
   else view = <Dashboard me={me!} onOpen={setOpenTheme} onLogout={logout} />;
-  return <>{view}{reauth && <ReauthDialog onResult={reauth} />}</>;
+  return <>{view}{!inEditor && state !== "loading" && <LegalFooter />}{reauth && <ReauthDialog onResult={reauth} />}</>;
 }
 
 function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focus?: Focus) => void; onLogout: () => void }) {
@@ -81,7 +81,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   return (
     <div className="page">
-      <header className="top"><h1><Logo size={30} />GhostBuilder</h1><span className="row topbtns"><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
+      <header className="top"><h1><Logo size={30} />Vestment</h1><span className="row topbtns"><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
       {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
       {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
@@ -139,7 +139,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                   { label: siteState[s.id] === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: siteState[s.id] === "busy" },
                   { label: "Who has access…", run: () => setAccessSite(s) },
                   ...(sites.length > 1 ? [{ label: "Copy content in…", run: () => setCopySite(s) }] : []),
-                  { label: "Remove site", danger: true, run: async () => { if (confirm(`Remove “${s.name}” from GhostBuilder? Its themes here are kept; the Ghost site itself is not touched.`)) { await api.del(`/api/sites/${s.id}`); await load(); } } },
+                  { label: "Remove site", danger: true, run: async () => { if (confirm(`Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`)) { await api.del(`/api/sites/${s.id}`); await load(); } } },
                 ]} />}
               </div></li>); })}
             {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
@@ -191,7 +191,7 @@ function SiteThemesModal({ site, onOpen, onClose }: { site: Site; onOpen: (id: s
   return (
     <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Themes on ${site.name}`}>
       <h2>Themes on {site.name}</h2>
-      <p className="muted small">Bring a theme built by GhostBuilder back as a new, editable copy linked to this site: its sections, design settings and pictures (never credentials). Nothing on the site is changed. Themes deployed by an older editor have no manifest; deploy them once from the editor that built them, then import.</p>
+      <p className="muted small">Bring a theme built by Vestment back as a new, editable copy linked to this site: its sections, design settings and pictures (never credentials). Nothing on the site is changed. Themes deployed by an older editor have no manifest; deploy them once from the editor that built them, then import.</p>
       {list === null && <p className="muted" role="status">Reading the site’s themes…</p>}
       {list && list.length === 0 && !err && <p className="muted">No themes of your own are installed on this site.</p>}
       {list && list.length > 0 && <ul className="stack" aria-label="Installed themes">{list.map((t) => (

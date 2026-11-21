@@ -208,7 +208,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const openVersions = async () => setVersions(await api.get(`/api/themes/${themeId}/versions`));
   const saveMine = async (sec: Section) => {
     const name = prompt("Name for this saved section", meta.find((m) => m.type === sec.type)?.label ?? sec.type); if (!name) return;
-    try { await api.post("/api/my-sections", { name, type: sec.type, settings: sec.settings }); setMine(await api.get("/api/my-sections")); toast.ok("Saved to My sections"); } catch (e) { toast.err(e); }
+    try { await api.post("/api/my-sections", { name, type: sec.type, settings: sec.settings }); setMine(await api.get("/api/my-sections")); toast.ok("Saved to Wardrobe"); } catch (e) { toast.err(e); }
   };
 
   const validate = async () => { try { setReport(await api.post<Report>(`/api/themes/${themeId}/validate`)); } catch (e) { toast.err(e); } };
@@ -328,7 +328,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </ul>
           {!sharedHere && canEdit && <details className="add" open={addOpen} onToggle={(e) => setAddOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>+ Add section</summary>
             {addOpen && <>
-            {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">My sections</h4>}
+            {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">Wardrobe</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
             <p className="muted small add-hint">Double-click (or tap +) to add {addAt.label}.</p>
             {(() => { const groups = libraryGroups(addable); return <>
@@ -370,7 +370,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {clip.current && meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page) && <li role="menuitem" onClick={act(() => void insertAt(clip.current!.type, clip.current!.settings, pg === page ? list.findIndex((x) => x.id === menu.id) + 1 : undefined))}>Paste below</li>}
             <li role="menuitem" onClick={act(() => copyStyle(sec!))}>Copy style</li>
             {styleClip.current && <li role="menuitem" onClick={act(() => pasteStyle(sec!))}>Paste style</li>}
-            {isPage && <li role="menuitem" onClick={act(() => void saveMine(sec!))}>Save to My sections</li>}
+            {isPage && <li role="menuitem" onClick={act(() => void saveMine(sec!))}>Save to Wardrobe</li>}
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
@@ -568,7 +568,7 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
     <div className="panel">
       <h2>{meta.label}</h2><span className="crumb muted small">{crumb}</span>
       <div className="row wrap">
-        {onSave && <button onClick={onSave}>★ Save to My sections</button>}
+        {onSave && <button onClick={onSave}>★ Save to Wardrobe</button>}
         {onCopyStyle && <button onClick={onCopyStyle} title="Copy width, background, spacing, motion, visibility">Copy style</button>}
         {onPasteStyle && <button onClick={onPasteStyle}>Paste style</button>}
       </div>

@@ -22,7 +22,7 @@ export function withManifest(files: Files, theme: Theme, imageMeta: (file: strin
     if (files.has(`assets/images/${f}`)) { if (!images[f]) images[f] = imageMeta(f) ?? { alt: "", credit: "" }; }
     else if (files.has(`assets/fonts/${f}`) && !fonts.includes(f)) fonts.push(f);
   }
-  files.set(MANIFEST_FILE, JSON.stringify({ format: MANIFEST_FORMAT, generator: "GhostBuilder", theme: safe, images, fonts }));
+  files.set(MANIFEST_FILE, JSON.stringify({ format: MANIFEST_FORMAT, generator: "Vestment", theme: safe, images, fonts }));
 }
 
 export type ReadResult =
@@ -62,9 +62,9 @@ export function readManifest(zip: Uint8Array, limits: { bytes?: number; entries?
     return fail("not-a-zip", "That file is not a readable theme zip.");
   }
   const raw = got.get(MANIFEST_FILE);
-  if (!raw) return fail("no-manifest", "This theme has no GhostBuilder manifest. Redeploy it once from the editor that built it, then import.");
+  if (!raw) return fail("no-manifest", "This theme has no Vestment manifest. Redeploy it once from the editor that built it, then import.");
   let m: any; try { m = JSON.parse(new TextDecoder().decode(raw)); } catch { return fail("bad-manifest", "The theme's manifest is not valid."); }
-  if (typeof m?.format === "number" && m.format > MANIFEST_FORMAT) return fail("newer-format", "This theme was made by a newer GhostBuilder; update this editor to import it.");
+  if (typeof m?.format === "number" && m.format > MANIFEST_FORMAT) return fail("newer-format", "This theme was made by a newer Vestment; update this editor to import it.");
   if (m?.format !== MANIFEST_FORMAT) return fail("bad-manifest", "The theme's manifest is not valid.");
   const parsed = Theme.safeParse(m.theme);
   if (!parsed.success) { const i = parsed.error.issues[0]; return fail("bad-manifest", `The theme's manifest is not valid: ${i?.path.length ? `${i.path.join(".")}: ` : ""}${i?.message ?? "unknown problem"}.`); }

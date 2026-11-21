@@ -34,8 +34,8 @@ export function SectionPicker({ themeId, page, rev, sections, groups, mine, wher
   const usable = (m: Mine) => sections.some((s) => s.type === m.type);
   const needle = q.trim().toLowerCase();
   const match = (m: SectionMeta) => !needle || m.label.toLowerCase().includes(needle) || m.category.toLowerCase().includes(needle) || m.type.includes(needle);
-  const shown = useMemo(() => (cat === "My sections" ? [] : groups.filter(([c]) => cat === "All" || c === cat).map(([c, ms]) => [c, ms.filter(match)] as [string, SectionMeta[]]).filter(([, ms]) => ms.length)), [groups, cat, needle]); // eslint-disable-line react-hooks/exhaustive-deps
-  const myShown = mine.filter((m) => usable(m) && (cat === "All" || cat === "My sections") && (!needle || m.name.toLowerCase().includes(needle)));
+  const shown = useMemo(() => (cat === "Wardrobe" ? [] : groups.filter(([c]) => cat === "All" || c === cat).map(([c, ms]) => [c, ms.filter(match)] as [string, SectionMeta[]]).filter(([, ms]) => ms.length)), [groups, cat, needle]); // eslint-disable-line react-hooks/exhaustive-deps
+  const myShown = mine.filter((m) => usable(m) && (cat === "All" || cat === "Wardrobe") && (!needle || m.name.toLowerCase().includes(needle)));
   const total = shown.reduce((n, [, ms]) => n + ms.length, 0) + myShown.length;
   const pick = (type: string, settings: Record<string, unknown> | undefined, label: string) => { onAdd(type, settings); if (keep) { setAdded(label); } else onClose(); };
   const onKey = (e: React.KeyboardEvent) => {
@@ -43,8 +43,8 @@ export function SectionPicker({ themeId, page, rev, sections, groups, mine, wher
     if (e.key === "/" && document.activeElement !== search.current) { e.preventDefault(); search.current?.focus(); return; }
     if (e.key === "Tab") { const f = [...(dlg.current?.querySelectorAll<HTMLElement>("button:not(:disabled),input,[href]") ?? [])].filter((x) => x.offsetParent !== null); if (!f.length) return; const i = f.indexOf(document.activeElement as HTMLElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
   };
-  const cats = ["All", ...(mine.some(usable) ? ["My sections"] : []), ...groups.map(([c]) => c)];
-  const count = (c: string) => (c === "All" ? sections.length : c === "My sections" ? mine.filter(usable).length : groups.find(([g]) => g === c)?.[1].length ?? 0);
+  const cats = ["All", ...(mine.some(usable) ? ["Wardrobe"] : []), ...groups.map(([c]) => c)];
+  const count = (c: string) => (c === "All" ? sections.length : c === "Wardrobe" ? mine.filter(usable).length : groups.find(([g]) => g === c)?.[1].length ?? 0);
   return (
     <div className="modal pk-modal" onClick={onClose}>
       <div className="pk" ref={dlg} role="dialog" aria-modal="true" aria-label="Add a section" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
@@ -56,11 +56,11 @@ export function SectionPicker({ themeId, page, rev, sections, groups, mine, wher
         </header>
         <div className="pk-body">
           <nav className="pk-cats" aria-label="Section groups">
-            {cats.map((c) => <button key={c} className={"pk-cat" + (cat === c ? " on" : "")} aria-pressed={cat === c} onClick={() => setCat(c)}>{c === "My sections" ? "★ " : ""}{c}<span className="count">{count(c)}</span></button>)}
+            {cats.map((c) => <button key={c} className={"pk-cat" + (cat === c ? " on" : "")} aria-pressed={cat === c} onClick={() => setCat(c)}>{c === "Wardrobe" ? "★ " : ""}{c}<span className="count">{count(c)}</span></button>)}
           </nav>
           <div className="pk-main" ref={grid}>
             {added && <p className="okmsg small" role="status">Added {added}. Pick another, or close when you are done.</p>}
-            {myShown.length > 0 && <section><h3 className="pk-h">★ My sections</h3><div className="pk-grid">{myShown.map((m) => (
+            {myShown.length > 0 && <section><h3 className="pk-h">★ Wardrobe</h3><div className="pk-grid">{myShown.map((m) => (
               <button key={m.id} className="pk-card" onClick={() => pick(m.type, m.settings, m.name)} aria-label={`Add ${m.name} ${where}`}><div className="pk-thumb pk-star">★</div><span className="pk-name">{m.name}</span><span className="pk-cat-chip">Saved</span></button>))}</div></section>}
             {shown.map(([c, ms]) => (
               <section key={c}><h3 className="pk-h">{c} <span className="count">{ms.length}</span></h3>

@@ -1,4 +1,4 @@
-# GhostBuilder — self-hosted Ghost theme editor.  Build:  docker build -t ghost-editor .   Run: see docker-compose.yml and docs/DEPLOY.md
+# Vestment — self-hosted Ghost theme editor.  Build:  docker build -t ghost-editor .   Run: see docker-compose.yml and docs/DEPLOY.md
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

@@ -1,4 +1,4 @@
-# Installing GhostBuilder on a server
+# Installing Vestment on a server
 
 This guide takes a fresh VPS or a home server from nothing to a working editor with HTTPS, using the guided installer (`install.sh`). It asks a few questions, writes the settings file for you, and starts everything. You never edit `.env` or the compose file by hand. (For every setting and the manual route, see [`DEPLOY.md`](DEPLOY.md).)
 

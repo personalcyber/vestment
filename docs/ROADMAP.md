@@ -1,4 +1,4 @@
-# GhostBuilder — Optimized Roadmap (v2)
+# Vestment — Optimized Roadmap (v2)
 
 Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by dependency, not by Ectobuilder's ship dates.
 
@@ -43,9 +43,9 @@ Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by depend
 - **Gate:** create theme via API → `gscan` clean → ZIP → (mock) Ghost accepts upload; no secrets in any response.
 
 ### M1 — Click-in-place editor  *(in progress)*
-**Done:** inline text edit, drag-reorder, shortcuts, My sections, version history UI, right-click menu, light/dark preview, item editor + Layers, page menu with addresses, copy/paste style, Motion + Advanced groups, 26 sections. **Also done:** section copy/paste that survives switching theme or reloading (kept in the browser), copy/paste of single list items between lists, sections and themes, library well past ~75 (116). **M1 complete.**
+**Done:** inline text edit, drag-reorder, shortcuts, Wardrobe, version history UI, right-click menu, light/dark preview, item editor + Layers, page menu with addresses, copy/paste style, Motion + Advanced groups, 26 sections. **Also done:** section copy/paste that survives switching theme or reloading (kept in the browser), copy/paste of single list items between lists, sections and themes, library well past ~75 (116). **M1 complete.**
 
-WYSIWYG iframe preview with live Ghost data, selection overlay, on-page settings panel (Content→Style→Layout→Motion→Advanced), Layers, page menu, copy/paste/drag, right-click, undo/redo UI, My sections, shortcuts, light/dark + device preview, version history UI. *(FR-ED-*)*. Library grows to ~75.
+WYSIWYG iframe preview with live Ghost data, selection overlay, on-page settings panel (Content→Style→Layout→Motion→Advanced), Layers, page menu, copy/paste/drag, right-click, undo/redo UI, Wardrobe, shortcuts, light/dark + device preview, version history UI. *(FR-ED-*)*. Library grows to ~75.
 **Gate:** Playwright e2e edits a heading in place → persisted → deploys valid.
 
 ### M2 — Ghost integration & publishing  *(started)*

@@ -1,4 +1,4 @@
-# GhostBuilder — Master Specification
+# Vestment — Master Specification
 
 **Version:** 0.1 (planning draft) **Source of truth:** Ectobuilder changelog, first version April 2026 → Nov 12 2026 (`references/ectobuilder-changelog-2026.txt`). **Goal:** a *self-hosted* visual CMS/theme editor for Ghost that reproduces Ectobuilder's capabilities. Every capability below is a **Functional Requirement (FR)** with a short description and acceptance criteria, grouped by domain. A capability is *complete* when its acceptance criteria pass.
 
@@ -60,7 +60,7 @@ Components, for a self-hosted deployment:
 - **FR-ED-02 On-the-page settings panel.** The clicked element's settings open in a small panel directly beside it, so the page keeps full screen width; a settings panel order is fixed: **Content → Style → Layout → Motion → Advanced**, with changed groups marked and copy-style/paste-style between sections. (FR-ED-03)
 - **FR-ED-03 Settings copy/paste.** Copy a section's style and paste it onto another section.
 - **FR-ED-04 Section library.** A library of pre-built sections browsed by category, each with a **real screenshot** preview. Category filters (e.g. Whole page / Post lists / Headers / Pagination & topics for blog; chips on other categories). Replace action suggests same-job sections first; library search finds a section by *what it shows* (video, two buttons, map…). **Target size: 250–300 sections.**
-- **FR-ED-05 Categories & library UX.** Categories unified so related blocks live together (a single Hero category; a single Blog category with per-page default opens — whole layouts on blog/tag/author, post lists elsewhere). The Add-section button stays on its line between sections while scrolling; the library opens on "My sections" when any exist.
+- **FR-ED-05 Categories & library UX.** Categories unified so related blocks live together (a single Hero category; a single Blog category with per-page default opens — whole layouts on blog/tag/author, post lists elsewhere). The Add-section button stays on its line between sections while scrolling; the library opens on "Wardrobe" when any exist.
 - **FR-ED-06 Drag to reorder.** Reorder sections, and reorder headings/text/buttons/cards via a grip on the selection bar.
 - **FR-ED-07 Copy & paste.** Right-click or Ctrl/Cmd+C/V for any element *and* any section, **across pages and across themes**, carrying its styles.
 - **FR-ED-08 Add-below & contextual add bars.** Add a text/subtitle/heading/button/icon under any element; Add-plan / Add-question / Add-logo sit in the small bar above the selection so adding a card/plan/stat is one click.
@@ -71,7 +71,7 @@ Components, for a self-hosted deployment:
 - **FR-ED-13 Layers panel.** See the page as a list of sections and the elements inside them, with a breadcrumb to step out; names parts plainly (Post list, Post card, Menu, Tab, Plan).
 - **FR-ED-14 Page menu.** Groups the seven Ghost pages and custom templates and shows each one's address; "This page" panel shows a custom template's description (AI-writable) plus a link to the live page.
 - **FR-ED-15 Light/dark & device preview.** Preview light vs dark and phone vs desktop from the top bar.
-- **FR-ED-16 My sections.** Save a section you like and reuse it in any theme; saved sections persist per account *(self-hosted: persisted in the local store)*.
+- **FR-ED-16 Wardrobe.** Save a section you like and reuse it in any theme; saved sections persist per account *(self-hosted: persisted in the local store)*.
 - **FR-ED-17 Rename sections.** Double-click or F2 to rename a section in the Sections panel.
 - **FR-ED-18 AI co-editing.** The AI assistant and a human can edit the same theme at the same time.
 - **FR-ED-19 Smooth animation.** Adding/moving/duplicating/deleting a section (and cards, plans, questions) slides the neighbors into place and fades in the new one; the selection outline glides between elements; settings groups grow open.
@@ -323,7 +323,7 @@ Every capability above derives from the Ectobuilder changelog (`references/ectob
 - **Oct 24** site audit + auto-fix + SEO tab; menu-on-deploy + footer columns from menu; dark-mode fixes; centered logo clouds; deploy skips redirects; **public API (beta)** + 2× screenshots + per-theme guides.
 - **Oct 23** menu panel + icons + footer-from-menu + spacing + phone menus + per-template header + no-cut dropdowns; staff token + announcement bar + Ghost-settings change; **encrypted key storage**; add-below + contextual add bars; text width; content-width visible; logo links; showcase w/ scroll-screenshot; tabs; gradient + readable text; phone-verified sections; author/tag headers + author detail + own author design + "Shows on"; post pagination; even grids; post sidebars + TOC-on-phone + contents column + scroll-TOC; no-edit-stop on section bar; element-scoped settings; Layers/plain names; grouped page menu; theme structure + routes.yaml warning; sample content; 404 rename; AI page-by-address + menu/settings/announcement + publish pages + small-edit optimization.
 - **Oct 22** "This page" panel + missing-description count; Logo panel + Logo bar; guides/contact link; dashboard logo; connect-without-popup; deploy bar; large-theme deploy; reload-notice.
-- **Oct 21** waitlists; full-text header search (Ctrl+K /); code blocks (coloring, language bar/copy, theming); section height/spacing/background; phone-only settings; heading levels; button rows; fill-screen; custom width + saved palettes; header settings; Layers; copy/paste sections; My sections; version history (deploy/daily/manual + restore); light/dark preview; undo+shortcut sheet+foldable groups; separate Text/Highlight; Settings→Features reorganized; heart/archive icons; form builder + custom fonts + custom CSS + code injection + page transitions + i18n/40-lang/RTL; multi-theme safety + live-theme dashboard + refusal messages + analytics-removal notice; AI create+publish page + publish pages; password/delete account + password-reset + redesigned emails + loading screen + US English.
+- **Oct 21** waitlists; full-text header search (Ctrl+K /); code blocks (coloring, language bar/copy, theming); section height/spacing/background; phone-only settings; heading levels; button rows; fill-screen; custom width + saved palettes; header settings; Layers; copy/paste sections; Wardrobe; version history (deploy/daily/manual + restore); light/dark preview; undo+shortcut sheet+foldable groups; separate Text/Highlight; Settings→Features reorganized; heart/archive icons; form builder + custom fonts + custom CSS + code injection + page transitions + i18n/40-lang/RTL; multi-theme safety + live-theme dashboard + refusal messages + analytics-removal notice; AI create+publish page + publish pages; password/delete account + password-reset + redesigned emails + loading screen + US English.
 - **Oct 19** scroll-following tabs; new feature/magazine layouts.
 - **Oct 14** reading progress bar; fill-screen heroes; llms.txt page text; AI alt text; plan→Ghost tier link; Ectobuilder-update opt-in; account in left rail; changed-since-deploy indicator.
 - **Oct 13** light/dark switch (header/footer, tinted); share buttons; lightbox; speed test; faster themes (WebP/lazy/fonts/comments); images travel with theme.
@@ -343,7 +343,7 @@ Every capability above derives from the Ectobuilder changelog (`references/ectob
 
 See `spec/roadmap.md` for the phasing (P0 → P6). At a glance:
 - **P0 Foundation** — setup wizard + baseline builder + design system + connect/deploy + theme validation + baseline library + ZIP/preview link. *(May–June)*
-- **P1 Editor 2.0** — click-in-place editor, 250+ sections, My sections, version history, Layers, copy/paste, right-click, drag. *(late June–Oct 07)*
+- **P1 Editor 2.0** — click-in-place editor, 250+ sections, Wardrobe, version history, Layers, copy/paste, right-click, drag. *(late June–Oct 07)*
 - **P2 Publishing + SEO** — deploy pipeline + progress, one-click deploy robustness, redirects, site audit + auto-fix, schema, consent. *(Oct 12–13)*
 - **P3 AI + API** — chat build, MCP, agent page/post actions, public API. *(Oct 08/24)*
 - **P4 Depth** — menus/headers, forms, image library, search, code blocks, i18n, waitlist, reading chrome. *(through Nov)*

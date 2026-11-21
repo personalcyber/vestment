@@ -14,11 +14,11 @@ The "brand" icons (GitHub, YouTube, Instagram, …) are Lucide's generic glyphs,
 
 ## npm dependencies
 
-GhostBuilder is Apache-2.0. Everything it installs is permissively licensed (about 280 packages: MIT, Apache-2.0, ISC, BSD-2/3-Clause, 0BSD, BlueOak-1.0.0) apart from two items that need a notice:
+Vestment is Apache-2.0. Everything it installs is permissively licensed (about 280 packages: MIT, Apache-2.0, ISC, BSD-2/3-Clause, 0BSD, BlueOak-1.0.0) apart from two items that need a notice:
 
 ### libvips (LGPL-3.0-or-later), through `sharp`
 
-`sharp` (Apache-2.0), used for image resizing and checks, loads **libvips** from the npm packages `@img/sharp-libvips-*` (and, on WebAssembly builds, `@img/sharp-wasm32`), which are licensed under the GNU Lesser General Public License v3.0 or later: https://www.gnu.org/licenses/lgpl-3.0.html. It is a separate shared library loaded at run time; GhostBuilder does not modify it or link it into its own code. You can replace it with a build of your own (install a different `sharp`/`libvips` build for your platform). Source: https://github.com/libvips/libvips.
+`sharp` (Apache-2.0), used for image resizing and checks, loads **libvips** from the npm packages `@img/sharp-libvips-*` (and, on WebAssembly builds, `@img/sharp-wasm32`), which are licensed under the GNU Lesser General Public License v3.0 or later: https://www.gnu.org/licenses/lgpl-3.0.html. It is a separate shared library loaded at run time; Vestment does not modify it or link it into its own code. You can replace it with a build of your own (install a different `sharp`/`libvips` build for your platform). Source: https://github.com/libvips/libvips.
 
 ### caniuse-lite (CC-BY-4.0)
 

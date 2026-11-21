@@ -21,7 +21,7 @@ describe("TOTP primitives", () => {
   it("makes ten look-alike-free recovery codes and a standard otpauth address", () => {
     const codes = newRecoveryCodes(); expect(codes).toHaveLength(10); expect(new Set(codes).size).toBe(10);
     for (const c of codes) expect(c).toMatch(/^[a-hjkmnp-z2-9]{5}-[a-hjkmnp-z2-9]{5}$/);
-    expect(otpauthUri("Ghostbuilder", "pat@x", SECRET)).toBe(`otpauth://totp/Ghostbuilder:pat%40x?secret=${SECRET}&issuer=Ghostbuilder&algorithm=SHA1&digits=6&period=30`);
+    expect(otpauthUri("Vestment", "pat@x", SECRET)).toBe(`otpauth://totp/Vestment:pat%40x?secret=${SECRET}&issuer=Vestment&algorithm=SHA1&digits=6&period=30`);
   });
 });
 
