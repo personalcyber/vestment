@@ -312,7 +312,8 @@ describe("install.sh messages", () => {
 
 // ---- the Cloudflare token test (against a stand-in Cloudflare API) ----
 type Req = { method: string; url: string; auth: string; body: string };
-type Behaviour = { verify?: "active" | "account" | "expired"; zones?: string[]; zoneRefused?: boolean; edit?: boolean; del?: boolean; tokens?: Record<string, Partial<Behaviour>> };
+type Behaviour = { verify?: "active" | "account" | "expired"; zones?: string[]; zoneRefused?: boolean; edit?: boolean; perms?: string[] | false; del?: boolean; tokens?: Record<string, Partial<Behaviour>> };
+const TID = "aaaabbbbccccddddeeeeffff00001111";
 const ZID = "0123456789abcdef0123456789abcdef", RID = "fedcba9876543210fedcba9876543210";
 async function mockCloudflare(b: Behaviour) {
   const seen: Req[] = [];
@@ -321,7 +322,8 @@ async function mockCloudflare(b: Behaviour) {
       const auth = String(rq.headers.authorization ?? ""); const tok = auth.replace("Bearer ", ""); const o = { verify: "active", zones: ["example.com"], edit: true, del: true, ...b, ...(b.tokens?.[tok] ?? {}) } as Behaviour;
       seen.push({ method: rq.method!, url: rq.url!, auth, body }); const send = (code: number, j: unknown) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(j)); };
       const fail = (code: number, message: string) => send(code, { success: false, errors: [{ code: 10000, message }], result: null });
-      if (rq.url === "/user/tokens/verify") return o.verify === "account" ? fail(401, "Invalid API Token") : send(200, { success: true, result: { id: "t1", status: o.verify === "expired" ? "expired" : "active", expires_on: "2027-01-01T00:00:00Z" } });
+      if (rq.url === "/user/tokens/verify") return o.verify === "account" ? fail(401, "Invalid API Token") : send(200, { success: true, result: { id: TID, status: o.verify === "expired" ? "expired" : "active", expires_on: "2027-01-01T00:00:00Z" } });
+      if (rq.url === `/user/tokens/${TID}`) return o.perms === false ? fail(403, "Unauthorized to access requested resource") : send(200, { success: true, result: { id: TID, name: "my token", policies: [{ effect: "allow", resources: { "com.cloudflare.api.account.zone.*": "*" }, permission_groups: (o.perms ?? ["Zone Read", "DNS Write"]).map((name, i) => ({ id: "g" + i, name })) }] } });
       const z = /^\/zones\?name=([^&]+)/.exec(rq.url!); if (z) { if (o.zoneRefused) return fail(403, "Authentication error"); return send(200, { success: true, result: (o.zones ?? []).includes(decodeURIComponent(z[1])) ? [{ id: ZID, name: decodeURIComponent(z[1]) }] : [] }); }
       if (rq.method === "POST" && rq.url === `/zones/${ZID}/dns_records`) return o.edit ? send(200, { success: true, result: { id: RID } }) : fail(403, "Requires permission \"#dns_records:edit\" to create DNS records");
       if (rq.method === "DELETE" && rq.url === `/zones/${ZID}/dns_records/${RID}`) return o.del ? send(200, { success: true, result: { id: RID } }) : fail(403, "no delete");
@@ -346,14 +348,19 @@ describe("install.sh tests the Cloudflare token", () => {
   it("passes a token that is active, sees the zone (from the domain's parent) and can edit DNS, and cleans up after itself", () => withCf({}, async (m) => {
     const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0);
     expect(r.out).toContain("[ok] the token is active (expires 2027-01-01)"); expect(r.out).toContain("[ok] it can read the zone example.com"); expect(r.out).toContain("[ok] it can edit DNS records");
-    expect(m.seen.map((x) => `${x.method} ${x.url}`)).toEqual(["GET /user/tokens/verify", "GET /zones?name=editor.example.com&status=active", "GET /zones?name=example.com&status=active", `POST /zones/${ZID}/dns_records`, `DELETE /zones/${ZID}/dns_records/${RID}`]);
-    expect(JSON.parse(m.seen[3].body)).toMatchObject({ type: "TXT", name: "_vestment-token-check.editor.example.com" }); expect(m.seen.every((x) => x.auth === "Bearer tok123")).toBe(true);
+    expect(m.seen.map((x) => `${x.method} ${x.url}`)).toEqual(["GET /user/tokens/verify", `GET /user/tokens/${TID}`, "GET /zones?name=editor.example.com&status=active", "GET /zones?name=example.com&status=active", `POST /zones/${ZID}/dns_records`, `DELETE /zones/${ZID}/dns_records/${RID}`]);
+    expect(JSON.parse(m.seen[4].body)).toMatchObject({ type: "TXT", name: "_vestment-token-check.editor.example.com" }); expect(m.seen.every((x) => x.auth === "Bearer tok123")).toBe(true);
     expect(r.out).not.toContain("tok123"); expect(readFileSync(r.file, "utf8")).toContain("DNS_API_TOKEN='tok123'");
   }));
   it("cleans a messily pasted token (quotes, Bearer prefix, spaces) before testing and saving it", () => withCf({}, async (m) => {
     const r = await run(["--yes"], cfEnv(m.base, { GB_DNS_TOKEN: ' "Bearer tok123" ' })); expect(r.status, r.out).toBe(0);
     expect(r.out).toContain("removed stray characters"); expect(m.seen.every((x) => x.auth === "Bearer tok123")).toBe(true); expect(readFileSync(r.file, "utf8")).toContain("DNS_API_TOKEN='tok123'");
   }));
+  it("lists the permissions the token was granted, and warns about a missing one", async () => {
+    await withCf({}, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toContain("[i] permissions on this token:"); expect(r.out).toContain("- Zone Read"); expect(r.out).toContain("- DNS Write"); expect(r.out).not.toContain("no DNS edit permission"); });
+    await withCf({ perms: ["Zone Read"] }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toContain("[!] no DNS edit permission is listed"); });
+    await withCf({ perms: false }, async (m) => { const r = await run(["--yes"], cfEnv(m.base)); expect(r.out).toContain("cannot list its own permissions"); expect(r.out).toContain("[ok] it can edit DNS records"); });
+  });
   it("copes with an account-owned token that the user-token endpoint will not verify", () => withCf({ verify: "account" }, async (m) => {
     const r = await run(["--yes"], cfEnv(m.base)); expect(r.status, r.out).toBe(0); expect(r.out).toMatch(/\[-\] Cloudflare would not verify it as a user token/); expect(r.out).toContain("[ok] it can edit DNS records");
   }));
