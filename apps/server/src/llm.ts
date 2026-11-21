@@ -30,7 +30,7 @@ async function complete(cfg: LlmConfig, body: unknown, fetchImpl: typeof fetch):
   let j: any; try { j = JSON.parse(text); } catch { j = {}; }
   if (!res.ok) throw new LlmError(`The AI model returned ${res.status}${j?.error?.message ? `: ${String(j.error.message).slice(0, 200)}` : ""}`);
   if (!j?.choices?.[0]?.message) throw new LlmError("The AI model returned an unexpected response");
-  if (process.env.GHOSTBUILDER_LLM_DEBUG) console.error("[llm]", JSON.stringify({ finish: j.choices[0].finish_reason, content: String(j.choices[0].message.content ?? "").slice(0, 300), reasoning: String(j.choices[0].message.reasoning ?? j.choices[0].message.reasoning_content ?? "").slice(0, 200), tools: (j.choices[0].message.tool_calls ?? []).map((c: any) => c.function?.name) }));
+  if (process.env.VESTMENT_LLM_DEBUG) console.error("[llm]", JSON.stringify({ finish: j.choices[0].finish_reason, content: String(j.choices[0].message.content ?? "").slice(0, 300), reasoning: String(j.choices[0].message.reasoning ?? j.choices[0].message.reasoning_content ?? "").slice(0, 200), tools: (j.choices[0].message.tool_calls ?? []).map((c: any) => c.function?.name) }));
   return j.choices[0].message;
 }
 

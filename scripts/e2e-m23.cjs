@@ -7,7 +7,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const llm = http.createServer(async (req, res) => { const ch = []; for await (const c of req) ch.push(c); const body = JSON.parse(Buffer.concat(ch).toString() || "{}"); seen.push(body); res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "I read the menu: espresso $3." } }] })); });
   await new Promise((r) => llm.listen(0, "127.0.0.1", r)); const llmUrl = `http://127.0.0.1:${llm.address().port}/v1`; const port = 4823; const app = `http://127.0.0.1:${port}`;
   fs.writeFileSync(path.join(tmp, "menu.png"), PNG); fs.writeFileSync(path.join(tmp, "notes.txt"), "not a picture");
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errs.push(m.text()));

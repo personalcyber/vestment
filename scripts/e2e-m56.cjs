@@ -5,7 +5,7 @@ const lum = (rgb) => { const c = rgb.match(/[\d.]+/g).slice(0, 3).map((v) => { v
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gb-m56-")); const port = 4856; const app = `http://127.0.0.1:${port}`;
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const errs = [];
   const mk = async (scheme) => { const p = await (await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: scheme })).newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p; };

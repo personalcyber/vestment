@@ -11,13 +11,13 @@ services:
     volumes:
       - ghost-editor-data:/data      # database, uploaded images AND kek.key: back all of it up together
     environment:
-      GHOSTBUILDER_PUBLIC_URL: "${GHOSTBUILDER_PUBLIC_URL:-http://localhost:4747}"   # where deployed themes send forms/waitlists/404 reports (your public editor address)
-      GHOSTBUILDER_SECURE_COOKIES: "${GHOSTBUILDER_SECURE_COOKIES:-0}"               # 1 when you serve it over https
-      GHOSTBUILDER_TRUST_PROXY: "${GHOSTBUILDER_TRUST_PROXY:-0}"                     # 1 only if a proxy you control sets X-Forwarded-For
+      VESTMENT_PUBLIC_URL: "${VESTMENT_PUBLIC_URL:-http://localhost:4747}"   # where deployed themes send forms/waitlists/404 reports (your public editor address)
+      VESTMENT_SECURE_COOKIES: "${VESTMENT_SECURE_COOKIES:-0}"               # 1 when you serve it over https
+      VESTMENT_TRUST_PROXY: "${VESTMENT_TRUST_PROXY:-0}"                     # 1 only if a proxy you control sets X-Forwarded-For
       OLLAMA_URL: "${OLLAMA_URL:-http://127.0.0.1:11434/v1}"
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.1}"
-      GHOSTBUILDER_PSI_KEY: "${GHOSTBUILDER_PSI_KEY:-}"                              # optional Google PageSpeed key (higher quota)
-      # GHOSTBUILDER_KEK: ""                                  # optional: 32-byte key (hex or base64) instead of the generated /data/kek.key
+      VESTMENT_PSI_KEY: "${VESTMENT_PSI_KEY:-}"                              # optional Google PageSpeed key (higher quota)
+      # VESTMENT_KEK: ""                                  # optional: 32-byte key (hex or base64) instead of the generated /data/kek.key
 
   caddy:                             # profile "caddy": HTTPS with a certificate verified through DNS (no inbound port needed to get it)
     profiles: ["caddy"]

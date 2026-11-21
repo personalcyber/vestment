@@ -10,13 +10,13 @@ COPY . .
 RUN npm run build:web
 
 FROM node:22-slim
-ENV NODE_ENV=production GHOSTBUILDER_DATA=/data PORT=4747 HOST=0.0.0.0 GHOSTBUILDER_WEB=/app/apps/web/dist
+ENV NODE_ENV=production VESTMENT_DATA=/data PORT=4747 HOST=0.0.0.0 VESTMENT_WEB=/app/apps/web/dist
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data
 EXPOSE 4747
-# Plain HTTP inside the container: put a TLS reverse proxy in front (docs/DEPLOY.md) and set GHOSTBUILDER_SECURE_COOKIES=1.
+# Plain HTTP inside the container: put a TLS reverse proxy in front (docs/DEPLOY.md) and set VESTMENT_SECURE_COOKIES=1.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4747)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["npx", "tsx", "apps/server/src/main.ts"]

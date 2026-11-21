@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     if (req.method === "POST" && req.url.includes("/members/")) members.push(JSON.parse(Buffer.concat(ch).toString()).members[0]); res.end("{}"); });
   await new Promise((r) => ghost.listen(0, "127.0.0.1", r)); const ghostUrl = `http://127.0.0.1:${ghost.address().port}`;
   const port = 4804; const base = `http://127.0.0.1:${port}`;
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data"), GHOSTBUILDER_PUBLIC_URL: "" }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data"), VESTMENT_PUBLIC_URL: "" }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text())); p.on("dialog", (d) => d.accept());
@@ -37,7 +37,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     // the owner's panel
     await p.click("button:has-text('Forms')"); await p.waitForSelector(".modal li:has-text('waitlist')");
     assert((await p.locator(".modal").getByText("1 signups").count()) === 1 && (await p.locator(".modal").getByText("1 submissions").count()) === 1, "the panel counts real signups and messages only (the bot's was dropped)");
-    assert(await p.locator('[role=alert]:has-text("GHOSTBUILDER_PUBLIC_URL")').count() === 1, "it warns that deployed forms need a public URL");
+    assert(await p.locator('[role=alert]:has-text("VESTMENT_PUBLIC_URL")').count() === 1, "it warns that deployed forms need a public URL");
     await p.locator(".modal li", { hasText: "waitlist" }).locator("button:has-text('View')").click(); await p.waitForSelector(".gb-sub");
     const row = await p.locator(".gb-sub tbody tr").first().innerText(); assert(/visitor@example\.com/i.test(row) && /Added to Ghost/.test(row) && /\b1\b/.test(row), "the signup row shows email, place and Ghost status: " + row.replace(/\s+/g, " "));
     const [dl] = await Promise.all([p.waitForEvent("download"), p.locator(".modal li", { hasText: "waitlist" }).locator("a:has-text('CSV')").click()]);

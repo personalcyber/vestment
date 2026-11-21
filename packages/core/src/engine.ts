@@ -98,7 +98,7 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
 
   if (ctx.formEndpoint === undefined) {
     const used = [theme.header, theme.footer, ...Object.values(theme.pages).flat()].some((s) => getDef(s.type).needsEndpoint);
-    if (used) warnings.push("This theme has a form or waitlist, but the editor has no public URL configured (set GHOSTBUILDER_PUBLIC_URL). Submissions from the deployed site cannot reach the editor until it is set.");
+    if (used) warnings.push("This theme has a form or waitlist, but the editor has no public URL configured (set VESTMENT_PUBLIC_URL). Submissions from the deployed site cannot reach the editor until it is set.");
   }
   const cssParts = new Set<string>();
   const addCss = (set: Iterable<string>) => { for (const c of set) cssParts.add(c); };

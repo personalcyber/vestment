@@ -2,8 +2,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt, timi
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-/** Load the 32-byte key-encryption-key: env GHOSTBUILDER_KEK (hex/base64) or a 0600 key file (generated on first run). */
-export function loadKek(keyFile: string, env: string | undefined = process.env.GHOSTBUILDER_KEK): Buffer {
+/** Load the 32-byte key-encryption-key: env VESTMENT_KEK (hex/base64) or a 0600 key file (generated on first run). */
+export function loadKek(keyFile: string, env: string | undefined = process.env.VESTMENT_KEK): Buffer {
   const parse = (s: string) => {
     const t = s.trim();
     const b = /^[0-9a-f]{64}$/i.test(t) ? Buffer.from(t, "hex") : Buffer.from(t, "base64");

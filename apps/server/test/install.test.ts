@@ -21,7 +21,7 @@ describe.skipIf(!haveDocker)("docker-compose profiles", () => {
     const c = compose("");
     expect(Object.keys(c.services)).toEqual(["ghost-editor"]);
     const e = c.services["ghost-editor"].environment;
-    expect(e.GHOSTBUILDER_PUBLIC_URL).toBe("http://localhost:4747"); expect(e.GHOSTBUILDER_SECURE_COOKIES).toBe("0"); expect(e.GHOSTBUILDER_TRUST_PROXY).toBe("0");
+    expect(e.VESTMENT_PUBLIC_URL).toBe("http://localhost:4747"); expect(e.VESTMENT_SECURE_COOKIES).toBe("0"); expect(e.VESTMENT_TRUST_PROXY).toBe("0");
   });
   it("the caddy profile adds Caddy on 80/443 and keeps the editor on loopback", () => {
     const c = compose("COMPOSE_PROFILES=caddy\nGB_DOMAIN=editor.example.com\nGB_DNS_PLUGIN=cloudflare\n");
@@ -36,8 +36,8 @@ describe.skipIf(!haveDocker)("docker-compose profiles", () => {
     expect(c.services.cloudflared.ports ?? []).toEqual([]); expect(c.services.cloudflared.environment.TUNNEL_TOKEN).toBe("abc");
   });
   it("settings come from the env file", () => {
-    const e = compose("GHOSTBUILDER_PUBLIC_URL='https://e.example.com'\nGHOSTBUILDER_SECURE_COOKIES=1\nGHOSTBUILDER_TRUST_PROXY=1\n").services["ghost-editor"].environment;
-    expect(e.GHOSTBUILDER_PUBLIC_URL).toBe("https://e.example.com"); expect(e.GHOSTBUILDER_SECURE_COOKIES).toBe("1"); expect(e.GHOSTBUILDER_TRUST_PROXY).toBe("1");
+    const e = compose("VESTMENT_PUBLIC_URL='https://e.example.com'\nVESTMENT_SECURE_COOKIES=1\nVESTMENT_TRUST_PROXY=1\n").services["ghost-editor"].environment;
+    expect(e.VESTMENT_PUBLIC_URL).toBe("https://e.example.com"); expect(e.VESTMENT_SECURE_COOKIES).toBe("1"); expect(e.VESTMENT_TRUST_PROXY).toBe("1");
   });
 });
 
@@ -53,7 +53,7 @@ const CF = { GB_MODE: "caddy", GB_DOMAIN: "editor.example.com", GB_DNS_PROVIDER:
 describe("install.sh --yes --dry-run", () => {
   it("caddy + cloudflare", () => {
     const r = install(CF); expect(r.status, r.out).toBe(0);
-    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "caddy", GHOSTBUILDER_PUBLIC_URL: "https://editor.example.com", GHOSTBUILDER_SECURE_COOKIES: "1", GHOSTBUILDER_TRUST_PROXY: "1", GB_DOMAIN: "editor.example.com", GB_DNS_PLUGIN: "cloudflare", GB_ACME_EMAIL: "me@example.com", DNS_API_TOKEN: "tok123" });
+    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "caddy", VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1", VESTMENT_TRUST_PROXY: "1", GB_DOMAIN: "editor.example.com", GB_DNS_PLUGIN: "cloudflare", GB_ACME_EMAIL: "me@example.com", DNS_API_TOKEN: "tok123" });
     expect(r.env.TUNNEL_TOKEN).toBeUndefined(); expect(r.out).toContain("docker compose up -d --build"); expect(r.out).not.toContain("tok123");
   });
   it("caddy + digitalocean", () => { const r = install({ ...CF, GB_DNS_PROVIDER: "digitalocean" }); expect(r.status, r.out).toBe(0); expect(r.env).toMatchObject({ GB_DNS_PLUGIN: "digitalocean", DNS_API_TOKEN: "tok123" }); });
@@ -69,16 +69,16 @@ describe("install.sh --yes --dry-run", () => {
   });
   it("tunnel", () => {
     const r = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: "eyJabc" }); expect(r.status, r.out).toBe(0);
-    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", GHOSTBUILDER_PUBLIC_URL: "https://editor.example.com", GHOSTBUILDER_SECURE_COOKIES: "1", GHOSTBUILDER_TRUST_PROXY: "1", TUNNEL_TOKEN: "eyJabc" });
+    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1", VESTMENT_TRUST_PROXY: "1", TUNNEL_TOKEN: "eyJabc" });
     expect(r.env.GB_DNS_PLUGIN).toBeUndefined(); expect(r.out).toContain("http://ghost-editor:4747");
   });
   it("none with a LAN http address never sets Secure cookies or trusts a proxy", () => {
     const r = install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747" }); expect(r.status, r.out).toBe(0);
-    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "", GHOSTBUILDER_PUBLIC_URL: "http://192.168.1.5:4747", GHOSTBUILDER_SECURE_COOKIES: "0", GHOSTBUILDER_TRUST_PROXY: "0" });
-    const https = install({ GB_MODE: "none", GB_DOMAIN: "https://editor.example.com" }); expect(https.env).toMatchObject({ GHOSTBUILDER_PUBLIC_URL: "https://editor.example.com", GHOSTBUILDER_SECURE_COOKIES: "1", GHOSTBUILDER_TRUST_PROXY: "0" });
+    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "", VESTMENT_PUBLIC_URL: "http://192.168.1.5:4747", VESTMENT_SECURE_COOKIES: "0", VESTMENT_TRUST_PROXY: "0" });
+    const https = install({ GB_MODE: "none", GB_DOMAIN: "https://editor.example.com" }); expect(https.env).toMatchObject({ VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1", VESTMENT_TRUST_PROXY: "0" });
   });
   it("normalises the domain and refuses a path or port (caddy/tunnel)", () => {
-    expect(install({ ...CF, GB_DOMAIN: "https://Editor.Example.com/" }).env).toMatchObject({ GB_DOMAIN: "editor.example.com", GHOSTBUILDER_PUBLIC_URL: "https://editor.example.com" });
+    expect(install({ ...CF, GB_DOMAIN: "https://Editor.Example.com/" }).env).toMatchObject({ GB_DOMAIN: "editor.example.com", VESTMENT_PUBLIC_URL: "https://editor.example.com" });
     for (const bad of ["editor.example.com/app", "editor.example.com:8443", "ed itor.example.com", "-bad.example.com"]) { const r = install({ ...CF, GB_DOMAIN: bad }); expect(r.status, bad).toBe(2); expect(r.out).toContain("GB_DOMAIN"); }
   });
   it("a token with $ # spaces and double quotes survives .env and compose; one with a single quote is refused", () => {
@@ -102,7 +102,7 @@ describe("install.sh --yes --dry-run", () => {
   });
   it("optional AI and PageSpeed answers are written only when given", () => {
     expect(install(CF).env.OLLAMA_URL).toBeUndefined();
-    expect(install({ ...CF, GB_OLLAMA_URL: "http://host.docker.internal:11434/v1", GB_OLLAMA_MODEL: "qwen3", GB_PSI_KEY: "k" }).env).toMatchObject({ OLLAMA_URL: "http://host.docker.internal:11434/v1", OLLAMA_MODEL: "qwen3", GHOSTBUILDER_PSI_KEY: "k" });
+    expect(install({ ...CF, GB_OLLAMA_URL: "http://host.docker.internal:11434/v1", GB_OLLAMA_MODEL: "qwen3", GB_PSI_KEY: "k" }).env).toMatchObject({ OLLAMA_URL: "http://host.docker.internal:11434/v1", OLLAMA_MODEL: "qwen3", VESTMENT_PSI_KEY: "k" });
   });
 });
 
@@ -126,7 +126,7 @@ describe("install.sh interactive", () => {
   });
   it("the tunnel and no-proxy paths", () => {
     const t = walk(["2", "editor.example.com", "y", "eyJtok", "", "", ""]); expect(t.status, t.out).toBe(0); expect(t.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", TUNNEL_TOKEN: "eyJtok" });
-    const n = walk(["3", "192.168.1.5:4747", "n", "n", "n", "", "", ""]); expect(n.status, n.out).toBe(0); expect(n.env).toMatchObject({ COMPOSE_PROFILES: "", GHOSTBUILDER_SECURE_COOKIES: "0", GHOSTBUILDER_TRUST_PROXY: "0" }); expect(n.out).toMatch(/forms/i);
+    const n = walk(["3", "192.168.1.5:4747", "n", "n", "n", "", "", ""]); expect(n.status, n.out).toBe(0); expect(n.env).toMatchObject({ COMPOSE_PROFILES: "", VESTMENT_SECURE_COOKIES: "0", VESTMENT_TRUST_PROXY: "0" }); expect(n.out).toMatch(/forms/i);
   });
   it("a re-run offers existing values, keeps secrets on empty input, and keeps unrelated keys", () => {
     const f = join(tmp(), ".env"); expect(install(CF, [], f).status).toBe(0); writeFileSync(f, readFileSync(f, "utf8") + "FOO='bar'\n");
@@ -187,9 +187,9 @@ describe("install.sh start-up path and re-runs", () => {
   });
   it("re-run: caddy to none keeps https; none keeps its trust-proxy choice; hand-edited double quotes are read", () => {
     const f = join(tmp(), ".env"); install(CF, [], f);
-    expect(install({ GB_MODE: "none" }, [], f).env).toMatchObject({ GHOSTBUILDER_PUBLIC_URL: "https://editor.example.com", GHOSTBUILDER_SECURE_COOKIES: "1" });
+    expect(install({ GB_MODE: "none" }, [], f).env).toMatchObject({ VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1" });
     const g = join(tmp(), ".env"); install({ GB_MODE: "none", GB_DOMAIN: "https://e.example.com", GB_TRUST_PROXY: "1" }, [], g);
-    expect(install({ GB_MODE: "none" }, [], g).env.GHOSTBUILDER_TRUST_PROXY).toBe("1");
+    expect(install({ GB_MODE: "none" }, [], g).env.VESTMENT_TRUST_PROXY).toBe("1");
     const h = join(tmp(), ".env"); writeFileSync(h, `COMPOSE_PROFILES="caddy"\nGB_DOMAIN="editor.example.com"\nGB_DNS_PLUGIN="cloudflare"\nGB_ACME_EMAIL="me@example.com"\nDNS_API_TOKEN="tok123"\n`);
     const r = install({ GB_MODE: "caddy" }, [], h); expect(r.status, r.out).toBe(0); expect(r.env).toMatchObject({ GB_DOMAIN: "editor.example.com", DNS_API_TOKEN: "tok123" });
   });

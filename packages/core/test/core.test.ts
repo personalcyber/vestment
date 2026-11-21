@@ -188,7 +188,7 @@ describe("forms core", () => {
   it("warns when forms exist but no public URL is configured, and only then", () => {
     let t = createTheme("T", "t"); expect(buildTheme(t).warnings.join()).not.toMatch(/public URL/);
     t = applyCommand(t, { op: "addSection", page: "home", type: "waitlist" });
-    expect(buildTheme(t).warnings.join()).toMatch(/GHOSTBUILDER_PUBLIC_URL/); expect(buildTheme(t, { formEndpoint: "https://x.example" }).warnings.join()).not.toMatch(/public URL/); expect(buildTheme(t, { preview: true }).warnings.join()).not.toMatch(/public URL/);
+    expect(buildTheme(t).warnings.join()).toMatch(/VESTMENT_PUBLIC_URL/); expect(buildTheme(t, { formEndpoint: "https://x.example" }).warnings.join()).not.toMatch(/public URL/); expect(buildTheme(t, { preview: true }).warnings.join()).not.toMatch(/public URL/);
   });
   it("waitlist: launched switch swaps the form for a button; count and variants render", () => {
     let t = applyCommand(createTheme("T", "t"), { op: "addSection", page: "home", type: "waitlist", settings: { showCount: true, variant: "bar", askName: true } });

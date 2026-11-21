@@ -31,7 +31,7 @@ warn() { echo "WARNING: $*" >&2; }
 # ---- the env map: keys we write, in a fixed order ----
 declare -A ENVV=()
 EXTRA=()
-KEYS=(COMPOSE_PROFILES GHOSTBUILDER_PUBLIC_URL GHOSTBUILDER_SECURE_COOKIES GHOSTBUILDER_TRUST_PROXY GB_BIND GB_DOMAIN GB_DNS_PLUGIN GB_ACME_EMAIL DNS_API_TOKEN NAMECHEAP_USER AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION TUNNEL_TOKEN OLLAMA_URL OLLAMA_MODEL GHOSTBUILDER_PSI_KEY)
+KEYS=(COMPOSE_PROFILES VESTMENT_PUBLIC_URL VESTMENT_SECURE_COOKIES VESTMENT_TRUST_PROXY GB_BIND GB_DOMAIN GB_DNS_PLUGIN GB_ACME_EMAIL DNS_API_TOKEN NAMECHEAP_USER AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION TUNNEL_TOKEN OLLAMA_URL OLLAMA_MODEL VESTMENT_PSI_KEY)
 set_env() { ENVV["$1"]="$2"; }
 unset_env() { unset "ENVV[$1]"; }
 
@@ -73,14 +73,14 @@ build_env() {
     # your own proxy or a LAN address: [scheme://]host[:port], taken as given (http when no scheme)
     dom="${GB_DOMAIN%/}"; dom="${dom,,}"; [[ "$dom" =~ ^(https?://)?[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$ ]] || die "GB_DOMAIN must look like host, host:port or https://host (no path)"
     [[ "$dom" =~ ^https?:// ]] || dom="http://$dom"
-    set_env COMPOSE_PROFILES ""; set_env GHOSTBUILDER_PUBLIC_URL "$dom"
-    [[ "$dom" =~ ^https:// ]] && set_env GHOSTBUILDER_SECURE_COOKIES 1 || set_env GHOSTBUILDER_SECURE_COOKIES 0
-    [ "${GB_TRUST_PROXY:-0}" = 1 ] && set_env GHOSTBUILDER_TRUST_PROXY 1 || set_env GHOSTBUILDER_TRUST_PROXY 0
+    set_env COMPOSE_PROFILES ""; set_env VESTMENT_PUBLIC_URL "$dom"
+    [[ "$dom" =~ ^https:// ]] && set_env VESTMENT_SECURE_COOKIES 1 || set_env VESTMENT_SECURE_COOKIES 0
+    [ "${GB_TRUST_PROXY:-0}" = 1 ] && set_env VESTMENT_TRUST_PROXY 1 || set_env VESTMENT_TRUST_PROXY 0
     # listen on every network interface (a LAN test with no proxy); otherwise this machine only
     case "${GB_LAN:-no}" in yes|1|true) set_env GB_BIND 0.0.0.0 ;; esac
   else
     dom="$(norm_domain "$GB_DOMAIN")" || die "GB_DOMAIN must be a plain host name such as editor.example.com (no path or port)"
-    set_env COMPOSE_PROFILES "$mode"; set_env GHOSTBUILDER_PUBLIC_URL "https://$dom"; set_env GHOSTBUILDER_SECURE_COOKIES 1; set_env GHOSTBUILDER_TRUST_PROXY 1
+    set_env COMPOSE_PROFILES "$mode"; set_env VESTMENT_PUBLIC_URL "https://$dom"; set_env VESTMENT_SECURE_COOKIES 1; set_env VESTMENT_TRUST_PROXY 1
     set_env GB_DOMAIN "$dom"
   fi
   if [ "$mode" = caddy ]; then
@@ -99,12 +99,12 @@ build_env() {
   fi
   if [ "$mode" = tunnel ]; then require_answer GB_TUNNEL_TOKEN; check_value GB_TUNNEL_TOKEN "$GB_TUNNEL_TOKEN"; set_env TUNNEL_TOKEN "$GB_TUNNEL_TOKEN"; fi
   local pair
-  for pair in OLLAMA_URL:GB_OLLAMA_URL OLLAMA_MODEL:GB_OLLAMA_MODEL GHOSTBUILDER_PSI_KEY:GB_PSI_KEY; do
+  for pair in OLLAMA_URL:GB_OLLAMA_URL OLLAMA_MODEL:GB_OLLAMA_MODEL VESTMENT_PSI_KEY:GB_PSI_KEY; do
     local key="${pair%%:*}" var="${pair##*:}"
     if [ -n "${!var:-}" ]; then check_value "$var" "${!var}"; set_env "$key" "${!var}"; fi
   done
   if [ "${GB_INTERNET:-yes}" = no ]; then
-    warn "Forms, waitlists, RSVPs and 404 reports on your deployed Ghost themes post to ${ENVV[GHOSTBUILDER_PUBLIC_URL]} from visitors' browsers. If it is not reachable from the internet they will not work."
+    warn "Forms, waitlists, RSVPs and 404 reports on your deployed Ghost themes post to ${ENVV[VESTMENT_PUBLIC_URL]} from visitors' browsers. If it is not reachable from the internet they will not work."
   fi
 }
 
@@ -127,13 +127,13 @@ seed_defaults() { # fill any GB_* answer that is not set from the existing file
   [ "${#EXIST[@]}" -gt 0 ] || return 0
   if [ -z "${GB_MODE:-}" ] && [ "${EXIST[COMPOSE_PROFILES]+set}" = set ]; then GB_MODE="${EXIST[COMPOSE_PROFILES]:-none}"; fi
   if [ -z "${GB_DOMAIN:-}" ]; then
-    if [ "${GB_MODE:-}" = none ]; then GB_DOMAIN="${EXIST[GHOSTBUILDER_PUBLIC_URL]:-}"; else GB_DOMAIN="${EXIST[GB_DOMAIN]:-}"; fi
+    if [ "${GB_MODE:-}" = none ]; then GB_DOMAIN="${EXIST[VESTMENT_PUBLIC_URL]:-}"; else GB_DOMAIN="${EXIST[GB_DOMAIN]:-}"; fi
   fi
   if [ -z "${EXIST[COMPOSE_PROFILES]:-}" ]; then # these two only carry over from an earlier "none" install
-    [ -z "${GB_TRUST_PROXY:-}" ] && [ "${EXIST[GHOSTBUILDER_TRUST_PROXY]:-}" = 1 ] && GB_TRUST_PROXY=1
+    [ -z "${GB_TRUST_PROXY:-}" ] && [ "${EXIST[VESTMENT_TRUST_PROXY]:-}" = 1 ] && GB_TRUST_PROXY=1
     [ -z "${GB_LAN:-}" ] && [ "${EXIST[GB_BIND]:-}" = 0.0.0.0 ] && GB_LAN=yes
   fi
-  for pair in GB_DNS_PROVIDER:GB_DNS_PLUGIN GB_DNS_TOKEN:DNS_API_TOKEN GB_ACME_EMAIL:GB_ACME_EMAIL GB_NAMECHEAP_USER:NAMECHEAP_USER GB_AWS_ACCESS_KEY_ID:AWS_ACCESS_KEY_ID GB_AWS_SECRET_ACCESS_KEY:AWS_SECRET_ACCESS_KEY GB_AWS_REGION:AWS_REGION GB_TUNNEL_TOKEN:TUNNEL_TOKEN GB_OLLAMA_URL:OLLAMA_URL GB_OLLAMA_MODEL:OLLAMA_MODEL GB_PSI_KEY:GHOSTBUILDER_PSI_KEY; do
+  for pair in GB_DNS_PROVIDER:GB_DNS_PLUGIN GB_DNS_TOKEN:DNS_API_TOKEN GB_ACME_EMAIL:GB_ACME_EMAIL GB_NAMECHEAP_USER:NAMECHEAP_USER GB_AWS_ACCESS_KEY_ID:AWS_ACCESS_KEY_ID GB_AWS_SECRET_ACCESS_KEY:AWS_SECRET_ACCESS_KEY GB_AWS_REGION:AWS_REGION GB_TUNNEL_TOKEN:TUNNEL_TOKEN GB_OLLAMA_URL:OLLAMA_URL GB_OLLAMA_MODEL:OLLAMA_MODEL GB_PSI_KEY:VESTMENT_PSI_KEY; do
     var="${pair%%:*}"; key="${pair##*:}"
     if [ -z "${!var:-}" ] && [ -n "${EXIST[$key]:-}" ]; then printf -v "$var" '%s' "${EXIST[$key]}"; fi
   done
@@ -193,7 +193,7 @@ interactive() {
     none) echo "None: use this when a proxy you run already serves HTTPS, or for a LAN-only test." >&2 ;;
   esac
   # moving from caddy/tunnel to none: the editor is still served over https by your own proxy, so suggest that address
-  if [ "$GB_MODE" = none ] && [ -n "${EXIST[COMPOSE_PROFILES]:-}" ] && [ "${GB_DOMAIN:-}" = "${EXIST[GB_DOMAIN]:-}" ]; then GB_DOMAIN="${EXIST[GHOSTBUILDER_PUBLIC_URL]:-$GB_DOMAIN}"; fi
+  if [ "$GB_MODE" = none ] && [ -n "${EXIST[COMPOSE_PROFILES]:-}" ] && [ "${GB_DOMAIN:-}" = "${EXIST[GB_DOMAIN]:-}" ]; then GB_DOMAIN="${EXIST[VESTMENT_PUBLIC_URL]:-$GB_DOMAIN}"; fi
   local hint="editor.example.com"; [ "$GB_MODE" = none ] && hint="host, host:port or https://host"
   while :; do ask GB_DOMAIN "Public address of this editor ($hint)"; domain_ok "${GB_DOMAIN:-}" && break; echo "That is not a valid address for this mode." >&2; GB_DOMAIN=""; done
   ask_yn GB_INTERNET "Will visitors' browsers reach this address from the internet? (needed for forms, waitlists and RSVPs on your sites)" y
@@ -278,5 +278,5 @@ if [ "$DRY" = 1 ]; then
 fi
 preflight; start
 echo
-echo "Open ${ENVV[GHOSTBUILDER_PUBLIC_URL]}, create the owner account, and save the recovery code it shows."
+echo "Open ${ENVV[VESTMENT_PUBLIC_URL]}, create the owner account, and save the recovery code it shows."
 echo "Back up the Docker volume that ends in ghost-editor-data (docker volume ls): it holds the database, images and the encryption key."

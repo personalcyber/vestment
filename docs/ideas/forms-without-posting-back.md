@@ -5,7 +5,7 @@ Status: **brainstorm only, nothing decided or built.** Revisit later.
 ## Today
 Contact, waitlist and RSVP forms on a deployed theme post to the editor's public `/f/:formId`
 (`apps/server/src/app.ts`). The editor stores the entry, can add the email to Ghost as a member and
-sends a notification. `GHOSTBUILDER_PUBLIC_URL` must be set and the editor must be reachable from the
+sends a notification. `VESTMENT_PUBLIC_URL` must be set and the editor must be reachable from the
 public internet.
 
 ## Constraints given

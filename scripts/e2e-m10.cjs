@@ -26,7 +26,7 @@ const COLORS = [[220, 60, 50], [50, 160, 90], [60, 100, 220], [230, 170, 40], [1
     res.end(JSON.stringify({ choices: [{ message: { content: '"An image of a solid coloured square"' } }] })); });
   for (const s of [api, llm]) await new Promise((r) => s.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${api.address().port}`; const llmUrl = `http://127.0.0.1:${llm.address().port}/v1`;
   const port = 4806; const app = `http://127.0.0.1:${port}`;
-  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), GHOSTBUILDER_DATA: path.join(tmp, "data"), GHOSTBUILDER_IMAGE_PROVIDERS: JSON.stringify({ unsplashApi: base, pexelsApi: base, logoSearchApi: base, logoImgBase: base + "/logo", allowedHosts: ["127.0.0.1"] }) }, stdio: "ignore", detached: true });
+  const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data"), VESTMENT_IMAGE_PROVIDERS: JSON.stringify({ unsplashApi: base, pexelsApi: base, logoSearchApi: base, logoImgBase: base + "/logo", allowedHosts: ["127.0.0.1"] }) }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of (400|404|409)/.test(m.text()) && errs.push(m.text())); p.on("dialog", (d) => d.accept());

@@ -30,7 +30,7 @@ describe("--reset-owner", () => {
     expect((await pat.c.req("GET", "/api/themes")).status).toBe(200); expect((b.db.prepare("SELECT COUNT(*) AS n FROM invites").get() as any).n).toBe(0);
   });
   it("works from the command line and exits non-zero for a bad name", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "gb-cli-")); const env = { ...process.env, GHOSTBUILDER_DATA: dir, GHOSTBUILDER_PUBLIC_URL: "http://cli.example" };
+    const dir = mkdtempSync(join(tmpdir(), "gb-cli-")); const env = { ...process.env, VESTMENT_DATA: dir, VESTMENT_PUBLIC_URL: "http://cli.example" };
     const db = openDb(join(dir, "ghostbuilder.db")); db.prepare("INSERT INTO users(id,username,display_name,role,pw_hash,status,created) VALUES('u1','alice','alice','owner',?,'active',1)").run(await hashPassword("x".repeat(12))); db.close();
     const ok = spawnSync("npx", ["tsx", "apps/server/src/main.ts", "--reset-owner", "alice"], { env, cwd: process.cwd(), encoding: "utf8" }); expect(ok.status).toBe(0); expect(ok.stdout).toMatch(/http:\/\/cli\.example\/\?invite=gbi_/);
     const bad = spawnSync("npx", ["tsx", "apps/server/src/main.ts", "--reset-owner", "nobody"], { env, cwd: process.cwd(), encoding: "utf8" }); expect(bad.status).toBe(1); expect(bad.stderr).toMatch(/no owner called/);

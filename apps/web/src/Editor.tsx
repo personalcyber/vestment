@@ -929,7 +929,7 @@ function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void
   return (
     <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Forms and signups">
       <h2>Forms &amp; signups</h2>
-      {cfg && !cfg.publicUrl && <p className="warnbox" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>GHOSTBUILDER_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</p>}
+      {cfg && !cfg.publicUrl && <p className="warnbox" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</p>}
       {err && <p className="error">{err}</p>}
       <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear below; delete them before you launch.</p>
       {forms && !forms.length && <p className="muted">This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</p>}
