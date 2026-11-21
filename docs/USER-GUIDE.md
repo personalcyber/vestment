@@ -1,6 +1,6 @@
-# GhostBuilder user guide
+# Vestment user guide
 
-GhostBuilder is a visual editor for Ghost themes that you run yourself. You design a theme by clicking on a live preview, then upload it to your Ghost site. This guide walks through the whole thing with screenshots.
+Vestment is a visual editor for Ghost themes that you run yourself. You design a theme by clicking on a live preview, then upload it to your Ghost site. This guide walks through the whole thing with screenshots.
 
 > **Honest status.** Everything here has been tested against stand-in servers for Ghost, PageSpeed and the AI model, never against a real Ghost site. Try your first deploy on a staging site, and choose *upload only* (don't activate) until you've looked at the result. See [`NFR-AUDIT.md`](NFR-AUDIT.md) for exactly what is and isn't proven.
 
@@ -111,7 +111,7 @@ Select a section to edit it. Content comes first; layout settings (width, backgr
 
 ![Section settings](img/06-section-settings.png)
 
-*+ Add section* lists everything that fits the page you're on (there are well over a hundred, grouped by what they do: heroes, features, pricing, events, community, commerce, portfolio, docs, blog and post parts and more). Within each group they are alphabetical, and each group heading collapses or expands (there are also Collapse all and Expand all links; the browser remembers which are closed). **Double-click** a section to add it below the selected section (at the end of the page if nothing on the page is selected); the new section becomes the selection, so the next one goes below it. *Save to My sections* keeps a configured section to reuse in any theme.
+*+ Add section* lists everything that fits the page you're on (there are well over a hundred, grouped by what they do: heroes, features, pricing, events, community, commerce, portfolio, docs, blog and post parts and more). Within each group they are alphabetical, and each group heading collapses or expands (there are also Collapse all and Expand all links; the browser remembers which are closed). **Double-click** a section to add it below the selected section (at the end of the page if nothing on the page is selected); the new section becomes the selection, so the next one goes below it. *Save to Wardrobe* keeps a configured section to reuse in any theme.
 
 **Heroes.** The *Hero* section has a **Layout** setting: *stacked* (picture under the text), *background* (picture fills the hero behind the text, with a light/medium/strong darkening so the words stay readable), *image-left* or *image-right* (picture beside the text; on phones it stacks under the text). **Hero · featured posts carousel** shows a rotating slideshow of your Featured posts (or the latest posts, or one tag) with arrows, dots and optional autoplay. It pauses on hover and focus, never autoplays for visitors who prefer reduced motion, has a pause button, and can be swiped or scrolled without JavaScript. If no post is marked Featured it shows the latest posts instead. Every section also has a **Frame** setting (every section has it, not just heroes): *full* (edge to edge, the default) or *contained* (a rounded panel inside the page width, with the page showing around it).
 

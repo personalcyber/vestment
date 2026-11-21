@@ -35,7 +35,7 @@ export function mountPasskeyRoutes(d: Deps) {
   app.post("/api/auth/passkeys/register/options", async (c) => {
     const p = principalOf(c); const cfg = rp(c); if (!cfg.available) return refuse(c, cfg); auth.requireRecentAuth(p);
     const existing = db.prepare("SELECT credential_id, transports FROM passkeys WHERE user_id=?").all(p.userId) as any[];
-    const options = await generateRegistrationOptions({ rpName: "Ghostbuilder", rpID: cfg.rpId, userName: p.username, userID: new TextEncoder().encode(p.userId), attestationType: "none",
+    const options = await generateRegistrationOptions({ rpName: "Vestment", rpID: cfg.rpId, userName: p.username, userID: new TextEncoder().encode(p.userId), attestationType: "none",
       excludeCredentials: existing.map((x) => ({ id: x.credential_id, transports: x.transports ? JSON.parse(x.transports) : undefined })), authenticatorSelection: { residentKey: "required", userVerification: "required" } });
     const id = newId("c"); run("INSERT INTO login_challenges(id,user_id,kind,expires,data) VALUES(?,?,?,?,?)", id, p.userId, "pk_reg", auth.now() + 5 * 60_000, options.challenge);
     return c.json({ options, challengeId: id });

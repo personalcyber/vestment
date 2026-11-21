@@ -20,7 +20,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.waitForSelector("button:has-text('New theme')", { timeout: 15000 });
     const site = await (await p.request.post(`${app}/api/sites`, { headers: H, data: { name: "Garden", ghostUrl: mockUrl, adminKey: "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32) } })).json();
-    // a theme "built by GhostBuilder": its exported zip is what the mock Ghost serves as the installed theme
+    // a theme "built by Vestment": its exported zip is what the mock Ghost serves as the installed theme
     const t = await (await p.request.post(`${app}/api/themes`, { headers: H, data: { name: "Mine", siteId: site.id, template: "blank" } })).json();
     await p.request.post(`${app}/api/themes/${t.id}/commands`, { headers: H, data: { commands: [{ op: "addSection", page: "home", type: "text", settings: { title: "Imported hello", text: "x" } }] } });
     mineZip = new Uint8Array(await (await p.request.get(`${app}/api/themes/${t.id}/export.zip`)).body());

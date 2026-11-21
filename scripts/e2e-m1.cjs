@@ -45,13 +45,13 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const first2 = await label(items.first());
   assert(first2 === last && first2 !== first, `drag-reorder moved "${last}" above "${first}"`);
 
-  // 5. My sections: save the selected section, then insert it again from the Add menu
+  // 5. Wardrobe: save the selected section, then insert it again from the Add menu
   await items.first().click();
   p.once("dialog", (d) => d.accept("Reusable one"));
-  await p.click("button:has-text('Save to My sections')"); await p.waitForTimeout(500);
+  await p.click("button:has-text('Save to Wardrobe')"); await p.waitForTimeout(500);
   const n1 = await count();
   await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('Reusable one')"); await p.waitForTimeout(600);
-  assert((await count()) === n1 + 1, "section saved to My sections can be inserted from the Add menu");
+  assert((await count()) === n1 + 1, "section saved to Wardrobe can be inserted from the Add menu");
 
   // 6. version history: save a version, change something, restore
   p.once("dialog", (d) => d.accept("before-delete"));

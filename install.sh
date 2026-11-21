@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GhostBuilder guided install: asks a few questions, writes .env, starts everything.
+# Vestment guided install: asks a few questions, writes .env, starts everything.
 #   ./install.sh                 walk through the questions
 #   ./install.sh --update        pull, rebuild and restart
 #   ./install.sh --yes           no questions: answers come from GB_* environment variables (see docs/DEPLOY.md)
@@ -185,7 +185,7 @@ domain_ok() { # mode-aware check used while asking
 }
 
 interactive() {
-  echo "GhostBuilder setup. Press Enter to accept a value shown in [brackets]." >&2
+  echo "Vestment setup. Press Enter to accept a value shown in [brackets]." >&2
   ask_choice GB_MODE "How should the editor be reached over HTTPS?" caddy tunnel none
   case "$GB_MODE" in
     caddy) echo "Caddy: a certificate is requested through your DNS provider, so no inbound port is needed to get it." >&2 ;;

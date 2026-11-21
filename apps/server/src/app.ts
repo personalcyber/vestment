@@ -97,7 +97,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const userRoutes = mountUserRoutes({ app, db, auth, access, audit, principalOf, publicBase });
   mountPasskeyRoutes({ app, db, auth, audit, principalOf, publicUrl: publicBase, env: { rpId: process.env.GHOSTBUILDER_RP_ID, origin: process.env.GHOSTBUILDER_ORIGIN } });
   mountTokenRoutes({ app, db, auth, audit, principalOf });
-  const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Ghostbuilder" });
+  const mfa = mountMfaRoutes({ app, db, kek, auth, audit, principalOf, issuer: "Vestment" });
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "Validation failed", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
@@ -588,7 +588,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const l = loadTheme(id); run("UPDATE themes SET name=? WHERE id=?", l.doc.name, id); return c.json(themeView(l.row, l.doc));
   });
 
-  // ---------- My sections: saved sections reusable in any theme (FR-ED-16) ----------
+  // ---------- Wardrobe: saved sections reusable in any theme (FR-ED-16) ----------
   const mySectionView = (r: Row) => ({ id: r.id, name: r.name, type: r.type, settings: JSON.parse(r.settings), created: r.created });
   app.get("/api/my-sections", (c) => c.json(q("SELECT * FROM my_sections ORDER BY created DESC").map(mySectionView)));
   app.post("/api/my-sections", async (c) => {
@@ -1573,7 +1573,7 @@ function buildOpenApi(tools: Tool[]) {
   } };
 }
 const openapi = {
-  openapi: "3.0.3", info: { title: "GhostBuilder API", version: "1.0.0" },
+  openapi: "3.0.3", info: { title: "Vestment API", version: "1.0.0" },
   components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } }, security: [{ bearer: [] }],
   paths: {
     "/api/v1/themes/{id}/deploy": { post: { summary: "Deploy a theme to its Ghost site", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { content: { "application/json": { schema: { type: "object", properties: { siteId: { type: "string" }, activate: { type: "boolean", default: true } } } } } }, responses: { "200": { description: "Deployed" }, "502": { description: "Deploy failed (see steps)" } } } },

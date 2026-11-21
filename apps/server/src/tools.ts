@@ -84,7 +84,7 @@ export function buildTools(svc: Services): Tool[] {
     }),
     t({
       name: "list_site_themes",
-      description: "List the themes installed on a mapped Ghost site and say which carry a GhostBuilder manifest and so can be imported (themes deployed by an older editor cannot until they are redeployed once). Read-only.",
+      description: "List the themes installed on a mapped Ghost site and say which carry a Vestment manifest and so can be imported (themes deployed by an older editor cannot until they are redeployed once). Read-only.",
       schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.listSiteThemes(a.siteId),
     }),
     t({
