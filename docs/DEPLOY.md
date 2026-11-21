@@ -86,7 +86,7 @@ API keys for photo and logo search live in the dashboard (*Integrations*), not i
 
 ## Backups
 
-Back up the whole data folder (`/data` in Docker): `ghostbuilder.db`, the `assets/` images and `kek.key`. The key file is what makes the stored Ghost credentials readable, so a database restored without it can't connect to your sites (you would re-enter the keys). Stop the container (or use `sqlite3 .backup`) while copying the database.
+Back up the whole data folder (`/data` in Docker): `vestment.db` (`ghostbuilder.db` on installs made before the rename; the server keeps using whichever exists), the `assets/` images and `kek.key`. The key file is what makes the stored Ghost credentials readable, so a database restored without it can't connect to your sites (you would re-enter the keys). Stop the container (or use `sqlite3 .backup`) while copying the database.
 
 ## Upgrading
 
@@ -121,4 +121,4 @@ node scripts/e2e-m5.cjs       # browser tests (see the README for the full list)
 - **Passkeys need HTTPS** (or `localhost`) and a domain name, not an IP address. Put a TLS proxy in front and set `VESTMENT_PUBLIC_URL`. Override with `VESTMENT_RP_ID` and `VESTMENT_ORIGIN` if the proxy changes the host. On a plain-http LAN address the passkey option explains why it is unavailable; passwords and authenticator-app codes still work.
 - **`VESTMENT_AUDIT_STDOUT=1`** prints one JSON line per audit event for a log shipper.
 - **Locked out?** Run `npx tsx apps/server/src/main.ts --reset-owner <username>` on the server. It clears that owner's password, app code and passkeys and prints a one-time link.
-- **Back up** `ghostbuilder.db` (it now holds users, passkeys, grants, tokens and the chained audit log) and `kek.key`.
+- **Back up** `vestment.db` (or `ghostbuilder.db` on older installs) (it now holds users, passkeys, grants, tokens and the chained audit log) and `kek.key`.
