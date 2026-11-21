@@ -2,8 +2,7 @@
 /* Light: warm paper, ink text, a deeper gold that still reads on it. Used when the visitor picks Light, or leaves it on Auto and their system is light. */
 :root[data-theme=light]{--bg:#f5f1e8;--panel:#fffdf8;--text:#231f18;--muted:#6b6252;--line:#e1d8c6;--brand:#8a6212;--on-brand:#fff;--danger:#b42318;--ok:#1b6e3f;--warn:#9a5b0b;--toast-text:#fff;color-scheme:light}
 @media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f5f1e8;--panel:#fffdf8;--text:#231f18;--muted:#6b6252;--line:#e1d8c6;--brand:#8a6212;--on-brand:#fff;--danger:#b42318;--ok:#1b6e3f;--warn:#9a5b0b;--toast-text:#fff;color-scheme:light}}
-.themepick{display:inline-flex;align-items:center;gap:.35rem;margin:0;flex-direction:row;font-size:.8rem}.themepick select{width:auto;padding:.2rem .4rem}
-.legal .themepick{margin-inline-start:.75rem}
+.themebtn{display:inline-grid;place-items:center;padding:.3rem .45rem;line-height:0}.themebtn.floating{position:fixed;inset-block-start:.75rem;inset-inline-end:.75rem;z-index:30}
 .top h1,.auth h1.brand,.card h2,.panel h2{font-family:Georgia,"Times New Roman",serif;font-weight:600;letter-spacing:.01em}.top h1,.auth h1.brand{display:flex;align-items:center;gap:.5rem}.auth h1.brand{justify-content:center}.legal{text-align:center;padding:.9rem 1rem;max-width:60rem;margin:0 auto}.legal a{color:var(--brand)}
 *{box-sizing:border-box}input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--brand)}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
 button,select,input,textarea{font:inherit;color:inherit}button,.btn{border:1px solid var(--line);background:var(--panel);padding:.35rem .7rem;border-radius:6px;cursor:pointer;text-decoration:none;display:inline-block}

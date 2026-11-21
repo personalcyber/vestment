@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Logo, LegalFooter } from "./Logo.tsx";
+import { Logo, LegalFooter, ThemePicker } from "./Logo.tsx";
 import { api, setReauthHandler, type Me, type Site } from "./api.ts";
 import { Admin, SiteAccess } from "./Admin.tsx";
 import { Auth, ReauthDialog } from "./Login.tsx";
@@ -45,7 +45,7 @@ export function App() {
       <div className="row"><button className="primary" onClick={check}>I have set one up — continue</button><button onClick={logout}>Sign out</button></div></div><Security me={me} onClose={check} /></div>;
   else if (openTheme) { inEditor = true; view = <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />; }
   else view = <Dashboard me={me!} onOpen={setOpenTheme} onLogout={logout} />;
-  return <>{view}{!inEditor && state !== "loading" && <LegalFooter />}{reauth && <ReauthDialog onResult={reauth} />}</>;
+  return <>{!inEditor && !me && <ThemePicker className="floating" />}{view}{!inEditor && state !== "loading" && <LegalFooter />}{reauth && <ReauthDialog onResult={reauth} />}</>;
 }
 
 function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focus?: Focus) => void; onLogout: () => void }) {
@@ -81,7 +81,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   return (
     <div className="page">
-      <header className="top"><h1><Logo size={30} />Vestment</h1><span className="row topbtns"><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
+      <header className="top"><h1><Logo size={30} />Vestment</h1><span className="row topbtns"><ThemePicker /><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
       {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
       {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}

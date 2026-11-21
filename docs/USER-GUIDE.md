@@ -327,4 +327,4 @@ On the dashboard, each connected site has **SEO audit** and **Speed test**.
 
 ## Light and dark editor
 
-The editor follows your system's light or dark setting. To choose yourself, use the **Colours** menu (Auto, Light or Dark) in the editor's top bar, or at the foot of the sign-in and dashboard screens. The choice is kept in this browser only. It changes the editor, not the themes you build; the preview's own light/dark switch is separate.
+The editor follows your system's light or dark setting. To choose yourself, click the sun / moon icon in the top bar (on the dashboard and in the editor; on the sign-in screens it sits in the top corner). Each click cycles Auto (half-filled circle, follows your system), Light (sun) and Dark (moon). The choice is kept in this browser only. It changes the editor, not the themes you build; the preview's own light/dark switch is separate.
