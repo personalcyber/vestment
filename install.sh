@@ -2,6 +2,8 @@
 # Vestment guided install: asks a few questions, writes .env, starts everything.
 #   ./install.sh                 walk through the questions
 #   ./install.sh --update        pull, rebuild and restart
+#   ./install.sh --enable-updater   turn on one-click updates in Administration (a cron job runs deploy/updater.sh each minute)
+#   ./install.sh --disable-updater  turn it off again
 #   ./install.sh --yes           no questions: answers come from GB_* environment variables (see docs/DEPLOY.md)
 #   ./install.sh --dry-run       write the env file but do not start anything
 #   ./install.sh --env-file F    use F instead of ./.env
@@ -9,14 +11,16 @@ if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then echo "ER
 set -uo pipefail
 START_DIR="$PWD"; REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$REPO"
 
-YES=0; DRY=0; UPDATE=0; ENV_FILE=""
+YES=0; DRY=0; UPDATE=0; UPDATER=""; ENV_FILE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes|-y) YES=1 ;;
     --dry-run) DRY=1 ;;
     --update) UPDATE=1 ;;
+    --enable-updater) UPDATER=on ;;
+    --disable-updater) UPDATER=off ;;
     --env-file) shift; ENV_FILE="${1:-}"; [ -n "$ENV_FILE" ] || { echo "--env-file needs a path" >&2; exit 2; } ;;
-    -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -248,9 +252,26 @@ start() {
     case "$svc" in caddy) want=caddy ;; *) want=tunnel ;; esac
     [ "$prof" = "$want" ] || dc --profile caddy --profile tunnel rm -sf "$svc" >/dev/null 2>&1
   done
-  dc up -d --build || die "docker compose failed" 1
+  mkdir -p "$REPO/update" 2>/dev/null && chmod 777 "$REPO/update" 2>/dev/null   # the editor writes update requests here; Docker would otherwise create it owned by root
+  GB_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" GB_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" dc up -d --build || die "docker compose failed" 1
   if wait_health http://127.0.0.1:4747/api/health 90; then echo "The editor is up."; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
 }
+
+# ---- one-click updates: a per-user cron job runs deploy/updater.sh (see docs/DEPLOY.md) ----
+UPDATER_TAG="# vestment-updater"
+set_updater() {
+  command -v crontab >/dev/null 2>&1 || die "crontab is not installed: run $REPO/deploy/updater.sh every minute from your own scheduler instead"
+  local cur; cur="$(crontab -l 2>/dev/null | grep -vF "$UPDATER_TAG" || true)"
+  if [ "$1" = on ]; then
+    mkdir -p "$REPO/update" && chmod 777 "$REPO/update" || die "could not create $REPO/update"
+    printf '%s\n* * * * * %s >/dev/null 2>&1 %s\n' "$cur" "'$REPO/deploy/updater.sh'" "$UPDATER_TAG" | sed '/^$/d' | crontab - || die "could not install the cron job"
+    "$REPO/deploy/updater.sh" >/dev/null 2>&1
+    echo "One-click updates are on: Administration -> Updates can now update this install. Settings such as GB_BIND for the rebuild go in $REPO/update/updater.env."
+  else
+    printf '%s\n' "$cur" | sed '/^$/d' | crontab - ; echo "One-click updates are off."
+  fi
+}
+[ -z "$UPDATER" ] || { set_updater "$UPDATER"; exit 0; }
 
 # ---- main ----
 load_env
@@ -279,4 +300,5 @@ fi
 preflight; start
 echo
 echo "Open ${ENVV[VESTMENT_PUBLIC_URL]}, create the owner account, and save the recovery code it shows."
+echo "To update from the admin panel later, run ./install.sh --enable-updater once."
 echo "Back up the Docker volume that ends in ghost-editor-data (docker volume ls): it holds the database, images and the encryption key."

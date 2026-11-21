@@ -58,6 +58,7 @@ export const ROUTE_RULES: Rule[] = [
   R("ANY", /^\/api\/(integrations|ai\/(config|test|models))(\/.*)?$/, "none", "admin.settings"),
   R("ANY", /^\/api\/settings(\/.*)?$/, "none", "admin.settings"),
   R("ANY", /^\/api\/users(\/.*)?$/, "none", "admin.users"),
+  R("ANY", /^\/api\/update(\/.*)?$/, "none", "admin.settings"), // the handlers narrow this to the owner
   R("ANY", /^\/api\/migrate(\/.*)?$/, "none", "admin.settings"), // the handlers narrow this to the owner
   R("ANY", /^\/api\/audit(\/.*)?$/, "none", "admin.audit"),
 ];

@@ -13,7 +13,11 @@ FROM node:22-slim
 ENV NODE_ENV=production VESTMENT_DATA=/data PORT=4747 HOST=0.0.0.0 VESTMENT_WEB=/app/apps/web/dist
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
-RUN mkdir -p /data && chown node:node /data
+# Which commit this image was built from, shown in Administration → Updates (docker-compose.yml passes GB_COMMIT; deploy/updater.sh sets it).
+ARG GB_COMMIT=unknown
+ARG GB_BUILT=
+ENV VESTMENT_COMMIT=$GB_COMMIT VESTMENT_BUILT=$GB_BUILT VESTMENT_UPDATE_DIR=/update
+RUN mkdir -p /data /update && chown node:node /data /update
 USER node
 VOLUME /data
 EXPOSE 4747

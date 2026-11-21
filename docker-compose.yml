@@ -3,13 +3,18 @@
 # Then open the address you chose (or http://localhost:4747) and create the owner account on first visit.
 services:
   ghost-editor:
-    build: .
+    build:
+      context: .
+      args:
+        GB_COMMIT: "${GB_COMMIT:-unknown}"
+        GB_BUILT: "${GB_BUILT:-}"
     image: ghost-editor:latest
     restart: unless-stopped
     ports:
       - "${GB_BIND:-127.0.0.1}:4747:4747"   # this machine only unless GB_BIND says otherwise (install.sh, none mode); reach it through Caddy, a tunnel or your own TLS proxy (docs/DEPLOY.md)
     volumes:
       - ghost-editor-data:/data      # database, uploaded images AND kek.key: back all of it up together
+      - ./update:/update             # request/answer files shared with deploy/updater.sh (Administration → Updates)
     environment:
       VESTMENT_PUBLIC_URL: "${VESTMENT_PUBLIC_URL:-http://localhost:4747}"   # where deployed themes send forms/waitlists/404 reports (your public editor address)
       VESTMENT_SECURE_COOKIES: "${VESTMENT_SECURE_COOKIES:-0}"               # 1 when you serve it over https
