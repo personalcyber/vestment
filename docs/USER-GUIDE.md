@@ -286,6 +286,8 @@ It needs a model: the default is a local [Ollama](https://ollama.com); OpenRoute
 
 ![Ghost settings](img/20-ghost-settings.png)
 
+*Themes on this site* (in the site's **More actions** menu, for site managers) lists the themes installed on the Ghost site and brings one back as a new, editable copy: its sections, design settings and pictures, linked to the site. Use it to set up a second editor or to recover after losing the editor's data. It never overwrites a theme and never changes the site. Every theme the editor deploys or exports carries a small manifest (`ghostbuilder.json`, outside the publicly served `assets/` folder, with no credentials in it) that makes this possible. **Themes already live on your site were deployed without it and cannot be imported: redeploy each one once from the editor that built it.** Connect the site in the new editor first (its own address and keys); those are never copied.
+
 ## 15. SEO audit and speed test
 
 On the dashboard, each connected site has **SEO audit** and **Speed test**.

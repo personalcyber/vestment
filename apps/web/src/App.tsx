@@ -56,7 +56,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const dismissNotice = () => { setNotice(false); try { localStorage.setItem("gb-accounts-notice", "1"); } catch { /* storage unavailable */ } };
   const [secOpen, setSecOpen] = useState(false); const [adminOpen, setAdminOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -89,6 +89,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {integOpen && <IntegrationsModal onClose={() => setIntegOpen(false)} />}
       {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
+      {themesSite && <SiteThemesModal site={themesSite} onOpen={(id, msg) => { setThemesSite(null); toast.ok(msg); onOpen(id); }} onClose={() => setThemesSite(null)} />}
       {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
       {bulkSite && <ContentEditor site={bulkSite} onClose={() => setBulkSite(null)} />}
       {copySite && <CopyContentModal site={copySite} sites={sites} onClose={() => setCopySite(null)} />}
@@ -134,6 +135,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 {role !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
                 {role === "manager" && <MoreMenu label={`More actions for ${s.name}`} items={[
                   { label: "Edit connection…", run: () => setEditSite(s) },
+                  { label: "Themes on this site…", run: () => setThemesSite(s) },
                   { label: siteState[s.id] === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: siteState[s.id] === "busy" },
                   { label: "Who has access…", run: () => setAccessSite(s) },
                   ...(sites.length > 1 ? [{ label: "Copy content in…", run: () => setCopySite(s) }] : []),
@@ -173,6 +175,31 @@ function MoreMenu({ label, items }: { label: string; items: MenuItem[] }) {
       <button aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>More ▾</button>
       {open && <ul className="moremenu-list" role="menu">{items.map((i) => <li key={i.label} role="none"><button role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { setOpen(false); void i.run(); }}>{i.label}</button></li>)}</ul>}
     </span>
+  );
+}
+
+type SiteTheme = { name: string; active: boolean; importable: boolean; reason?: string };
+/** Themes installed on the Ghost site, and a way to bring one back as an editable copy (second editor, recovery). */
+function SiteThemesModal({ site, onOpen, onClose }: { site: Site; onOpen: (id: string, msg: string) => void; onClose: () => void }) {
+  const [list, setList] = useState<SiteTheme[] | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState("");
+  useEffect(() => { api.get<{ themes: SiteTheme[] }>(`/api/sites/${site.id}/themes`).then((r) => setList(r.themes)).catch((x) => { setErr((x as Error).message); setList([]); }); }, [site.id]);
+  const doImport = async (name: string) => {
+    setErr(""); setBusy(name);
+    try { const r = await api.post<{ theme: { id: string }; warnings: string[] }>(`/api/sites/${site.id}/themes/import`, { name }); onOpen(r.theme.id, r.warnings.length ? `Imported with notes: ${r.warnings.join(" ")}` : "Imported as a new theme"); }
+    catch (x) { setErr((x as Error).message); } finally { setBusy(""); }
+  };
+  return (
+    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Themes on ${site.name}`}>
+      <h2>Themes on {site.name}</h2>
+      <p className="muted small">Bring a theme built by GhostBuilder back as a new, editable copy linked to this site: its sections, design settings and pictures (never credentials). Nothing on the site is changed. Themes deployed by an older editor have no manifest; deploy them once from the editor that built them, then import.</p>
+      {list === null && <p className="muted" role="status">Reading the site’s themes…</p>}
+      {list && list.length === 0 && !err && <p className="muted">No themes of your own are installed on this site.</p>}
+      {list && list.length > 0 && <ul className="stack" aria-label="Installed themes">{list.map((t) => (
+        <li key={t.name} className="row"><span><b>{t.name}</b>{t.active && <span className="badge"> active</span>}<br /><span className="muted small">{t.importable ? "Can be imported" : t.reason ?? "Cannot be imported"}</span></span>
+          <button className="primary" disabled={!t.importable || !!busy} onClick={() => doImport(t.name)}>{busy === t.name ? "Importing…" : "Import"}</button></li>))}</ul>}
+      {err && <p className="error" role="alert">{err}</p>}
+      <div className="row"><button type="button" onClick={onClose}>Close</button></div>
+    </div></div>
   );
 }
 
