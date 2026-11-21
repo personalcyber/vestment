@@ -139,7 +139,9 @@ describe("tags grid columns", () => {
     const css = buildTheme(t).files.get("assets/css/screen.css") as string;
     expect(css).toContain(".gb-tgc-2{grid-template-columns:repeat(2,minmax(0,1fr))}"); expect(css).toContain(".gb-tgc-3{grid-template-columns:repeat(3,minmax(0,1fr))}"); expect(css).toContain(".gb-tgc-4{grid-template-columns:repeat(4,minmax(0,1fr))}");
     expect(css).not.toMatch(/\.gb-tgc-[234]\{grid-template-columns:repeat\(auto-fill/);
-    expect(css).toContain("@media(max-width:960px){.gb-tgc-3,.gb-tgc-4{grid-template-columns:repeat(2,minmax(0,1fr))}}");
+    expect(css).not.toContain("@media(max-width:960px){.gb-tgc-3");
+    // columns collapse by the section's own width (a container query), not the window's: a narrow editor preview must still honour 3 and 4
+    expect(css).toContain(".gb-s-tags .gb-inner{container-type:inline-size}"); expect(css).toContain("@container(max-width:879px){.gb-tgc-4{grid-template-columns:repeat(3,minmax(0,1fr))}}"); expect(css).toContain("@container(max-width:639px){.gb-tgc-3,.gb-tgc-4{grid-template-columns:repeat(2,minmax(0,1fr))}}");
   });
 });
 
