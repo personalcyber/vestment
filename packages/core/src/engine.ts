@@ -545,6 +545,37 @@ const MAIN_JS = `(function(){
       [].forEach.call(outs,function(p){var v=gbCalc(p.getAttribute("data-formula"),vars),el=p.querySelector(".gb-calc-ov"),dec=parseInt(p.getAttribute("data-dec")||"0",10);
         el.textContent=v===null?"\u2014":(p.getAttribute("data-pre")||"")+v.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec})+(p.getAttribute("data-suf")||"")})}
     [].forEach.call(ins,function(el){on(el,"input",run);on(el,"change",run)});run()});
+  // package builder: running total and summary; a mailto: hand-off gets the summary as its message
+  [].forEach.call(d.querySelectorAll("[data-gb-pkg]"),function(box){
+    var items=[].slice.call(box.querySelectorAll(".gb-pkg-i input")),tot=box.querySelector(".gb-pkg-tv"),sum=box.querySelector(".gb-pkg-sum"),pre=box.getAttribute("data-pre")||"",suf=box.getAttribute("data-suf")||"",dec=parseInt(box.getAttribute("data-dec")||"0",10),link=box.querySelector("[data-gb-quote]"),copy=box.querySelector(".gb-pkg-copy"),base=link?link.getAttribute("href")||"":"",text="";
+    function withBody(base,t){var q=base.indexOf("?"),h=q<0?base:base.slice(0,q),rest=q<0?"":base.slice(q+1),parts=rest?rest.split("&").filter(function(x){return x.toLowerCase().indexOf("body=")!==0}):[];if(t)parts.push("body="+encodeURIComponent(t).replace(/%0A/g,"%0D%0A"));return h+(parts.length?"?"+parts.join("&"):"")}
+    function money(n){return pre+n.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec})+suf}
+    function run(){var t=0,lines=[];sum.textContent="";items.forEach(function(el){var on=el.checked;el.parentNode.classList.toggle("is-on",on);if(!on)return;var p=parseFloat(el.getAttribute("data-price"))||0;t+=p;lines.push(el.getAttribute("data-label")+" ("+money(p)+")");var li=d.createElement("li");li.appendChild(d.createTextNode(el.getAttribute("data-label")+" "));var sp=d.createElement("span");sp.className="gb-muted";sp.textContent=money(p);li.appendChild(sp);sum.appendChild(li)});
+      tot.textContent=money(t);text=lines.length?lines.join("\\n")+"\\n"+box.getAttribute("data-total-label")+": "+money(t):"";
+      if(link&&/^mailto:/i.test(base))link.setAttribute("href",withBody(base,text))}
+    items.forEach(function(el){on(el,"change",run)});run();
+    if(copy&&navigator.clipboard&&navigator.clipboard.writeText){copy.hidden=false;var label=copy.textContent;on(copy,"click",function(){navigator.clipboard.writeText(text).then(function(){copy.textContent=copy.getAttribute("data-copied");setTimeout(function(){copy.textContent=label},1600)}).catch(function(){})})}});
+  // study deck: flip, got it / again (missed cards come round again), shuffle, restart; arrow keys answer
+  [].forEach.call(d.querySelectorAll("[data-gb-deck]"),function(box){
+    var lis=[].slice.call(box.querySelectorAll(".gb-sd-li")),cards=lis.map(function(li,i){return{i:i,q:li.querySelector(".gb-sd-q").textContent,a:li.querySelector(".gb-sd-a").textContent}});if(!cards.length)return;
+    function S(k){return box.getAttribute("data-s-"+k)||""}
+    var list=box.querySelector(".gb-sd-list"),ui=d.createElement("div"),msg=d.createElement("p"),queue,missed,known,total=cards.length,back=false,btns={};ui.className="gb-sd-ui";msg.className="gb-sd-live-msg gb-sr";msg.setAttribute("aria-live","polite");list.hidden=true;box.classList.add("gb-sd-live");box.appendChild(msg);box.appendChild(ui);
+    function el(tag,cls,txt){var e=d.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;if(tag==="button")e.type="button";return e}
+    function start(shuffle,focus){queue=cards.slice();if(shuffle){for(var i=queue.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=queue[i];queue[i]=queue[j];queue[j]=t}}missed={};known=0;back=false;draw(focus)}
+    function draw(focus){ui.textContent="";btns={};
+      if(!queue.length){var dm=S("done").split("{total}").join(total).split("{again}").join(Object.keys(missed).length);msg.textContent=dm;ui.appendChild(el("p","gb-sd-done",dm));var r=el("button","gb-btn gb-sd-restart",S("restart"));on(r,"click",function(){start(false,true)});ui.appendChild(r);if(focus)r.focus();return}
+      var c=queue[0],pt=S("card").split("{n}").join(known+1).split("{total}").join(total),prog=el("p","gb-sd-prog",pt),bar=el("div","gb-sd-bar"),fill=el("span","gb-sd-fill");msg.textContent=pt;fill.style.inlineSize=(known/total*100)+"%";bar.appendChild(fill);
+      var card=el("button","gb-sd-card"+(back?" is-back":""));var face=el("span","gb-sd-face",back?c.a:c.q),hint=el("span","gb-sd-hint",S("flip"));hint.setAttribute("aria-hidden","true");card.appendChild(face);card.appendChild(hint);card.setAttribute("aria-label",S("flip")+": "+(back?c.a:c.q));on(card,"click",function(){back=!back;draw(true)});
+      var row=el("div","gb-sd-row"),ag=el("button","gb-btn gb-btn-ghost",S("again")),gt=el("button","gb-btn",S("got"));btns.again=ag;btns.got=gt;
+      on(ag,"click",function(){missed[c.i]=1;queue.push(queue.shift());back=false;draw(true)});on(gt,"click",function(){known++;queue.shift();back=false;draw(true)});row.appendChild(ag);row.appendChild(gt);
+      var tools=el("div","gb-sd-tools"),sh=el("button","gb-sd-link",S("shuffle")),rs=el("button","gb-sd-link",S("restart"));on(sh,"click",function(){start(true,true)});on(rs,"click",function(){start(false,true)});tools.appendChild(sh);tools.appendChild(rs);
+      [prog,bar,card,row,tools].forEach(function(n){ui.appendChild(n)});if(focus)card.focus()}
+    on(box,"keydown",function(e){if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat)return;if(e.target.closest&&e.target.closest(".gb-sd-link"))return;if(e.key==="ArrowRight"&&btns.got){e.preventDefault();btns.got.click()}else if(e.key==="ArrowLeft"&&btns.again){e.preventDefault();btns.again.click()}});
+    start(false,false)});
+  // surprise me: jump to a random post from the pool, never the page you are on
+  [].forEach.call(d.querySelectorAll("[data-gb-surprise]"),function(box){
+    var go=box.querySelector("[data-gb-go]"),links=[].slice.call(box.querySelectorAll(".gb-sp-list a"));if(!go||!links.length)return;
+    on(go,"click",function(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button)return;var here=location.pathname,pool=links.filter(function(a){return a.pathname!==here});if(!pool.length)return;e.preventDefault();location.href=pool[Math.floor(Math.random()*pool.length)].href})});
   // find-your-fit quiz: one question at a time, the result with the most picks wins (ties go to the first)
   [].forEach.call(d.querySelectorAll("[data-gb-quiz]"),function(q){
     var qs=[].slice.call(q.querySelectorAll(".gb-quiz-q")),rs=[].slice.call(q.querySelectorAll(".gb-quiz-r")),again=q.querySelector(".gb-quiz-again"),bar=q.querySelector(".gb-quiz-bar"),fill=q.querySelector(".gb-quiz-fill"),step=q.querySelector(".gb-quiz-step"),picks=[],at=0;
