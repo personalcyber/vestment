@@ -45,9 +45,9 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
     await dlg.locator("button.ce-title", { hasText: "Alpha post" }).click(); const dr = p.locator('[role=dialog][aria-label="Edit Alpha post"]'); await dr.waitFor();
     assert((await dlg.locator("input[type=checkbox]:checked").count()) === 0, "editing one post needs no ticking");
     assert(await dr.locator("button:has-text('Save to the live site')").isDisabled(), "Save waits for a change");
-    await dr.locator("button:has-text('Draft with AI')").click(); await dr.locator("textarea").waitFor(); await p.waitForFunction(() => document.querySelector('[aria-label="Edit Alpha post"] textarea').value.includes("AI-written"));
-    assert(/AI-written teaser/.test(await dr.locator("textarea").inputValue()), "Draft with AI fills the excerpt from the post");
-    await p.screenshot({ path: path.join(tmp, "drawer.png") }); await dr.locator("textarea").fill("My own words for Alpha."); await dr.locator('input[aria-label="Add a tag"]').fill("Events"); await dr.locator('input[aria-label="Add a tag"]').press("Enter"); await dr.locator("label.check input").check();
+    await dr.locator("button:has-text('Draft with AI')").click(); await dr.locator('textarea[placeholder^="One or two"]').waitFor(); await p.waitForFunction(() => document.querySelector('[aria-label="Edit Alpha post"] textarea').value.includes("AI-written"));
+    assert(/AI-written teaser/.test(await dr.locator('textarea[placeholder^="One or two"]').inputValue()), "Draft with AI fills the excerpt from the post");
+    await p.screenshot({ path: path.join(tmp, "drawer.png") }); await dr.locator('textarea[placeholder^="One or two"]').fill("My own words for Alpha."); await dr.locator('input[aria-label="Add a tag"]').fill("Events"); await dr.locator('input[aria-label="Add a tag"]').press("Enter"); await dr.locator("label.check input").check();
     await dr.locator("button:has-text('Save to the live site')").click(); await dlg.locator("button:has-text('Undo this change')").waitFor();
     assert(store.posts[0].custom_excerpt === "My own words for Alpha." && store.posts[0].featured === true && store.posts[0].tags.map((t) => t.name).join() === "News,Events", "the single post saved: excerpt, tag and featured");
     await dlg.locator("button:has-text('Undo this change')").click(); await dlg.locator("text=restored.").waitFor(); assert(!store.posts[0].custom_excerpt && store.posts[0].featured === false, "and that edit can be undone");

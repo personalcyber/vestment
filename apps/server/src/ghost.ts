@@ -167,7 +167,7 @@ export const ghost = {
   /** Posts or pages for the bulk editor: the fields it shows, with tags and tiers, newest edit first. */
   async listContent(c: GhostConn, kind: "posts" | "pages"): Promise<any[]> {
     const out: any[] = [];
-    for (let page = 1; page <= 50; page++) { const r = await call(c, `/${kind}/?limit=100&page=${page}&include=tags,tiers&order=${encodeURIComponent("updated_at desc")}&fields=${encodeURIComponent("id,title,slug,status,visibility,featured,custom_excerpt,updated_at,published_at,url")}`); out.push(...(r?.[kind] ?? [])); if (!r?.meta?.pagination?.next) break; }
+    for (let page = 1; page <= 50; page++) { const r = await call(c, `/${kind}/?limit=100&page=${page}&include=tags,tiers&order=${encodeURIComponent("updated_at desc")}&fields=${encodeURIComponent("id,title,slug,status,visibility,featured,custom_excerpt,updated_at,published_at,url,meta_title,meta_description,og_image,feature_image,feature_image_alt")}`); out.push(...(r?.[kind] ?? [])); if (!r?.meta?.pagination?.next) break; }
     return out;
   },
   /** One post or page as it is on the site right now, with its tags and tiers. */

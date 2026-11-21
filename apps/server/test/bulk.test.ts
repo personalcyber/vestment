@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
-import { plan, slugify } from "../src/bulkContent.ts";
+import { plan, slugify, seoProblems } from "../src/bulkContent.ts";
 
 const KEY = "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32);
 type Ent = { custom_excerpt?: string | null; html?: string; feature_image?: string | null; id: string; title: string; slug: string; status: string; visibility: string; featured: boolean; tags: { id: string; name: string; slug: string }[]; tiers: { id: string }[]; updated_at: string; published_at: string | null };
@@ -26,7 +26,7 @@ function mockGhost() {
         if (req.method === "PUT") { const body = JSON.parse(Buffer.concat(chunks).toString())[kind][0]; puts.push({ kind, id: e.id, body }); if (e.id === conflictOn || body.updated_at !== e.updated_at) return j({ errors: [{ message: "Saving failed", context: "Someone else is editing this post" }] }, 409);
           if (body.tags) e.tags = body.tags.map((t: any) => t.id ? tags.find((x) => x.id === t.id)! : { id: "new-" + slugify(t.name), name: t.name, slug: slugify(t.name) });
           if ("custom_excerpt" in body) e.custom_excerpt = body.custom_excerpt;
-          for (const k of ["visibility", "status", "featured", "published_at"] as const) if (k in body) (e as any)[k] = body[k]; if (body.tiers) e.tiers = body.tiers; if (body.status === "published" && !e.published_at) e.published_at = "2026-06-01T00:00:00.000Z";
+          for (const k of ["meta_title", "meta_description", "og_image", "feature_image_alt", "visibility", "status", "featured", "published_at"] as const) if (k in body) (e as any)[k] = body[k]; if (body.tiers) e.tiers = body.tiers; if (body.status === "published" && !e.published_at) e.published_at = "2026-06-01T00:00:00.000Z";
           e.updated_at = `2026-02-0${++tick}T00:00:00.000Z`; return j({ [kind]: [e] }); } }
       return j({ errors: [{ message: "nf" }] }, 404); }); });
   return new Promise<{ srv: Server; url: string; store: typeof store; puts: typeof puts; conflict: (id: string) => void }>((r) => srv.listen(0, "127.0.0.1", () => r({ srv, url: `http://127.0.0.1:${(srv.address() as any).port}`, store, puts, conflict: (id) => { conflictOn = id; } })));
@@ -133,6 +133,49 @@ describe("excerpts: editing and AI drafts", () => {
       const many = await (await api("POST", `/api/sites/${site.id}/content-excerpt/drafts`, { kind: "posts", ids: ["p2", "p3"] })).json() as any;
       expect(many.drafts.find((d: any) => d.id === "p2")).toMatchObject({ skipped: "already has an excerpt" }); expect(many.drafts.find((d: any) => d.id === "p3").draft).toBe("A short teaser about gardens.");
       const all = await (await api("POST", `/api/sites/${site.id}/content-excerpt/drafts`, { kind: "posts", ids: ["p2"], overwrite: true })).json() as any; expect(all.drafts[0].draft).toBeTruthy();
+    } finally { g.srv.close(); llm.close(); }
+  });
+});
+
+
+describe("SEO fixes in the bulk editor", () => {
+  const good = { id: "p1", title: "A good title for a post", meta_description: "d".repeat(100), feature_image: "https://x.test/a.jpg", feature_image_alt: "A picture", status: "published", visibility: "public", featured: false, tags: [], tiers: [] };
+  it("finds the problems: description missing/short/long, title too long/short, no sharing image, image without alt", () => {
+    expect(seoProblems(good)).toEqual([]);
+    expect(seoProblems({ ...good, meta_description: "" })).toEqual(["description_missing"]); expect(seoProblems({ ...good, meta_description: "short" })).toEqual(["description_short"]); expect(seoProblems({ ...good, meta_description: "d".repeat(161) })).toEqual(["description_long"]);
+    expect(seoProblems({ ...good, title: "T".repeat(61) })).toEqual(["title_long"]); expect(seoProblems({ ...good, title: "Hi" })).toEqual(["title_short"]);
+    expect(seoProblems({ ...good, title: "Hi", meta_title: "A title that is just right" })).toEqual([]); // the meta title is what search shows when set
+    expect(seoProblems({ ...good, feature_image: null, feature_image_alt: null })).toEqual(["no_image"]); expect(seoProblems({ ...good, feature_image: null, og_image: "https://x.test/o.jpg" })).toEqual([]);
+    expect(seoProblems({ ...good, feature_image_alt: "" })).toEqual(["alt_missing"]);
+  });
+  it("plans meta title, description, sharing image and alt text, and refuses bad values", () => {
+    const p = plan(good, { seo: { p1: { meta_title: "New meta title", meta_description: "New description that is long enough to read well in results.", og_image: "https://x.test/o.jpg", image_alt: "A red door" } } }, []);
+    expect(p.changes.map((c) => c.field).sort()).toEqual(["image_alt", "meta_description", "meta_title", "og_image"]); expect(p.patch).toEqual({ meta_title: "New meta title", meta_description: "New description that is long enough to read well in results.", og_image: "https://x.test/o.jpg", feature_image_alt: "A red door" });
+    expect(plan(good, { seo: { p1: { meta_description: good.meta_description } } }, []).changes).toEqual([]); expect(plan(good, { seo: { other: { meta_title: "x" } } }, []).changes).toEqual([]);
+    expect(() => plan(good, { seo: { p1: { meta_title: "x".repeat(301) } } }, [])).toThrow(/300/); expect(() => plan(good, { seo: { p1: { meta_description: "x".repeat(501) } } }, [])).toThrow(/500/);
+    expect(() => plan(good, { seo: { p1: { og_image: "javascript:alert(1)" } } }, [])).toThrow(/http/); expect(() => plan({ ...good, feature_image: null }, { seo: { p1: { image_alt: "x" } } }, [])).toThrow(/featured image/);
+    expect(plan(good, { seo: { p1: { meta_title: "" } } }, []).patch).toEqual({}); // clearing something that is already empty changes nothing
+  });
+  it("lists each item's SEO problems, applies SEO changes live, and undo puts the old values back", async () => {
+    const g = await mockGhost(); try { const { api, site } = await boot(g.url);
+      Object.assign(g.store.posts[0], { meta_description: "", feature_image: "https://x.test/a.jpg", feature_image_alt: "" }); (g.store.posts[0] as any).og_image = null;
+      const list = await (await api("GET", `/api/sites/${site.id}/content?kind=posts`)).json() as any; const a = list.items.find((i: any) => i.id === "p1");
+      expect(a.seo).toEqual(expect.arrayContaining(["description_missing", "alt_missing"])); expect(a).toMatchObject({ metaDescription: "", imageAlt: "" });
+      const r = await (await api("POST", `/api/sites/${site.id}/content-bulk`, { kind: "posts", ids: ["p1"], changes: { seo: { p1: { meta_description: "A fresh description that explains the post well enough for search results.", image_alt: "A garden gate" } } } })).json() as any;
+      expect(r.changed[0].fields.sort()).toEqual(["image_alt", "meta_description"]); expect((g.store.posts[0] as any).meta_description).toContain("fresh description"); expect((g.store.posts[0] as any).feature_image_alt).toBe("A garden gate");
+      const u = await (await api("POST", `/api/sites/${site.id}/content-bulk/${r.batchId}/undo`)).json() as any; expect(u.restored).toBe(1); expect((g.store.posts[0] as any).meta_description).toBeFalsy(); expect((g.store.posts[0] as any).feature_image_alt).toBeFalsy(); // Ghost stores a cleared field as null
+    } finally { g.srv.close(); }
+  });
+  it("drafts a meta description and title with the model, skips items with no problems, and says when it cannot", async () => {
+    const llm = createServer((req, res) => { const ch: Buffer[] = []; req.on("data", (d) => ch.push(d)); req.on("end", () => { const sys = JSON.stringify(JSON.parse(Buffer.concat(ch).toString()).messages[0]); const text = /title/i.test(sys) && !/description/i.test(sys) ? "A tidy title for Gamma" : "Gamma is a short post about gardens, with tips for planting and caring for them all year."; res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: text } }] })); }); });
+    await new Promise<void>((r) => llm.listen(0, "127.0.0.1", () => r())); const g = await mockGhost(); try { const { api, site } = await boot(g.url);
+      Object.assign(g.store.posts[2], { title: "Gamma", meta_description: "", feature_image: "https://x.test/g.jpg" }); Object.assign(g.store.posts[0], { title: "Alpha post with a proper title", meta_description: "d".repeat(100), feature_image: "https://x.test/a.jpg", feature_image_alt: "ok" });
+      const none = await api("POST", `/api/sites/${site.id}/content-seo/drafts`, { kind: "posts", ids: ["p3"] }); expect(none.status).toBe(502); // no model reachable yet
+      await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: `http://127.0.0.1:${(llm.address() as any).port}/v1`, model: "m" });
+      const d = await (await api("POST", `/api/sites/${site.id}/content-seo/drafts`, { kind: "posts", ids: ["p3", "p1"] })).json() as any;
+      const g3 = d.drafts.find((x: any) => x.id === "p3"); expect(g3.seo.meta_description).toContain("Gamma is a short post"); expect(g3.seo.meta_description.length).toBeLessThanOrEqual(160); expect(g3.seo.og_image).toBeUndefined();
+      expect(g3.seo.meta_title).toBeTruthy(); // "Gamma" is a short title
+      expect(d.drafts.find((x: any) => x.id === "p1")).toMatchObject({ skipped: "no SEO problems" }); expect((g.store.posts[2] as any).meta_description).toBe(""); // drafting writes nothing
     } finally { g.srv.close(); llm.close(); }
   });
 });

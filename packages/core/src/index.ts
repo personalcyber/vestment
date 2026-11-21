@@ -3,7 +3,7 @@ export * from "./commands.ts";
 export * from "./engine.ts";
 export * from "./manifest.ts";
 export * from "./preview.ts";
-export { parseIcs, googleIcsUrl, type FeedEvent } from "./ics.ts";
+export { parseIcs, googleIcsUrl, googleSubscribeUrl, type FeedEvent } from "./ics.ts";
 export { applyCalendars, calendarSources } from "./calendars.ts";
 export { usesRecommendations } from "./recommendations.ts";
 export * from "./zip.ts";

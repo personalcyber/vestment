@@ -11,7 +11,7 @@ const LABELS: Record<string, string> = {
   dots: "Dots", arrows: "Arrows", numbers: "Frame numbers", numbered: "Number the items", baseDivider: "Line above copyright", dismiss: "Close button",
   followToday: "Start on today's month", lightText: "Light text", hidePast: "Hide past events", launched: "Show a second button", askName: "Ask for a name",
   featuredOnly: "Featured posts only", showExcerpt: "Show excerpt", showTag: "Show tag", showAuthor: "Show author", showDate: "Show date", showImage: "Show image",
-  useSiteCalendar: "Use the shared calendar", googleCalendar: "Google Calendar link", googleLimit: "Calendar events to show", eventCount: "Events to show",
+  useSiteCalendar: "Use the shared calendar", googleCalendar: "Google Calendar link", googleLimit: "Calendar events to show", addButton: "Show an “Add to Google Calendar” button", addLabel: "Add-to-calendar button text", eventCount: "Events to show",
   poweredBy: "“Powered by” credit", backToTop: "Back-to-top link", copyLink: "Copy-link button", marker: "Marker", overlay: "Dark overlay on the image", codeWrap: "Wrap long code lines",
   codeLineNumbers: "Code line numbers", lightbox: "Open pictures larger on click", captions: "Show captions", grayscale: "Black and white until hovered", barcode: "Show a barcode",
   progressBar: "Reading progress bar", emptyText: "Message when empty", divider: "Divider line", spin: "Spinning record", pauseButton: "Pause button", loop: "Loop",
