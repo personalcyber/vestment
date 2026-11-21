@@ -18,6 +18,8 @@ export interface Services {
   runSpeedTest(siteId: string, strategy: "mobile" | "desktop"): Promise<unknown>;
   listMissingPages(siteId: string): unknown;
   getSiteMenu(siteId: string): Promise<unknown>;
+  listSiteThemes(siteId: string): Promise<unknown>;
+  importSiteTheme(siteId: string, name: string, by: string): Promise<unknown>;
   getSiteSettings(siteId: string): Promise<unknown>;
   updateSiteSettings(siteId: string, patch: Record<string, unknown>, by: string): Promise<unknown>;
   addMenuLink(siteId: string, link: { label: string; url: string; secondary?: boolean; dropdown?: boolean }, by: string): Promise<unknown>;
@@ -79,6 +81,16 @@ export function buildTools(svc: Services): Tool[] {
       name: "list_missing_pages",
       description: "List addresses visitors asked a connected site for that don't exist (404s), most requested first, with how often and from which site they came. Only recorded once the site runs a theme deployed from this editor. Good candidates for redirects. Read-only.",
       schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.listMissingPages(a.siteId),
+    }),
+    t({
+      name: "list_site_themes",
+      description: "List the themes installed on a mapped Ghost site and say which carry a GhostBuilder manifest and so can be imported (themes deployed by an older editor cannot until they are redeployed once). Read-only.",
+      schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.listSiteThemes(a.siteId),
+    }),
+    t({
+      name: "import_site_theme",
+      description: "Import a theme installed on a mapped Ghost site as a new, editable copy linked to that site (sections, design settings and pictures; never credentials). Use for a second editor or recovery. Nothing is overwritten or activated on the site.",
+      schema: z.object({ siteId, name: z.string().min(1).max(200).describe("The installed theme's name, from list_site_themes") }), readOnly: false, destructive: false, run: (a, by) => svc.importSiteTheme(a.siteId, a.name, by),
     }),
     t({
       name: "get_site_menu",
@@ -155,5 +167,6 @@ export const TOOL_ACCESS: Record<string, ToolNeed> = {
   deploy_theme: { perm: "theme.deploy", arg: "themeId" },
   run_site_audit: { perm: "theme.edit", arg: "siteId" }, run_speed_test: { perm: "theme.edit", arg: "siteId" },
   list_missing_pages: { perm: "site.view", arg: "siteId" }, get_site_menu: { perm: "site.view", arg: "siteId" },
+  list_site_themes: { perm: "site.manage", arg: "siteId" }, import_site_theme: { perm: "theme.edit", arg: "siteId" },
   get_site_settings: { perm: "site.manage", arg: "siteId" }, update_site_settings: { perm: "site.manage", arg: "siteId" }, add_menu_link: { perm: "site.manage", arg: "siteId" }, create_post: { perm: "site.manage", arg: "siteId" },
 };

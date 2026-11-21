@@ -511,6 +511,10 @@ describe("dashboard thumbnails", () => {
     const oa = await (await req("GET", "/api/v1/openapi.json", undefined, h)).json() as any;
     expect(oa.paths["/api/v1/tools/edit_theme"].post.requestBody.content["application/json"].schema.properties).toHaveProperty("commands"); expect(oa.paths["/api/v1/tools/deploy_theme"].post["x-destructive"]).toBe(true);
     expect(oa.info.description).toMatch(/Authorization: Bearer/);
+    // importing a theme installed on a mapped site is available to REST and MCP like every other capability
+    expect(oa.paths["/api/v1/tools/list_site_themes"].post["x-destructive"]).toBe(false); expect(oa.paths["/api/v1/tools/import_site_theme"].post.requestBody.content["application/json"].schema.properties).toHaveProperty("name");
+    expect((await req("POST", "/api/v1/tools/import_site_theme", { siteId: "nope" }, h)).status).toBe(400); // name is required
+    expect((await req("POST", "/api/v1/tools/import_site_theme", { siteId: "nope", name: "x" }, h)).status).toBe(404); // unknown site
     for (const [path, op] of Object.entries<any>(oa.paths).filter(([k]) => k.startsWith("/api/v1/tools/"))) { const ex = op.post.requestBody.content["application/json"].example; expect(ex, path).toBeDefined(); }
     expect(oa.paths).toHaveProperty("/api/v1/sites/{id}/menu-links"); expect(oa.paths).toHaveProperty("/api/v1/forms/{formId}/submissions");
     // add a menu link: appended to the live menu, dropdowns use the "- " convention, duplicates and unsafe URLs refused

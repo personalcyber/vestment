@@ -1050,6 +1050,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       await ghost.putSettings(conn(sid), out, staffToken(sid)); audit(by, "ghost.settings.changed", { siteId: sid, keys: changed }); // never the values
       return { ok: true, changed };
     },
+    listSiteThemes: (sid) => listSiteThemes(sid),
+    importSiteTheme: (sid, name, by) => importSiteTheme(sid, name, by),
     getSiteMenu: async (sid) => ({ navigation: parseMenu(await readMenu(sid, "navigation")), secondary: parseMenu(await readMenu(sid, "secondary_navigation")) }),
     addMenuLink: (sid, link, by) => addMenuLink(sid, MenuLinkIn.parse(link), by),
     listMissingPages: (sid) => { one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return missingFor(sid); },
@@ -1537,7 +1539,7 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   undo_theme: { themeId: "THEME_ID" }, validate_theme: { themeId: "THEME_ID" },
   deploy_theme: { themeId: "THEME_ID", activate: true, confirmReplace: false },
   run_site_audit: { siteId: "SITE_ID" }, run_speed_test: { siteId: "SITE_ID", strategy: "mobile" }, list_missing_pages: { siteId: "SITE_ID" },
-  get_site_menu: { siteId: "SITE_ID" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
+  get_site_menu: { siteId: "SITE_ID" }, list_site_themes: { siteId: "SITE_ID" }, import_site_theme: { siteId: "SITE_ID", name: "my-theme" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
   get_site_settings: { siteId: "SITE_ID" }, update_site_settings: { siteId: "SITE_ID", accent_color: "#4f46e5", announcement: { text: "Spring sale this weekend", visibility: ["visitors"], background: "accent" } },
   create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", publish: false, tags: ["news"] },
 };
