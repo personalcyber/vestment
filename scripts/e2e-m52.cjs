@@ -15,11 +15,11 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await pkg.locator(".gb-pkg-copy").click(); assert(/Printed album/.test(await p.evaluate(() => navigator.clipboard.readText())) && /Copied/.test(await pkg.locator(".gb-pkg-copy").innerText()), "Copy summary puts the summary on the clipboard");
     // study deck: five cards; got it x4, again x1 => done with 1 needing another look
     const deck = p.locator("[data-gb-deck]"); assert(await deck.locator(".gb-sd-list").isHidden() && /Card 1 of 5/.test(await deck.locator(".gb-sd-prog").innerText()), "the deck replaces the plain list and shows the progress");
-    const card = deck.locator(".gb-sd-card"); assert((await card.innerText()) === "Bonjour", "the first card shows its front"); await card.click(); assert((await card.innerText()) === "Hello", "clicking flips it to the answer");
-    await deck.getByRole("button", { name: "Again" }).click(); assert((await card.innerText()) === "Merci", "Again moves on and the missed card goes to the back");
-    await card.focus(); await p.keyboard.press("ArrowRight"); assert((await card.innerText()) === "S'il vous plaît", "the right arrow marks Got it");
+    const card = deck.locator(".gb-sd-card"); const face = deck.locator(".gb-sd-face"); assert((await face.innerText()) === "Bonjour", "the first card shows its front"); await card.click(); assert((await face.innerText()) === "Hello", "clicking flips it to the answer");
+    await deck.getByRole("button", { name: "Again" }).click(); assert((await face.innerText()) === "Merci", "Again moves on and the missed card goes to the back");
+    await card.focus(); await p.keyboard.press("ArrowRight"); assert((await face.innerText()) === "S'il vous plaît", "the right arrow marks Got it");
     for (let i = 0; i < 3; i++) await deck.getByRole("button", { name: "Got it" }).click();
-    assert((await card.innerText()) === "Bonjour", "the missed card comes round again"); await deck.getByRole("button", { name: "Got it" }).click();
+    assert((await face.innerText()) === "Bonjour", "the missed card comes round again"); await deck.getByRole("button", { name: "Got it" }).click();
     assert(/Done! 5 cards, 1 needed another look\./.test(await deck.locator(".gb-sd-done").innerText()), "finishing shows how many needed another look");
     await deck.locator(".gb-sd-restart").click(); assert(/Card 1 of 5/.test(await deck.locator(".gb-sd-prog").innerText()), "Start over begins again");
     await deck.getByRole("button", { name: "Shuffle" }).click(); assert(/Card 1 of 5/.test(await deck.locator(".gb-sd-prog").innerText()), "Shuffle restarts with the cards in a new order");

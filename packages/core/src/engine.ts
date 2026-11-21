@@ -564,7 +564,7 @@ const MAIN_JS = `(function(){
     function draw(focus){ui.textContent="";btns={};
       if(!queue.length){ui.appendChild(el("p","gb-sd-done",S("done").replace("{total}",total).replace("{again}",again)));var r=el("button","gb-btn gb-sd-restart",S("restart"));on(r,"click",function(){start(false,true)});ui.appendChild(r);if(focus)r.focus();return}
       var c=queue[0],prog=el("p","gb-sd-prog",S("card").replace("{n}",known+1).replace("{total}",total)),bar=el("div","gb-sd-bar"),fill=el("span","gb-sd-fill");prog.setAttribute("aria-live","polite");fill.style.inlineSize=(known/total*100)+"%";bar.appendChild(fill);
-      var card=el("button","gb-sd-card"+(back?" is-back":""),back?c.a:c.q);card.setAttribute("aria-label",S("flip")+": "+(back?c.a:c.q));on(card,"click",function(){back=!back;draw(true)});
+      var card=el("button","gb-sd-card"+(back?" is-back":""));var face=el("span","gb-sd-face",back?c.a:c.q),hint=el("span","gb-sd-hint",S("flip"));hint.setAttribute("aria-hidden","true");card.appendChild(face);card.appendChild(hint);card.setAttribute("aria-label",S("flip")+": "+(back?c.a:c.q));on(card,"click",function(){back=!back;draw(true)});
       var row=el("div","gb-sd-row"),ag=el("button","gb-btn gb-btn-ghost",S("again")),gt=el("button","gb-btn",S("got"));btns.again=ag;btns.got=gt;
       on(ag,"click",function(){again++;queue.push(queue.shift());back=false;draw(true)});on(gt,"click",function(){known++;queue.shift();back=false;draw(true)});row.appendChild(ag);row.appendChild(gt);
       var tools=el("div","gb-sd-tools"),sh=el("button","gb-sd-link",S("shuffle")),rs=el("button","gb-sd-link",S("restart"));on(sh,"click",function(){start(true,true)});on(rs,"click",function(){start(false,true)});tools.appendChild(sh);tools.appendChild(rs);

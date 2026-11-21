@@ -44,3 +44,13 @@ describe("surprise me", () => {
 });
 
 describe("registry", () => { it("knows the three sections, each with a description", () => { for (const t of ["package-builder", "study-deck", "surprise-me"]) expect(getDef(t).description, t).toBeTruthy(); }); });
+
+describe("polish", () => {
+  it("marks always-included items with a chip instead of leaving them looking like a normal choice", () => {
+    const html = live(add("package-builder", { items: [{ label: "Call", note: "", price: 100, checked: true, required: true }] })); expect(html).toContain("gb-pkg-inc"); expect(html).toContain(">Included<");
+  });
+  it("gives the surprise button a sparkles icon by default and lets it be changed or removed", () => {
+    expect(live(add("surprise-me"))).toContain("gb-has-ico"); expect(live(add("surprise-me", { buttonIcon: "" }))).not.toContain("gb-has-ico");
+  });
+  it("the deck script shows a flip hint on every card face", () => { expect(js(add("study-deck"))).toContain("gb-sd-hint"); });
+});
