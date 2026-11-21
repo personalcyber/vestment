@@ -114,9 +114,14 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
     return [header, ...body];
   };
   const bodyClass = (p: PageType) => p;
+  /** The picture behind a page (a fixed or scrolling layer, decorative), put in front of the page's sections. */
+  const pageBg = (key: string, c: RenderCtx): string => {
+    const b = theme.pageBackgrounds[key]; if (!b) return ""; const dm = c.dims(b.image);
+    return `<div class="gb-pagebg gb-pagebg-${b.effect} gb-pagebg-${b.tone}" style="--gb-ov:${b.overlay / 100};--gb-op:${b.position}" aria-hidden="true"><img class="gb-pagebg-img" src="${c.img(b.image)}" alt="" width="${dm?.w ?? 1600}" height="${dm?.h ?? 900}" decoding="async"><div class="gb-pagebg-shade"></div></div>`;
+  };
   for (const p of PAGE_TYPES) {
     const pctx: RenderCtx = { ...ctx, page: p };
-    let { html, css, usesPost } = renderSections(theme, sectionsFor(p), pctx);
+    let { html, css, usesPost } = renderSections(theme, sectionsFor(p), pctx); html = pageBg(p, pctx) + html;
     if ((p === "post" || p === "page") && !usesPost) {
       // Ghost requires a {{#post}} block in post/page templates (NFR-03). An empty one satisfies it and shows nothing: the body appears only where a Post content section is added.
       html += "{{#post}}{{/post}}";
@@ -132,7 +137,7 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   // Custom page templates (custom-<slug>.hbs): pickable per page or post in Ghost's editor, each with its own sections and optionally its own accent colour.
   for (const key of Object.keys(theme.pages).filter(isCustomPage)) {
     const slug = key.slice(7); const meta = theme.customTemplates[slug]; const pctx: RenderCtx = { ...ctx, page: "page" };
-    let { html, css, usesPost } = renderSections(theme, theme.pages[key as "home"], pctx);
+    let { html, css, usesPost } = renderSections(theme, theme.pages[key as "home"], pctx); html = pageBg(key, pctx) + html;
     if (!usesPost) { html += "{{#post}}{{/post}}"; warnings.push(`Template “${meta?.name ?? slug}”: no Post content section, so the page body is not shown. Add a Post content section to show it.`); }
     addCss(css);
     // An accent of its own: re-point the colour tokens for this page only (the white/black button text is chosen the same way the theme does).

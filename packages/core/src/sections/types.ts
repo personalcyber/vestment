@@ -55,8 +55,8 @@ export const Common = z.object({
   width: z.enum(["narrow", "normal", "wide", "full"]).default("normal"),
   frame: z.enum(["full", "contained", "paper"]).default("full").describe("full: the section (and its background) reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it. paper: a raised sheet with a soft shadow, in the Surface colour, that images may overlap."),
   overlap: z.enum(["none", "small", "medium", "large"]).default("none").describe("Pull this section up over the one above it, so a panel or cards overlap the end of a hero. Works best with the paper or contained frame."),
-  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "cover", "glow", "dots", "grid"]).default("none")
-    .describe("gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay. cover: the publication cover image set in Ghost (Settings \u2192 Design), darkened by Overlay; a site without one shows a plain section."),
+  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "cover", "glow", "dots", "grid", "glass"]).default("none")
+    .describe("none: no background of its own, so a background picture set on the page shows through as it scrolls. glass: a see-through, blurred panel that keeps text readable over a page picture. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay. cover: the publication cover image set in Ghost (Settings \u2192 Design), darkened by Overlay; a site without one shows a plain section."),
   ...BgFields,
   /** Space above and below, in em: 1 is the Design \u2192 Spacing value (5rem on Normal), 0.5 half of it, 2 double. */
   spaceAbove: z.number().min(0).max(6).default(1).describe("Space above this section, in em: 1 is the Design \u2192 Spacing size (80px on Normal), 0.5 half, 2 double."),
