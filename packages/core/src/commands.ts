@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CUSTOM_KEY, DesignSystem, MenuLink, PAGE_TYPES, isCustomPage, slugifyTemplate, Redirect, Theme, type PageType, type Section } from "./model.ts";
+import { CUSTOM_KEY, DesignSystem, MenuLink, PAGE_TYPES, isCustomPage, slugifyTemplate, Redirect, PageBg, Theme, type PageType, type Section } from "./model.ts";
 import { defaultsFor, getDef } from "./registry.ts";
 import { menuUrl, newFormKey, splitDropdown, uid } from "./util.ts";
 
@@ -20,6 +20,7 @@ export const Command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("addTemplate"), name: z.string().trim().min(1).max(40) }),
   z.object({ op: z.literal("renameTemplate"), slug: z.string(), name: z.string().trim().min(1).max(40) }),
   z.object({ op: z.literal("removeTemplate"), slug: z.string() }),
+  z.object({ op: z.literal("setPageBackground"), page: z.string(), background: PageBg.nullable() }),
   z.object({ op: z.literal("setTemplateBrand"), slug: z.string(), brand: z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/), z.literal("")]) }),
 ]);
 export type Command = z.infer<typeof Command>;
@@ -87,7 +88,8 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
       (t.pages as Record<string, Section[]>)[`custom-${slug}`] = [mk("post-header", { showTags: false, showAuthor: false }), mk("post-content", { showShare: false })]; t.customTemplates[slug] = { name: cmd.name, brand: "" }; break;
     }
     case "renameTemplate": { const m = t.customTemplates[cmd.slug]; if (!m) throw new Error("Template not found"); m.name = cmd.name; break; }
-    case "removeTemplate": { if (!t.customTemplates[cmd.slug]) throw new Error("Template not found"); delete t.customTemplates[cmd.slug]; delete (t.pages as Record<string, Section[]>)[`custom-${cmd.slug}`]; break; }
+    case "removeTemplate": { if (!t.customTemplates[cmd.slug]) throw new Error("Template not found"); delete t.customTemplates[cmd.slug]; delete (t.pages as Record<string, Section[]>)[`custom-${cmd.slug}`]; delete t.pageBackgrounds[`custom-${cmd.slug}`]; break; }
+    case "setPageBackground": { if (!(cmd.page in t.pages)) throw new Error("Page not found"); if (cmd.background === null) delete t.pageBackgrounds[cmd.page]; else t.pageBackgrounds[cmd.page] = cmd.background; break; }
     case "setTemplateBrand": { const m = t.customTemplates[cmd.slug]; if (!m) throw new Error("Template not found"); m.brand = cmd.brand; break; }
     case "rename": t.name = cmd.name; break;
   }

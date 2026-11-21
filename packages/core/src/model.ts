@@ -130,6 +130,15 @@ export type Redirect = z.infer<typeof Redirect>;
 export const CUSTOM_KEY = /^custom-[a-z0-9][a-z0-9-]{0,38}$/;
 export const isCustomPage = (p: string): p is `custom-${string}` => CUSTOM_KEY.test(p);
 export const slugifyTemplate = (name: string): string => name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 38) || "template";
+/** A picture behind a whole page. Sections with no background of their own (or a glass one) let it show through as the page scrolls. */
+export const PageBg = z.object({
+  image: z.string().min(1).max(600),
+  effect: z.enum(["fixed", "scroll"]).default("fixed"),
+  overlay: z.number().int().min(0).max(90).default(35),
+  tone: z.enum(["light", "dark"]).default("light"),
+  position: z.enum(["center", "top", "bottom", "left", "right"]).default("center"),
+});
+export type PageBg = z.infer<typeof PageBg>;
 export const Theme = z.object({
   name: z.string().min(1).max(80),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
@@ -141,6 +150,8 @@ export const Theme = z.object({
     .catchall(z.array(Section)).refine((p) => Object.keys(p).every((k) => (PAGE_TYPES as readonly string[]).includes(k) || CUSTOM_KEY.test(k)), "Unknown page"),
   /** Custom page templates (Ghost's custom-*.hbs): each has its own sections in pages["custom-<slug>"] and a name, plus an optional accent colour of its own (FR-DS-04). */
   customTemplates: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,38}$/), z.object({ name: z.string().trim().min(1).max(40), brand: z.union([hex, z.literal("")]).default("") })).default({}),
+  /** A background picture per page (page types and custom templates). */
+  pageBackgrounds: z.record(PageBg).default({}),
   /** Translatable visitor-facing strings (FR-I18N). */
   strings: z.record(z.string()).default({}),
   /** Settings exposed in Ghost Admin (FR-GH-09). */
@@ -156,6 +167,7 @@ export const Theme = z.object({
   if (keys.length > 12) ctx.addIssue({ code: "custom", message: "At most 12 custom templates" });
   for (const k of keys) if (!(k in t.customTemplates)) ctx.addIssue({ code: "custom", message: `Template "${k}" has no name` });
   for (const k of meta) if (!keys.includes(k)) ctx.addIssue({ code: "custom", message: `Template "${k}" has no page` });
+  for (const k of Object.keys(t.pageBackgrounds)) if (!(k in t.pages)) ctx.addIssue({ code: "custom", message: `Page "${k}" has a background but no page` });
 });
 export type Theme = z.infer<typeof Theme>;
 
