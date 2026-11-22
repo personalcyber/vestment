@@ -29,6 +29,7 @@ import { mountUpdateRoutes, type UpdateOpts } from "./updates.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
 import { createAuditLog, type AuditFilter, type AuditScope } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
+import { AUTO_INTERVALS, dueThemeIds, getAuto, hashFiles, putAuto, recordHash, runAuto, type AutoDeps } from "./autoDeploy.ts";
 import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, TOOL_ACCESS, bindSite, bindTheme, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
@@ -41,7 +42,7 @@ import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Issue, type Re
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts> }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -60,7 +61,7 @@ const FONT_MAGIC: [string, string, (b: Uint8Array) => boolean][] = [
 ];
 const MIME_BY_EXT = Object.fromEntries([...MAGIC, ...FONT_MAGIC].map(([e, m]) => [e, m]));
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates, autoDeployTickMs }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -936,8 +937,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const staffToken = (siteId: string) => { const r = one("SELECT staff_token_enc FROM sites WHERE id=?", siteId); return r?.staff_token_enc ? decrypt(kek, r.staff_token_enc, `site:${siteId}:staff`) : undefined; };
 
   /** Validates preconditions synchronously (so the caller gets a clear error), then runs the pipeline in the background. */
-  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string, applyRoutes = false, createPages = false) => {
-    const { row, doc } = loadTheme(themeId); const slug = doc.slug;
+  const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string, applyRoutes = false, createPages = false, opts: { doc?: Theme; auto?: boolean } = {}) => {
+    const { row, doc: working } = loadTheme(themeId); const doc = opts.doc ?? working; const slug = doc.slug;
     const sid = siteId ?? row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
     const c = conn(sid);
     if (running.has(themeId)) return fail(409, "A deploy of this theme is already running");
@@ -955,7 +956,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const skip = (n: string, note: string) => { const s = stepOf(n); s.status = "skipped"; s.note = note; };
     save("running"); running.add(themeId);
     const pipeline = async () => {
-      let zip: Uint8Array | undefined; let built: ReturnType<typeof build> | undefined;
+      let zip: Uint8Array | undefined; let built: ReturnType<typeof build> | undefined; let builtHash = "";
       const stepRun = async (name: string, fn: () => Promise<void> | void, fatal = true) => {
         const s = stepOf(name); s.status = "running"; save("running"); const t0 = Date.now();
         try { await fn(); s.status = "done"; }
@@ -963,8 +964,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
         finally { s.ms = Date.now() - t0; save("running"); }
       };
       try {
-        await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
-        await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); built = build(doc, sid); addManifest(built.files, doc); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
+        if (opts.auto) skip("saving", "Automatic run: saved versions are left as they are"); else await stepRun("saving", () => { snapshot(themeId, "deploy", "Deploy"); });
+        await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); built = build(doc, sid); addManifest(built.files, doc); builtHash = hashFiles(built.files); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
         await stepRun("validating", async () => {
           const files = built!.files;
           const r = await validateTheme(files);
@@ -972,6 +973,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
           zip = zipFiles(files);
         });
         await stepRun("uploading", async () => { await ghost.uploadTheme(c, slug, zip!); });
+        if (builtHash && sid === row.site_id) recordHash(db, themeId, builtHash); // what a scheduled run compares against
         if (activate) await stepRun("activating", async () => { await ghost.activateTheme(c, slug); }); else skip("activating", "Activation not requested");
         if (doc.menu) await stepRun("menu", async () => { await ghost.putSettings(c, { navigation: JSON.stringify(flattenMenu(doc.menu!.navigation, doc.menu!.marker)), secondary_navigation: JSON.stringify(flattenMenu(doc.menu!.secondary, doc.menu!.marker)) }, staffToken(sid)); }, false);
         else skip("menu", "No menu managed by this theme");
@@ -1036,6 +1038,44 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return c.json(v, v.status === "failed" ? 502 : 200);
   };
   app.post("/api/themes/:id/deploy", handleDeploy);
+
+  // ---------- scheduled deploys (see autoDeploy.ts) ----------
+  const autoRun = (themeId: string, at: number) => {
+    const sid = one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
+    const deps: AutoDeps = {
+      source: (mode) => {
+        if (mode === "pinned") { const v = one("SELECT doc FROM versions WHERE theme_id=? AND kind='deploy' ORDER BY created DESC, rowid DESC LIMIT 1", themeId); if (v) return Theme.parse(JSON.parse(v.doc)); }
+        return loadTheme(themeId).doc;
+      },
+      prepare: async (doc) => { const warnings = await warmAll(doc, sid, true); const b = build(doc, sid); addManifest(b.files, doc); return { hash: hashFiles(b.files), warnings }; },
+      deploy: async (doc) => {
+        if (!sid) return { result: "no-site" };
+        try {
+          const d = await startDeploy(themeId, sid, true, false, "system", false, false, { doc, auto: true }); await d.done;
+          const r = one("SELECT status,error FROM deploys WHERE id=?", d.id)!;
+          return r.status === "failed" ? { result: "failed", error: String(r.error ?? "Deploy failed") } : { result: "done" };
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 409) { try { const j = JSON.parse(e.message); if (j.code === "live_theme") return { result: "other-live-theme", liveTheme: String(j.liveTheme) }; } catch { /* plain message: a deploy is already running */ } return { result: "busy" }; }
+          return { result: "failed", error: (e as Error).message };
+        }
+      },
+      audit: (action, detail) => audit("system", `deploy.auto.${action}`, detail),
+    };
+    return runAuto(db, themeId, deps, at);
+  };
+  const AutoIn = z.object({ enabled: z.boolean().optional(), everyHours: z.number().refine((n) => (AUTO_INTERVALS as readonly number[]).includes(n), "Choose 1, 6, 12, 24 or 168 hours").optional(), mode: z.enum(["pinned", "current"]).optional() });
+  app.get("/api/themes/:id/auto-deploy", (c) => { loadTheme(c.req.param("id")); return c.json(getAuto(db, c.req.param("id"))); });
+  app.put("/api/themes/:id/auto-deploy", async (c) => {
+    loadTheme(c.req.param("id")); const b = AutoIn.parse(await c.req.json().catch(() => ({})));
+    const r = putAuto(db, c.req.param("id"), b, now()); audit(actor(c), "deploy.auto.configured", { themeId: r.themeId, enabled: r.enabled, everyHours: r.everyHours, mode: r.mode }); return c.json(r);
+  });
+  app.post("/api/themes/:id/auto-deploy/run", async (c) => { loadTheme(c.req.param("id")); return c.json(await autoRun(c.req.param("id"), now())); });
+  let autoTicking = false;
+  const autoDeployTick = async (at: number = now()) => {
+    if (autoTicking) return; autoTicking = true;
+    try { for (const id of dueThemeIds(db, at)) { try { await autoRun(id, at); } catch { /* one theme's problem never stops the others */ } } } finally { autoTicking = false; }
+  };
+  if ((autoDeployTickMs ?? 60_000) > 0) setInterval(() => { void autoDeployTick(); }, autoDeployTickMs ?? 60_000).unref();
   app.get("/api/deploys/:id", (c) => c.json(deployView(one("SELECT * FROM deploys WHERE id=?", c.req.param("id")) ?? fail(404, "Deploy not found"))));
   app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
   app.get("/api/sites/:id/routes-backup", (c) => { conn(c.req.param("id")); const v = kvGet(`routes_backup:${c.req.param("id")}`); return v ? c.json(JSON.parse(v)) : fail(404, "No routes backup for this site"); });
@@ -1590,7 +1630,7 @@ Rules:
     return c.json({ type: findForm(f)?.section.type ?? null, items: rows.map((r) => ({ id: r.id, created: r.created, position: r.position ?? null, member: r.member_status ?? null, data: JSON.parse(r.data) })) });
   });
 
-  return app;
+  return Object.assign(app, { autoDeployTick });
 }
 
 /** One realistic request body per tool, shown in the generated OpenAPI. A test parses every one against the tool's own schema, so they can't go stale. */
