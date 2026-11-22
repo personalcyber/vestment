@@ -199,3 +199,4 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .ce-ex input{width:100%}.ce-seo{margin:0;padding:.35rem .6rem .6rem;border:1px solid var(--line);border-radius:8px}.ce-seo legend{padding:0 .3rem}.ce-seo ul{margin:.2rem 0 .4rem;padding-inline-start:1.1rem}
 
 .autodeploy{margin:.8rem 0;padding:.5rem .8rem;border:1px solid var(--line,#d0d5dd);border-radius:8px}.autodeploy legend{padding-inline:.3rem;font-weight:600;font-size:.85rem}.autodeploy p{margin:.4rem 0}
+.modal{padding:1rem}.modal>.card:not(.ce){max-height:calc(100dvh - 2rem);overflow-y:auto;overscroll-behavior:contain}
