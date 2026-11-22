@@ -94,6 +94,10 @@ Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: t
 
 API keys for photo and logo search live in the dashboard (*Integrations*), not in the environment.
 
+## Keeping calendar pages fresh
+
+Event and calendar sections are baked into the theme when it is deployed. In the editor, **Deploy → Keep this site up to date** redeploys on a schedule inside the running editor (it only uploads when the result changed). To drive it from outside instead, call the deploy endpoint from cron or CI with an API token: `curl -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"confirmReplace":false}' https://editor.example.com/api/v1/themes/<theme-id>/deploy`. That always deploys; it does not compare with the last deploy.
+
 ## Backups
 
 Back up the whole data folder (`/data` in Docker): `vestment.db` (`ghostbuilder.db` on installs made before the rename; the server keeps using whichever exists), the `assets/` images and `kek.key`. The key file is what makes the stored Ghost credentials readable, so a database restored without it can't connect to your sites (you would re-enter the keys). Stop the container (or use `sqlite3 .backup`) while copying the database.

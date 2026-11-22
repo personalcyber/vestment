@@ -6,6 +6,7 @@ import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
 import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
+import { AutoDeploy } from "./AutoDeploy.tsx";
 import { SectionPicker } from "./Picker.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
@@ -409,6 +410,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             <label className="check"><input type="checkbox" checked={deploy.activate} onChange={(e) => setDeploy((d) => ({ ...d, activate: e.target.checked }))} /> Activate after upload (replaces the live theme)</label>
             {customs.length > 0 && <label className="check"><input type="checkbox" checked={!!deploy.createPages} onChange={(e) => setDeploy((d) => ({ ...d, createPages: e.target.checked }))} /> Create a published Ghost page for each custom template ({customs.map(([, m]) => m.name).join(", ")}). An existing page with the same address (like Ghost's sample About page) keeps its content and takes the template if it has none.</label>}
             <label className="check"><input type="checkbox" checked={!!deploy.applyRoutes} onChange={(e) => setDeploy((d) => ({ ...d, applyRoutes: e.target.checked }))} /> Also apply this theme's routes (adds /blog/). Replaces the site's routing settings; the old file is backed up.</label>
+            {view.siteId && <AutoDeploy themeId={themeId} disabled={!canDeploy} />}
             {deploy.liveTheme !== undefined && <p className="error">“{deploy.liveTheme}” is the live theme on this site. Deploying will replace it.</p>}
             <ol className="steps">{deploy.steps.map((s) => <li key={s.name} className={s.status}>{s.status === "done" ? "✓" : s.status === "failed" ? "✗" : s.status === "skipped" ? "–" : s.status === "running" ? "…" : "•"} {s.name}{s.ms !== undefined ? ` (${s.ms} ms)` : ""}{s.note ? ` — ${s.note}` : ""}</li>)}</ol>
             {deploy.error && <p className="error">{deploy.error}</p>}
