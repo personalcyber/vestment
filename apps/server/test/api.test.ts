@@ -12,7 +12,7 @@ import { readManifest } from "@ghost-editor/core";
 // ---- a mock Ghost Admin API that records what it receives ----
 const received: { path: string; method: string; auth?: string; zipNames?: string[]; zip?: Uint8Array; body?: any; raw?: string }[] = [];
 let liveNav: { label: string; url: string }[] = [{ label: "Real Nav", url: "http://x/real/" }];
-let pagesOnSite: Record<string, { id: string; custom_template: string }> = {}; let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false;
+let pagesOnSite: Record<string, { id: string; custom_template: string }> = {}; let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false; let activeTheme = "source"; let failUpload = false; let uploadDelay = 0;
 beforeAll(async () => {
   mock = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
@@ -27,6 +27,7 @@ beforeAll(async () => {
     } else if (body.length) { try { rec.body = JSON.parse(body.toString()); } catch { /* not json */ } }
     received.push(rec);
     res.setHeader("content-type", "application/json");
+    if (req.url?.includes("/themes/upload")) { if (uploadDelay) await new Promise((r) => setTimeout(r, uploadDelay)); if (failUpload) { res.statusCode = 500; return res.end(JSON.stringify({ errors: [{ message: "upload broke" }] })); } }
     if (!req.headers.authorization?.startsWith("Ghost ")) { res.statusCode = 401; return res.end(JSON.stringify({ errors: [{ message: "Unauthorized" }] })); }
     if (req.method === "GET" && req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ title: "Live Post From Ghost", slug: "live", url: "http://x/live/", excerpt: "Real excerpt", published_at: "2026-10-01T00:00:00.000Z", feature_image: null,
       html: `<p>Hello</p><script>alert(1)</script><img src=x onerror="alert(2)"><a href="javascript:alert(3)">x</a>`, primary_author: { name: "Real Author", slug: "ra", url: "http://x/author/ra/" }, primary_tag: { name: "Real Tag", slug: "rt", url: "http://x/tag/rt/", accent_color: "#112233" } }] }));
@@ -39,7 +40,7 @@ beforeAll(async () => {
     if (req.method === "PUT" && /\/pages\/[^/]+\//.test(req.url ?? "")) return res.end(JSON.stringify({ pages: [{ id: "x" }] }));
     if (req.method === "PUT" && req.url?.includes("/custom_theme_settings/")) return res.end(JSON.stringify({ custom_theme_settings: [] }));
     if (req.method === "PUT" && req.url?.includes("/settings/")) { if (failSettings) { res.statusCode = 403; return res.end(JSON.stringify({ errors: [{ message: "Not permitted" }] })); } return res.end(JSON.stringify({ settings: [] })); }
-    if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: true }, { name: "casper", active: false }] }));
+    if (req.method === "GET" && req.url?.endsWith("/themes/")) return res.end(JSON.stringify({ themes: [{ name: "source", active: activeTheme === "source" }, { name: "casper", active: activeTheme === "casper" }, ...(activeTheme !== "source" && activeTheme !== "casper" ? [{ name: activeTheme, active: true }] : [])] }));
     if (req.url?.includes("/images/upload")) { rec.raw = body.toString("latin1"); return res.end(JSON.stringify({ images: [{ url: `${mockUrl}/content/images/uploaded.png` }] })); }
     if (req.url?.includes("/redirects/upload")) return res.end("{}");
     if (req.url?.includes("/settings/")) return res.end(JSON.stringify({ settings: [{ key: "title", value: "Real Site Title" }, { key: "logo", value: "https://cdn.example/real-logo.png" }, { key: "description", value: "A real description" }, { key: "accent_color", value: "#123456" }, { key: "twitter", value: "@real" }, { key: "navigation", value: JSON.stringify(liveNav) }] }));
@@ -52,11 +53,11 @@ beforeAll(async () => {
 });
 afterAll(() => { mock.close(); });
 
-function setup() {
+function setup(extra: { fetchIcs?: (url: string) => Promise<string> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gb-data-"));
   const kek = randomBytes(32);
   const db = openDb(":memory:");
-  const app = createApp({ db, kek, dataDir: dir });
+  const app = createApp({ db, kek, dataDir: dir, autoDeployTickMs: 0, ...extra });
   let cookie = "";
   const req = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => {
     const headers: Record<string, string> = { ...extra };
@@ -606,3 +607,114 @@ describe("renaming a theme", () => {
   });
 });
 
+
+describe("scheduled deploy", () => {
+  const boot = async (extra: Parameters<typeof setup>[0] = {}) => {
+    activeTheme = "source"; failUpload = false; uploadDelay = 0;
+    const x = setup(extra); await x.req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await x.req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    const t = await (await x.req("POST", "/api/themes", { name: "Sched", siteId: site.id })).json();
+    const slug = (await (await x.req("GET", `/api/themes/${t.id}`)).json()).theme.slug as string;
+    const auto = `/api/themes/${t.id}/auto-deploy`;
+    const run = async () => (await x.req("POST", `${auto}/run`, {})).json();
+    const manual = async () => { activeTheme = slug; return (await x.req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json(); };
+    const uploads = () => received.filter((r) => r.path?.includes("/themes/upload")).length;
+    const deployVersions = () => (x.db.prepare("SELECT COUNT(*) n FROM versions WHERE theme_id=? AND kind='deploy'").get(t.id) as any).n as number;
+    return { ...x, site, t, slug, auto, run, manual, uploads, deployVersions };
+  };
+  it("has defaults, round-trips settings and rejects odd intervals", async () => {
+    const { req, auto } = await boot();
+    expect(await (await req("GET", auto)).json()).toMatchObject({ enabled: false, everyHours: 24, mode: "pinned" });
+    const r = await (await req("PUT", auto, { enabled: true, everyHours: 6, mode: "current" })).json();
+    expect(r).toMatchObject({ enabled: true, everyHours: 6, mode: "current" }); expect(r.nextDue).toBeGreaterThan(Date.now());
+    expect(await (await req("GET", auto)).json()).toMatchObject({ enabled: true, everyHours: 6, mode: "current" });
+    expect((await req("PUT", auto, { everyHours: 5 })).status).toBe(400);
+  });
+  it("is unchanged right after a manual deploy (hashing is deterministic)", async () => {
+    const b = await boot(); await b.manual(); const before = b.uploads();
+    const r = await b.run(); expect(r.lastStatus).toBe("unchanged"); expect(b.uploads()).toBe(before);
+  });
+  it("pinned ignores later edits and writes no deploy version; current publishes them", async () => {
+    const b = await boot(); await b.manual(); const versions = b.deployVersions(), before = b.uploads();
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#aa2200" } }] });
+    expect((await b.run()).lastStatus).toBe("unchanged"); expect(b.uploads()).toBe(before);
+    await b.req("PUT", b.auto, { mode: "current" });
+    const r = await b.run(); expect(r.lastStatus).toBe("done"); expect(b.uploads()).toBe(before + 1);
+    expect(b.deployVersions()).toBe(versions); // automatic runs never move the pin
+  });
+  it("pushes a changed calendar feed, and keeps the page when Google cannot be read", async () => {
+    let feed = "A"; let down = false;
+    const soon = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10).replace(/-/g, "");
+    const ics = (n: string) => `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${soon}\r\nSUMMARY:Event ${n}\r\nUID:${n}@x\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+    const b = await boot({ fetchIcs: async () => { if (down) throw new Error("Google answered 500"); return ics(feed); } });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "addSection", page: "home", type: "event-list", settings: { googleCalendar: "me@gmail.com" } }] });
+    await b.manual(); const before = b.uploads();
+    expect((await b.run()).lastStatus).toBe("unchanged");
+    feed = "B"; const r = await b.run(); expect(r.lastStatus).toBe("done"); expect(b.uploads()).toBe(before + 1);
+    feed = "C"; down = true; const k = await b.run();
+    expect(k.lastStatus).toBe("skipped"); expect(b.uploads()).toBe(before + 1); expect(k.fails).toBe(0);
+  });
+  it("never replaces another live theme", async () => {
+    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { mode: "current" });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#0a0b0c" } }] }); activeTheme = "casper"; const before = b.uploads();
+    const r = await b.run(); expect(r).toMatchObject({ lastStatus: "skipped", fails: 0 }); expect(r.lastNote).toContain("casper"); expect(b.uploads()).toBe(before);
+  });
+  it("skips quietly while a manual deploy is running", async () => {
+    const b = await boot(); await b.manual(); uploadDelay = 400;
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#112233" } }] });
+    await b.req("PUT", b.auto, { mode: "current" });
+    const slow = await b.req("POST", `/api/themes/${b.t.id}/deploy`, { confirmReplace: true, wait: false }); expect(slow.status).toBe(202);
+    const r = await b.run(); expect(r).toMatchObject({ lastStatus: "skipped", fails: 0 });
+    await new Promise((res) => setTimeout(res, 800));
+  });
+  it("skips a theme with no linked site", async () => {
+    const b = await boot(); b.db.prepare("UPDATE themes SET site_id=NULL WHERE id=?").run(b.t.id);
+    expect((await b.run()).lastStatus).toBe("skipped");
+  });
+  it("pauses after three failed uploads", async () => {
+    const b = await boot(); await b.req("PUT", b.auto, { enabled: true, mode: "current" }); activeTheme = b.slug; failUpload = true;
+    let r: any; for (let i = 0; i < 3; i++) r = await b.run();
+    expect(r).toMatchObject({ enabled: false, lastStatus: "paused", fails: 3 });
+  });
+  it("pinned mode needs a manual deploy first", async () => {
+    const b = await boot(); const before = b.uploads(); const r = await b.run();
+    expect(r.lastStatus).toBe("skipped"); expect(r.lastNote).toContain("by hand"); expect(b.uploads()).toBe(before);
+  });
+  it("a deploy to another site, or one that failed, never moves the pin", async () => {
+    const b = await boot(); await b.manual(); const before = b.uploads();
+    const edit = (brand: string) => b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand } }] });
+    const site2 = await (await b.req("POST", "/api/sites", { name: "Staging", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    await edit("#aa2200"); await b.req("POST", `/api/themes/${b.t.id}/deploy`, { siteId: site2.id, confirmReplace: true });
+    expect((await b.run()).lastStatus).toBe("unchanged"); // staging got the draft; production keeps the pinned version
+    await edit("#00aa22"); failUpload = true; await b.req("POST", `/api/themes/${b.t.id}/deploy`, { confirmReplace: true }); failUpload = false;
+    expect((await b.run()).lastStatus).toBe("unchanged");
+    expect(received.filter((r) => r.path?.includes("/themes/upload")).length).toBeGreaterThan(before); // (the staging and failed attempts)
+  });
+  it("leaves the site's menu, redirects and settings alone", async () => {
+    const b = await boot();
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "setMenu", navigation: [{ label: "Docs", url: "/docs/" }], secondary: [] }, { op: "setRedirects", redirects: [{ from: "/old/", to: "/new/", permanent: true }] }] });
+    await b.manual(); await b.req("PUT", b.auto, { mode: "current" });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#123456" } }] });
+    received.length = 0; const r = await b.run(); expect(r.lastStatus).toBe("done");
+    expect(received.some((x) => x.path?.includes("/themes/upload"))).toBe(true);
+    expect(received.filter((x) => x.method === "PUT" && x.path?.includes("/settings/")).length).toBe(0);
+    expect(received.some((x) => x.path?.includes("/redirects/upload"))).toBe(false);
+  });
+  it("moving a theme to another site switches its schedule off", async () => {
+    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { enabled: true });
+    const site2 = await (await b.req("POST", "/api/sites", { name: "Staging", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    await b.req("PATCH", `/api/themes/${b.t.id}`, { siteId: site2.id });
+    expect(await (await b.req("GET", b.auto)).json()).toMatchObject({ enabled: false, lastHash: null });
+  });
+  it("two runs at once upload once", async () => {
+    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { mode: "current" });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#654321" } }] });
+    const before = b.uploads(); uploadDelay = 150; await Promise.all([b.run(), b.run()]); expect(b.uploads()).toBe(before + 1);
+  });
+  it("the timer runs only due themes, once", async () => {
+    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { enabled: true, everyHours: 6 });
+    const due = Date.now() + 7 * 3600_000; await b.app.autoDeployTick(Date.now()); expect((await (await b.req("GET", b.auto)).json()).lastRun).toBeNull();
+    await b.app.autoDeployTick(due); const first = (await (await b.req("GET", b.auto)).json()).lastRun; expect(first).toBe(due);
+    await b.app.autoDeployTick(due); expect((await (await b.req("GET", b.auto)).json()).lastRun).toBe(due);
+  });
+});

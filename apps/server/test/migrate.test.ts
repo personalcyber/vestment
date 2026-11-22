@@ -56,6 +56,12 @@ describe("migration bundle", () => {
     expect((await (await upload(t, t.client(), "/api/auth/setup-import", await exportFile(s, { submissions: true }))).json()).inserted.submissions).toBe(1);
   });
 
+  it("brings schedules across switched off, so two editors never push to one site", async () => {
+    const s = await source(); s.b.db.prepare("INSERT INTO auto_deploys(theme_id,enabled,every_hours,mode,last_hash,fails,next_due) VALUES(?,?,?,?,?,?,?)").run(s.themeId, 1, 6, "current", "abc", 2, 12345);
+    const t = boot(); expect((await upload(t, t.client(), "/api/auth/setup-import", await exportFile(s))).status).toBe(200);
+    expect(t.db.prepare("SELECT enabled,every_hours,mode,last_hash,fails,next_due FROM auto_deploys WHERE theme_id=?").get(s.themeId)).toEqual({ enabled: 0, every_hours: 6, mode: "current", last_hash: "abc", fails: 0, next_due: null });
+  });
+
   it("refuses a wrong passphrase, a short one, a non-bundle file, and anyone but the owner", async () => {
     const s = await source(); const bytes = await exportFile(s); const t = boot();
     const bad = await upload(t, t.client(), "/api/auth/setup-import", bytes, "not the passphrase"); expect(bad.status).toBe(400); expect((await bad.json()).error).toMatch(/Wrong passphrase/);

@@ -32,7 +32,7 @@ export function collect({ db, kek, assetDir }: Ctx, g: Groups): { data: Record<s
   }
   if (g.users || g.sites) data.site_members = all(db, "SELECT * FROM site_members");
   if (g.sites) data.sites = all(db, "SELECT * FROM sites").map(({ admin_key_enc, staff_token_enc, ...s }) => ({ ...s, admin_key: decrypt(kek, admin_key_enc, aadSite(s.id, "admin")), staff_token: staff_token_enc ? decrypt(kek, staff_token_enc, aadSite(s.id, "staff")) : null }));
-  if (g.themes) { data.themes = all(db, "SELECT * FROM themes"); data.history = all(db, "SELECT * FROM history"); data.versions = all(db, "SELECT * FROM versions"); }
+  if (g.themes) { data.themes = all(db, "SELECT * FROM themes"); data.history = all(db, "SELECT * FROM history"); data.versions = all(db, "SELECT * FROM versions"); data.auto_deploys = all(db, "SELECT * FROM auto_deploys"); }
   if (g.library) {
     data.my_sections = all(db, "SELECT * FROM my_sections"); data.assets = all(db, "SELECT * FROM assets");
     for (const a of data.assets as Row[]) { const p = join(assetDir, a.file); if (SAFE_FILE.test(a.file) && existsSync(p)) files[`assets/${a.file}`] = readFileSync(p); }
@@ -105,6 +105,8 @@ export async function importBundle(ctx: Ctx, bytes: Uint8Array, passphrase: stri
       }
       for (const h of rows("history")) if (themeIds.has(h.theme_id)) add("history", put(db, "history", h, cache));
       for (const v of rows("versions")) if (themeIds.has(v.theme_id)) add("versions", put(db, "versions", v, cache));
+      // Schedules arrive switched off: the old editor may still be running, and two editors must not push to one site.
+      for (const a of rows("auto_deploys")) if (themeIds.has(a.theme_id)) add("auto_deploys", put(db, "auto_deploys", { ...a, enabled: 0, fails: 0, next_due: null }, cache));
     }
     if (want.library) {
       for (const m of rows("my_sections")) add("my_sections", put(db, "my_sections", m, cache));

@@ -43,6 +43,10 @@ describe("site access", () => {
     expect(await status(w.ed.c, "GET", `/api/forms/${w.tA.form}/submissions`)).toBe(200);
     expect(await status(w.ed.c, "POST", `/api/themes/${w.tA.id}/commands`, { commands: [{ op: "updateDesign", patch: {} }] })).toBe(200);
     expect(await status(w.ed.c, "POST", `/api/themes/${w.tA.id}/deploy`, {})).toBe(403);
+    expect(await status(w.ed.c, "GET", `/api/themes/${w.tA.id}/auto-deploy`)).toBe(403);
+    expect(await status(w.ed.c, "PUT", `/api/themes/${w.tA.id}/auto-deploy`, { enabled: true })).toBe(403);
+    expect(await status(w.ed.c, "POST", `/api/themes/${w.tA.id}/auto-deploy/run`, {})).toBe(403);
+    expect(await status(w.mg.c, "PUT", `/api/themes/${w.tA.id}/auto-deploy`, { enabled: true })).toBe(200);
     expect(await status(w.ed.c, "PATCH", `/api/sites/${w.A}`, { name: "x" })).toBe(403);
     expect(await status(w.ed.c, "GET", `/api/sites/${w.A}/ghost-settings`)).toBe(403);
     expect([403, 404]).not.toContain(await status(w.mg.c, "POST", `/api/themes/${w.tA.id}/deploy`, { confirmReplace: true }));
