@@ -200,3 +200,9 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 
 .autodeploy{margin:.8rem 0;padding:.5rem .8rem;border:1px solid var(--line,#d0d5dd);border-radius:8px}.autodeploy legend{padding-inline:.3rem;font-weight:600;font-size:.85rem}.autodeploy p{margin:.4rem 0}
 .modal{padding:1rem}.modal>.card:not(.ce){max-height:calc(100dvh - 2rem);overflow-y:auto;overscroll-behavior:contain}
+.card.narrow.deploy{width:min(42rem,100%)}.card.deploy .steps{margin:.5rem 0}
+.editor{height:calc(100vh / var(--ui-zoom,1))}
+.body.no-left{grid-template-columns:1fr 21rem}.body.no-right{grid-template-columns:16rem 1fr}.body.no-left.no-right{grid-template-columns:1fr}.body.no-left>.left,.body.no-right>.right{display:none}
+.center-pane .scaled{flex:none;height:100%;overflow:hidden;border-radius:6px;box-shadow:0 2px 20px #0003}.center-pane .scaled iframe{display:block;box-shadow:none;border-radius:0}.center-pane .scaled iframe.phone{width:100%}
+.bar .tool.vt[aria-pressed=false]{opacity:.55}.bar select[aria-label="Editor size"]{width:auto}
+@media(max-width:900px){.body.no-left,.body.no-right{grid-template-columns:1fr}}

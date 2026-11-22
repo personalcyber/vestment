@@ -45,6 +45,14 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [page, setPage] = useState<string>("home");
   const [sel, setSel] = useState<Selection>({ kind: "design" });
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
+  // View tools for small screens: hide the side panels, shrink the editor itself, and show the desktop preview scaled to fit. Remembered per browser.
+  const pref = <V,>(k: string, d: V): V => { try { const v = localStorage.getItem(k); return v === null ? d : (JSON.parse(v) as V); } catch { return d; } };
+  const savePref = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable: the choice lasts until reload */ } };
+  const [panels, setPanelsRaw] = useState<{ left: boolean; right: boolean }>(() => pref("gb-panels", { left: true, right: true }));
+  const setPanels = (v: { left: boolean; right: boolean }) => { setPanelsRaw(v); savePref("gb-panels", v); };
+  const [uiZoom, setUiZoomRaw] = useState<number>(() => { const z = pref<number>("gb-ui-zoom", 100); return [100, 90, 80, 70].includes(z) ? z : 100; });
+  const setUiZoom = (z: number) => { setUiZoomRaw(z); savePref("gb-ui-zoom", z); };
+  const paneRef = useRef<HTMLElement>(null); const [paneW, setPaneW] = useState(0); const fitRef = useRef(1); const zoomRef = useRef(1);
   const [report, setReport] = useState<Report | null>(null);
   const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; createPages?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
   const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
@@ -93,6 +101,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   }, [themeId]);
   const hist = async (dir: "undo" | "redo") => { try { setView(await api.post<ThemeView>(`/api/themes/${themeId}/${dir}`)); setReport(null); } catch (e) { toast.err(e); } };
 
+  const loaded = !!view;
+  useEffect(() => { const el = paneRef.current; if (!el) return; const ro = new ResizeObserver(() => setPaneW(el.clientWidth)); ro.observe(el); setPaneW(el.clientWidth); return () => ro.disconnect(); }, [loaded]);
   // Keyboard shortcuts (FR-ED-10/11). The same handler is attached to the preview iframe.
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyRef.current(e);
@@ -144,7 +154,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     doc.addEventListener("contextmenu", (e) => {
       const el = (e.target as HTMLElement).closest?.("[data-gb-id]") as HTMLElement | null; if (!el?.dataset.gbId) return;
       e.preventDefault(); const r = frame.current!.getBoundingClientRect();
-      setSel({ kind: "section", id: el.dataset.gbId }); setMenu({ x: r.left + e.clientX, y: r.top + e.clientY, id: el.dataset.gbId });
+      setSel({ kind: "section", id: el.dataset.gbId }); setMenu({ x: r.left / zoomRef.current + e.clientX * fitRef.current, y: r.top / zoomRef.current + e.clientY * fitRef.current, id: el.dataset.gbId });
     });
     applyScheme(doc);
     const style = doc.createElement("style");
@@ -156,6 +166,9 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [closedGroups, setClosedGroupsRaw] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("gb-closed-groups") ?? "[]")); } catch { return new Set(); } });
   const setClosedGroups = (v: Set<string> | ((p: Set<string>) => Set<string>)) => setClosedGroupsRaw((p) => { const n = typeof v === "function" ? v(p) : v; try { localStorage.setItem("gb-closed-groups", JSON.stringify([...n])); } catch { /* storage unavailable */ } return n; });
   if (!view) return <div className="center">Loading…</div>;
+  const DESKTOP_W = 1280; const avail = Math.max(0, paneW - 32);
+  const fit = device === "desktop" && avail > 0 && avail < DESKTOP_W ? avail / DESKTOP_W : 1; // narrower than a desktop: lay the page out at desktop width and shrink it, so the theme shows its desktop design
+  fitRef.current = fit; zoomRef.current = uiZoom / 100;
   const t = view.theme;
   const access = view.access ?? "manager"; const canEdit = access !== "viewer"; const canDeploy = access === "manager"; // the server enforces this too; the controls just do not offer what would be refused
   const customs = Object.entries((t as any).customTemplates ?? {}) as [string, { name: string; brand: string }][]; const isCustom = page.startsWith("custom-"); const tplSlug = isCustom ? page.slice(7) : ""; const tplMeta = isCustom ? (t as any).customTemplates?.[tplSlug] as { name: string; brand: string } | undefined : undefined;
@@ -232,7 +245,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   };
 
   return (
-    <div className="editor">
+    <div className="editor" style={uiZoom !== 100 ? ({ zoom: uiZoom / 100, "--ui-zoom": uiZoom / 100 } as React.CSSProperties) : undefined}>
       <header className="bar">
         <div className="bar-main">
         <button onClick={onBack}>← Themes</button>
@@ -248,6 +261,9 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         }}><option value="sample">Sample data</option><option value="site">Live site data</option></select>}
         <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
         <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
+        <button className="tool vt" aria-pressed={panels.left} title={panels.left ? "Hide the pages and sections panel" : "Show the pages and sections panel"} onClick={() => setPanels({ ...panels, left: !panels.left })}>{T(LI.panelL, "Sections panel")}</button>
+        <button className="tool vt" aria-pressed={panels.right} title={panels.right ? "Hide the settings panel" : "Show the settings panel"} onClick={() => setPanels({ ...panels, right: !panels.right })}>{T(LI.panelR, "Settings panel")}</button>
+        <select aria-label="Editor size" title="Shrink the editor to fit a small screen" value={uiZoom} onChange={(e) => setUiZoom(Number(e.target.value))}>{[100, 90, 80, 70].map((z) => <option key={z} value={z}>Editor {z}%</option>)}</select>
         {canEdit && <button className="tool" title="Assistant" onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>{T(LI.spark, "✨ Assistant")}</button>}
         <i className="vr" aria-hidden="true" />
         {canEdit && <><button className="tool" title="Images" onClick={() => setImgOpen(true)}>{T(LI.media, "Images")}</button>
@@ -276,7 +292,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           {report.buildWarnings.map((w) => <div key={w} className="muted small">{w}</div>)}
         </div>
       )}
-      <div className="body">
+      <div className={"body" + (panels.left ? "" : " no-left") + (panels.right ? "" : " no-right")}>
         <aside className={"left" + (canEdit ? "" : " ro")}>
           <div className="lscroll">
           <h3>Pages</h3>
@@ -349,9 +365,12 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             <button className={sel?.kind === "design" ? "on" : ""} onClick={() => setSel({ kind: "design" })}>{LI.palette} Design system…</button>
           </div>
         </aside>
-        <main className="center-pane">
-          <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
-            src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
+        <main className="center-pane" ref={paneRef}>
+          <div className="scaled" style={{ width: device === "phone" ? 390 : fit < 1 ? DESKTOP_W * fit : "100%" }}>
+            <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
+              style={fit < 1 ? { width: DESKTOP_W, height: `${100 / fit}%`, transform: `scale(${fit})`, transformOrigin: "0 0" } : undefined}
+              src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
+          </div>
         </main>
         <aside className="right"><fieldset disabled={!canEdit} className="ro-set">
           {sel?.kind === "design" && <DesignPanel design={t.design} themeId={themeId} onRefresh={async () => setView(await api.get<ThemeView>(`/api/themes/${themeId}`))} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
@@ -363,7 +382,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         const sec = allSections.find((x) => x.id === menu.id); const pg = pageOf(menu.id); const isPage = !!pg && sec;
         const act = (fn: () => void) => () => { setMenu(null); fn(); };
         return (
-          <ul className="ctx" style={{ left: Math.min(menu.x, innerWidth - 200), top: Math.min(menu.y, innerHeight - 260) }} role="menu" onClick={(e) => e.stopPropagation()}>
+          <ul className="ctx" style={{ left: Math.min(menu.x, innerWidth / zoomRef.current - 200), top: Math.min(menu.y, innerHeight / zoomRef.current - 260) }} role="menu" onClick={(e) => e.stopPropagation()}>
             <li role="menuitem" onClick={act(() => setSel({ kind: "section", id: menu.id }))}>Edit settings</li>
             {isPage && <>
               <li role="menuitem" onClick={act(() => moveSec(menu.id, -1))}>Move up</li><li role="menuitem" onClick={act(() => moveSec(menu.id, 1))}>Move down</li>
@@ -404,7 +423,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
       )}
       {deploy.open && (
         <div className="modal" onClick={() => setDeploy((d) => ({ ...d, open: false }))}>
-          <div className="card narrow" onClick={(e) => e.stopPropagation()}>
+          <div className="card narrow deploy" onClick={(e) => e.stopPropagation()}>
             <h2>Deploy to Ghost</h2>
             <label>Site<select value={deploy.siteId} onChange={(e) => setDeploy((d) => ({ ...d, siteId: e.target.value }))}><option value="">—</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.ghostUrl})</option>)}</select></label>
             <label className="check"><input type="checkbox" checked={deploy.activate} onChange={(e) => setDeploy((d) => ({ ...d, activate: e.target.checked }))} /> Activate after upload (replaces the live theme)</label>
@@ -412,10 +431,10 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             <label className="check"><input type="checkbox" checked={!!deploy.applyRoutes} onChange={(e) => setDeploy((d) => ({ ...d, applyRoutes: e.target.checked }))} /> Also apply this theme's routes (adds /blog/). Replaces the site's routing settings; the old file is backed up.</label>
             {view.siteId && <AutoDeploy themeId={themeId} disabled={!canDeploy} />}
             {deploy.liveTheme !== undefined && <p className="error">“{deploy.liveTheme}” is the live theme on this site. Deploying will replace it.</p>}
-            <ol className="steps">{deploy.steps.map((s) => <li key={s.name} className={s.status}>{s.status === "done" ? "✓" : s.status === "failed" ? "✗" : s.status === "skipped" ? "–" : s.status === "running" ? "…" : "•"} {s.name}{s.ms !== undefined ? ` (${s.ms} ms)` : ""}{s.note ? ` — ${s.note}` : ""}</li>)}</ol>
-            {deploy.error && <p className="error">{deploy.error}</p>}
+            {/* only what went wrong is listed; progress is one line */}<ol className="steps">{deploy.steps.filter((s) => s.status === "failed").map((s) => <li key={s.name} className="failed">✗ {s.name}{s.note ? ` — ${s.note}` : ""}</li>)}</ol>
+            {deploy.error && !deploy.steps.some((s) => s.status === "failed" && s.note === deploy.error) && <p className="error">{deploy.error}</p>}
             {deploy.done && <p className="okmsg">{deploy.warn ? "Deployed, with warnings above (the theme is live; optional steps failed)." : "Deployed."}</p>}
-            {deploy.running && <p className="muted small">Running in the background — you can close this and keep editing.</p>}
+            {deploy.running && <p className="muted small">Deploying{deploy.steps.find((s) => s.status === "running") ? ` (${deploy.steps.find((s) => s.status === "running")!.name})` : ""}… Running in the background — you can close this and keep editing.</p>}
             <div className="row"><button className="primary" disabled={deploy.running || !deploy.siteId} onClick={() => runDeploy(deploy.liveTheme !== undefined)}>{deploy.running ? "Deploying…" : deploy.liveTheme !== undefined ? "Replace and deploy" : "Deploy"}</button>
               <button onClick={() => setDeploy((d) => ({ ...d, open: false }))}>Close</button></div>
           </div>
@@ -504,6 +523,7 @@ const LI = {
   spark: svg16(<path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4zM12.5 11.5l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z" />),
   form: svg16(<><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M5 6h6M5 8.5h6" /><rect x="5" y="10.3" width="3.5" height="1.6" rx=".6" /></>), words: svg16(<path d="M2 12.5 5.5 3.5l3.5 9M3.3 9.5h4.4M10 8.5c.5-.7 1.3-1 2.2-1 1.2 0 1.8.7 1.8 1.7v3.3M14 10.8c-2.3 0-3.5.5-3.5 1.4 0 .8.7 1.2 1.6 1.2 1.2 0 1.9-.8 1.9-2.6" />),
   menu: svg16(<><path d="M2.5 4h11M2.5 8h7M2.5 12h11" /><path d="m11 6.5 2.5 1.5L11 9.5z" /></>), gear: svg16(<><circle cx="8" cy="8" r="2" /><path d="M8 1.8v1.9M8 12.3v1.9M1.8 8h1.9M12.3 8h1.9M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3" /></>),
+  panelL: svg16(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M6 3v10" /></>), panelR: svg16(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M10 3v10" /></>),
   clock: svg16(<><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2 1.3" /></>), check: svg16(<><circle cx="8" cy="8" r="5.5" /><path d="m5.5 8.2 1.8 1.8 3.4-3.6" /></>),
   phone: svg16(<><rect x="4.5" y="1.8" width="7" height="12.4" rx="1.6" /><path d="M7 12h2" /></>), dl: svg16(<path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13h10" />), help: svg16(<><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.3a1.7 1.7 0 1 1 2.5 1.5c-.6.4-.9.8-.9 1.4M8 11.2h.01" /></>),
   up: svg16(<path d="M8 13V3M4 7l4-4 4 4" />), down: svg16(<path d="M8 3v10M4 9l4 4 4-4" />), dup: svg16(<><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></>),
