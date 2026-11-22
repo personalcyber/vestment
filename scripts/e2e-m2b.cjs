@@ -40,13 +40,12 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.click(".bar button:has-text('Deploy')"); await p.click(".modal button:has-text('Deploy')");
   await p.waitForSelector("text=is the live theme on this site"); assert(!seen.some((r) => r.u.includes("/themes/upload")), "nothing uploaded before the user confirms replacing the live theme");
   await p.click("button:has-text('Replace and deploy')");
-  await p.waitForSelector("text=Running in the background"); await p.waitForSelector(".steps li.running, .steps li.done");
+  await p.waitForSelector("text=Running in the background"); await p.waitForSelector("text=Deploying");
   await p.keyboard.press("Escape"); await p.click(".modal button:has-text('Close')");
   await p.click("text=Design system…"); await p.locator('label.color:has-text("Brand") input').fill("#00aa66"); await p.waitForTimeout(300);
   assert(true, "editor stays usable while the deploy runs");
-  await p.click(".bar button:has-text('Deploy')"); await p.waitForSelector("text=Deployed.", { timeout: 15000 });
-  const steps = await p.locator(".steps li").allInnerTexts();
-  assert(steps.length === 10 && steps.every((t) => /^[✓–]/.test(t)), "all 10 pipeline steps finished: " + steps.map((t) => t.split(" ")[1]).join(","));
+  await p.click(".bar button:has-text('Deploy')"); await p.waitForSelector("p.okmsg", { timeout: 15000 });
+  assert((await p.locator(".steps li").count()) === 0, "a clean deploy lists no steps, only errors would show");
   const put = (k) => seen.find((r) => r.m === "PUT" && r.u.includes("/settings/") && r.body.includes(`"${k}"`));
   assert(put("navigation") && put("navigation").body.includes("https://docs.example.com"), "navigation pushed to Ghost with normalised URL");
   assert(seen.some((r) => r.u.includes("/redirects/upload") && r.body.includes("/new/")), "redirects uploaded");

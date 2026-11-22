@@ -63,8 +63,8 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
     // deploy with routes opt-in
     await p.locator("button.link", { hasText: "Showcase" }).click(); await p.waitForSelector(prev);
     await p.click(".bar button:has-text('Deploy')"); assert(!(await p.locator("label:has-text('routes') input").isChecked()), "applying routes is off by default");
-    await p.locator("label:has-text('routes') input").check(); await p.click(".modal button:has-text('Deploy')"); await p.waitForSelector("button:has-text('Replace and deploy')"); await p.click("button:has-text('Replace and deploy')"); await p.waitForSelector("text=Deployed.", { timeout: 15000 });
-    const steps = await p.locator(".steps li").allInnerTexts(); assert(steps.length === 10 && steps.some((t) => /routes/.test(t) && t.startsWith("✓")), "routes step ran: " + steps.map((t) => t.split(" ")[1]).join(","));
+    await p.locator("label:has-text('routes') input").check(); await p.click(".modal button:has-text('Deploy')"); await p.waitForSelector("button:has-text('Replace and deploy')"); await p.click("button:has-text('Replace and deploy')"); await p.waitForSelector("p.okmsg", { timeout: 15000 });
+    assert((await p.locator(".steps li").count()) === 0, "a clean deploy lists no steps");
     assert(seen.some((r) => r.m === "POST" && r.u.includes("/settings/routes/yaml") && r.raw.includes("/blog/")), "the theme's routes.yaml was uploaded");
     await p.click(".modal button:has-text('Close')"); await p.click("button:has-text('← Themes')");
 
