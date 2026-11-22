@@ -31,6 +31,7 @@ export const ROUTE_RULES: Rule[] = [
   R("GET", /^\/api\/sites$/, "none", "authenticated"), R("WRITE", /^\/api\/sites$/, "none", "site.create"),
   // ---- one theme ----
   R("GET", /^\/api\/themes\/([^/]+)\/forms$/, "theme", "submissions.view"),
+  R("GET", /^\/api\/themes\/([^/]+)\/auto-deploy$/, "theme", "theme.deploy"),
   R("GET", /^\/api\/themes\/([^/]+)(\/.*)?$/, "theme", "site.view"),
   R("WRITE", /^\/api\/themes\/([^/]+)\/(validate|screenshot|focus)$/, "theme", "site.view"),
   R("WRITE", /^\/api\/themes\/([^/]+)\/deploy$/, "theme", "theme.deploy"),

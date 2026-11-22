@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { openDb } from "../src/db.ts";
-import { AUTO_INTERVALS, dueThemeIds, getAuto, hashFiles, putAuto, runAuto, type AutoDeps } from "../src/autoDeploy.ts";
+import { AUTO_INTERVALS, dueThemeIds, getAuto, hashFiles, putAuto, recordHash, runAuto, type AutoDeps } from "../src/autoDeploy.ts";
 
 const H = 3600_000;
 const mk = () => { const db = openDb(":memory:"); db.prepare("INSERT INTO themes(id,site_id,name,head,created,updated) VALUES('t1',NULL,'T',0,1,1)").run(); return db; };
@@ -80,5 +80,28 @@ describe("runAuto", () => {
   it("no document: skipped without throwing", async () => {
     const db = mk(); on(db); const f = fakes({ source: false });
     expect((await runAuto(db, "t1", f.deps, 5000)).lastStatus).toBe("skipped");
+  });
+  it("skips without preparing while a deploy of the theme is running", async () => {
+    const db = mk(); on(db); const f = fakes({ hash: "h2" }); let prepared = false;
+    const r = await runAuto(db, "t1", { ...f.deps, busy: () => true, prepare: async () => { prepared = true; return { hash: "h2", warnings: [] }; } }, 5000);
+    expect(r).toMatchObject({ lastStatus: "skipped", fails: 0 }); expect(prepared).toBe(false); expect(f.log).toEqual([]);
+  });
+  it("skips when a deploy finished while it was preparing (its document is now old)", async () => {
+    const db = mk(); on(db); const f = fakes({ hash: "h2" });
+    const r = await runAuto(db, "t1", { ...f.deps, prepare: async () => { recordHash(db, "t1", "h9", "v2"); return { hash: "h2", warnings: [] }; } }, 5000);
+    expect(r.lastStatus).toBe("skipped"); expect(f.log).toEqual([]);
+  });
+  it("does not switch a schedule back on, or undo an interval change, made during a run", async () => {
+    const db = mk(); on(db); const f = fakes({ hash: "h2" });
+    const r = await runAuto(db, "t1", { ...f.deps, deploy: async () => { putAuto(db, "t1", { enabled: false }, 1); putAuto(db, "t1", { everyHours: 12 }, 1); return { result: "done" }; } }, 5000);
+    expect(r.enabled).toBe(false); expect(r.everyHours).toBe(12);
+    const db2 = mk(); on(db2);
+    const r2 = await runAuto(db2, "t1", { ...f.deps, deploy: async () => { putAuto(db2, "t1", { everyHours: 12 }, 1); return { result: "done" }; } }, 5000);
+    expect(r2.nextDue).toBe(5000 + 12 * H);
+  });
+  it("counts concurrent failures from the current row", async () => {
+    const db = mk(); on(db); const bad = fakes({ hash: "h2", out: { result: "failed", error: "x" } });
+    const r = await runAuto(db, "t1", { ...bad.deps, deploy: async () => { db.prepare("UPDATE auto_deploys SET fails=1 WHERE theme_id='t1'").run(); return { result: "failed", error: "x" }; } }, 5000);
+    expect(r.fails).toBe(2);
   });
 });

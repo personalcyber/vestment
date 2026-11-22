@@ -27,7 +27,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     assert(saved.enabled === true && saved.everyHours === 6 && saved.mode === "pinned", "choices are saved on the server: " + JSON.stringify(saved));
     await p.screenshot({ path: path.join(tmp, "autodeploy.png") });
     await box.locator("button:has-text('Run now')").click(); await box.locator("text=Skipped").waitFor();
-    assert(/casper/.test(await box.innerText()), "it names the other live theme it refused to replace");
+    assert(/by hand/.test(await box.innerText()), "pinned mode with no manual deploy yet says to deploy by hand first");
     await p.reload(); await p.click("button.primary:has-text('Deploy')"); await p.locator("fieldset.autodeploy").waitFor();
     assert(await p.locator("fieldset.autodeploy input[type=checkbox]").isChecked(), "the schedule is still on after a reload");
     assert(errs.length === 0, "no page errors: " + JSON.stringify(errs)); console.log("E2E-M60 PASS  (screens in " + tmp + ")");

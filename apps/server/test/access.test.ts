@@ -43,6 +43,7 @@ describe("site access", () => {
     expect(await status(w.ed.c, "GET", `/api/forms/${w.tA.form}/submissions`)).toBe(200);
     expect(await status(w.ed.c, "POST", `/api/themes/${w.tA.id}/commands`, { commands: [{ op: "updateDesign", patch: {} }] })).toBe(200);
     expect(await status(w.ed.c, "POST", `/api/themes/${w.tA.id}/deploy`, {})).toBe(403);
+    expect(await status(w.ed.c, "GET", `/api/themes/${w.tA.id}/auto-deploy`)).toBe(403);
     expect(await status(w.ed.c, "PUT", `/api/themes/${w.tA.id}/auto-deploy`, { enabled: true })).toBe(403);
     expect(await status(w.ed.c, "POST", `/api/themes/${w.tA.id}/auto-deploy/run`, {})).toBe(403);
     expect(await status(w.mg.c, "PUT", `/api/themes/${w.tA.id}/auto-deploy`, { enabled: true })).toBe(200);

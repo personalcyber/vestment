@@ -655,7 +655,8 @@ describe("scheduled deploy", () => {
     expect(k.lastStatus).toBe("skipped"); expect(b.uploads()).toBe(before + 1); expect(k.fails).toBe(0);
   });
   it("never replaces another live theme", async () => {
-    const b = await boot(); activeTheme = "casper"; const before = b.uploads();
+    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { mode: "current" });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#0a0b0c" } }] }); activeTheme = "casper"; const before = b.uploads();
     const r = await b.run(); expect(r).toMatchObject({ lastStatus: "skipped", fails: 0 }); expect(r.lastNote).toContain("casper"); expect(b.uploads()).toBe(before);
   });
   it("skips quietly while a manual deploy is running", async () => {
@@ -674,6 +675,41 @@ describe("scheduled deploy", () => {
     const b = await boot(); await b.req("PUT", b.auto, { enabled: true, mode: "current" }); activeTheme = b.slug; failUpload = true;
     let r: any; for (let i = 0; i < 3; i++) r = await b.run();
     expect(r).toMatchObject({ enabled: false, lastStatus: "paused", fails: 3 });
+  });
+  it("pinned mode needs a manual deploy first", async () => {
+    const b = await boot(); const before = b.uploads(); const r = await b.run();
+    expect(r.lastStatus).toBe("skipped"); expect(r.lastNote).toContain("by hand"); expect(b.uploads()).toBe(before);
+  });
+  it("a deploy to another site, or one that failed, never moves the pin", async () => {
+    const b = await boot(); await b.manual(); const before = b.uploads();
+    const edit = (brand: string) => b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand } }] });
+    const site2 = await (await b.req("POST", "/api/sites", { name: "Staging", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    await edit("#aa2200"); await b.req("POST", `/api/themes/${b.t.id}/deploy`, { siteId: site2.id, confirmReplace: true });
+    expect((await b.run()).lastStatus).toBe("unchanged"); // staging got the draft; production keeps the pinned version
+    await edit("#00aa22"); failUpload = true; await b.req("POST", `/api/themes/${b.t.id}/deploy`, { confirmReplace: true }); failUpload = false;
+    expect((await b.run()).lastStatus).toBe("unchanged");
+    expect(received.filter((r) => r.path?.includes("/themes/upload")).length).toBeGreaterThan(before); // (the staging and failed attempts)
+  });
+  it("leaves the site's menu, redirects and settings alone", async () => {
+    const b = await boot();
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "setMenu", navigation: [{ label: "Docs", url: "/docs/" }], secondary: [] }, { op: "setRedirects", redirects: [{ from: "/old/", to: "/new/", permanent: true }] }] });
+    await b.manual(); await b.req("PUT", b.auto, { mode: "current" });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#123456" } }] });
+    received.length = 0; const r = await b.run(); expect(r.lastStatus).toBe("done");
+    expect(received.some((x) => x.path?.includes("/themes/upload"))).toBe(true);
+    expect(received.filter((x) => x.method === "PUT" && x.path?.includes("/settings/")).length).toBe(0);
+    expect(received.some((x) => x.path?.includes("/redirects/upload"))).toBe(false);
+  });
+  it("moving a theme to another site switches its schedule off", async () => {
+    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { enabled: true });
+    const site2 = await (await b.req("POST", "/api/sites", { name: "Staging", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    await b.req("PATCH", `/api/themes/${b.t.id}`, { siteId: site2.id });
+    expect(await (await b.req("GET", b.auto)).json()).toMatchObject({ enabled: false, lastHash: null });
+  });
+  it("two runs at once upload once", async () => {
+    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { mode: "current" });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#654321" } }] });
+    const before = b.uploads(); uploadDelay = 150; await Promise.all([b.run(), b.run()]); expect(b.uploads()).toBe(before + 1);
   });
   it("the timer runs only due themes, once", async () => {
     const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { enabled: true, everyHours: 6 });
