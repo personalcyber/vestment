@@ -48,6 +48,9 @@ describe("site access", () => {
     expect(await status(w.ed.c, "POST", `/api/themes/${w.tA.id}/auto-deploy/run`, {})).toBe(403);
     expect(await status(w.mg.c, "PUT", `/api/themes/${w.tA.id}/auto-deploy`, { enabled: true })).toBe(200);
     expect(await status(w.ed.c, "PATCH", `/api/sites/${w.A}`, { name: "x" })).toBe(403);
+    expect(await status(w.ed.c, "PUT", "/api/ai/config", { provider: "ollama", baseUrl: "http://x/v1", model: "m" })).toBe(403);
+    expect(await status(w.ed.c, "POST", "/api/ai/test", {})).toBe(403);
+    expect(await status(w.ed.c, "POST", "/api/ai/models", {})).toBe(403);
     expect(await status(w.ed.c, "GET", `/api/sites/${w.A}/ghost-settings`)).toBe(403);
     expect([403, 404]).not.toContain(await status(w.mg.c, "POST", `/api/themes/${w.tA.id}/deploy`, { confirmReplace: true }));
     expect(await status(w.mg.c, "PATCH", `/api/sites/${w.A}`, { name: "A2" })).toBe(200);
