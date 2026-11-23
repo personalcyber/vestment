@@ -28,6 +28,7 @@ It runs as one small Node.js process with a SQLite file and a folder of images. 
 - [Automation: API, MCP and the AI assistant](#automation-api-mcp-and-the-ai-assistant)
 - [Development](#development)
 - [Project layout](#project-layout)
+- [Glossary](GLOSSARY.md)
 - [Honest limits](#honest-limits)
 - [Documentation](#documentation)
 
