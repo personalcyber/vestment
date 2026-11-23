@@ -125,7 +125,12 @@ export const PROSE_CSS = `.gb-prose{font-size:calc(1.1rem*var(--gb-ts,1));line-h
 .gb-code-wrap pre{white-space:pre-wrap;overflow-wrap:anywhere}.gb-ln{display:block}.gb-code-ln pre code{counter-reset:ln}.gb-code-ln .gb-ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:2.2em;margin-inline-end:1em;text-align:end;opacity:.45;user-select:none}
 .gb-prose :not(pre)>code{background:var(--gb-surface);padding:.1em .35em;border-radius:4px}.gb-prose blockquote{border-inline-start:4px solid var(--gb-brand);margin-inline:0;padding-inline-start:1rem;color:var(--gb-muted)}
 .gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-link)}
-.gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer;min-height:24px;min-width:24px}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}`;
+.gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer;min-height:24px;min-width:24px}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}
+.gb-prose .kg-product-card{max-width:none}.gb-prose .kg-product-card-container{display:grid;grid-template-columns:minmax(0,12rem) minmax(0,1fr);column-gap:1.25rem;align-items:start;max-width:none;width:100%;text-align:start}
+.gb-prose .kg-product-card-container>*{grid-column:2;margin-block:0}.gb-prose .kg-product-card-container>*+*{margin-block-start:.6rem}.gb-prose .kg-product-card-image{grid-column:1;grid-row:1/span 4;width:100%;height:auto;margin:0;object-fit:cover}
+.gb-prose .kg-product-card-container:not(:has(.kg-product-card-image)){grid-template-columns:minmax(0,1fr)}.gb-prose .kg-product-card-container:not(:has(.kg-product-card-image))>*{grid-column:1}
+.gb-prose .kg-product-card-button{justify-self:start;width:auto}
+@media(max-width:36rem){.gb-prose .kg-product-card-container{grid-template-columns:minmax(0,1fr)}.gb-prose .kg-product-card-container>*,.gb-prose .kg-product-card-image{grid-column:1;grid-row:auto}.gb-prose .kg-product-card-container>*+*{margin-block-start:.6rem}}`;
 
 /** Share links for the current post. Must be used inside {{#post}}. */
 export function shareLinks(ctx: { t(k: string): string }, label = true) {
