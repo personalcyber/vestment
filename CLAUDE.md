@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-A self-hosted visual editor for Ghost themes. npm workspaces, ESM, Node ≥ 22.17 (uses the experimental `node:sqlite`). The spec is `docs/SPEC.md`, the plan and per-milestone status `docs/ROADMAP.md`, the honest list of what is and isn't proven `docs/NFR-AUDIT.md`. Everything has only ever been tested against mock Ghost / LLM / Google servers.
+A self-hosted visual editor for Ghost themes. npm workspaces, ESM, Node ≥ 22.17 (uses the experimental `node:sqlite`). Terms are defined in `GLOSSARY.md` (use its words; "editor", "site", "theme" and "live" each have two senses there). The spec is `docs/SPEC.md`, the plan and per-milestone status `docs/ROADMAP.md`, the honest list of what is and isn't proven `docs/NFR-AUDIT.md`. Everything has only ever been tested against mock Ghost / LLM / Google servers.
 
 ## Commands
 
