@@ -82,7 +82,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   return (
     <div className="page">
       <header className="top"><h1><Logo size={30} />Vestment</h1><span className="row topbtns"><ThemePicker /><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
-      {aiOpen && <AiModal onClose={() => setAiOpen(false)} />}
+      {aiOpen && <AiModal canConfigure={me.perms.includes("admin.settings")} onClose={() => setAiOpen(false)} />}
       {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
       {accessSite && <SiteAccess site={accessSite} onClose={() => setAccessSite(null)} />}
@@ -263,7 +263,7 @@ function TemplateGallery({ templates, sites, onClose, onCreate }: { templates: T
 }
 
 type AiCfg = { provider: string; baseUrl: string; model: string; hasKey: boolean; providers: Record<string, { label: string; baseUrl: string; model: string; needsKey: boolean }> };
-function AiModal({ onClose }: { onClose: () => void }) {
+function AiModal({ onClose, canConfigure }: { onClose: () => void; canConfigure: boolean }) {
   const [cfg, setCfg] = useState<AiCfg | null>(null); const [form, setForm] = useState({ provider: "ollama", baseUrl: "", model: "", apiKey: "" }); const [clearKey, setClearKey] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [token, setToken] = useState("");
   useEffect(() => { api.get<AiCfg>("/api/ai/config").then((c) => { setCfg(c); setForm({ provider: c.provider, baseUrl: c.baseUrl, model: c.model, apiKey: "" }); }).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
@@ -275,7 +275,7 @@ function AiModal({ onClose }: { onClose: () => void }) {
     try { const r = await api.post<{ models: string[] }>("/api/ai/models", { provider: form.provider, baseUrl: form.baseUrl, ...(form.apiKey ? { apiKey: form.apiKey } : {}) }); setModels(r.models); setOtherModel(false); }
     catch (x) { setModels(null); setModelsErr((x as Error).message); } finally { setLoadingModels(false); }
   }, [form.provider, form.baseUrl, form.apiKey]);
-  useEffect(() => { if (!cfg) return; const t = setTimeout(() => { void loadModels(); }, 600); return () => clearTimeout(t); // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!cfg || !canConfigure) return; const t = setTimeout(() => { void loadModels(); }, 600); return () => clearTimeout(t); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cfg, form.provider, form.baseUrl]);
   const mcpUrl = `${location.origin}/mcp`;
   const save = async (e: React.FormEvent) => {
@@ -289,7 +289,8 @@ function AiModal({ onClose }: { onClose: () => void }) {
       <h2>AI &amp; agents</h2>
       <h3>Assistant model</h3>
       <p className="muted small">The in-editor assistant uses any OpenAI-compatible model. Ollama (local) is the default, so nothing leaves your machine.</p>
-      {cfg && <form onSubmit={save}>
+      {cfg && !canConfigure && <p className="muted small">Currently using <b>{cfg.providers[cfg.provider]?.label ?? cfg.provider}</b>{cfg.model ? <> ({cfg.model})</> : null}. Only an owner or admin can change the assistant model.</p>}
+      {cfg && canConfigure && <form onSubmit={save}>
         <label>Provider<select value={form.provider} onChange={(e) => { const p = e.target.value; const d = cfg.providers[p]; setForm({ ...form, provider: p, baseUrl: d.baseUrl || form.baseUrl, model: d.model || form.model }); }}>{Object.entries(cfg.providers).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
         <label>Base URL<input value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} required placeholder="http://127.0.0.1:11434/v1" /></label>
         <label>Model
