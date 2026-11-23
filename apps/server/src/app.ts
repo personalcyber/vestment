@@ -25,13 +25,17 @@ import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeS
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { mountMigrateRoutes } from "./migrateRoutes.ts";
 import { mountFormsRoutes } from "./formsRoutes.ts";
+import { mountTemplateRoutes } from "./templateRoutes.ts";
+import { mountThemeStoreRoutes } from "./themeStoreRoutes.ts";
+import { mountAuditLogRoutes } from "./auditLogRoutes.ts";
+import { mountSpeedRoutes } from "./speedRoutes.ts";
 import { mountAiRoutes } from "./aiRoutes.ts";
 import { mountSiteRoutes } from "./siteRoutes.ts";
 import { mountAuditRoutes } from "./auditRoutes.ts";
 import { MIME_BY_EXT, mountImageRoutes } from "./imageRoutes.ts";
 import { mountUpdateRoutes, type UpdateOpts } from "./updates.ts";
 import { createAuth, requestContext, type Method, type Principal } from "./auth.ts";
-import { createAuditLog, type AuditFilter, type AuditScope } from "./auditlog.ts";
+import { createAuditLog } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
 import { AUTO_INTERVALS, dueThemeIds, getAuto, hashFiles, putAuto, recordHash, runAuto, type AutoDeps } from "./autoDeploy.ts";
 import { newId } from "./users.ts";
@@ -41,7 +45,7 @@ import { LlmError, describeImage } from "./llm.ts";
 import { copyContent } from "./copyContent.js";
 import { DEFAULT_PROVIDERS, cleanAlt, type ImageProviders } from "./images.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
-import { DEFAULT_SPEED, runSpeed, SpeedError, type SpeedConfig } from "./speed.ts";
+import { DEFAULT_SPEED, type SpeedConfig } from "./speed.ts";
 
 export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number }
 type Row = Record<string, any>;
@@ -194,27 +198,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   const { conn, siteView, liveData, GhostSettingsIn } = mountSiteRoutes({ app, access, principalOf, actor, kek, q, one, run, audit, now, staffToken: (id) => staffToken(id), llmConfig: () => llmConfig() });
 
-  // ---------- starter templates (gallery thumbnails render the real theme output) ----------
-  const tplBuilt = new Map<string, { doc: Theme; files: Files }>();
-  const tpl = (id: string) => {
-    if (!TEMPLATES.some((t) => t.id === id)) return fail(404, "Unknown template");
-    let b = tplBuilt.get(id);
-    if (!b) { const doc = createFromTemplate(id, "Preview", "preview"); b = { doc, files: buildTheme(doc).files }; tplBuilt.set(id, b); }
-    return b;
-  };
-  app.get("/api/templates", (c) => c.json(templateInfos()));
-  app.get("/api/templates/:id/preview/:page", (c) => {
-    const { doc, files } = tpl(c.req.param("id")); const page = c.req.param("page") as PageType;
-    if (!PAGE_TYPES.includes(page)) return fail(404, "Unknown page type");
-    // Thumbnails are static pictures: drop executable scripts (JSON-LD data blocks are kept).
-    const html = renderPage(doc, page, { files, assetBase: `/api/templates/${c.req.param("id")}/preview-assets/` }).replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, "");
-    return c.html(html, 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:" });
-  });
-  app.get("/api/templates/:id/preview-assets/*", (c) => {
-    const f = tpl(c.req.param("id")).files.get(`assets/${c.req.path.split("/preview-assets/")[1] ?? ""}`);
-    if (typeof f !== "string") return c.text("Not found", 404);
-    return new Response(f, { headers: { "Content-Type": c.req.path.endsWith(".css") ? "text/css" : "text/javascript", "X-Content-Type-Options": "nosniff" } });
-  });
+  mountTemplateRoutes({ app });
 
   // ---------- themes ----------
   const loadTheme = (id: string): { row: Row; doc: Theme } => {
@@ -371,41 +355,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const l = loadTheme(id); run("UPDATE themes SET name=? WHERE id=?", l.doc.name, id); return c.json(themeView(l.row, l.doc));
   });
 
-  // ---------- Wardrobe: saved sections reusable in any theme (FR-ED-16) ----------
-  const mySectionView = (r: Row) => ({ id: r.id, name: r.name, type: r.type, settings: JSON.parse(r.settings), created: r.created });
-  app.get("/api/my-sections", (c) => c.json(q("SELECT * FROM my_sections ORDER BY created DESC").map(mySectionView)));
-  app.post("/api/my-sections", async (c) => {
-    const b = z.object({ name: z.string().min(1).max(80), type: z.string(), settings: z.record(z.unknown()) }).parse(await c.req.json());
-    const def = (() => { try { return getDef(b.type); } catch { return fail(400, `Unknown section type "${b.type}"`); } })();
-    if (def.global) return fail(400, "Header and footer cannot be saved as sections");
-    const settings = def.schema.parse(b.settings); const id = uid();
-    run("INSERT INTO my_sections(id,name,type,settings,created) VALUES(?,?,?,?,?)", id, b.name, b.type, JSON.stringify(settings), now());
-    return c.json(mySectionView(one("SELECT * FROM my_sections WHERE id=?", id)!), 201);
-  });
-  app.patch("/api/my-sections/:id", async (c) => {
-    const b = z.object({ name: z.string().min(1).max(80) }).parse(await c.req.json());
-    run("UPDATE my_sections SET name=? WHERE id=?", b.name, c.req.param("id"));
-    return c.json(mySectionView(one("SELECT * FROM my_sections WHERE id=?", c.req.param("id")) ?? fail(404, "Not found")));
-  });
-  app.delete("/api/my-sections/:id", (c) => { run("DELETE FROM my_sections WHERE id=?", c.req.param("id")); return c.json({ ok: true }); });
-
-  // ---------- versions ----------
-  const snapshot = (id: string, kind: "manual" | "deploy" | "daily", label?: string) => {
-    const { doc } = loadTheme(id); const vid = uid();
-    run("INSERT INTO versions(id,theme_id,kind,label,doc,created) VALUES(?,?,?,?,?,?)", vid, id, kind, label ?? null, JSON.stringify(doc), now());
-    return vid;
-  };
-  app.get("/api/themes/:id/versions", (c) => c.json(q("SELECT id,kind,label,created FROM versions WHERE theme_id=? ORDER BY created DESC", c.req.param("id"))));
-  app.post("/api/themes/:id/versions", async (c) => {
-    const b = z.object({ label: z.string().max(120).optional() }).parse(await c.req.json().catch(() => ({})));
-    loadTheme(c.req.param("id")); return c.json({ id: snapshot(c.req.param("id"), "manual", b.label) }, 201);
-  });
-  app.post("/api/themes/:id/versions/:vid/restore", (c) => {
-    const id = c.req.param("id"); loadTheme(id);
-    const v = one("SELECT doc FROM versions WHERE id=? AND theme_id=?", c.req.param("vid"), id) ?? fail(404, "Version not found");
-    pushDoc(id, Theme.parse(JSON.parse(v.doc))); audit(actor(c), "theme.restored", { id, version: c.req.param("vid") });
-    const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
-  });
+  const { snapshot } = mountThemeStoreRoutes({ app, actor, q, one, run, audit, now, loadTheme, pushDoc, themeView });
 
   const { readAsset, storeAsset, storeFont } = mountImageRoutes({ app, access, principalOf, actor, kek, assetDir, providers, q, one, run, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), conn, llmConfig: () => llmConfig() });
 
@@ -655,16 +605,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/deploys/:id", (c) => c.json(deployView(one("SELECT * FROM deploys WHERE id=?", c.req.param("id")) ?? fail(404, "Deploy not found"))));
   app.get("/api/themes/:id/deploys", (c) => c.json(q("SELECT * FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 50", c.req.param("id")).map(deployView)));
   app.get("/api/sites/:id/routes-backup", (c) => { conn(c.req.param("id")); const v = kvGet(`routes_backup:${c.req.param("id")}`); return v ? c.json(JSON.parse(v)) : fail(404, "No routes backup for this site"); });
-  // ---------- audit log: filtered, paged, verifiable, exportable ----------
-  const auditFilter = (c: Context): AuditFilter => { const n = (k: string) => (c.req.query(k) !== undefined && c.req.query(k) !== "" ? Number(c.req.query(k)) : undefined); return { siteId: c.req.query("site") || undefined, userId: c.req.query("user") || undefined, action: c.req.query("action") || undefined, outcome: c.req.query("outcome") || undefined, from: n("from"), to: n("to"), before: n("before"), limit: n("limit") }; };
-  app.get("/api/audit", (c) => c.json(auditLog.query({ kind: "all" }, auditFilter(c))));
-  app.get("/api/audit/verify", (c) => c.json(auditLog.verify()));
-  app.get("/api/audit/export", (c) => { const p = principalOf(c); auth.requireRecentAuth(p); const fmt = c.req.query("format") === "json" ? "json" : "csv"; const body = auditLog.export({ kind: "all" }, auditFilter(c), fmt); audit(p.username, "audit.exported", { format: fmt });
-    return new Response(body, { headers: { "Content-Type": fmt === "json" ? "application/json" : "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="audit.${fmt}"`, "X-Content-Type-Options": "nosniff" } }); });
-  app.get("/api/sites/:id/audit-log", (c) => c.json(auditLog.query({ kind: "sites", ids: [c.req.param("id")] }, { ...auditFilter(c), siteId: undefined })));
-  app.get("/api/auth/activity", (c) => c.json(auditLog.query({ kind: "user", userId: principalOf(c).userId }, { ...auditFilter(c), userId: undefined, siteId: undefined })));
-  const runPurge = () => { try { const days = readSecurityPolicy(db).auditRetentionDays; const n = auditLog.purge(days); if (n) audit("system", "audit.purged", { rows: n, olderThanDays: days }); return n; } catch { return 0; } };
-  runPurge(); setInterval(runPurge, 24 * 3600_000).unref();
+  mountAuditLogRoutes({ app, db, auth, auditLog, principalOf, audit });
 
 
   // ---------- one set of services behind every automation surface ----------
@@ -749,15 +690,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
   app.get("/mcp", (c) => c.json({ error: "This MCP server uses POST (stateless Streamable HTTP)" }, 405));
 
-  // ---------- speed test (FR-SEO-13 / FR-PERF-02): Core Web Vitals from Google, with plain-words fixes ----------
-  const speedFor = async (sid: string, strategy: "mobile" | "desktop") => {
-    const site = one("SELECT ghost_url FROM sites WHERE id=?", sid) ?? fail(404, "Site not found");
-    try { const r = await runSpeed(speedCfg, site.ghost_url as string, strategy); kvSet(`speed:${sid}:${strategy}`, JSON.stringify(r)); return r; }
-    catch (e) { if (e instanceof SpeedError) return fail(e.status, e.message); throw e; }
-  };
-  const Strategy = z.enum(["mobile", "desktop"]).default("mobile");
-  app.post("/api/sites/:id/speed", async (c) => { const r = await speedFor(c.req.param("id"), Strategy.parse(c.req.query("strategy") ?? undefined)); audit(actor(c), "speed.run", { siteId: c.req.param("id"), strategy: r.strategy }); return c.json(r); });
-  app.get("/api/sites/:id/speed", (c) => { const out: Record<string, unknown> = {}; for (const s of ["mobile", "desktop"]) { const v = kvGet(`speed:${c.req.param("id")}:${s}`); if (v) { try { out[s] = JSON.parse(v); } catch { /* ignore */ } } } return c.json(out); });
+  const { speedFor } = mountSpeedRoutes({ app, actor, speedCfg, one, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v) });
 
   const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools });
 
