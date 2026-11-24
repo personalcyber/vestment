@@ -15,7 +15,7 @@ const { chromium } = require("playwright");
   // click-in-place: click the hero in the preview -> settings panel shows Hero
   await fr.locator(".gb-s-hero").first().click();
   await p.waitForSelector(".panel h2:has-text('Hero')");
-  const title = p.locator('label:has-text("Title") input').first();
+  const title = p.locator('label:text-is("Title") input').first();
   await title.fill("Edited via UI"); await title.blur();
   await fr.locator(".gb-hero-title", { hasText: "Edited via UI" }).waitFor();
   console.log("edit reflected in preview: yes");

@@ -12,7 +12,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-s-cta").waitFor();
     // edit the CTA title, then copy the section with the keyboard
     await fr.locator(".gb-s-cta").first().click({ position: { x: 5, y: 5 } }); await p.waitForSelector(".panel h2:has-text('Call to action')");
-    const title = p.locator('.panel label:has-text("Title") input').first(); await title.fill("Copied headline"); await title.blur();
+    const title = p.locator('.panel label:text-is("Title") input').first(); await title.fill("Copied headline"); await title.blur();
     await fr.locator(".gb-cta h2, .gb-cta h1, .gb-cta h3", { hasText: "Copied headline" }).first().waitFor({ timeout: 8000 });
     await p.click(".panel h2"); await p.keyboard.press("Control+c"); await p.waitForSelector("text=Section copied");
     // copy a list item from the features section
