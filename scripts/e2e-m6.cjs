@@ -1,6 +1,7 @@
 // Self-contained browser test: thumbnails, shared archive layout, Ghost images, sample content, routes opt-in, account actions.
 // Run from the repo root after `npm run build:web`.
 const { chromium } = require("playwright"); const http = require("node:http"); const { spawn } = require("node:child_process"); const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+const { answer, autoAccept } = require("./ui-dialogs.cjs");
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok -", m); };
 const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]).copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
 (async () => {
@@ -25,7 +26,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
   const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); const errs = [];
-  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/status of (409|400|415)/.test(m.text()) && errs.push(m.text())); p.on("dialog", (d) => d.accept());
+  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/status of (409|400|415)/.test(m.text()) && errs.push(m.text())); await autoAccept(p);
   const prev = 'iframe[title="Preview"]';
   try {
     await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");

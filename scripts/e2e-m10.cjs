@@ -1,5 +1,6 @@
 // Self-contained browser test of the image library: Integrations, Photos, Logos, Ghost, Your images, alt text, picking, gallery lightbox.
 const { chromium } = require("playwright"); const http = require("node:http"); const zlib = require("node:zlib"); const { spawn } = require("node:child_process"); const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+const { answer, autoAccept } = require("./ui-dialogs.cjs");
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok -", m); };
 // a real, renderable PNG (solid colour) so thumbnails and the lightbox actually draw
 const solidPng = (w, h, rgb) => { const crc = (b) => { const x = Buffer.alloc(4); x.writeUInt32BE(zlib.crc32(b)); return x; }; const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); return Buffer.concat([len, td, crc(td)]); };
@@ -29,7 +30,7 @@ const COLORS = [[220, 60, 50], [50, 160, 90], [60, 100, 220], [230, 170, 40], [1
   const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data"), VESTMENT_IMAGE_PROVIDERS: JSON.stringify({ unsplashApi: base, pexelsApi: base, logoSearchApi: base, logoImgBase: base + "/logo", allowedHosts: ["127.0.0.1"] }) }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage(); const errs = [];
-  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of (400|404|409)/.test(m.text()) && errs.push(m.text())); p.on("dialog", (d) => d.accept());
+  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of (400|404|409)/.test(m.text()) && errs.push(m.text())); await autoAccept(p);
   const prev = 'iframe[title="Preview"]'; const modal = ".modal .imgs";
   try {
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");

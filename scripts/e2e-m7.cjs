@@ -1,5 +1,6 @@
 // Self-contained browser test: forms + waitlist inside the preview, Forms & signups panel, CSV, spam guard, public-URL warning.
 const { chromium } = require("playwright"); const http = require("node:http"); const { spawn } = require("node:child_process"); const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+const { answer, autoAccept } = require("./ui-dialogs.cjs");
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok -", m); };
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gb-m7-")); const members = [];
@@ -10,7 +11,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data"), VESTMENT_PUBLIC_URL: "" }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true })).newPage(); const errs = [];
-  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text())); p.on("dialog", (d) => d.accept());
+  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text())); await autoAccept(p);
   const prev = 'iframe[title="Preview"]';
   try {
     await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");

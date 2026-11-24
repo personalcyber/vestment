@@ -1,5 +1,6 @@
 // SEO fixes in the bulk editor: the SEO column and filter, "Fix problems with AI", editing a draft in the review, apply, undo, and the one-item drawer. Spawns its own server, a mock Ghost and a mock model.
 const { chromium } = require("playwright"); const http = require("node:http"); const { spawn } = require("node:child_process"); const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+const { answer } = require("./ui-dialogs.cjs");
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok - " + m); };
 (async () => {
   const mk = (id, title, o = {}) => ({ id, title, slug: id, status: "published", visibility: "public", featured: false, tags: [], tiers: [], updated_at: "2026-01-01T00:00:00.000Z", published_at: "2026-01-01T00:00:00.000Z", meta_title: null, meta_description: "d".repeat(100), og_image: null, feature_image: null, feature_image_alt: null, custom_excerpt: null, html: `<p>Body of ${title}</p>`, ...o });
@@ -34,7 +35,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await gard.locator('textarea[aria-label^="Meta description"]').fill("Hand edited description for the gardening guide, long enough to be useful in search.");
     await dlg.locator("button:has-text('Apply to')").click(); await dlg.locator("button:has-text('Undo this change')").waitFor();
     assert(store.posts[1].meta_description.startsWith("Hand edited") && store.posts[2].meta_title === "A better page title" && store.posts[0].meta_description === "d".repeat(100), "the edited text and the other draft were saved; the good post was left alone");
-    p.once("dialog", (d) => d.accept()); await dlg.locator("button:has-text('Undo this change')").first().click(); await p.waitForTimeout(900);
+    await dlg.locator("button:has-text('Undo this change')").first().click(); await answer(p); await p.waitForTimeout(900);
     assert(!store.posts[1].meta_description && !store.posts[2].meta_title, "undo put the old SEO values back");
     await dlg.locator('select[aria-label="SEO"]').selectOption(""); await dlg.locator(".ce-title", { hasText: "Gardening" }).click(); const dr = p.locator('[role=dialog][aria-label^="Edit "]'); await dr.waitFor();
     await dr.locator("button:has-text('Fix with AI')").click(); await p.waitForTimeout(800); assert(/drafted description/.test(await dr.locator("textarea").nth(1).inputValue()), "the one-item drawer drafts SEO fixes");

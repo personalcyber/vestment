@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Modal, confirmDialog, promptDialog } from "./ui/index.ts";
 import { Logo, LegalFooter, ThemePicker } from "./Logo.tsx";
 import { api, setReauthHandler, type Me, type Site } from "./api.ts";
 import { Admin, SiteAccess } from "./Admin.tsx";
@@ -71,7 +72,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const switchTheme = async (s: Site, themeId: string) => {
     const t = themes.find((x) => x.id === themeId); if (!t || t.siteId === s.id) { if (t) { try { await api.patch(`/api/themes/${t.id}`, { siteId: s.id }); await load(); } catch (e) { toast.err(e); } } return; }
     const from = t.siteId ? sites.find((x) => x.id === t.siteId)?.name : "";
-    if (from && !confirm(`Move “${t.name}” from ${from} to ${s.name}? It will deploy to ${s.name} from now on. Nothing on either Ghost site changes until you deploy.`)) return;
+    if (from && !(await confirmDialog({ message: `Move “${t.name}” from ${from} to ${s.name}? It will deploy to ${s.name} from now on. Nothing on either Ghost site changes until you deploy.`, confirmLabel: "Move theme" }))) return;
     try { await api.patch(`/api/themes/${t.id}`, { siteId: s.id }); toast.ok(`“${t.name}” is now linked to ${s.name}`); await load(); } catch (e) { toast.err(e); }
   };
   const [siteState, setSiteState] = useState<Record<string, { ok: boolean; text: string; at: number } | "busy">>({});
@@ -106,8 +107,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
               <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}><span className="dthumb" aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span></button>
               <span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
               <span className="muted themeta">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
-              <span className="theacts">{siteRole(t.siteId) !== "viewer" && <button onClick={async () => { const n = prompt("Rename theme", t.name)?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</button>}
-              {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (confirm(`Delete “${t.name}”?`)) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</span></li>))}
+              <span className="theacts">{siteRole(t.siteId) !== "viewer" && <button onClick={async () => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</button>}
+              {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</span></li>))}
             {!shown.length && <li className="muted">{themes.length ? "No themes match." : "No themes yet."}</li>}
           </ul>
           <button className="primary" onClick={() => setGallery(true)}>+ New theme</button>
@@ -139,7 +140,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                   { label: siteState[s.id] === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: siteState[s.id] === "busy" },
                   { label: "Who has access…", run: () => setAccessSite(s) },
                   ...(sites.length > 1 ? [{ label: "Copy content in…", run: () => setCopySite(s) }] : []),
-                  { label: "Remove site", danger: true, run: async () => { if (confirm(`Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`)) { await api.del(`/api/sites/${s.id}`); await load(); } } },
+                  { label: "Remove site", danger: true, run: async () => { if (await confirmDialog({ message: `Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`, confirmLabel: "Remove site", danger: true })) { await api.del(`/api/sites/${s.id}`); await load(); } } },
                 ]} />}
               </div></li>); })}
             {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
@@ -189,7 +190,7 @@ function SiteThemesModal({ site, onOpen, onClose }: { site: Site; onOpen: (id: s
     catch (x) { setErr((x as Error).message); } finally { setBusy(""); }
   };
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Themes on ${site.name}`}>
+    <Modal label={`Themes on ${site.name}`} onClose={onClose}>
       <h2>Themes on {site.name}</h2>
       <p className="muted small">Bring a theme built by Vestment back as a new, editable copy linked to this site: its sections, design settings and pictures (never credentials). Nothing on the site is changed. Themes deployed by an older editor have no manifest; deploy them once from the editor that built them, then import.</p>
       {list === null && <p className="muted" role="status">Reading the site’s themes…</p>}
@@ -199,7 +200,7 @@ function SiteThemesModal({ site, onOpen, onClose }: { site: Site; onOpen: (id: s
           <button className="primary" disabled={!t.importable || !!busy} onClick={() => doImport(t.name)}>{busy === t.name ? "Importing…" : "Import"}</button></li>))}</ul>}
       {err && <p className="error" role="alert">{err}</p>}
       <div className="row"><button type="button" onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -222,7 +223,7 @@ function SiteEditModal({ site, onClose, onSaved }: { site: Site; onClose: () => 
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Edit ${site.name}`}>
+    <Modal label={`Edit ${site.name}`} onClose={onClose}>
       <h2>Edit site</h2>
       <form onSubmit={save} className="stack">
         <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
@@ -236,7 +237,7 @@ function SiteEditModal({ site, onClose, onSaved }: { site: Site; onClose: () => 
         {err && <p className="error" role="alert">{err}</p>}
         <div className="row"><button className="primary" disabled={busy}>{busy ? "Saving…" : "Save & test"}</button><button type="button" onClick={onClose}>Cancel</button></div>
       </form>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -244,7 +245,7 @@ function TemplateGallery({ templates, sites, onClose, onCreate }: { templates: T
   const [pick, setPick] = useState("starter"); const [name, setName] = useState(""); const [siteId, setSiteId] = useState(""); const [busy, setBusy] = useState(false);
   const chosen = templates.find((t) => t.id === pick);
   return (
-    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Choose a starting point">
+    <Modal label="Choose a starting point" onClose={onClose} size="lg">
       <h2>Choose a starting point</h2>
       <p className="muted small">Every starter is a complete, fully editable theme. Pick Blank to build from scratch.</p>
       <div className="tpls">{templates.map((t) => (
@@ -258,7 +259,7 @@ function TemplateGallery({ templates, sites, onClose, onCreate }: { templates: T
         <button className="primary" disabled={busy || !name.trim()}>{busy ? "Creating…" : `Create theme from ${chosen?.name ?? "template"}`}</button>
         <button type="button" onClick={onClose}>Cancel</button>
       </form>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -285,7 +286,7 @@ function AiModal({ onClose, canConfigure }: { onClose: () => void; canConfigure:
   };
   const test = async () => { setMsg(null); try { const r = await api.post<{ models: string[]; modelFound: boolean | null }>("/api/ai/test"); setMsg({ ok: r.modelFound !== false, text: r.modelFound === false ? `Connected, but model “${form.model}” was not listed (${r.models.slice(0, 5).join(", ")}…).` : `Connected${r.models.length ? ` — ${r.models.length} model(s) available` : ""}.` }); } catch (x) { setMsg({ ok: false, text: (x as Error).message }); } };
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()}>
+    <Modal label="AI &amp; agents" onClose={onClose}>
       <h2>AI &amp; agents</h2>
       <h3>Assistant model</h3>
       <p className="muted small">The in-editor assistant uses any OpenAI-compatible model. Ollama (local) is the default, so nothing leaves your machine.</p>
@@ -310,10 +311,10 @@ function AiModal({ onClose, canConfigure }: { onClose: () => void; canConfigure:
       <h3>Connect an external agent (MCP)</h3>
       <p className="muted small">Claude Code, Hermes Agent and other MCP clients can build, edit and deploy themes through this server using your API token.</p>
       <code className="token">claude mcp add --transport http ghost-editor {mcpUrl} --header "Authorization: Bearer &lt;your API token&gt;"</code>
-      <button onClick={async () => { if (confirm("Rotate the API token? Anything using the old one stops working.")) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</button>
+      <button onClick={async () => { if (await confirmDialog({ message: "Rotate the API token? Anything using the old one stops working.", confirmLabel: "Rotate token", danger: true })) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</button>
       {token && <><p className="small">New token (shown once):</p><code className="token">{token}</code></>}
       <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -335,10 +336,10 @@ type CopyReport = { created: Record<string, number>; replaced: Record<string, nu
 function CopyContentModal({ site, sites, onClose }: { site: Site; sites: Site[]; onClose: () => void }) {
   const others = sites.filter((x) => x.id !== site.id); const [from, setFrom] = useState(others[0]?.id ?? ""); const [o, setO] = useState({ posts: true, pages: true, tags: true, replaceExisting: false });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [rep, setRep] = useState<CopyReport | null>(null);
-  const go = async () => { if (o.replaceExisting && !confirm(`Posts and pages on “${site.name}” that share an address with one being copied will be overwritten. Continue?`)) return; setBusy(true); setErr(""); setRep(null); try { setRep(await api.post<CopyReport>(`/api/sites/${site.id}/copy-content`, { fromSiteId: from, ...o })); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const go = async () => { if (o.replaceExisting && !(await confirmDialog({ message: `Posts and pages on “${site.name}” that share an address with one being copied will be overwritten. Continue?`, confirmLabel: "Copy and overwrite", danger: true }))) return; setBusy(true); setErr(""); setRep(null); try { setRep(await api.post<CopyReport>(`/api/sites/${site.id}/copy-content`, { fromSiteId: from, ...o })); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   const sum = (m: Record<string, number>) => Object.entries(m).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing";
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Copy content into ${site.name}`}>
+    <Modal label={`Copy content into ${site.name}`} onClose={onClose}>
       <h2>Copy content into {site.name}</h2>
       <p className="muted small">Copies from another connected site, including drafts, and uploads their pictures here. Nothing is deleted and no emails are sent.</p>
       <label>Copy from<select value={from} onChange={(e) => setFrom(e.target.value)}>{others.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
@@ -348,7 +349,7 @@ function CopyContentModal({ site, sites, onClose }: { site: Site; sites: Site[];
       {rep && <div role="status" className="warnbox"><span><b>Done.</b> Created {sum(rep.created)}; replaced {sum(rep.replaced)}; {rep.images.copied} pictures copied; {rep.skipped.length} skipped.{rep.notes.map((n) => <span key={n} className="muted small"><br />{n}</span>)}
         {rep.skipped.length > 0 && <details><summary>Skipped</summary><ul>{rep.skipped.map((k) => <li key={k.kind + k.slug}>{k.kind} “{k.slug}”: {k.reason}</li>)}</ul></details>}</span></div>}
       <div className="row"><button className="primary" disabled={busy || !from || !(o.posts || o.pages || o.tags)} onClick={go}>{busy ? "Copying… this can take a minute" : "Copy"}</button><button onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -358,7 +359,7 @@ function SpeedModal({ site, onClose }: { site: Site; onClose: () => void }) {
   const run = async () => { setBusy(true); setErr(""); try { const r = await api.post<SpeedView>(`/api/sites/${site.id}/speed?strategy=${strategy}`); setSaved((s) => ({ ...s, [strategy]: r })); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   const r = saved[strategy];
   return (
-    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Speed test for ${site.name}`}>
+    <Modal label={`Speed test for ${site.name}`} onClose={onClose} size="lg">
       <h2>Speed test — {site.name}</h2>
       <p className="muted small">Uses Google PageSpeed Insights on {site.ghostUrl}. It takes up to a minute. Nothing is changed.</p>
       <div className="row wrap"><label>Device <select value={strategy} onChange={(e) => setStrategy(e.target.value as "mobile" | "desktop")}><option value="mobile">Phone</option><option value="desktop">Computer</option></select></label>
@@ -373,7 +374,7 @@ function SpeedModal({ site, onClose }: { site: Site; onClose: () => void }) {
         {r.fixes.length ? <ol className="speed-fixes">{r.fixes.map((f) => <li key={f.id}><b>{f.title}</b><br /><span className="muted">{f.plain}</span></li>)}</ol> : <p className="muted">Nothing on our short list needs attention.</p>}
       </div>}
       <div className="row"><button onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -385,7 +386,7 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
   const [missing, setMissing] = useState<{ path: string; count: number; last: number; referrer: string; kind?: string; page?: string }[]>([]); const [mmsg, setMmsg] = useState("");
   useEffect(() => { api.get<typeof missing>(`/api/sites/${site.id}/missing`).then(setMissing).catch(() => {}); }, [site.id]);
   const redirectMissing = async (path: string) => {
-    if (!themeFor) return; const to = prompt(`Send visitors who ask for ${path} to which address? (for example /new-page/)`); if (!to) return;
+    if (!themeFor) return; const to = await promptDialog({ message: `Send visitors who ask for ${path} to which address? (for example /new-page/)`, confirmLabel: "Add redirect" }); if (!to) return;
     try {
       const v = await api.get<{ theme: { redirects: { from: string; to: string; permanent: boolean }[] } }>(`/api/themes/${themeFor.id}`);
       await api.post(`/api/themes/${themeFor.id}/commands`, { commands: [{ op: "setRedirects", redirects: [...(v.theme.redirects ?? []).filter((r) => r.from !== path), { from: path, to: to.trim(), permanent: true }] }] });
@@ -428,7 +429,7 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
   };
   const link = (u: string) => (/^https?:\/\//.test(u) ? u : "#");
   return (
-    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`SEO audit for ${site.name}`}>
+    <Modal label={`SEO audit for ${site.name}`} onClose={onClose} size="lg">
       <h2>SEO audit — {site.name}</h2>
       <p className="muted small">Reads every public page of the site and lists what keeps it out of search. Nothing is changed until you apply fixes.</p>
       <div className="row wrap"><button className="primary" onClick={run} disabled={busy === "run" || audit?.status === "running"}>{audit?.status === "running" ? `Checking… ${audit.progress.done}/${audit.progress.total || "?"}` : audit ? "Run again" : "Run audit"}</button>
@@ -467,7 +468,7 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
           <button className="link small" onClick={async () => { await api.del(`/api/sites/${site.id}/missing?path=${encodeURIComponent(m.path)}`); setMissing((l) => l.filter((x) => x.path !== m.path)); }}>Dismiss</button></li>)}</ul>
         {mmsg && <p className="small" role="status">{mmsg}</p>}</>}
       <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -499,7 +500,7 @@ function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () => void;
   const [pw, setPw] = useState({ current: "", next: "" }); const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [del, setDel] = useState({ password: "", confirm: "" }); const [delErr, setDelErr] = useState("");
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Account">
+    <Modal label="Account" onClose={onClose}>
       <h2>Account</h2>
       <h3>Change password</h3>
       <form onSubmit={async (e) => { e.preventDefault(); setPwMsg(null); try { await api.post("/api/auth/password", pw); setPw({ current: "", next: "" }); setPwMsg({ ok: true, text: "Password changed. Other sessions were signed out." }); } catch (x) { setPwMsg({ ok: false, text: (x as Error).message }); } }}>
@@ -517,7 +518,7 @@ function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () => void;
       </form>
       {delErr && <p className="error" role="status">{delErr}</p>}
       <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -535,7 +536,7 @@ function IntegrationsModal({ onClose }: { onClose: () => void }) {
   const entered = Object.fromEntries(Object.entries(vals).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
   const test = async (name: string) => { setBusy(name); setMsg(null); try { await api.post(`/api/integrations/${name}/test`); setMsg({ ok: true, text: `${name === "logodev" ? "Logo.dev" : name[0].toUpperCase() + name.slice(1)} key works.` }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } setBusy(""); };
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Integrations">
+    <Modal label="Integrations" onClose={onClose}>
       <h2>Integrations</h2>
       <p className="muted small">API keys for the image library. They are encrypted on this server and never shown again. Without them, you can still upload your own pictures and use your Ghost site's images.</p>
       {st && <form onSubmit={(e) => { e.preventDefault(); if (Object.keys(entered).length) void save(entered, "Saved."); }}>
@@ -548,6 +549,6 @@ function IntegrationsModal({ onClose }: { onClose: () => void }) {
         <div className="row"><button className="primary" disabled={!Object.keys(entered).length || !!busy}>Save keys</button><button type="button" onClick={onClose}>Close</button></div>
       </form>}
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
-    </div></div>
+    </Modal>
   );
 }

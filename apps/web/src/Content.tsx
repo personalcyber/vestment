@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Modal, useLayer, confirmDialog } from "./ui/index.ts";
 import { api, type Site } from "./api.ts";
 
 type Item = { id: string; title: string; slug: string; excerpt: string; metaTitle: string; metaDescription: string; ogImage: string; featureImage: string; imageAlt: string; seo: string[]; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; published_at?: string | null; url: string };
@@ -93,14 +94,14 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
   };
   const resetForm = () => { setTagList([]); setTagText(""); setAccess(""); setTierIds([]); setStatus(""); setFeatured(""); setExMode(""); setExcerpts({}); setSeoFix(false); setSeoMap({}); setDraftNote([]); };
   const apply = async () => { setBusy(true); setErr(""); try { const r = await api.post<Report>(`/api/sites/${site.id}/content-bulk`, { kind, ids: [...sel], changes: changes() }); setReport(r); setPreview(null); setSel(new Set()); resetForm(); await load(); await loadHistory(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
-  const undo = async (id: string) => { if (!confirm("Put back the tags, access, status, featured setting, excerpt and SEO fields these posts had before that change? Anything edited since is left alone.")) return; setBusy(true); setErr(""); try { setUndone(await api.post<Undone>(`/api/sites/${site.id}/content-bulk/${id}/undo`)); setReport(null); await load(); await loadHistory(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const undo = async (id: string) => { if (!(await confirmDialog({ message: "Put back the tags, access, status, featured setting, excerpt and SEO fields these posts had before that change? Anything edited since is left alone.", confirmLabel: "Undo change" }))) return; setBusy(true); setErr(""); try { setUndone(await api.post<Undone>(`/api/sites/${site.id}/content-bulk/${id}/undo`)); setReport(null); await load(); await loadHistory(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   const tierName = (id: string) => data?.tiers.find((t) => t.id === id)?.name ?? id;
   const accessText = (i: Item) => i.visibility === "tiers" ? `Tiers: ${i.tiers.map(tierName).join(", ") || "none"}` : ACCESS[i.visibility as keyof typeof ACCESS] ?? i.visibility;
 
   const exCount = (id: string) => (excerpts[id] ?? "").length;
   const editedRows = preview?.rows.filter((r) => r.changes.some((c) => c.field === "excerpt")) ?? [];
   return (
-    <div className="modal" onClick={onClose}><div className="card ce" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Bulk edit content on ${site.name}`}>
+    <Modal label={`Bulk edit content on ${site.name}`} onClose={onClose} size="auto" className="ce">
       <div className="ce-head"><h2>Content on {site.name}</h2>
         <div className="seg" role="tablist" aria-label="Kind">{(["posts", "pages"] as const).map((k) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><span className="seg-t">{k === "posts" ? "Posts" : "Pages"}</span></button>)}</div>
         <button onClick={onClose}>Close</button></div>
@@ -157,7 +158,7 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
         {history.length > 0 && <details className="ce-hist"><summary>Recent bulk changes ({history.length})</summary><ul>{history.map((h) => <li key={h.id}><span>{new Date(h.created).toLocaleString()} · {h.count} {h.kind} · {h.summary} <span className="muted small">by {h.actor}</span></span> {h.undone ? <span className="muted small">undone</span> : <button disabled={busy} onClick={() => undo(h.id)}>Undo</button>}</li>)}</ul></details>}
       </>)}
       {editing && data && <ItemEditor site={site} kind={kind} item={editing} data={data} onClose={() => setEditing(null)} onSaved={async (r) => { setEditing(null); setReport(r); setUndone(null); await load(); await loadHistory(); }} />}
-    </div></div>
+    </Modal>
   );
 }
 
@@ -182,10 +183,11 @@ function ItemEditor({ site, kind, item, data, onClose, onSaved }: { site: Site; 
   if (status !== item.status && (status === "published" || status === "draft")) changes.status = status;
   if (featured !== item.featured) changes.featured = featured;
   const dirty = Object.keys(changes).length > 0 && !(access === "tiers" && tierIds.length === 0);
+  const drawer = useRef<HTMLDivElement>(null); useLayer(() => drawer.current, busy ? undefined : onClose);
   const draft = async () => { setDrafting(true); setErr(""); setNote(""); try { const r = await api.post<{ draft: string }>(`/api/sites/${site.id}/content-excerpt/draft`, { kind, id: item.id }); setExcerpt(r.draft); setNote("Drafted from the text and featured picture. Edit it, then save."); } catch (e) { setErr((e as Error).message); } setDrafting(false); };
   const save = async () => { setBusy(true); setErr(""); try { const r = await api.post<Report>(`/api/sites/${site.id}/content-bulk`, { kind, ids: [item.id], changes }); if (r.failed.length) setErr(r.failed[0].error); else onSaved(r); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   return (
-    <div className="ce-drawer" role="dialog" aria-label={`Edit ${item.title}`} onClick={(e) => e.stopPropagation()}>
+    <div className="ce-drawer" ref={drawer} role="dialog" aria-modal="true" tabIndex={-1} aria-label={`Edit ${item.title}`} onClick={(e) => e.stopPropagation()}>
       <div className="ce-drhead"><div><h3>{item.title || "(untitled)"}</h3><span className={`ce-badge ce-${item.status}`}>{item.status}</span> {item.url && <a className="small" href={item.url} target="_blank" rel="noreferrer">View on the site ↗</a>}</div><button onClick={onClose} aria-label="Close editor">✕</button></div>
       <div className="ce-drbody">
         <label className="ce-field"><span>Excerpt <span className="muted small">(shown under the title and in search and social previews)</span></span>

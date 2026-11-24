@@ -1,4 +1,5 @@
 import { ThemePicker } from "./Logo.tsx";
+import { Modal, confirmDialog, promptDialog } from "./ui/index.ts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { MonthPicker, PickerInput } from "./Pickers.tsx";
@@ -190,7 +191,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const pasteStyle = (sec: Section) => { if (styleClip.current) void send([{ op: "updateSection", id: sec.id, settings: styleClip.current }]); };
   const openVersions = session.openVersions;
   const saveMine = async (sec: Section) => {
-    const name = prompt("Name for this saved section", meta.find((m) => m.type === sec.type)?.label ?? sec.type); if (!name) return;
+    const name = await promptDialog({ message: "Name for this saved section", defaultValue: meta.find((m) => m.type === sec.type)?.label ?? sec.type, confirmLabel: "Save" }); if (!name) return;
     if (await session.saveToWardrobe(name, sec.type, sec.settings)) toast.ok("Saved to Wardrobe");
   };
 
@@ -218,7 +219,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <div className="bar-main">
         <button onClick={onBack}>← Themes</button>
         <b className="name">{t.name}</b>
-        {canEdit && <button className="link small" title="Rename theme" aria-label="Rename theme" onClick={async () => { const n = prompt("Rename theme", t.name); if (n?.trim() && n.trim() !== t.name) await send([{ op: "rename", name: n.trim().slice(0, 80) }]); }}>Rename</button>}
+        {canEdit && <button className="link small" title="Rename theme" aria-label="Rename theme" onClick={async () => { const n = await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }); if (n?.trim() && n.trim() !== t.name) await send([{ op: "rename", name: n.trim().slice(0, 80) }]); }}>Rename</button>}
         <span className="sp" />
         <button disabled={!canEdit || !view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!canEdit || !view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
@@ -269,11 +270,11 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           <h3>Templates{customs.length > 0 && <span className="count">{customs.length}</span>}</h3>
           <ul className="pages">{customs.map(([slug, m]) => (
             <li key={slug}><button aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span className="pi">{LI.tpl}</span><span className="pl">{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
-            {canEdit && <li><button className="chip" onClick={async () => { const name = prompt("Name this page template (for example “Landing page”)"); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li>}</ul>
+            {canEdit && <li><button className="chip" onClick={async () => { const name = await promptDialog({ message: "Name this page template (for example “Landing page”)", confirmLabel: "Create" }); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li>}</ul>
           {canEdit && tplMeta && <div className="tplbar"><label className="color">Own accent colour<input type="color" value={tplMeta.brand || t.design.brand} onChange={(e) => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: e.target.value }])} /></label>
             {tplMeta.brand && <button className="link small" onClick={() => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: "" }])}>Use the theme colour</button>}
-            <button className="link small" onClick={async () => { const n = prompt("Rename template", tplMeta.name); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</button>
-            <button className="link small danger" onClick={async () => { if (confirm(`Delete the template “${tplMeta.name}” and its sections? (Undo with Ctrl+Z.)`)) { if (await send([{ op: "removeTemplate", slug: tplSlug }])) { setPage("home"); setSel(null); } } }}>Delete</button>
+            <button className="link small" onClick={async () => { const n = await promptDialog({ message: "Rename template", defaultValue: tplMeta.name, confirmLabel: "Rename" }); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</button>
+            <button className="link small danger" onClick={async () => { if (await confirmDialog({ message: `Delete the template “${tplMeta.name}” and its sections? (Undo with Ctrl+Z.)`, confirmLabel: "Delete", danger: true })) { if (await send([{ op: "removeTemplate", slug: tplSlug }])) { setPage("home"); setSel(null); } } }}>Delete</button>
             <p className="hint small">Choose it for a page or post in Ghost Admin: <i>Page settings → Template</i>. After you deploy, Ghost lists it as “{tplSlug.split("-").map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ")}” (named from its file, custom-{tplSlug}.hbs).</p></div>}
           {canEdit && (() => {
             type PB = { image: string; effect: string; overlay: number; tone: string; position: string };
@@ -374,24 +375,23 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
       {dlg.isOpen("settings") && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => dlg.close("settings")} onDone={(m) => toast.ok(m)} />}
       {dlg.isOpen("site") && <SiteModal theme={t} siteId={view.siteId} onClose={() => dlg.close("site")} onSave={async (cmds) => { if (await send(cmds)) { dlg.close("site"); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
       {dlg.isOpen("help") && (
-        <div className="modal" onClick={() => dlg.close("help")}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
+        <Modal label="Keyboard shortcuts" onClose={() => dlg.close("help")} size="sm">
           <h2>Keyboard shortcuts</h2>
           <table className="keys"><tbody>
             {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete", "Remove section"], ["Right-click", "Section menu"], ["Esc", "Deselect / close"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
-          </tbody></table><button onClick={() => dlg.close("help")}>Close</button></div></div>
+          </tbody></table><button onClick={() => dlg.close("help")}>Close</button></Modal>
       )}
       {versions && (
-        <div className="modal" onClick={() => session.closeVersions()}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
+        <Modal label="Version history" onClose={() => session.closeVersions()} size="sm">
           <h2>Version history</h2>
-          <button onClick={async () => { const label = prompt("Label (optional)") ?? undefined; await session.saveVersion(label); }}>Save a version now</button>
+          <button onClick={async () => { const label = await promptDialog({ message: "Label (optional)", confirmLabel: "Save version" }); if (label === null) return; await session.saveVersion(label || undefined); }}>Save a version now</button>
           <ul className="list">{versions.map((v) => <li key={v.id}><span>{v.label || v.kind}</span><span className="muted">{new Date(v.created).toLocaleString()}</span>
-            <button onClick={async () => { if (confirm("Restore this version? Your current state stays in undo history.")) await session.restoreVersion(v.id); }}>Restore</button></li>)}
+            <button onClick={async () => { if (await confirmDialog({ message: "Restore this version? Your current state stays in undo history.", confirmLabel: "Restore" })) await session.restoreVersion(v.id); }}>Restore</button></li>)}
             {!versions.length && <li className="muted">No saved versions yet. One is saved on every deploy.</li>}</ul>
-          <button onClick={() => session.closeVersions()}>Close</button></div></div>
+          <button onClick={() => session.closeVersions()}>Close</button></Modal>
       )}
       {deploy.open && (
-        <div className="modal" onClick={() => setDeploy((d) => ({ ...d, open: false }))}>
-          <div className="card narrow deploy" onClick={(e) => e.stopPropagation()}>
+        <Modal label="Deploy to Ghost" onClose={() => setDeploy((d) => ({ ...d, open: false }))} size="sm" className="deploy">
             <h2>Deploy to Ghost</h2>
             <label>Site<select value={deploy.siteId} onChange={(e) => setDeploy((d) => ({ ...d, siteId: e.target.value }))}><option value="">—</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.ghostUrl})</option>)}</select></label>
             <label className="check"><input type="checkbox" checked={deploy.activate} onChange={(e) => setDeploy((d) => ({ ...d, activate: e.target.checked }))} /> Activate after upload (replaces the live theme)</label>
@@ -405,8 +405,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {deploy.running && <p className="muted small">Deploying{deploy.steps.find((s) => s.status === "running") ? ` (${deploy.steps.find((s) => s.status === "running")!.name})` : ""}… Running in the background — you can close this and keep editing.</p>}
             <div className="row"><button className="primary" disabled={deploy.running || !deploy.siteId} onClick={() => runDeploy(deploy.liveTheme !== undefined)}>{deploy.running ? "Deploying…" : deploy.liveTheme !== undefined ? "Replace and deploy" : "Deploy"}</button>
               <button onClick={() => setDeploy((d) => ({ ...d, open: false }))}>Close</button></div>
-          </div>
-        </div>
+          </Modal>
       )}
     </div>
   );
@@ -744,8 +743,8 @@ function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme
   const [gen, setGen] = useState(0); const [err, setErr] = useState("");
   const load = async () => { try { const m = await api.get<{ navigation: any[]; secondary: any[]; marker?: string }>(`/api/sites/${siteId}/menu`); setNav(m.navigation); setSec(m.secondary); if (m.marker) setMarker(m.marker); setManaged(true); setGen((g) => g + 1); } catch (e) { setErr((e as Error).message); } };
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()}>
-      <h2>Menu &amp; redirects</h2>
+    <Modal label="Menu & redirects" onClose={onClose}>
+      <h2>Menu & redirects</h2>
       <p className="muted small">Saved with the theme and pushed to Ghost when you deploy.</p>
       <h3>Navigation</h3>
       <label className="check"><input type="checkbox" checked={managed} onChange={(e) => setManaged(e.target.checked)} /> Manage the Ghost menu from this theme</label>
@@ -762,7 +761,7 @@ function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme
       <div className="row"><button className="primary" onClick={async () => {
         setErr(""); try { await onSave([managed ? { op: "setMenu", navigation: nav, secondary: sec, marker } : { op: "clearMenu" }, { op: "setRedirects", redirects: reds }]); } catch (e) { setErr((e as Error).message); }
       }}>Save</button><button onClick={onClose}>Cancel</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -776,7 +775,7 @@ function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClo
   useEffect(() => { api.get<Record<string, string>>(`/api/sites/${siteId}/ghost-settings`).then((r) => { setV(r); setOrig(r); }).catch((e) => setErr(e.message)); }, [siteId]);
   const changed = v ? Object.keys(v).filter((k) => v[k] !== orig[k]) : [];
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()}>
+    <Modal label="Ghost settings" onClose={onClose}>
       <h2>Ghost settings</h2><p className="muted small">Saved straight to your Ghost site (not part of the theme).</p>
       {!v && !err && <p className="muted">Loading from Ghost…</p>}
       {v && GS_FIELDS.map((f) => <label key={f.key}>{f.label}
@@ -791,7 +790,7 @@ function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClo
         try { await api.put(`/api/sites/${siteId}/ghost-settings`, Object.fromEntries(changed.map((k) => [k, v![k]]))); onDone(`Saved ${changed.length} setting(s) to Ghost`); onClose(); } catch (e) { setErr((e as Error).message); }
         setBusy(false);
       }}>{busy ? "Saving…" : `Save${changed.length ? ` (${changed.length})` : ""}`}</button><button onClick={onClose}>Cancel</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -894,7 +893,7 @@ function SampleContent({ siteId, onDone }: { siteId: string; onDone: (m: string)
   const load = () => api.get<{ count: number }>(`/api/sites/${siteId}/sample-content`).then((r) => setCount(r.count)).catch((e) => setErr(e.message));
   useEffect(() => { void load(); }, [siteId]);
   const add = async () => { setBusy(true); setErr(""); try { const r = await api.post<{ created: number }>(`/api/sites/${siteId}/sample-content`, { count: 6 }); onDone(`Added ${r.created} sample posts`); await load(); } catch (e) { setErr((e as Error).message); await load(); } setBusy(false); };
-  const remove = async () => { if (!confirm("Remove all sample posts and their demo tags from the site? Your own posts are not touched.")) return; setBusy(true); setErr(""); try { const r = await api.del<{ removed: number }>(`/api/sites/${siteId}/sample-content`); onDone(`Removed ${r.removed} sample posts`); await load(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const remove = async () => { if (!(await confirmDialog({ message: "Remove all sample posts and their demo tags from the site? Your own posts are not touched.", confirmLabel: "Remove", danger: true }))) return; setBusy(true); setErr(""); try { const r = await api.del<{ removed: number }>(`/api/sites/${siteId}/sample-content`); onDone(`Removed ${r.removed} sample posts`); await load(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   return (
     <fieldset className="gimgs"><legend>Sample content</legend>
       <p className="muted small">Fill the site with demo posts to judge every page of your theme, then remove them in one click. Nobody is emailed.</p>
@@ -916,7 +915,7 @@ function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void
   const show = async (id: string) => { setOpen(id); setSubs(null); try { setSubs(await api.get(`/api/forms/${id}/submissions?limit=200`)); } catch (e) { setErr((e as Error).message); } };
   const isWl = forms?.find((f) => f.formId === open)?.type === "waitlist";
   return (
-    <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Forms and signups">
+    <Modal label="Forms and signups" onClose={onClose} size="lg">
       <h2>Forms &amp; signups</h2>
       {cfg && !cfg.publicUrl && <p className="warnbox" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</p>}
       {err && <p className="error">{err}</p>}
@@ -934,10 +933,10 @@ function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void
                 {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
                 <td><button className="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</button></td></tr>))}
               {!subs.items.length && <tr><td colSpan={9} className="muted">Nothing yet.</td></tr>}</tbody></table></div>
-          {subs.total > 0 && <button className="danger" onClick={async () => { if (confirm(`Delete all ${subs.total} entries? This cannot be undone.`)) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</button>}
+          {subs.total > 0 && <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</button>}
         </div>)}
       <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -946,13 +945,13 @@ function StringsModal({ strings, onClose, onSave }: { strings: Record<string, st
   useEffect(() => { api.get<Record<string, string>>("/api/strings").then(setDefaults).catch(() => {}); }, []);
   const changed = Object.keys(defaults).filter((k) => (vals[k] ?? "") !== (strings[k] ?? ""));
   return (
-    <div className="modal" onClick={onClose}><div className="card wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Words visitors see">
+    <Modal label="Words visitors see" onClose={onClose}>
       <h2>Words visitors see</h2>
       <p className="muted small">Translate or reword the interface text your theme shows (buttons, labels, messages). Leave a box empty to use the default. For right-to-left languages, turn on “Right-to-left” under Design system → Dark mode &amp; direction.</p>
       <div className="strs">{Object.entries(defaults).map(([k, d]) => (
         <label key={k}><span>{d}</span><input value={vals[k] ?? ""} placeholder={d} dir="auto" onChange={(e) => setVals({ ...vals, [k]: e.target.value })} /></label>))}</div>
       <div className="row"><button className="primary" disabled={!changed.length} onClick={() => onSave(changed.map((k) => ({ op: "setString", key: k, value: vals[k] ?? "" })))}>Save{changed.length ? ` (${changed.length})` : ""}</button><button onClick={onClose}>Cancel</button></div>
-    </div></div>
+    </Modal>
   );
 }
 
@@ -1010,7 +1009,7 @@ function PhoneCheck({ themeId, version, pages, onShow, onClose }: { themeId: str
   }, [run]);
   const done = rows.every((r) => r.state === "done" || r.state === "error"); const total = rows.reduce((n, r) => n + r.findings.length + (r.sideways && !r.findings.some((x) => x.kind === "overflow") ? 1 : 0), 0);
   const ICON: Record<string, string> = { overflow: "↔", contrast: "◐", "small-target": "☝", "small-text": "A" };
-  return <div className="modal" onClick={onClose}><div className="card gallery" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Phone check">
+  return <Modal label="Phone check" onClose={onClose} size="lg">
     <h2>📱 Phone check</h2>
     <p className="muted small">Loads every page at 390 px wide and looks for sideways scrolling, text that is hard to read, tiny text and buttons too small to tap. It checks the page as it is built now, with sample posts. It doesn't replace holding a real phone.</p>
     <iframe ref={frame} title="Phone check page" sandbox="allow-scripts allow-same-origin" tabIndex={-1} aria-hidden="true" style={{ position: "fixed", left: "-9999px", top: 0, width: 390, height: 844, border: 0 }} />
@@ -1027,5 +1026,5 @@ function PhoneCheck({ themeId, version, pages, onShow, onClose }: { themeId: str
       {r.findings.length > 0 && <ul>{r.findings.map((f, i) => <li key={i} className="small pc-f"><span aria-hidden="true">{ICON[f.kind]}</span> {f.message}{f.sectionType ? <span className="muted"> · {f.sectionType}</span> : ""} <button className="link small" onClick={() => onShow(r.page, f.sectionId)}>Show</button></li>)}</ul>}
     </li>)}</ul>
     <div className="row"><button onClick={() => setRun((n) => n + 1)} disabled={!done}>Check again</button><button onClick={onClose}>Close</button></div>
-  </div></div>;
+  </Modal>;
 }
