@@ -29,13 +29,13 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   assert((await p.locator(".modal code").first().innerText()).includes("/mcp"), "shows how to connect an MCP agent");
   await p.selectOption(".modal select", "custom"); await p.fill('.modal input[placeholder^="http://127"]', llmUrl);
   await p.locator('.modal label:has-text("Model") input').fill("mock-model"); await p.locator('.modal input[type=password]').fill("sk-ui-key");
-  await p.click(".modal button.primary:has-text('Save')"); await p.waitForSelector("text=Saved.");
+  await p.click(".modal button:is(.primary,.ui-btn--primary):has-text('Save')"); await p.waitForSelector("text=Saved.");
   await p.click("button:has-text('Test connection')"); await p.waitForSelector("text=Connected"); assert(true, "test connection reaches the model endpoint");
   assert(!(await p.content()).includes("sk-ui-key"), "the saved API key is never shown again");
   await p.click(".modal button:has-text('Close')");
 
   // assistant edits a theme
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "AI Theme"); await p.click(".modal button.primary");
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "AI Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
   await p.click("button:has-text('✨ Assistant')"); await p.waitForSelector(".assistant");
   await p.fill('.assistant textarea', "Change the headline to Hello from the AI and make it warmer"); await p.keyboard.press("Enter");

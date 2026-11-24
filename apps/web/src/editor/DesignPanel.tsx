@@ -1,4 +1,5 @@
 import { Seg, FontSelect, FontUploads, CalendarSetting, AltText } from "./SettingsPanel.tsx";
+import { Button } from "../ui/index.ts";
 import { useState } from "react";
 import { contrastWarnings } from "../../../../packages/core/src/contrast.ts";
 
@@ -30,7 +31,7 @@ export function DesignPanel({ design, onChange, themeId, onRefresh }: { design: 
         <label className="check"><input type="checkbox" checked={!!design.seo?.llms} onChange={(e) => onChange({ seo: { ...design.seo, llms: e.target.checked } })} /> Serve /llms.txt (a plain-text map of your pages and posts for AI search)</label>
         {design.seo?.llms && <p className="hint">Needs the routes file: tick “Also apply this theme’s routes” when you deploy.</p>}
         <label>robots.txt<textarea key={design.seo?.robots ?? ""} rows={6} spellCheck={false} placeholder="Leave empty to keep Ghost's own robots.txt" defaultValue={design.seo?.robots ?? ""} onBlur={(e) => e.target.value !== (design.seo?.robots ?? "") && onChange({ seo: { ...design.seo, robots: e.target.value } })} /></label>
-        <button className="link" onClick={() => onChange({ seo: { ...design.seo, robots: "User-agent: *\nSitemap: %SITE_URL%/sitemap.xml\nDisallow: /ghost/\nDisallow: /email/\nDisallow: /r/" } })}>Insert Ghost's usual rules</button>
+        <Button variant="link" onClick={() => onChange({ seo: { ...design.seo, robots: "User-agent: *\nSitemap: %SITE_URL%/sitemap.xml\nDisallow: /ghost/\nDisallow: /email/\nDisallow: /r/" } })}>Insert Ghost's usual rules</Button>
         <p className="hint">A robots.txt here replaces Ghost's own. <code>%SITE_URL%</code> becomes your site's address when the theme is built.</p></details>
       <details><summary>Site icons</summary>
         <p className="hint">Ghost already makes the favicon and Apple touch icon from your publication icon (upload at least 512×512 in <i>Ghost settings</i>) and the theme sets the browser colour from the brand.</p>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Modal, confirmDialog, Tabs, Banner, Loading } from "./ui/index.ts";
+import { Modal, confirmDialog, Tabs, Banner, Loading, Button } from "./ui/index.ts";
 import { api, type Me, type Site } from "./api.ts";
 import { AuditView } from "./AuditView.tsx";
 import { Migrate } from "./Migrate.tsx";
@@ -17,7 +17,7 @@ export function Admin({ me, onClose }: { me: Me; onClose: () => void }) {
   const run = async (fn: () => Promise<unknown>, ok?: string) => { setMsg(null); try { await fn(); if (ok) setMsg({ ok: true, text: ok }); await load(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } };
   return (
     <Modal label="Administration" onClose={onClose} size="lg" className="admin">
-      <div className="adminhead"><h2>Administration</h2><button onClick={onClose}>Close</button></div>
+      <div className="adminhead"><h2>Administration</h2><Button onClick={onClose}>Close</Button></div>
       <Tabs value={tab} onChange={setTab} items={(["users", "access", "security", "audit", ...(me.role === "owner" ? ["migrate" as const, "updates" as const] : [])] as const).map((t) => ({ id: t, label: { users: "Users", access: "Site access", security: "Security policy", audit: "Audit log", migrate: "Move install", updates: "Updates" }[t] }))} />
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       {tab === "users" && <Users me={me} users={users} sites={sites} run={run} />}
@@ -35,13 +35,13 @@ function Users({ me, users, sites, run }: { me: Me; users: User[]; sites: Site[]
   const [inv, setInv] = useState<{ role: string; hours: string; grants: Record<string, string> } | null>(null); const [link, setLink] = useState<string | null>(null);
   const makeInvite = () => run(async () => { const r = await api.post<{ inviteUrl: string }>("/api/users/invite", { role: inv!.role, expiresHours: Number(inv!.hours) || 72, grants: Object.entries(inv!.grants).filter(([, v]) => v).map(([siteId, role]) => ({ siteId, role })) }); setLink(r.inviteUrl); setInv(null); });
   return (<>
-    <div className="row"><button className="primary" onClick={() => setInv({ role: "user", hours: "72", grants: {} })}>Invite someone</button></div>
-    {link && <Banner tone="warn" role="alert"><b>Send this link</b><p className="small">It works once and expires. It is not shown again.</p><code className="token">{link}</code><div className="row"><button onClick={() => void navigator.clipboard?.writeText(link)}>Copy</button><button onClick={() => setLink(null)}>Done</button></div></Banner>}
+    <div className="row"><Button variant="primary" onClick={() => setInv({ role: "user", hours: "72", grants: {} })}>Invite someone</Button></div>
+    {link && <Banner tone="warn" role="alert"><b>Send this link</b><p className="small">It works once and expires. It is not shown again.</p><code className="token">{link}</code><div className="row"><Button onClick={() => void navigator.clipboard?.writeText(link)}>Copy</Button><Button onClick={() => setLink(null)}>Done</Button></div></Banner>}
     {inv && <form className="card stack" onSubmit={(e) => { e.preventDefault(); void makeInvite(); }}>
       <label>Role<select value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })}><option value="user">User (only the sites you pick)</option><option value="admin">Admin (every site and user management)</option>{me.role === "owner" && <option value="owner">Owner</option>}</select></label>
       {inv.role === "user" && <fieldset><legend className="small muted">Site access</legend>{sites.map((s) => <label key={s.id} className="row">{s.name}<select value={inv.grants[s.id] ?? ""} onChange={(e) => setInv({ ...inv, grants: { ...inv.grants, [s.id]: e.target.value } })}><option value="">No access</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></label>)}{!sites.length && <p className="muted small">Connect a site first.</p>}</fieldset>}
       <label>Link works for (hours)<input type="number" min={1} max={720} value={inv.hours} onChange={(e) => setInv({ ...inv, hours: e.target.value })} /></label>
-      <div className="row"><button className="primary">Create link</button><button type="button" onClick={() => setInv(null)}>Cancel</button></div></form>}
+      <div className="row"><Button variant="primary" type="submit">Create link</Button><Button type="button" onClick={() => setInv(null)}>Cancel</Button></div></form>}
     <div className="tablewrap"><table className="gb-sub"><thead><tr><th>User</th><th>Role</th><th>Sign-in</th><th>Last sign-in</th><th /></tr></thead><tbody>
       {users.map((u) => { const self = u.id === me.userId; const locked = me.role !== "owner" && u.role === "owner"; return (
         <tr key={u.id}><td><b>{u.username}</b>{self && <span className="muted small"> (you)</span>}{u.status !== "active" && <span className="error small"> {u.status}</span>}</td>
@@ -49,9 +49,9 @@ function Users({ me, users, sites, run }: { me: Me; users: User[]; sites: Site[]
             {(me.role === "owner" ? ["owner", "admin", "user"] : ["admin", "user", ...(u.role === "owner" ? ["owner"] : [])]).map((r) => <option key={r}>{r}</option>)}</select></td>
           <td className="small">{[u.methods.password && "password", u.methods.totp && "app code", u.methods.passkeys > 0 && `${u.methods.passkeys} passkey${u.methods.passkeys > 1 ? "s" : ""}`].filter(Boolean).join(" · ") || "none"}</td><td className="small">{when(u.lastLogin)}</td>
           <td className="actcell"><div className="actflex">{!locked && <>
-            <button onClick={() => run(() => api.patch(`/api/users/${u.id}`, { status: u.status === "disabled" ? "active" : "disabled" }), u.status === "disabled" ? "Account enabled." : "Account disabled.")}>{u.status === "disabled" ? "Enable" : "Disable"}</button>
-            <button onClick={async () => { if (await confirmDialog({ message: `Reset sign-in for ${u.username}? Their password, app code and passkeys are cleared and you get a link to send.`, confirmLabel: "Reset sign-in", danger: true })) void run(async () => setLink((await api.post<{ inviteUrl: string }>(`/api/users/${u.id}/reset`)).inviteUrl)); }}>Reset sign-in</button>
-            <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete ${u.username}? Their history stays in the audit log.`, confirmLabel: "Delete", danger: true })) void run(() => api.del(`/api/users/${u.id}`), "User deleted."); }}>Delete</button></>}</div></td></tr>); })}
+            <Button onClick={() => run(() => api.patch(`/api/users/${u.id}`, { status: u.status === "disabled" ? "active" : "disabled" }), u.status === "disabled" ? "Account enabled." : "Account disabled.")}>{u.status === "disabled" ? "Enable" : "Disable"}</Button>
+            <Button onClick={async () => { if (await confirmDialog({ message: `Reset sign-in for ${u.username}? Their password, app code and passkeys are cleared and you get a link to send.`, confirmLabel: "Reset sign-in", danger: true })) void run(async () => setLink((await api.post<{ inviteUrl: string }>(`/api/users/${u.id}/reset`)).inviteUrl)); }}>Reset sign-in</Button>
+            <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete ${u.username}? Their history stays in the audit log.`, confirmLabel: "Delete", danger: true })) void run(() => api.del(`/api/users/${u.id}`), "User deleted."); }}>Delete</Button></>}</div></td></tr>); })}
     </tbody></table></div></>);
 }
 
@@ -76,7 +76,7 @@ function PolicyForm() {
         <span className="muted small">People covered must use an authenticator app or a passkey before they can do anything else. At least one owner must have one set up first.</span></label>
       <label className="check"><input type="checkbox" checked={p.allowPassword} onChange={(e) => setP({ ...p, allowPassword: e.target.checked })} /> Allow signing in with a password <span className="muted small">(turn off only when everyone has a passkey)</span></label>
       <div className="fgrid">{num("sessionIdleMinutes", "Sign out after idle (minutes)", 5, 43200)}{num("sessionAbsoluteDays", "Sign out after (days)", 1, 90)}{num("lockoutThreshold", "Lock after failed attempts", 3, 20)}{num("lockoutMinutes", "Lock for (minutes)", 1, 1440)}{num("auditRetentionDays", "Keep the audit log (days)", 0, 3650, "0 keeps everything")}</div>
-      {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}<div className="row"><button className="primary">Save</button></div>
+      {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}<div className="row"><Button variant="primary" type="submit">Save</Button></div>
     </form>);
 }
 
@@ -89,10 +89,10 @@ export function SiteAccess({ site, onClose }: { site: Site; onClose: () => void 
     <Modal label={`Access to ${site.name}`} onClose={onClose}>
       <h2>Who can use {site.name}</h2><p className="muted small">Owners and admins always can. To add someone new, ask an admin to invite them.</p>
       <ul className="list">{members.map((m) => <li key={m.userId}><b>{m.username}</b><select value={m.role} aria-label={`Role for ${m.username}`} onChange={(e) => void act(() => api.put(`/api/users/${m.userId}/sites/${site.id}`, { role: e.target.value }))}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
-        <button className="danger" onClick={() => void act(() => api.del(`/api/users/${m.userId}/sites/${site.id}`))}>Remove</button></li>)}{!members.length && <li className="muted">Nobody else yet.</li>}</ul>
+        <Button variant="danger" onClick={() => void act(() => api.del(`/api/users/${m.userId}/sites/${site.id}`))}>Remove</Button></li>)}{!members.length && <li className="muted">Nobody else yet.</li>}</ul>
       {msg && <p className="error" role="alert">{msg}</p>}
       <h3>Activity on this site</h3><AuditView endpoint={`/api/sites/${site.id}/audit-log`} admin={false} />
-      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }

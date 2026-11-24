@@ -1,7 +1,7 @@
 import { type Site, api } from "../api.ts";
 import type { Theme, Focus } from "../App.tsx";
 import { useState, useEffect } from "react";
-import { promptDialog, Modal, Tabs } from "../ui/index.ts";
+import { promptDialog, Modal, Tabs, Button } from "../ui/index.ts";
 
 type AIssue = { id: string; severity: "fix" | "improve"; code: string; url: string; type: string; slug?: string; message: string; detail?: string; fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect" | "post_alt" | "post_heading"; items?: string[]; resolved?: boolean };
 type AReport = { summary: { pages: number; fix: number; improve: number }; issues: AIssue[]; notes: string[] };
@@ -68,7 +68,7 @@ export function AuditModal({ site, themes, onOpen, onClose }: { site: Site; them
     <Modal label={`SEO audit for ${site.name}`} onClose={onClose} size="lg">
       <h2>SEO audit — {site.name}</h2>
       <p className="muted small">Reads every public page of the site and lists what keeps it out of search. Nothing is changed until you apply fixes.</p>
-      <div className="row wrap"><button className="primary" onClick={run} disabled={busy === "run" || audit?.status === "running"}>{audit?.status === "running" ? `Checking… ${audit.progress.done}/${audit.progress.total || "?"}` : audit ? "Run again" : "Run audit"}</button>
+      <div className="row wrap"><Button variant="primary" onClick={run} disabled={busy === "run" || audit?.status === "running"}>{audit?.status === "running" ? `Checking… ${audit.progress.done}/${audit.progress.total || "?"}` : audit ? "Run again" : "Run audit"}</Button>
         {rep && <span className="muted small">{rep.summary.pages} pages checked · {new Date(audit!.created).toLocaleString()}</span>}</div>
       {audit?.status === "failed" && <p className="error">{audit.error}</p>}
       {rep && <>
@@ -76,9 +76,9 @@ export function AuditModal({ site, themes, onOpen, onClose }: { site: Site; them
         <Tabs className="row wrap" label="Issues" value={tab} onChange={setTab} items={(["all", "fix", "improve"] as const).map((t) => ({ id: t, label: t === "all" ? `All (${open.length})` : t === "fix" ? `To fix (${open.filter((i) => i.severity === "fix").length})` : `To improve (${open.filter((i) => i.severity === "improve").length})` }))} />
         {!rep.issues.length && <p className="okmsg">No problems found. 🎉</p>}
         <div className="row wrap">
-          <button disabled={!fixableOpen.length} onClick={() => setSel(new Set(fixableOpen.map((i) => i.id)))}>Select all text fixes ({fixableOpen.length})</button>
-          <button disabled={!sel.size || busy !== ""} onClick={suggest}>{busy === "suggest" ? "Drafting…" : `Draft ${sel.size || ""} suggestion${sel.size === 1 ? "" : "s"}`}</button>
-          <button className="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to Ghost`}</button></div>
+          <Button disabled={!fixableOpen.length} onClick={() => setSel(new Set(fixableOpen.map((i) => i.id)))}>Select all text fixes ({fixableOpen.length})</Button>
+          <Button disabled={!sel.size || busy !== ""} onClick={suggest}>{busy === "suggest" ? "Drafting…" : `Draft ${sel.size || ""} suggestion${sel.size === 1 ? "" : "s"}`}</Button>
+          <Button variant="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to Ghost`}</Button></div>
         {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
         <ul className="issues">{shown.map((i) => {
           const lim = i.fixable && !isPostFix(i) ? FIX_LIMIT[i.fixable as keyof typeof FIX_LIMIT] : 0; const d = drafts[i.id];
@@ -88,8 +88,8 @@ export function AuditModal({ site, themes, onOpen, onClose }: { site: Site; them
                 {i.fixable && !isPostFix(i) && !i.resolved && <input type="checkbox" aria-label={`Select ${CODE_LABEL[i.code] ?? i.code}`} checked={sel.has(i.id)} onChange={() => toggle(i.id)} />}
                 <span className={"sev " + i.severity}>{i.resolved ? "Fixed" : i.severity === "fix" ? "To fix" : "To improve"}</span>
                 <b>{CODE_LABEL[i.code] ?? i.code}</b>
-                {themeFor && !i.resolved && (i.code === "h1_missing" || i.code === "h1_multiple") && <button className="link small" onClick={async () => { try { const r = await api.post<{ notes: string[] }>(`/api/audits/${audit!.id}/heading-fix`, { issueId: i.id }); setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((x) => (x.id === i.id ? { ...x, resolved: true } : x)) } } : a); setMsg({ ok: true, text: `${r.notes.join("; ")}. It goes live the next time you deploy “${themeFor.name}”.` }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } }}>Fix in theme</button>}
-                {themeFor && !i.resolved && EDITOR_PAGES.includes(i.type) && <button className="link small" onClick={() => onOpen(themeFor.id, { page: i.type, find: ["placeholder_link", "img_alt_missing", "h1_multiple", "h1_missing"].includes(i.code) ? (i.code as Focus["find"]) : undefined })}>Show in editor</button>}
+                {themeFor && !i.resolved && (i.code === "h1_missing" || i.code === "h1_multiple") && <Button variant="link" size="sm" onClick={async () => { try { const r = await api.post<{ notes: string[] }>(`/api/audits/${audit!.id}/heading-fix`, { issueId: i.id }); setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((x) => (x.id === i.id ? { ...x, resolved: true } : x)) } } : a); setMsg({ ok: true, text: `${r.notes.join("; ")}. It goes live the next time you deploy “${themeFor.name}”.` }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } }}>Fix in theme</Button>}
+                {themeFor && !i.resolved && EDITOR_PAGES.includes(i.type) && <Button variant="link" size="sm" onClick={() => onOpen(themeFor.id, { page: i.type, find: ["placeholder_link", "img_alt_missing", "h1_multiple", "h1_missing"].includes(i.code) ? (i.code as Focus["find"]) : undefined })}>Show in editor</Button>}
                 <a className="muted small" href={link(i.url)} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(i.url).pathname; } catch { return i.url; } })()}</a>
               </div>
               <p className="small">{i.message}</p>
@@ -100,10 +100,10 @@ export function AuditModal({ site, themes, onOpen, onClose }: { site: Site; them
         </ul></>}
       {missing.length > 0 && <><h3>Pages and files visitors couldn't find</h3><p className="muted small">Reported by your theme's 404 page, and by pages whose pictures or files are missing. Most-requested first.</p>
         <ul className="missing">{missing.slice(0, 15).map((m) => <li key={m.path}><code>{m.path}</code><span className="muted small">{m.count}× {m.kind === "asset" ? `· missing picture or file${m.page ? ` used on ${m.page}` : ""}` : m.referrer ? `· from ${m.referrer}` : ""}</span>
-          {themeFor && <button className="link small" onClick={() => redirectMissing(m.path)}>Redirect…</button>}
-          <button className="link small" onClick={async () => { await api.del(`/api/sites/${site.id}/missing?path=${encodeURIComponent(m.path)}`); setMissing((l) => l.filter((x) => x.path !== m.path)); }}>Dismiss</button></li>)}</ul>
+          {themeFor && <Button variant="link" size="sm" onClick={() => redirectMissing(m.path)}>Redirect…</Button>}
+          <Button variant="link" size="sm" onClick={async () => { await api.del(`/api/sites/${site.id}/missing?path=${encodeURIComponent(m.path)}`); setMissing((l) => l.filter((x) => x.path !== m.path)); }}>Dismiss</Button></li>)}</ul>
         {mmsg && <p className="small" role="status">{mmsg}</p>}</>}
-      <div className="row mt-3"><button onClick={onClose}>Close</button></div>
+      <div className="row mt-3"><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }
@@ -123,11 +123,11 @@ function PostFix({ auditId, issue, onDone }: { auditId: string; issue: AIssue; o
   const apply = async () => { const r = await call("apply", () => api.post<{ changed: number }>(`${base}/apply`, issue.fixable === "post_alt" ? { issueId: issue.id, alts: ready.map((src) => ({ src, alt: alts[src] })) } : { issueId: issue.id })); if (r) { setMsg({ ok: true, text: `Updated ${r.changed} item(s) in the post.` }); onDone(); } };
   return (
     <div className="postfix">
-      {!plan && <button className="link small" disabled={busy !== ""} onClick={review}>{busy === "plan" ? "Reading the post…" : issue.fixable === "post_alt" ? "Describe these pictures…" : "Review heading fix…"}</button>}
-      {plan?.kind === "heading" && <><ul className="small">{plan.changes.map((c, k) => <li key={k}>{c.from} → {c.to}: “{c.text}”</li>)}</ul><button className="primary small" disabled={busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : "Apply to post in Ghost"}</button></>}
+      {!plan && <Button variant="link" size="sm" disabled={busy !== ""} onClick={review}>{busy === "plan" ? "Reading the post…" : issue.fixable === "post_alt" ? "Describe these pictures…" : "Review heading fix…"}</Button>}
+      {plan?.kind === "heading" && <><ul className="small">{plan.changes.map((c, k) => <li key={k}>{c.from} → {c.to}: “{c.text}”</li>)}</ul><Button variant="primary" size="sm" disabled={busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : "Apply to post in Ghost"}</Button></>}
       {plan?.kind === "alt" && <>
         <ul className="small">{plan.images.map((u) => <li key={u}><code title={u}>{u.split("/").pop()}</code><input aria-label={`Description for ${u.split("/").pop()}`} value={alts[u] ?? ""} maxLength={250} placeholder="Describe the picture" onChange={(e) => setAlts({ ...alts, [u]: e.target.value })} /></li>)}</ul>
-        <div className="row"><button disabled={busy !== ""} onClick={describe}>{busy === "describe" ? "Looking…" : "Describe with AI"}</button><button className="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to post in Ghost`}</button></div></>}
+        <div className="row"><Button disabled={busy !== ""} onClick={describe}>{busy === "describe" ? "Looking…" : "Describe with AI"}</Button><Button variant="primary" disabled={!ready.length || busy !== ""} onClick={apply}>{busy === "apply" ? "Applying…" : `Apply ${ready.length} to post in Ghost`}</Button></div></>}
       {msg && <p className={msg.ok ? "okmsg small" : "error small"} role="status">{msg.text}</p>}
     </div>);
 }

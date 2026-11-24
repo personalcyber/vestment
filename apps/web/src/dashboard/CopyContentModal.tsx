@@ -1,6 +1,6 @@
 import { type Site, api } from "../api.ts";
 import { useState } from "react";
-import { confirmDialog, Modal, Banner } from "../ui/index.ts";
+import { confirmDialog, Modal, Banner, Button } from "../ui/index.ts";
 
 type CopyReport = { created: Record<string, number>; replaced: Record<string, number>; skipped: { kind: string; slug: string; reason: string }[]; images: { copied: number; failed: string[] }; notes: string[] };
 /** Copy posts, pages and tags from another connected site into this one. */
@@ -19,7 +19,7 @@ export function CopyContentModal({ site, sites, onClose }: { site: Site; sites: 
       {err && <p className="error">{err}</p>}
       {rep && <Banner tone="warn" role="status"><span><b>Done.</b> Created {sum(rep.created)}; replaced {sum(rep.replaced)}; {rep.images.copied} pictures copied; {rep.skipped.length} skipped.{rep.notes.map((n) => <span key={n} className="muted small"><br />{n}</span>)}
         {rep.skipped.length > 0 && <details><summary>Skipped</summary><ul>{rep.skipped.map((k) => <li key={k.kind + k.slug}>{k.kind} “{k.slug}”: {k.reason}</li>)}</ul></details>}</span></Banner>}
-      <div className="row"><button className="primary" disabled={busy || !from || !(o.posts || o.pages || o.tags)} onClick={go}>{busy ? "Copying… this can take a minute" : "Copy"}</button><button onClick={onClose}>Close</button></div>
+      <div className="row"><Button variant="primary" disabled={busy || !from || !(o.posts || o.pages || o.tags)} onClick={go}>{busy ? "Copying… this can take a minute" : "Copy"}</Button><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }

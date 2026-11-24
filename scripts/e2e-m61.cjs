@@ -17,7 +17,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     const sites = await (await p.request.get(`${app}/api/sites`, { headers: hdr })).json();
     const t = await (await p.request.post(`${app}/api/themes`, { headers: hdr, data: { name: "Calendar site", siteId: sites[0].id } })).json();
     await p.goto(app + "/#/theme/" + t.id).catch(() => {}); await p.reload();
-    if (!(await p.locator("button.primary:has-text('Deploy')").count())) { await p.click("text=Calendar site"); }
+    if (!(await p.locator("button:is(.primary,.ui-btn--primary):has-text('Deploy')").count())) { await p.click("text=Calendar site"); }
     await p.waitForSelector('iframe[title="Preview"]'); await p.waitForTimeout(800);
     const info = async () => p.evaluate(() => { const f = document.querySelector('iframe[title="Preview"]'); const r = f.getBoundingClientRect(); const pane = document.querySelector(".center-pane").getBoundingClientRect(); const ed = document.querySelector(".editor").getBoundingClientRect(); return { iw: Math.round(f.contentWindow.innerWidth), vis: Math.round(r.width), paneW: Math.round(pane.width), edBottom: Math.round(ed.bottom), vh: innerHeight, scrollY: document.scrollingElement.scrollHeight }; });
     let a = await info(); console.log("start", JSON.stringify(a));

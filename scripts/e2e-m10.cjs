@@ -46,7 +46,7 @@ const COLORS = [[220, 60, 50], [50, 160, 90], [60, 100, 220], [230, 170, 40], [1
     await p.locator('.modal label:has-text("Unsplash access key") button:has-text("Test")').click(); await p.waitForSelector("text=Unsplash key works"); await p.click(".modal button:has-text('Close')");
 
     // theme + pick a photo for the hero
-    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Pics"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button.primary");
+    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Pics"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)");
     const fr = p.frameLocator(prev); await fr.locator(".gb-hero-title").waitFor(); await fr.locator(".gb-s-hero").first().click({ position: { x: 5, y: 5 } });
     await p.locator(".imginput", { hasText: "Image" }).first().locator("button:has-text('Choose…')").click(); await p.waitForSelector(".modal .imgs");
     assert((await p.locator(".modal h2").innerText()) === "Choose an image", "the picker opens from the image field");

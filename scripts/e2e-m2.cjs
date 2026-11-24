@@ -21,7 +21,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.fill('input[placeholder="Name"]', "Mock"); await p.fill('input[placeholder^="https://your"]', mockUrl);
   await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')");
   await p.waitForSelector("text=Site connected");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "M2"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button.primary");
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "M2"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
 
   // page menu shows addresses and navigates

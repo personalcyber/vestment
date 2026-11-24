@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Banner } from "./ui/index.ts";
+import { Banner, Button } from "./ui/index.ts";
 import { api } from "./api.ts";
 
 type Latest = { sha?: string; message?: string; date?: string | null; url?: string; relation?: string; ahead?: number; commits?: { sha: string; message: string; date: string | null }[]; error?: string; disabled?: boolean };
@@ -43,10 +43,10 @@ export function Updates() {
       {l.relation === "diverged" && <p className="muted">This install has changes that are not on GitHub, so it cannot be updated automatically.</p>}
       {!!l.commits?.length && <details><summary>What is new</summary><ul>{l.commits.map((c) => <li key={c.sha}><code>{c.sha}</code> {c.message}</li>)}</ul></details>}
     </>}
-    <div className="row"><button onClick={() => void load(true)} disabled={active}>Check now</button>
-      <button className="primary" disabled={busy || active || !st.available || !st.watcher.active} onClick={() => setSure(true)}>Update now</button></div>
+    <div className="row"><Button onClick={() => void load(true)} disabled={active}>Check now</Button>
+      <Button variant="primary" disabled={busy || active || !st.available || !st.watcher.active} onClick={() => setSure(true)}>Update now</Button></div>
     {sure && <Banner tone="info" role="alertdialog"><p>Update to <code>{short(l.sha)}</code> now? The editor will be unavailable for a minute or two. Themes you have already deployed to Ghost are not changed; redeploy one to give it the new code.</p>
-      <div className="row"><button className="primary" onClick={() => void go()}>Yes, update</button><button onClick={() => setSure(false)}>Cancel</button></div></Banner>}
+      <div className="row"><Button variant="primary" onClick={() => void go()}>Yes, update</Button><Button onClick={() => setSure(false)}>Cancel</Button></div></Banner>}
     {!st.watcher.active && <Banner tone="info" role="status"><b>The host updater is not running.</b> One-click updates need a small job on the server that does the pull and rebuild, because the editor itself is not allowed to touch Docker. On the server, in the Vestment folder, run <code>./install.sh --enable-updater</code>, then reload this page.{st.watcher.lastSeen && <span className="muted"> Last seen {when(st.watcher.lastSeen)}.</span>}</Banner>}
     {err && <p className="error" role="alert">{err}</p>}
     {active && <Banner tone="info" role="status">{restarting ? "The editor is restarting… this page keeps checking." : st.state === "requested" ? "Waiting for the host updater to pick this up (it checks every minute)…" : `Updating: ${st.last?.step ?? "starting"}…`}</Banner>}

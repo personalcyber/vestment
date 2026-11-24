@@ -1,6 +1,6 @@
 import { type Me, api } from "../api.ts";
 import { useState } from "react";
-import { Modal } from "../ui/index.ts";
+import { Modal, Button } from "../ui/index.ts";
 
 export function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () => void; onDeleted: () => void }) {
   const [pw, setPw] = useState({ current: "", next: "" }); const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -12,7 +12,7 @@ export function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () =
       <form onSubmit={async (e) => { e.preventDefault(); setPwMsg(null); try { await api.post("/api/auth/password", pw); setPw({ current: "", next: "" }); setPwMsg({ ok: true, text: "Password changed. Other sessions were signed out." }); } catch (x) { setPwMsg({ ok: false, text: (x as Error).message }); } }}>
         <label>Current password<input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required /></label>
         <label>New password (10+ characters)<input type="password" autoComplete="new-password" minLength={10} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required /></label>
-        <button className="primary">Change password</button>
+        <Button variant="primary" type="submit">Change password</Button>
       </form>
       {pwMsg && <p className={pwMsg.ok ? "okmsg" : "error"} role="status">{pwMsg.text}</p>}
       <h3>{me.role === "owner" ? "Erase everything" : "Delete my account"}</h3>
@@ -20,10 +20,10 @@ export function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () =
       <form onSubmit={async (e) => { e.preventDefault(); setDelErr(""); try { await api.post(me.role === "owner" ? "/api/account/erase" : "/api/account/delete", del); onDeleted(); } catch (x) { setDelErr((x as Error).message); } }}>
         <label>Password<input type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} required /></label>
         <label>Type DELETE to confirm<input value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} autoComplete="off" required /></label>
-        <button className="danger" disabled={del.confirm !== "DELETE" || !del.password}>{me.role === "owner" ? "Erase my account and all data" : "Delete my account"}</button>
+        <Button variant="danger" type="submit" disabled={del.confirm !== "DELETE" || !del.password}>{me.role === "owner" ? "Erase my account and all data" : "Delete my account"}</Button>
       </form>
       {delErr && <p className="error" role="status">{delErr}</p>}
-      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }

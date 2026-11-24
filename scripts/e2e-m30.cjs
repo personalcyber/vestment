@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.goto("http://127.0.0.1:4747/");
     await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account");
     await p.waitForSelector("text=Save your API token"); await p.click("text=I've saved it");
-    const mk = async (name) => { await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', name); await p.click(".modal button.primary"); await p.waitForSelector('iframe[title="Preview"]'); };
+    const mk = async (name) => { await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', name); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.waitForSelector('iframe[title="Preview"]'); };
     await mk("Source theme");
     const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-s-cta").waitFor();
     // edit the CTA title, then copy the section with the keyboard

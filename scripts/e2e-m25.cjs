@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Tpl Theme"); await p.click(".modal button.primary"); const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Tpl Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
   const theme = async () => { const l = await p.evaluate(async () => (await fetch("/api/themes")).json()); return (await p.evaluate(async (id) => (await fetch(`/api/themes/${id}`)).json(), l[0].id)).theme; };
   assert((await p.locator("h3:has-text('Templates')").count()) === 1 && (await p.locator("text=+ New page template").count()) === 1, "the page list has a Templates group with a way to add one");
   await p.click("text=+ New page template"); await answer(p, "Landing page"); await p.waitForSelector(".tplbar");

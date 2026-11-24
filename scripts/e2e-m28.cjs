@@ -10,7 +10,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.goto("http://127.0.0.1:4747/");
     await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account");
     await p.waitForSelector("text=Save your API token"); await p.click("text=I've saved it");
-    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Lib"); await p.click(".modal button.primary");
+    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Lib"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
     await p.waitForSelector('iframe[title="Preview"]');
     const rows = async () => (await p.locator("ul.sections > li:has(.grip) > span:nth-child(2)").allInnerTexts());
     const before = await rows();

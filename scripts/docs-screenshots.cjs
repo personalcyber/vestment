@@ -37,7 +37,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     // ---- starter gallery
     await p.waitForSelector(".toast", { state: "detached", timeout: 15000 }).catch(() => {}); await p.click("button:has-text('New theme')"); await p.waitForSelector(".tpl"); await p.waitForTimeout(1500); await shot("04-starter-gallery");
     await p.fill('input[placeholder="Theme name"]', "Garden Notes"); await p.selectOption(".modal select", { label: /Garden Notes/.test("") ? "" : (await p.locator(".modal select option").allInnerTexts()).find((t) => /Garden Notes/.test(t)) }); await p.locator(".tpl", { has: p.locator("b", { hasText: /^Simple site$/ }) }).click(); await p.waitForTimeout(200);
-    await p.click(".modal button.primary"); await fr().locator(".gb-hero-title").waitFor();
+    await p.click(".modal button:is(.primary,.ui-btn--primary)"); await fr().locator(".gb-hero-title").waitFor();
     // a second and third theme for the dashboard
     await api("POST", "/api/themes", { name: "Portfolio draft", template: "portfolio", siteId: site.id }); await api("POST", "/api/themes", { name: "Launch newsletter", template: "newsletter" });
     // ---- editor
@@ -67,7 +67,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     // phone check
     await p.click("button:has-text('Phone check')"); await p.waitForSelector("[aria-label='Phone check']"); await p.waitForFunction(() => [...document.querySelectorAll(".pcheck > li")].every((li) => /done|error/.test(li.className)), null, { timeout: 90000 }); await shot("17-phone-check"); await p.click("[aria-label='Phone check'] button:has-text('Close')");
     // assistant
-    await p.click("button:has-text('✨ Assistant')"); await p.waitForSelector(".assistant"); await p.fill(".assistant textarea", "Make the hero headline friendlier and add an FAQ"); await p.click(".assistant button.primary:has-text('Send')"); await p.waitForSelector(".turn.bot"); await shot("18-assistant"); await p.click("button[aria-label='Close assistant']");
+    await p.click("button:has-text('✨ Assistant')"); await p.waitForSelector(".assistant"); await p.fill(".assistant textarea", "Make the hero headline friendlier and add an FAQ"); await p.click(".assistant button:is(.primary,.ui-btn--primary):has-text('Send')"); await p.waitForSelector(".turn.bot"); await shot("18-assistant"); await p.click("button[aria-label='Close assistant']");
     // deploy dialog
     await p.click("button:has-text('Deploy')"); await p.waitForTimeout(500); await shot("19-deploy"); await closeModal();
     // ghost settings

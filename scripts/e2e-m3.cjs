@@ -32,8 +32,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.screenshot({ path: "gallery.png" });
   await p.locator(".tpl", { hasText: "Product landing" }).click();
   await p.fill('input[placeholder="Theme name"]', "My Product"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" });
-  assert((await p.locator(".modal button.primary").innerText()).includes("Product landing"), "create button names the chosen starter");
-  await p.click(".modal button.primary");
+  assert((await p.locator(".modal button:is(.primary,.ui-btn--primary)").innerText()).includes("Product landing"), "create button names the chosen starter");
+  await p.click(".modal button:is(.primary,.ui-btn--primary)");
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title", { hasText: "The faster way" }).waitFor(); assert(true, "creating from a starter opens it in the editor");
   assert((await p.locator(".sections").nth(1).locator("> li:not(.layers-wrap)").count()) > 5, "starter arrives with many editable sections");
   // edit inline on a starter, as a real user would
@@ -45,14 +45,14 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
 
   // Blank
   await p.click("button:has-text('← Themes')"); await p.click("button:has-text('New theme')");
-  await p.locator(".tpl", { hasText: "Blank" }).click(); await p.fill('input[placeholder="Theme name"]', "From Scratch"); await p.click(".modal button.primary");
+  await p.locator(".tpl", { hasText: "Blank" }).click(); await p.fill('input[placeholder="Theme name"]', "From Scratch"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   await p.waitForSelector('iframe[title="Preview"]'); await p.waitForTimeout(500);
   assert((await p.locator(".sections").nth(1).locator("> li:not(.layers-wrap):not(.muted)").count()) === 0 && (await p.locator("text=Empty page.").count()) === 1, "Blank home page starts with no sections");
   await p.click("summary:has-text('Add section')"); await p.dblclick(".add button:has-text('Hero')"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor(); assert(true, "can build up from Blank by adding sections");
   await p.click("button:has-text('Validate')"); await p.waitForSelector(".ui-banner"); assert((await p.locator(".ui-banner").innerText()).includes("Passes Ghost"), "Blank theme passes the Ghost validator");
 
   // Ghost settings dialog
-  await p.click("button:has-text('← Themes')"); await p.locator("button.link", { hasText: "My Product" }).click(); await p.waitForSelector('iframe[title="Preview"]');
+  await p.click("button:has-text('← Themes')"); await p.locator("button:is(.link,.ui-btn--link)", { hasText: "My Product" }).click(); await p.waitForSelector('iframe[title="Preview"]');
   await p.click("button:has-text('Ghost settings')"); await p.waitForSelector("input[value='Old Title']");
   await p.locator("label:has-text('Site title') input").fill("Brand New Title"); await p.click(".card.wide >> button:has-text('Save (1)')"); await p.waitForSelector("text=Saved 1 setting(s) to Ghost");
   const put = seen.filter((r) => r.m === "PUT" && r.u.includes("/settings/")).pop(); assert(put.body.includes("Brand New Title") && !put.body.includes("description"), "only the changed Ghost setting was sent");
@@ -60,7 +60,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   // dashboard: favorite, search, live badge
   await p.click("button:has-text('← Themes')"); await p.waitForSelector("button.heart");
   await p.locator("li", { hasText: "From Scratch" }).locator("button.heart").click(); await p.waitForTimeout(300);
-  const order = async () => { await p.waitForTimeout(250); return p.locator(".page .card").first().locator("li button.link").allInnerTexts(); };
+  const order = async () => { await p.waitForTimeout(250); return p.locator(".page .card").first().locator("li button:is(.link,.ui-btn--link)").allInnerTexts(); };
   assert((await order())[0] === "From Scratch", "favorited theme floats to the top");
   await p.fill('input[aria-label="Search themes"]', "prod"); assert(JSON.stringify(await order()) === JSON.stringify(["My Product"]), "search filters the list"); await p.fill('input[aria-label="Search themes"]', "");
   await p.evaluate(async () => { const t = (await (await fetch("/api/themes")).json()).find((x) => x.name === "My Product"); await fetch(`/api/themes/${t.id}/deploy`, { method: "POST", headers: { "content-type": "application/json", "x-gb-csrf": "1" }, body: JSON.stringify({ confirmReplace: true }) }); });

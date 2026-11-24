@@ -22,13 +22,13 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
       return (await (await fetch("/api/themes", { method: "POST", headers: h, body: JSON.stringify({ name: "Linked theme", siteId: s.id }) })).json()).id; }, [llmUrl, ghostUrl]);
     await p.goto(app); await p.click(`text=Linked theme`); await p.waitForSelector('iframe[title="Preview"]');
     await p.click("button:has-text('✨ Assistant')"); await p.waitForSelector(".assistant");
-    await p.fill(".assistant textarea", "Rename the site to The Cosy Club"); await p.click(".assistant button.primary:has-text('Send')");
+    await p.fill(".assistant textarea", "Rename the site to The Cosy Club"); await p.click(".assistant button:is(.primary,.ui-btn--primary):has-text('Send')");
     await p.waitForSelector(".proposal"); const txt = await p.locator(".proposal").innerText();
     assert(txt.includes("The Cosy Club") && txt.includes("#0f766e") && txt.includes("Apply to site"), "the suggestion card lists the changes with Apply and Dismiss");
     assert(puts() === 0, "nothing is written to Ghost while the suggestion is waiting");
     await p.click(".proposal button:has-text('Apply to site')"); await p.waitForSelector(".proposal:has-text('Applied to your Ghost site')");
     assert(puts() === 1, "Apply writes the settings to Ghost once");
-    await p.fill(".assistant textarea", "Change the description"); await p.click(".assistant button.primary:has-text('Send')");
+    await p.fill(".assistant textarea", "Change the description"); await p.click(".assistant button:is(.primary,.ui-btn--primary):has-text('Send')");
     await p.waitForSelector(".proposal:has-text('Quizzes and suppers')"); const before = puts();
     await p.locator(".proposal", { hasText: "Quizzes and suppers" }).locator("button:has-text('Dismiss')").click(); await p.waitForSelector(".proposal:has-text('Nothing was changed')");
     assert(puts() === before, "Dismiss changes nothing"); assert(errs.length === 0, "no page errors: " + JSON.stringify(errs)); console.log("E2E-M31 PASS");

@@ -47,7 +47,7 @@ export function App() {
   if (state === "loading") view = <div className="center"><Loading /></div>;
   else if (state === "setup" || state === "login") view = <Auth mode={state} onDone={check} invite={invite} />;
   else if (me?.needsEnrolment) view = <div className="center"><div className="card wide"><h2>Set up two-step verification</h2><p>Your administrator requires an authenticator app or a passkey before you can continue. Set one up below, then continue.</p>
-      <div className="row"><button className="primary" onClick={check}>I have set one up — continue</button><button onClick={logout}>Sign out</button></div></div><Security me={me} onClose={check} /></div>;
+      <div className="row"><Button variant="primary" onClick={check}>I have set one up — continue</Button><Button onClick={logout}>Sign out</Button></div></div><Security me={me} onClose={check} /></div>;
   else if (openTheme) { inEditor = true; view = <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />; }
   else view = <Dashboard me={me!} onOpen={setOpenTheme} onLogout={logout} />;
   return <>{!inEditor && !me && <ThemePicker className="floating" />}{view}{!inEditor && state !== "loading" && <LegalFooter />}{reauth && <ReauthDialog onResult={reauth} />}</>;
@@ -86,7 +86,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   return (
     <div className="page">
-      <header className="top"><h1><Logo size={30} />Vestment</h1><span className="row topbtns"><ThemePicker /><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><button onClick={() => setAiOpen(true)}>AI &amp; agents</button>{me.perms.includes("admin.settings") && <button onClick={() => setIntegOpen(true)}>Integrations</button>}{isAdmin && <button onClick={() => setAdminOpen(true)}>Admin</button>}<button onClick={() => setSecOpen(true)}>Security</button><button onClick={() => setAcctOpen(true)}>Account</button><button onClick={onLogout}>Sign out</button></span></header>
+      <header className="top"><h1><Logo size={30} />Vestment</h1><span className="row topbtns"><ThemePicker /><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><Button onClick={() => setAiOpen(true)}>AI &amp; agents</Button>{me.perms.includes("admin.settings") && <Button onClick={() => setIntegOpen(true)}>Integrations</Button>}{isAdmin && <Button onClick={() => setAdminOpen(true)}>Admin</Button>}<Button onClick={() => setSecOpen(true)}>Security</Button><Button onClick={() => setAcctOpen(true)}>Account</Button><Button onClick={onLogout}>Sign out</Button></span></header>
       {aiOpen && <AiModal canConfigure={me.perms.includes("admin.settings")} onClose={() => setAiOpen(false)} />}
       {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
@@ -111,11 +111,11 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
               <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}><span className="dthumb" aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span></button>
               <span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
               <span className="muted themeta">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
-              <span className="theacts">{siteRole(t.siteId) !== "viewer" && <button onClick={async () => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</button>}
-              {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</span></li>))}
+              <span className="theacts">{siteRole(t.siteId) !== "viewer" && <Button onClick={async () => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</Button>}
+              {siteRole(t.siteId) !== "viewer" && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</Button>}</span></li>))}
             {!shown.length && <EmptyState as="li">{themes.length ? "No themes match." : "No themes yet."}</EmptyState>}
           </ul>
-          <button className="primary" onClick={() => setGallery(true)}>+ New theme</button>
+          <Button variant="primary" onClick={() => setGallery(true)}>+ New theme</Button>
         </section>
         <section className="card">
           <h2 className="siteshead">Ghost sites{sites.length > 0 && <span className="count" aria-label={`${sites.length} connected`}>{sites.length}</span>}</h2>
@@ -134,10 +134,10 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                     {mine.length > 0 && <optgroup label="Linked to this site">{mine.map(opt)}</optgroup>}
                     {free.length > 0 && <optgroup label="Not linked to a site">{free.map(opt)}</optgroup>}
                     {otherSites.length > 0 && <optgroup label="Linked to another site (moves it here)">{otherSites.map((t) => <option key={t.id} value={t.id}>{t.name} — {sites.find((x) => x.id === t.siteId)?.name ?? "other site"}</option>)}</optgroup>}
-                  </select>{cur && <button onClick={() => onOpen(cur.id)} title="Open this theme in the editor">Open</button>}</div>; })()}
+                  </select>{cur && <Button onClick={() => onOpen(cur.id)} title="Open this theme in the editor">Open</Button>}</div>; })()}
               <div className="siteacts" role="group" aria-label={`Actions for ${s.name}`}>
-                {role === "manager" && <button onClick={() => setBulkSite(s)}>Bulk edit content</button>}
-                {role !== "viewer" && <><button onClick={() => setAuditSite(s)}>SEO audit</button><button onClick={() => setSpeedSite(s)}>Speed test</button></>}
+                {role === "manager" && <Button onClick={() => setBulkSite(s)}>Bulk edit content</Button>}
+                {role !== "viewer" && <><Button onClick={() => setAuditSite(s)}>SEO audit</Button><Button onClick={() => setSpeedSite(s)}>Speed test</Button></>}
                 {role === "manager" && <MoreMenu label={`More actions for ${s.name}`} items={[
                   { label: "Edit connection…", run: () => setEditSite(s) },
                   { label: "Themes on this site…", run: () => setThemesSite(s) },
@@ -154,7 +154,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
             <input placeholder="https://your-site.ghost.io" value={site.ghostUrl} onChange={(e) => setSite({ ...site, ghostUrl: e.target.value })} required />
             <input placeholder="Admin API key (id:secret)" type="password" autoComplete="off" value={site.adminKey} onChange={(e) => setSite({ ...site, adminKey: e.target.value })} required />
             <input placeholder="Staff token (optional)" type="password" autoComplete="off" value={site.staffToken} onChange={(e) => setSite({ ...site, staffToken: e.target.value })} />
-            <button className="primary">Connect site</button>
+            <Button variant="primary" type="submit">Connect site</Button>
             <p className="muted small">Keys are encrypted at rest and never shown again.</p>
           </form></details>}
         </section>
@@ -177,7 +177,7 @@ function MoreMenu({ label, items }: { label: string; items: MenuItem[] }) {
   }, [open]);
   return (
     <span className="moremenu" ref={box}>
-      <button aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>More ▾</button>
+      <Button aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>More ▾</Button>
       {open && <ul className="moremenu-list" role="menu">{items.map((i) => <li key={i.label} role="none"><button role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { setOpen(false); void i.run(); }}>{i.label}</button></li>)}</ul>}
     </span>
   );

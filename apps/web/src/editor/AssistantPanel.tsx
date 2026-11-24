@@ -1,4 +1,5 @@
 import { type ThemeView, api } from "../api.ts";
+import { Button } from "../ui/index.ts";
 import { useState, useRef, useEffect } from "react";
 
 type Proposal = { id: string; patch: Record<string, any> };
@@ -35,7 +36,7 @@ export function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string;
   };
   return (
     <aside className="assistant" aria-label="AI assistant">
-      <header><b>✨ Assistant</b><button onClick={onClose} aria-label="Close assistant">✕</button></header>
+      <header><b>✨ Assistant</b><Button onClick={onClose} aria-label="Close assistant">✕</Button></header>
       <div className="msgs" role="log" aria-live="polite">
         {!turns.length && <div className="muted small"><p>Describe a change and I'll edit this theme. Every change is one undo step (Ctrl+Z).</p>{IDEAS.map((i) => <button key={i} className="idea" onClick={() => send(i)}>{i}</button>)}</div>}
         {turns.map((t, i) => (
@@ -46,7 +47,7 @@ export function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string;
               <div key={p.id} className="proposal" role="group" aria-label="Suggested change to your live site">
                 <b>Suggested change to your live site</b>
                 <ul>{Object.entries(p.patch).map(([k, v]) => <li key={k}><span className="muted">{FIELD_NAMES[k] ?? k}:</span> {showVal(k, v)}</li>)}</ul>
-                {!st && <div className="row"><button className="primary" onClick={() => void decide(p, "apply")}>Apply to site</button><button onClick={() => void decide(p, "dismiss")}>Dismiss</button></div>}
+                {!st && <div className="row"><Button variant="primary" onClick={() => void decide(p, "apply")}>Apply to site</Button><Button onClick={() => void decide(p, "dismiss")}>Dismiss</Button></div>}
                 {st?.s === "applied" && <p className="small">✓ Applied to your Ghost site.</p>}
                 {st?.s === "dismissed" && <p className="small muted">Dismissed. Nothing was changed.</p>}
                 {st?.s === "error" && <p className="err small" role="alert">{st.msg}</p>}
@@ -57,11 +58,11 @@ export function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string;
         <div ref={end} />
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-        {pics.length > 0 && <div className="chatpics pending">{pics.map((u, k) => <span key={k}><img src={u} alt={`Attachment ${k + 1}`} /><button type="button" aria-label={`Remove attachment ${k + 1}`} onClick={() => setPics(pics.filter((_, j) => j !== k))}>✕</button></span>)}</div>}
+        {pics.length > 0 && <div className="chatpics pending">{pics.map((u, k) => <span key={k}><img src={u} alt={`Attachment ${k + 1}`} /><Button type="button" aria-label={`Remove attachment ${k + 1}`} onClick={() => setPics(pics.filter((_, j) => j !== k))}>✕</Button></span>)}</div>}
         {picErr && <p className="err small" role="alert">{picErr}</p>}
         <label className="attach" title="Attach a picture (a menu, price list or screenshot)">📎<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden disabled={busy || pics.length >= 3} onChange={(e) => { addPics(e.target.files); e.target.value = ""; }} /></label>
         <textarea rows={2} placeholder="What should I change? (you can paste a picture)" aria-label="Message" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} onPaste={(e) => { const f = [...e.clipboardData.files].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); addPics(f); } }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
-        <button className="primary" disabled={busy || !text.trim()}>Send</button>
+        <Button variant="primary" type="submit" disabled={busy || !text.trim()}>Send</Button>
       </form>
     </aside>
   );

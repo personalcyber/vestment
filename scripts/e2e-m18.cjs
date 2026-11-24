@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery");
   await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Seo Theme"); await p.click(".modal button.primary");
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Seo Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor();
   await p.click("button:has-text('Design system')"); await p.locator("summary:has-text('SEO')").click();
   const theme = async () => { const list = await p.evaluate(async () => (await fetch("/api/themes")).json()); return p.evaluate(async (id) => (await fetch(`/api/themes/${id}`)).json(), list[0].id); };

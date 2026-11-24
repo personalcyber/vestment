@@ -6,5 +6,6 @@
   "css px font-size": 0,
   "css opacity on disabled": 0,
   "tsx native confirm/prompt/alert": 0,
+  "tsx plain button (use Button)": 0,
   "tsx inline style": 0
 }

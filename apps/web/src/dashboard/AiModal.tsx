@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { api } from "../api.ts";
-import { Modal, confirmDialog } from "../ui/index.ts";
+import { Modal, confirmDialog, Button } from "../ui/index.ts";
 
 type AiCfg = { provider: string; baseUrl: string; model: string; hasKey: boolean; providers: Record<string, { label: string; baseUrl: string; model: string; needsKey: boolean }> };
 export function AiModal({ onClose, canConfigure }: { onClose: () => void; canConfigure: boolean }) {
@@ -41,18 +41,18 @@ export function AiModal({ onClose, canConfigure }: { onClose: () => void; canCon
                 <option value="__other">Other (type a name)…</option>
               </select>
             : <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} required />}
-          <span className="muted small">{loadingModels ? "Loading the provider’s models…" : models ? `${models.length} model${models.length === 1 ? "" : "s"} available from this provider. ` : modelsErr ? `Could not list models (${modelsErr}) so type the name. ` : ""}{!loadingModels && <button type="button" className="link" onClick={() => { setOtherModel(false); void loadModels(); }}>Refresh the list</button>}</span></label>
+          <span className="muted small">{loadingModels ? "Loading the provider’s models…" : models ? `${models.length} model${models.length === 1 ? "" : "s"} available from this provider. ` : modelsErr ? `Could not list models (${modelsErr}) so type the name. ` : ""}{!loadingModels && <Button variant="link" type="button" onClick={() => { setOtherModel(false); void loadModels(); }}>Refresh the list</Button>}</span></label>
         <label>API key {cfg.hasKey && !clearKey && <span className="muted small">(saved — leave blank to keep)</span>}<input type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={cfg.providers[form.provider]?.needsKey ? "required for this provider" : "optional"} /></label>
         {cfg.hasKey && <label className="check"><input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} /> Remove the saved key</label>}
-        <div className="row"><button className="primary">Save</button><button type="button" onClick={test}>Test connection</button></div>
+        <div className="row"><Button variant="primary" type="submit">Save</Button><Button type="button" onClick={test}>Test connection</Button></div>
       </form>}
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       <h3>Connect an external agent (MCP)</h3>
       <p className="muted small">Claude Code, Hermes Agent and other MCP clients can build, edit and deploy themes through this server using your API token.</p>
       <code className="token">claude mcp add --transport http ghost-editor {mcpUrl} --header "Authorization: Bearer &lt;your API token&gt;"</code>
-      <button onClick={async () => { if (await confirmDialog({ message: "Rotate the API token? Anything using the old one stops working.", confirmLabel: "Rotate token", danger: true })) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</button>
+      <Button onClick={async () => { if (await confirmDialog({ message: "Rotate the API token? Anything using the old one stops working.", confirmLabel: "Rotate token", danger: true })) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</Button>
       {token && <><p className="small">New token (shown once):</p><code className="token">{token}</code></>}
-      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }

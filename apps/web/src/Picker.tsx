@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SectionMeta } from "./api.ts";
-import { useLayer } from "./ui/index.ts";
+import { useLayer, Button } from "./ui/index.ts";
 
 type Mine = { id: string; name: string; type: string; settings: Record<string, unknown> };
 const PW = 1200, PH = 600; // the size a section is drawn at before it is scaled down to a card
@@ -52,7 +52,7 @@ export function SectionPicker({ themeId, page, rev, sections, groups, mine, wher
           <div><h2>Add a section</h2><p className="muted small">It goes {where}. Click a section to add it.</p></div>
           <input ref={search} type="search" className="pk-search" placeholder="Search sections…  (press / to jump here)" aria-label="Search sections" value={q} onChange={(e) => setQ(e.target.value)} />
           <label className="pk-keep small"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep open to add several</label>
-          <button onClick={onClose} aria-label="Close">✕</button>
+          <Button onClick={onClose} aria-label="Close">✕</Button>
         </header>
         <div className="pk-body">
           <nav className="pk-cats" aria-label="Section groups">

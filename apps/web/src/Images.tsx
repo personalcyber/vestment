@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, confirmDialog, Tabs, EmptyState, Loading } from "./ui/index.ts";
+import { Modal, confirmDialog, Tabs, EmptyState, Loading, Button } from "./ui/index.ts";
 import { api, ApiError } from "./api.ts";
 
 type Picked = { ref: string; alt: string };
@@ -21,7 +21,7 @@ export function ImagesModal({ siteId, pick, onPick, onClose, initialTab = "mine"
   const done = (img: { ref: string; alt: string }, saved: string) => { if (pick && onPick) { onPick({ ref: img.ref, alt: img.alt }); onClose(); } else setNote({ ok: true, text: saved }); };
   return (
     <Modal label="Images" onClose={onClose} size="lg" className="imgs">
-      <div className="row between"><h2>{pick ? "Choose an image" : "Images"}</h2><button onClick={onClose} aria-label="Close">✕</button></div>
+      <div className="row between"><h2>{pick ? "Choose an image" : "Images"}</h2><Button onClick={onClose} aria-label="Close">✕</Button></div>
       <Tabs className="row wrap" label="Image sources" value={tab} onChange={(t) => { setTab(t); setNote(null); }} items={([["mine", "Your images"], ["photos", "Photos"], ["logos", "Logos"], ["ghost", "Ghost"]] as [Tab, string][]).map(([id, label]) => ({ id, label }))} />
       {note && <p className={note.ok ? "okmsg" : "error"} role="status">{note.text}</p>}
       {tab === "mine" && <MyImages pick={!!pick} onUse={(a) => done(a, "")} setNote={setNote} />}
@@ -56,9 +56,9 @@ function MyImages({ pick, onUse, setNote }: { pick: boolean; onUse: (a: Asset) =
     <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) void upload(e.dataTransfer.files); }} className={drag ? "dropzone on" : "dropzone"}>
       <div className="row wrap">
         <input className="grow" placeholder="Search your images" aria-label="Search your images" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="primary" disabled={busy === "upload"} onClick={() => fileRef.current?.click()}>{busy === "upload" ? "Uploading…" : "Upload"}</button>
+        <Button variant="primary" disabled={busy === "upload"} onClick={() => fileRef.current?.click()}>{busy === "upload" ? "Uploading…" : "Upload"}</Button>
         <input ref={fileRef} type="file" hidden multiple accept="image/png,image/jpeg,image/gif,image/webp" onChange={(e) => { if (e.target.files) void upload(e.target.files); e.target.value = ""; }} />
-        {missing.length > 0 && <button disabled={!!busy} onClick={describeAll} title="Uses your AI model (it must be able to see images)">✨ Describe {missing.length} without alt text</button>}
+        {missing.length > 0 && <Button disabled={!!busy} onClick={describeAll} title="Uses your AI model (it must be able to see images)">✨ Describe {missing.length} without alt text</Button>}
       </div>
       <p className="muted small">Drop pictures here to add them. Pictures are stored with your theme, so your site never depends on this editor to show them.</p>
       {items && !items.length && <EmptyState>{q ? "No images match." : "No images yet. Upload some, or find free photos and logos in the other tabs."}</EmptyState>}
@@ -73,10 +73,10 @@ function MyImages({ pick, onUse, setNote }: { pick: boolean; onUse: (a: Asset) =
               {a.usage.length > 0 && <span className="muted" title={a.usage.map((u) => `${u.themeName} · ${u.page} · ${u.section}`).join("\n")}>Used in: {[...new Set(a.usage.map((u) => u.themeName))].join(", ")}</span>}
               <label className="small">Alt text<input value={editing ? draft : a.alt} placeholder="Describe the picture" onChange={(e) => setEdit({ ...edit, [a.file]: e.target.value })} /></label>
               <div className="row wrap">
-                {editing && <button onClick={() => saveAlt(a)}>Save alt</button>}
-                <button disabled={busy === a.file} onClick={() => describe(a)} title="Uses your AI model (it must be able to see images)">{busy === a.file ? "…" : "✨"}</button>
-                {pick && <button className="primary" onClick={() => onUse(a)}>Use</button>}
-                <button className="danger" onClick={() => del(a)} aria-label="Delete image">Delete</button>
+                {editing && <Button onClick={() => saveAlt(a)}>Save alt</Button>}
+                <Button disabled={busy === a.file} onClick={() => describe(a)} title="Uses your AI model (it must be able to see images)">{busy === a.file ? "…" : "✨"}</Button>
+                {pick && <Button variant="primary" onClick={() => onUse(a)}>Use</Button>}
+                <Button variant="danger" onClick={() => del(a)} aria-label="Delete image">Delete</Button>
               </div>
             </div>
           </li>); })}</ul>
@@ -111,19 +111,19 @@ function Photos({ pick, onDone, setNote }: { pick: boolean; onDone: (a: { ref: s
         <input className="grow" placeholder="Search free photos (Unsplash and Pexels)" aria-label="Search photos" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Shape" value={orientation} onChange={(e) => setOrientation(e.target.value)}><option value="">Any shape</option><option value="landscape">Landscape</option><option value="portrait">Portrait</option><option value="square">Square</option></select>
         <select aria-label="Colour" value={color} onChange={(e) => setColor(e.target.value)}><option value="">Any colour</option>{COLORS.map((c) => <option key={c} value={c}>{prettyColor(c)}</option>)}</select>
-        <button className="primary" disabled={busy || !q.trim()}>{busy && page === 1 ? "Searching…" : "Search"}</button>
+        <Button variant="primary" type="submit" disabled={busy || !q.trim()}>{busy && page === 1 ? "Searching…" : "Search"}</Button>
       </form>
       <Problems errors={errors} notes={notes} />
       {sel && (
         <div className="pdetail"><img src={sel.full} alt={sel.alt || "Selected photo"} />
           <div className="small"><p>{sel.alt || "Photo"}</p><p className="muted">By <a href={sel.authorUrl || sel.sourceUrl} target="_blank" rel="noopener noreferrer">{sel.author || "unknown"}</a> on {sel.provider === "unsplash" ? "Unsplash" : "Pexels"} · {sel.width}×{sel.height}</p>
-            <div className="row wrap">{pick && <button className="primary" disabled={busy} onClick={() => take(sel, true)}>Use this photo</button>}<button disabled={busy} onClick={() => take(sel, false)}>Save to Your images</button><button onClick={() => setSel(null)}>Back to results</button></div></div></div>)}
+            <div className="row wrap">{pick && <Button variant="primary" disabled={busy} onClick={() => take(sel, true)}>Use this photo</Button>}<Button disabled={busy} onClick={() => take(sel, false)}>Save to Your images</Button><Button onClick={() => setSel(null)}>Back to results</Button></div></div></div>)}
       {!sel && <>
         {searched && !res.length && !errors.length && <p className="muted">No photos found. Try another search.</p>}
         <ul className="igrid photos">{res.map((p) => (
           <li key={`${p.provider}${p.id}`} className="itile"><button className="ithumb" aria-label={`Preview ${p.alt || "photo"} by ${p.author}`} onClick={() => setSel(p)}><img src={p.thumb} alt={p.alt} loading="lazy" style={p.color ? { background: p.color } : undefined} /></button>
             <div className="imeta small muted">{p.author} · {p.provider === "unsplash" ? "Unsplash" : "Pexels"}</div></li>))}</ul>
-        {res.length > 0 && <button disabled={busy} onClick={() => search(page + 1)}>{busy ? "Loading…" : "Load more"}</button>}</>}
+        {res.length > 0 && <Button disabled={busy} onClick={() => search(page + 1)}>{busy ? "Loading…" : "Load more"}</Button>}</>}
     </div>
   );
 }
@@ -145,14 +145,14 @@ function Logos({ pick, onDone, setNote }: { pick: boolean; onDone: (a: { ref: st
         <input className="grow" placeholder="Company name or website (stripe.com)" aria-label="Search logos" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="check"><input type="checkbox" checked={grey} onChange={(e) => setGrey(e.target.checked)} /> Greyscale</label>
         <label className="check"><input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} /> For dark backgrounds</label>
-        <button className="primary" disabled={busy || !q.trim()}>Search</button>
+        <Button variant="primary" type="submit" disabled={busy || !q.trim()}>Search</Button>
       </form>
       <Problems errors={errors} />
       {searched && !res.length && !errors.length && <p className="muted">No logos found.</p>}
       <ul className="igrid logos">{res.map((l) => (
         <li key={l.domain} className="itile"><span className="ithumb logo"><img src={`/api/images/logo/${l.domain}?size=200${qs}`} alt={`${l.name} logo`} loading="lazy" /></span>
           <div className="imeta small"><b>{l.name}</b><span className="muted">{l.domain}</span>
-            <div className="row wrap">{pick && <button className="primary" disabled={busy} onClick={() => take(l, true)}>Use</button>}<button disabled={busy} onClick={() => take(l, false)}>Save</button></div></div></li>))}</ul>
+            <div className="row wrap">{pick && <Button variant="primary" disabled={busy} onClick={() => take(l, true)}>Use</Button>}<Button disabled={busy} onClick={() => take(l, false)}>Save</Button></div></div></li>))}</ul>
     </div>
   );
 }
@@ -180,7 +180,7 @@ function GhostImages({ siteId, pick, onDone, setNote }: { siteId: string | null;
     <div>{err && <p className="error">{err}</p>}{!v && !err && <Loading>Loading from Ghost…</Loading>}
       <ul className="igrid logos">{v && rows.map(([k, label]) => (
         <li key={k} className="itile"><span className="ithumb logo">{v[k] ? <img src={v[k]} alt={label} /> : <span className="muted small">Not set in Ghost</span>}</span>
-          <div className="imeta small"><b>{label}</b><div className="row wrap">{pick && <button className="primary" disabled={busy || !v[k]} onClick={() => take(k, label, true)}>Use</button>}<button disabled={busy || !v[k]} onClick={() => take(k, label, false)}>Save</button></div></div></li>))}</ul>
+          <div className="imeta small"><b>{label}</b><div className="row wrap">{pick && <Button variant="primary" disabled={busy || !v[k]} onClick={() => take(k, label, true)}>Use</Button>}<Button disabled={busy || !v[k]} onClick={() => take(k, label, false)}>Save</Button></div></div></li>))}</ul>
       <p className="muted small">Change these under “Ghost settings → Images”.</p>
       <h3 className="small">Pictures on the site</h3>
       <input aria-label="Search the site's pictures" placeholder="Search by post, tag or alt text" value={lq} onChange={(e) => setLq(e.target.value)} />
@@ -188,7 +188,7 @@ function GhostImages({ siteId, pick, onDone, setNote }: { siteId: string | null;
       {lib && !lib.length && <EmptyState small>{lq ? "No pictures match." : "No pictures found in the site's posts, pages, tags or authors yet."}</EmptyState>}
       <ul className="igrid">{lib?.map((i) => (
         <li key={i.url} className="itile"><span className="ithumb"><img src={i.url} alt={i.alt} loading="lazy" /></span>
-          <div className="imeta small"><span title={i.where} className="clip">{i.where}</span><div className="row wrap">{pick && <button className="primary" disabled={busy} onClick={() => takeUrl(i, true)}>Use</button>}<button disabled={busy} onClick={() => takeUrl(i, false)}>Save</button></div></div></li>))}</ul>
+          <div className="imeta small"><span title={i.where} className="clip">{i.where}</span><div className="row wrap">{pick && <Button variant="primary" disabled={busy} onClick={() => takeUrl(i, true)}>Use</Button>}<Button disabled={busy} onClick={() => takeUrl(i, false)}>Save</Button></div></div></li>))}</ul>
       <p className="muted small">Gathered from posts, pages, tags, authors and settings; Ghost has no list of every uploaded file. “Save” copies a picture into Your images so it can be used in any theme's image setting.</p>
     </div>
   );
@@ -204,7 +204,7 @@ export function ImageInput({ value, label, siteId, onChange }: { value: string; 
       <div className="row">
         <span className="iprev">{src ? <img src={src} alt="" /> : <span className="muted small">none</span>}</span>
         <div className="stack grow">
-          <div className="row wrap"><button type="button" onClick={() => setOpen(true)}>{value ? "Change…" : "Choose…"}</button>{value && <button type="button" className="danger" onClick={() => onChange("")}>Remove</button>}</div>
+          <div className="row wrap"><Button type="button" onClick={() => setOpen(true)}>{value ? "Change…" : "Choose…"}</Button>{value && <Button variant="danger" type="button" onClick={() => onChange("")}>Remove</Button>}</div>
           <input value={assetFile(draft) ? "Library image" : draft} readOnly={!!assetFile(draft)} aria-label={`${label} URL`} placeholder="…or paste an image URL" onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (!assetFile(draft) && draft !== value) onChange(draft.trim()); }} />
         </div>
       </div>

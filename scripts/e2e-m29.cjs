@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.goto("http://127.0.0.1:4747/");
     await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account");
     await p.waitForSelector("text=Save your API token"); await p.click("text=I've saved it");
-    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Keep place"); await p.click(".modal button.primary");
+    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Keep place"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
     await p.waitForSelector('iframe[title="Preview"]');
     const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-s-cta").waitFor();
     // make the page long, then scroll to the call to action and select it

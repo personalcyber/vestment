@@ -1,5 +1,5 @@
 import { ThemePicker } from "./Logo.tsx";
-import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, EmptyState, Loading } from "./ui/index.ts";
+import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, EmptyState, Loading, Button } from "./ui/index.ts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { MonthPicker, PickerInput } from "./Pickers.tsx";
@@ -215,12 +215,12 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     <div className="editor" style={uiZoom !== 100 ? ({ zoom: uiZoom / 100, "--ui-zoom": uiZoom / 100 } as React.CSSProperties) : undefined}>
       <header className="bar">
         <div className="bar-main">
-        <button onClick={onBack}>← Themes</button>
+        <Button onClick={onBack}>← Themes</Button>
         <b className="name">{t.name}</b>
-        {canEdit && <button className="link small" title="Rename theme" aria-label="Rename theme" onClick={async () => { const n = await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }); if (n?.trim() && n.trim() !== t.name) await send([{ op: "rename", name: n.trim().slice(0, 80) }]); }}>Rename</button>}
+        {canEdit && <Button variant="link" size="sm" title="Rename theme" aria-label="Rename theme" onClick={async () => { const n = await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }); if (n?.trim() && n.trim() !== t.name) await send([{ op: "rename", name: n.trim().slice(0, 80) }]); }}>Rename</Button>}
         <span className="sp" />
-        <button disabled={!canEdit || !view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</button>
-        <button disabled={!canEdit || !view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</button>
+        <Button disabled={!canEdit || !view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</Button>
+        <Button disabled={!canEdit || !view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</Button>
         {view.siteId && <select value={dataMode} title="Preview data" onChange={async (e) => {
           const m = e.target.value as "sample" | "site";
           if (m === "site") { try { const r = await api.get<{ posts: number; title: string }>(`/api/sites/${view.siteId}/preview-data`); toast.ok(`Using “${r.title}” — ${r.posts} post(s)`); } catch (x) { toast.err(x); return; } }
@@ -247,7 +247,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         </div>
         <div className="bar-end">
         <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
-        <button className="primary" disabled={!canDeploy} title={canDeploy ? undefined : "Ask a site manager to deploy"} onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</button>
+        <Button variant="primary" disabled={!canDeploy} title={canDeploy ? undefined : "Ask a site manager to deploy"} onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</Button>
         </div>
       </header>
       {!canEdit && <Banner tone="danger" role="status" className="ro-banner">You can look at this theme but not change it.</Banner>}
@@ -270,8 +270,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             <li key={slug}><button aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span className="pi">{LI.tpl}</span><span className="pl">{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
             {canEdit && <li><button className="chip" onClick={async () => { const name = await promptDialog({ message: "Name this page template (for example “Landing page”)", confirmLabel: "Create" }); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li>}</ul>
           {canEdit && tplMeta && <div className="tplbar"><label className="color">Own accent colour<input type="color" value={tplMeta.brand || t.design.brand} onChange={(e) => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: e.target.value }])} /></label>
-            {tplMeta.brand && <button className="link small" onClick={() => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: "" }])}>Use the theme colour</button>}
-            <button className="link small" onClick={async () => { const n = await promptDialog({ message: "Rename template", defaultValue: tplMeta.name, confirmLabel: "Rename" }); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</button>
+            {tplMeta.brand && <Button variant="link" size="sm" onClick={() => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: "" }])}>Use the theme colour</Button>}
+            <Button variant="link" size="sm" onClick={async () => { const n = await promptDialog({ message: "Rename template", defaultValue: tplMeta.name, confirmLabel: "Rename" }); if (n?.trim()) await send([{ op: "renameTemplate", slug: tplSlug, name: n.trim() }]); }}>Rename</Button>
             <button className="link small danger" onClick={async () => { if (await confirmDialog({ message: `Delete the template “${tplMeta.name}” and its sections? (Undo with Ctrl+Z.)`, confirmLabel: "Delete", danger: true })) { if (await send([{ op: "removeTemplate", slug: tplSlug }])) { setPage("home"); setSel(null); } } }}>Delete</button>
             <p className="hint small">Choose it for a page or post in Ghost Admin: <i>Page settings → Template</i>. After you deploy, Ghost lists it as “{tplSlug.split("-").map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ")}” (named from its file, custom-{tplSlug}.hbs).</p></div>}
           {canEdit && (() => {
@@ -315,13 +315,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           {!sharedHere && canEdit && <details className="add" open={dlg.isOpen("add")} onToggle={(e) => dlg.set("add", (e.currentTarget as HTMLDetailsElement).open)}><summary>+ Add section</summary>
             {dlg.isOpen("add") && <>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">Wardrobe</h4>}
-            {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
+            {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <Button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</Button>)}
             <p className="muted small add-hint">Double-click (or tap +) to add {addAt.label}.</p>
             {(() => { const groups = libraryGroups(addable); return <>
-              <p className="small add-all"><button className="link" onClick={() => setClosedGroups(new Set(groups.map(([c]) => c)))}>Collapse all</button> · <button className="link" onClick={() => setClosedGroups(new Set())}>Expand all</button></p>
+              <p className="small add-all"><Button variant="link" onClick={() => setClosedGroups(new Set(groups.map(([c]) => c)))}>Collapse all</Button> · <Button variant="link" onClick={() => setClosedGroups(new Set())}>Expand all</Button></p>
               {groups.map(([cat, items]) => <details key={cat} className="add-group" open={!closedGroups.has(cat)} onToggle={(e) => { const open = (e.currentTarget as HTMLDetailsElement).open; setClosedGroups((prev) => { if (open !== prev.has(cat)) return prev; const n = new Set(prev); if (open) n.delete(cat); else n.add(cat); return n; }); }}>
                 <summary className="muted small">{cat} <span className="count">{items.length}</span></summary>
-                {items.map((m) => <div key={m.type} className="add-row"><button title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</button><button className="add-plus" aria-label={`Add ${m.label} ${addAt.label}`} title={`Add ${addAt.label}`} onClick={() => insertAt(m.type, undefined, addAt.index)}>+</button></div>)}
+                {items.map((m) => <div key={m.type} className="add-row"><Button title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, m.type, undefined)} onDoubleClick={(e) => addClick(e, m.type, undefined, true)}>{m.label}</Button><button className="add-plus" aria-label={`Add ${m.label} ${addAt.label}`} title={`Add ${addAt.label}`} onClick={() => insertAt(m.type, undefined, addAt.index)}>+</button></div>)}
               </details>)}
             </>; })()}
             </>}
@@ -377,16 +377,16 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           <h2>Keyboard shortcuts</h2>
           <table className="keys"><tbody>
             {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete", "Remove section"], ["Right-click", "Section menu"], ["Esc", "Deselect / close"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
-          </tbody></table><button onClick={() => dlg.close("help")}>Close</button></Modal>
+          </tbody></table><Button onClick={() => dlg.close("help")}>Close</Button></Modal>
       )}
       {versions && (
         <Modal label="Version history" onClose={() => session.closeVersions()} size="sm">
           <h2>Version history</h2>
-          <button onClick={async () => { const label = await promptDialog({ message: "Label (optional)", confirmLabel: "Save version" }); if (label === null) return; await session.saveVersion(label || undefined); }}>Save a version now</button>
+          <Button onClick={async () => { const label = await promptDialog({ message: "Label (optional)", confirmLabel: "Save version" }); if (label === null) return; await session.saveVersion(label || undefined); }}>Save a version now</Button>
           <ul className="list">{versions.map((v) => <li key={v.id}><span>{v.label || v.kind}</span><span className="muted">{new Date(v.created).toLocaleString()}</span>
-            <button onClick={async () => { if (await confirmDialog({ message: "Restore this version? Your current state stays in undo history.", confirmLabel: "Restore" })) await session.restoreVersion(v.id); }}>Restore</button></li>)}
+            <Button onClick={async () => { if (await confirmDialog({ message: "Restore this version? Your current state stays in undo history.", confirmLabel: "Restore" })) await session.restoreVersion(v.id); }}>Restore</Button></li>)}
             {!versions.length && <EmptyState as="li">No saved versions yet. One is saved on every deploy.</EmptyState>}</ul>
-          <button onClick={() => session.closeVersions()}>Close</button></Modal>
+          <Button onClick={() => session.closeVersions()}>Close</Button></Modal>
       )}
       {deploy.open && (
         <Modal label="Deploy to Ghost" onClose={() => setDeploy((d) => ({ ...d, open: false }))} size="sm" className="deploy">
@@ -401,8 +401,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {deploy.error && !deploy.steps.some((s) => s.status === "failed" && s.note === deploy.error) && <p className="error">{deploy.error}</p>}
             {deploy.done && <p className="okmsg">{deploy.warn ? "Deployed, with warnings above (the theme is live; optional steps failed)." : "Deployed."}</p>}
             {deploy.running && <p className="muted small">Deploying{deploy.steps.find((s) => s.status === "running") ? ` (${deploy.steps.find((s) => s.status === "running")!.name})` : ""}… Running in the background — you can close this and keep editing.</p>}
-            <div className="row"><button className="primary" disabled={deploy.running || !deploy.siteId} onClick={() => runDeploy(deploy.liveTheme !== undefined)}>{deploy.running ? "Deploying…" : deploy.liveTheme !== undefined ? "Replace and deploy" : "Deploy"}</button>
-              <button onClick={() => setDeploy((d) => ({ ...d, open: false }))}>Close</button></div>
+            <div className="row"><Button variant="primary" disabled={deploy.running || !deploy.siteId} onClick={() => runDeploy(deploy.liveTheme !== undefined)}>{deploy.running ? "Deploying…" : deploy.liveTheme !== undefined ? "Replace and deploy" : "Deploy"}</Button>
+              <Button onClick={() => setDeploy((d) => ({ ...d, open: false }))}>Close</Button></div>
           </Modal>
       )}
     </div>
@@ -422,8 +422,8 @@ function Layers({ section, meta, label, onItems }: { section: Section; meta?: Se
     <li className="layers-wrap"><ul className="layers" aria-label={`${meta?.label} layers`}>
       {items.map((it, i) => (
         <li key={i}><span>{label(it, i)}</span><span className="acts">
-          <button disabled={i === 0} title="Move up" onClick={() => swap(i, i - 1)}>↑</button>
-          <button disabled={i === items.length - 1} title="Move down" onClick={() => swap(i, i + 1)}>↓</button>
-          <button disabled={items.length <= (f.item!.min ?? 0)} title="Remove" onClick={() => onItems(f.key, items.filter((_, k) => k !== i))}>✕</button></span></li>))}
+          <Button disabled={i === 0} title="Move up" onClick={() => swap(i, i - 1)}>↑</Button>
+          <Button disabled={i === items.length - 1} title="Move down" onClick={() => swap(i, i + 1)}>↓</Button>
+          <Button disabled={items.length <= (f.item!.min ?? 0)} title="Remove" onClick={() => onItems(f.key, items.filter((_, k) => k !== i))}>✕</Button></span></li>))}
     </ul></li>);
 }
