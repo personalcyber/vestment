@@ -72,7 +72,7 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
 
       <h3>Recent activity</h3>
       <ul className="list small">{act.map((a) => <li key={a.id}><span>{a.action}{a.outcome !== "ok" ? ` (${a.outcome})` : ""}</span><span className="muted">{when(a.ts)}</span></li>)}</ul>
-      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }

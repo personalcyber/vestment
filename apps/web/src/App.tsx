@@ -308,7 +308,7 @@ function AiModal({ onClose, canConfigure }: { onClose: () => void; canConfigure:
       <code className="token">claude mcp add --transport http ghost-editor {mcpUrl} --header "Authorization: Bearer &lt;your API token&gt;"</code>
       <button onClick={async () => { if (await confirmDialog({ message: "Rotate the API token? Anything using the old one stops working.", confirmLabel: "Rotate token", danger: true })) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</button>
       {token && <><p className="small">New token (shown once):</p><code className="token">{token}</code></>}
-      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }
@@ -462,7 +462,7 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
           {themeFor && <button className="link small" onClick={() => redirectMissing(m.path)}>Redirect…</button>}
           <button className="link small" onClick={async () => { await api.del(`/api/sites/${site.id}/missing?path=${encodeURIComponent(m.path)}`); setMissing((l) => l.filter((x) => x.path !== m.path)); }}>Dismiss</button></li>)}</ul>
         {mmsg && <p className="small" role="status">{mmsg}</p>}</>}
-      <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-3"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }
@@ -512,7 +512,7 @@ function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () => void;
         <button className="danger" disabled={del.confirm !== "DELETE" || !del.password}>{me.role === "owner" ? "Erase my account and all data" : "Delete my account"}</button>
       </form>
       {delErr && <p className="error" role="status">{delErr}</p>}
-      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }

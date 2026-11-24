@@ -92,7 +92,7 @@ export function SiteAccess({ site, onClose }: { site: Site; onClose: () => void 
         <button className="danger" onClick={() => void act(() => api.del(`/api/users/${m.userId}/sites/${site.id}`))}>Remove</button></li>)}{!members.length && <li className="muted">Nobody else yet.</li>}</ul>
       {msg && <p className="error" role="alert">{msg}</p>}
       <h3>Activity on this site</h3><AuditView endpoint={`/api/sites/${site.id}/audit-log`} admin={false} />
-      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }

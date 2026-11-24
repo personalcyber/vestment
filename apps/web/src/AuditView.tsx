@@ -30,7 +30,7 @@ export function AuditView({ endpoint, admin, users = [] }: { endpoint: string; a
       </div>
       {note && <p className="small" role="status">{note}</p>}
       <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th></tr></thead><tbody>
-        {items.map((i) => <tr key={i.id} onClick={() => setOpen(open === i.id ? null : i.id)} style={{ cursor: "pointer" }}><td>{new Date(i.ts).toLocaleString()}</td><td>{i.actor}</td><td>{i.action}{open === i.id && <pre className="small">{JSON.stringify({ detail: i.detail, siteId: i.siteId, ipHash: i.ipHash, ua: i.ua }, null, 1)}</pre>}</td><td className={i.outcome === "ok" ? "" : "error"}>{i.outcome}</td></tr>)}
+        {items.map((i) => <tr key={i.id} onClick={() => setOpen(open === i.id ? null : i.id)} className="clickable"><td>{new Date(i.ts).toLocaleString()}</td><td>{i.actor}</td><td>{i.action}{open === i.id && <pre className="small">{JSON.stringify({ detail: i.detail, siteId: i.siteId, ipHash: i.ipHash, ua: i.ua }, null, 1)}</pre>}</td><td className={i.outcome === "ok" ? "" : "error"}>{i.outcome}</td></tr>)}
         {!items.length && <tr><td colSpan={4} className="muted">{busy ? "Loading…" : "Nothing matches."}</td></tr>}</tbody></table></div>
       {next !== null && <button disabled={busy} onClick={() => load(true)}>Load more</button>}
     </div>

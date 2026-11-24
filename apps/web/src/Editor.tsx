@@ -335,7 +335,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </div>
         </aside>
         <main className="center-pane" ref={paneRef}>
-          <div className="scaled" style={{ width: device === "phone" ? 390 : fit < 1 ? DESKTOP_W * fit : "100%" }}>
+          <div className="scaled" style={{ width: device === "phone" ? 390 : fit < 1 ? DESKTOP_W * fit : "100%" }} /* ui-dynamic: follows the zoom */>
             <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
               style={fit < 1 ? { width: DESKTOP_W, height: `${100 / fit}%`, transform: `scale(${fit})`, transformOrigin: "0 0" } : undefined}
               src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
@@ -351,7 +351,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         const sec = allSections.find((x) => x.id === menu.id); const pg = pageOf(menu.id); const isPage = !!pg && sec;
         const act = (fn: () => void) => () => { setMenu(null); fn(); };
         return (
-          <ul className="ctx" style={{ left: Math.min(menu.x, innerWidth / zoomRef.current - 200), top: Math.min(menu.y, innerHeight / zoomRef.current - 260) }} role="menu" onClick={(e) => e.stopPropagation()}>
+          <ul className="ctx" style={{ left: Math.min(menu.x, innerWidth / zoomRef.current - 200), top: Math.min(menu.y, innerHeight / zoomRef.current - 260) }} /* ui-dynamic: placed at the pointer */ role="menu" onClick={(e) => e.stopPropagation()}>
             <li role="menuitem" onClick={act(() => setSel({ kind: "section", id: menu.id }))}>Edit settings</li>
             {isPage && <>
               <li role="menuitem" onClick={act(() => moveSec(menu.id, -1))}>Move up</li><li role="menuitem" onClick={act(() => moveSec(menu.id, 1))}>Move down</li>
@@ -611,7 +611,7 @@ function FontSelect({ label, role, value, uploads, onPick }: { label: string; ro
       <option value="__custom">Custom…</option>
     </select></label>
     {sel === "__custom" && <label className="small">Font list<input defaultValue={value} placeholder='"My Font", Georgia, serif' onBlur={(e) => { if (e.target.value.trim()) onPick(e.target.value.trim()); }} /></label>}
-    <p className="small muted fontprev" style={{ fontFamily: value, margin: ".1rem 0 .4rem" }}>The quick brown fox jumps over the lazy dog</p>
+    <p className="small muted fontprev" style={{ fontFamily: value }} /* ui-dynamic: the chosen font */>The quick brown fox jumps over the lazy dog</p>
   </div>;
 }
 
@@ -935,7 +935,7 @@ function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void
               {!subs.items.length && <tr><td colSpan={9} className="muted">Nothing yet.</td></tr>}</tbody></table></div>
           {subs.total > 0 && <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</button>}
         </div>)}
-      <div className="row" style={{ marginTop: ".75rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-3"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }
@@ -1012,7 +1012,7 @@ function PhoneCheck({ themeId, version, pages, onShow, onClose }: { themeId: str
   return <Modal label="Phone check" onClose={onClose} size="lg">
     <h2>📱 Phone check</h2>
     <p className="muted small">Loads every page at 390 px wide and looks for sideways scrolling, text that is hard to read, tiny text and buttons too small to tap. It checks the page as it is built now, with sample posts. It doesn't replace holding a real phone.</p>
-    <iframe ref={frame} title="Phone check page" sandbox="allow-scripts allow-same-origin" tabIndex={-1} aria-hidden="true" style={{ position: "fixed", left: "-9999px", top: 0, width: 390, height: 844, border: 0 }} />
+    <iframe ref={frame} title="Phone check page" sandbox="allow-scripts allow-same-origin" tabIndex={-1} aria-hidden="true" className="offscreen-frame" />
     <p role="status" className="small"><b>{done ? (total ? `${total} thing${total === 1 ? "" : "s"} to look at` : "Everything checked looks fine on a phone") : "Checking…"}</b></p>
     {cap && (cap.ok
       ? <div className="row wrap small shotbar"><b>Screenshots</b><label>Size <select value={shot.device} onChange={(e) => setShot({ ...shot, device: e.target.value as "phone" })}><option value="phone">Phone (390 px)</option><option value="tablet">Tablet (820 px)</option><option value="desktop">Desktop (1280 px)</option></select></label>
