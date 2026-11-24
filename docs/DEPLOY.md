@@ -13,7 +13,7 @@ git clone <this repo> && cd vestment
 ./install.sh
 ```
 
-It needs Docker with the Compose plugin. You choose how the editor is reached over HTTPS:
+It needs Docker with the Compose plugin, version 2.18 or newer (the script waits for the editor's health check with `up --wait`, and Caddy or the tunnel start only after it passes). You choose how the editor is reached over HTTPS:
 
 | Choice | What it does | Good for |
 |---|---|---|

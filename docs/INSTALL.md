@@ -119,7 +119,8 @@ The variables are listed in [`DEPLOY.md`](DEPLOY.md#guided-install-recommended).
 | Warning that port 80 or 443 is in use (caddy) | Another web server is running; stop it or choose *none* and use that server as your proxy. |
 | Caddy keeps retrying the certificate | Check the DNS token's permissions and, for Namecheap, the IP allow-list: `docker compose logs caddy`. |
 | Tunnel shows "Bad gateway" | The public hostname's URL must be exactly `http://ghost-editor:4747`. |
-| "the editor did not answer /api/health" | Read `docker compose logs ghost-editor`. |
+| "the editor did not become healthy" | Read `docker compose logs ghost-editor`. The wait is 120 seconds; `GB_WAIT_TIMEOUT=300 ./install.sh` allows longer on a slow machine. |
+| "Docker Compose … is too old" | Install Compose 2.18 or newer (`docker compose version`). |
 | Login works but you are signed out at once | The address does not match how you reach it (https vs http). Run `./install.sh` again with the exact public address. |
 
 Not yet proven on real services: a real certificate from each DNS provider and a real tunnel carrying traffic (see [`NFR-AUDIT.md`](NFR-AUDIT.md)). If you hit a problem on your provider, please report it.

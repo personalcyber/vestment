@@ -21,6 +21,7 @@ RUN mkdir -p /data /update && chown node:node /data /update
 USER node
 VOLUME /data
 EXPOSE 4747
+# The one definition of "the editor is up": Compose uses it (depends_on, up --wait), as do install.sh and deploy/updater.sh.
 # Plain HTTP inside the container: put a TLS reverse proxy in front (docs/DEPLOY.md) and set VESTMENT_SECURE_COOKIES=1.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4747)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4747)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["npx", "tsx", "apps/server/src/main.ts"]

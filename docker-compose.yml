@@ -60,7 +60,8 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      - ghost-editor
+      ghost-editor:
+        condition: service_healthy   # the image's HEALTHCHECK: start only once the editor answers
 
   cloudflared:                       # profile "tunnel": a Cloudflare tunnel, no inbound ports and no certificate to manage
     profiles: ["tunnel"]
@@ -70,7 +71,8 @@ services:
     environment:
       TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"
     depends_on:
-      - ghost-editor
+      ghost-editor:
+        condition: service_healthy   # the image's HEALTHCHECK: start only once the editor answers
 
 volumes:
   ghost-editor-data:
