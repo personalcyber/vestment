@@ -1,8 +1,8 @@
 # Vestment — Master Specification
 
-**Version:** 0.1 (planning draft) **Source of truth:** Ectobuilder changelog, first version April 2026 → Nov 12 2026 (`references/ectobuilder-changelog-2026.txt`). **Goal:** a *self-hosted* visual CMS/theme editor for Ghost that reproduces Ectobuilder's capabilities. Every capability below is a **Functional Requirement (FR)** with a short description and acceptance criteria, grouped by domain. A capability is *complete* when its acceptance criteria pass.
+**Version:** 0.1 (planning draft) **Goal:** a *self-hosted* visual CMS/theme editor for Ghost that provides the capabilities described below. Every capability below is a **Functional Requirement (FR)** with a short description and acceptance criteria, grouped by domain. A capability is *complete* when its acceptance criteria pass.
 
-> **How to read the self-hosted notes.** Ectobuilder is a SaaS (its servers hold your Ghost keys, run its AI, enforce its plans, host your images). Where a capability depends on that, a `**Self-hosted:**` line says how the self-hosted edition behaves instead. SaaS-only features (billing, the free tier, Ectobuilder's account window) are marked `**Optional / SaaS:**` and may be dropped or replaced by local auth.
+> **How to read the self-hosted notes.** A hosted SaaS editor's servers would hold your Ghost keys, run its AI, enforce its plans and host your images. Where a capability depends on that, a `**Self-hosted:**` line says how the self-hosted edition behaves instead. SaaS-only features (billing, the free tier, the hosted account window) are marked `**Optional / SaaS:**` and may be dropped or replaced by local auth.
 
 ---
 
@@ -22,7 +22,7 @@
 
 **Decisions locked (v0.2):** single user managing themes on **multiple** sites (each site is one Ghost connection); **username + password** authentication; starting points = **a bundled portfolio of designed, editable starter themes plus a Blank theme** (revised: replaces the earlier plan to import Ghost's free themes from GitHub); **no Zapier/Make**; image/logo sources **Unsplash, Pexels and Logo.dev** are bundled; LLM **default = Ollama** (local) with OpenRouter and agent harnesses (Claude Code, Hermes Agent) as options; deploy by **Admin API or ZIP download** only.
 
-**Dropped (SaaS-only, out of scope):** billing plans / free-preview-then-pay; Ectobuilder SSO, branded account emails and account window; Ectobuilder's third-party theme dashboard and per-theme guides; Ectobuilder-update opt-in; Zapier/Make automations; any translation service / one-click language catalogue (user fills the editable strings).
+**Dropped (SaaS-only, out of scope):** billing plans / free-preview-then-pay; hosted-product SSO, branded account emails and account window; the hosted product's third-party theme dashboard and per-theme guides; product-update opt-in; Zapier/Make automations; any translation service / one-click language catalogue (user fills the editable strings).
 
 ---
 
@@ -79,7 +79,7 @@ Components, for a self-hosted deployment:
 
 ### 5.2 Section & component library (capability catalogue)
 
-Deliver the library covering, at minimum, the section families Ectobuilder has shipped:
+Deliver the library covering, at minimum, the section families a hosted editor typically ships:
 
 - **5.2.1 Heroes** — centered-with-picture, split headline, newsletter sign-up, ratings, app download, portrait, photo collage, numbers, event, checklist, hero with social proof, and the 13 later heroes (Nov-ish). One unified Hero category.
 - **5.2.2 Calls to action & feature sections** — call-to-action; feature lists; **expandable features** in three animated layouts (two panels, three panels, cards), each opening in turn or on visitor choice, collapsing to an **accordion on phones**.
@@ -257,9 +257,9 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 - **FR-AC-06 Move an installation.** The owner can export a passphrase-sealed bundle (`.vestment-bundle`: AES-256-GCM over a zip, scrypt-derived key) of users and access, sites and their keys, themes with history, Wardrobe and pictures, settings and optionally form entries, and import it into a fresh install (setup screen) or a running one (Administration). Secrets are decrypted only inside the sealed bundle and re-encrypted under the target install's own key on import. Passkeys, sessions, invitations, the audit log and reports are never exported; import never overwrites, is previewable, and is audited (`migrate.export`, `migrate.import`).
 - **FR-AC-07 Update from the admin panel.** The owner sees the running commit, the newest commit on the configured GitHub branch and the changes between (cached, can be disabled with `VESTMENT_UPDATE_CHECK=0`), and can request an update (recent re-authentication, session only, audited as `update.request`). The editor never touches Docker or git: it writes a request file that a host-side updater (`deploy/updater.sh`, cron) acts on with `git pull --ff-only` and a compose rebuild, rolling back to the previous commit if the editor does not come up; progress and the log are shown in the panel.
 - **FR-AC-04 Account actions.** Change password and delete account (local).
-- **FR-AC-05 (dropped, SaaS).** ~~Ectobuilder's 17 finished themes and per-theme guides~~ — out of scope; replaced by the bundled starter portfolio in FR-AC-03.
+- **FR-AC-05 (dropped, SaaS).** ~~The hosted product's finished themes and per-theme guides~~ — out of scope; replaced by the bundled starter portfolio in FR-AC-03.
 
-### 5.20 Onboarding & first version (April–June 2026 baseline)
+### 5.20 Onboarding & first version (baseline)
 
 - **FR-OB-01 Setup wizard.** Asks what the site is for, then builds a Ghost theme with AI.
 - **FR-OB-02 Visual builder baseline.** Pick sections from a library, reorder by dragging, edit words/pictures/settings in a side panel.
@@ -287,7 +287,7 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 | Topic | Decision |
 |---|---|
 | **Users / sites** | **Single user** managing **multiple sites** (each a Ghost connection); no multi-tenant SSO. |
-| **Authentication** | **Username + password** (no SSO, no plans, no Ectobuilder account window or emails). |
+| **Authentication** | **Username + password** (no SSO, no plans, no hosted account window or emails). |
 | **Theme starters** | **Bundled portfolio of editable starter themes + a Blank theme** (revised; supersedes importing Ghost's free themes); no per-theme guides. |
 | **LLM** | **Default Ollama (local)**; **OpenRouter** and **agent harnesses (Claude Code, Hermes Agent)** optional. |
 | **Deployment** | **Admin API push or ZIP download** only. |
@@ -307,55 +307,20 @@ Deliver the library covering, at minimum, the section families Ectobuilder has s
 
 ---
 
-## 9. Capabilities traceability (→ changelog provenance)
+## 9. Suggested build phases
 
-Every capability above derives from the Ectobuilder changelog (`references/ectobuilder-changelog-2026.txt`). Reverse-chronological highlights:
-
-- **Nov 12** smooth slide/fade editor motion; unified Hero & Blog categories.
-- **Nov 09–08** duplicate-address audit; per-template brand color.
-- **Nov 06** paragraph strength, in-page text-color menu, eyebrow-as-heading, footer link style inheritance.
-- **Nov 05** site-audit auto-fixes + new checks; SEO width/height no-shift; title levels; FAQ one-line responsive.
-- **Nov 04** favicons from publication icon; icon/logo/cover upload.
-- **Nov 03** button hover/focus + Zoom, button text color inheritance, Add-section pill.
-- **Nov 02** menu `https://` normalization + Ghost-refusal messages.
-- **Oct 29** new Clarity-based themes; eyebrow icons; hero no-frame/blend; background shape/panel; replace-suggests-same-job; library search by content; rename sections; unified integrations/analytics; real Ghost logo in header.
-- **Oct 28** 13 new heroes; Add-section pill + My-sections default; Logos tab filters; button-link fix; animated GIF/WebP; faster/capable AI; "return to page" after upgrade.
-- **Oct 27** copy/paste elements; drag reorder; more icon sets (Tabler/Heroicons/ Iconoir/Phosphor); theme-wide buttons; contextual settings; expandable-feature heights; human+AI co-editing.
-- **Oct 26** right-click menu; move/zoom pictures; map styles + form-with-map; glow backgrounds + grain; photo-with-card; robots.txt; deploy sets accent + sample About; sticky-column switch.
-- **Oct 25** Images panel + Photos/Logos/Ghost tabs; Unsplash/Pexels; Logo.dev; AI image descriptions; expandable features; contact layouts; deploy progress; new settings panel order + copy style; Style groups; background glow/photo + title alignment; filter-menu closed; long-labels not cut.
-- **Oct 24** site audit + auto-fix + SEO tab; menu-on-deploy + footer columns from menu; dark-mode fixes; centered logo clouds; deploy skips redirects; **public API (beta)** + 2× screenshots + per-theme guides.
-- **Oct 23** menu panel + icons + footer-from-menu + spacing + phone menus + per-template header + no-cut dropdowns; staff token + announcement bar + Ghost-settings change; **encrypted key storage**; add-below + contextual add bars; text width; content-width visible; logo links; showcase w/ scroll-screenshot; tabs; gradient + readable text; phone-verified sections; author/tag headers + author detail + own author design + "Shows on"; post pagination; even grids; post sidebars + TOC-on-phone + contents column + scroll-TOC; no-edit-stop on section bar; element-scoped settings; Layers/plain names; grouped page menu; theme structure + routes.yaml warning; sample content; 404 rename; AI page-by-address + menu/settings/announcement + publish pages + small-edit optimization.
-- **Oct 22** "This page" panel + missing-description count; Logo panel + Logo bar; guides/contact link; dashboard logo; connect-without-popup; deploy bar; large-theme deploy; reload-notice.
-- **Oct 21** waitlists; full-text header search (Ctrl+K /); code blocks (coloring, language bar/copy, theming); section height/spacing/background; phone-only settings; heading levels; button rows; fill-screen; custom width + saved palettes; header settings; Layers; copy/paste sections; Wardrobe; version history (deploy/daily/manual + restore); light/dark preview; undo+shortcut sheet+foldable groups; separate Text/Highlight; Settings→Features reorganized; heart/archive icons; form builder + custom fonts + custom CSS + code injection + page transitions + i18n/40-lang/RTL; multi-theme safety + live-theme dashboard + refusal messages + analytics-removal notice; AI create+publish page + publish pages; password/delete account + password-reset + redesigned emails + loading screen + US English.
-- **Oct 19** scroll-following tabs; new feature/magazine layouts.
-- **Oct 14** reading progress bar; fill-screen heroes; llms.txt page text; AI alt text; plan→Ghost tier link; Ectobuilder-update opt-in; account in left rail; changed-since-deploy indicator.
-- **Oct 13** light/dark switch (header/footer, tinted); share buttons; lightbox; speed test; faster themes (WebP/lazy/fonts/comments); images travel with theme.
-- **Oct 12** cookie consent + Consent Mode v2; comments; missing-page reporting (incl. AI-fabricated URLs); rich results (breadcrumbs + FAQ schema).
-- **Oct 11** shared blog/tag/author design; built-in search & filter; redirects management; tag colors & icons.
-- **Oct 07–10** **new editor** (click to edit, 250+ sections w/ screenshots, brand-system-wide; default, legacy themes still open); **MCP / AI connector** (Oct 08); custom-template pages on deploy (Oct 08); booking providers (Oct 09); new pricing (Oct 10).
-- **Sept 2026** unlimited custom pages on Free; fixed homepage 404s.
-- **Aug 2026** clearer long-label settings; comparison-table badge; tidied builder windows.
-- **July 2026** 20 new sections; on-page editing; multi-tag feeds; clearer icons + switches.
-- **June 2026** 75 new sections; post pages; designed archive pages; real posts in preview; picture library; dashboard; templates gallery; Ectobuilder AI; preview link + one-click deploy; Google/email sign-in + branded emails; Pro plan; per-theme Ghost connection; app renamed to Ectobuilder.
-- **May 2026** the visual builder; theme design settings; Ghost settings without code; connect + deploy; Unsplash; chat-assistant build; theme-validation check.
-- **April 2026** first version: setup wizard + ~25 section types + starter gallery + save/reopen + ZIP/deploy.
-
----
-
-## 10. Suggested build phases
-
-See `spec/roadmap.md` for the phasing (P0 → P6). At a glance:
-- **P0 Foundation** — setup wizard + baseline builder + design system + connect/deploy + theme validation + baseline library + ZIP/preview link. *(May–June)*
-- **P1 Editor 2.0** — click-in-place editor, 250+ sections, Wardrobe, version history, Layers, copy/paste, right-click, drag. *(late June–Oct 07)*
-- **P2 Publishing + SEO** — deploy pipeline + progress, one-click deploy robustness, redirects, site audit + auto-fix, schema, consent. *(Oct 12–13)*
-- **P3 AI + API** — chat build, MCP, agent page/post actions, public API. *(Oct 08/24)*
-- **P4 Depth** — menus/headers, forms, image library, search, code blocks, i18n, waitlist, reading chrome. *(through Nov)*
-- **P5 Polish** — motion, glows, per-template theming, phone verification. *(Nov)*
+See `ROADMAP.md` for the phasing (P0 → P6). At a glance:
+- **P0 Foundation** — setup wizard + baseline builder + design system + connect/deploy + theme validation + baseline library + ZIP/preview link.
+- **P1 Editor 2.0** — click-in-place editor, 250+ sections, Wardrobe, version history, Layers, copy/paste, right-click, drag.
+- **P2 Publishing + SEO** — deploy pipeline + progress, one-click deploy robustness, redirects, site audit + auto-fix, schema, consent.
+- **P3 AI + API** — chat build, MCP, agent page/post actions, public API.
+- **P4 Depth** — menus/headers, forms, image library, search, code blocks, i18n, waitlist, reading chrome.
+- **P5 Polish** — motion, glows, per-template theming, phone verification.
 - **P6 Self-hosting** — local auth + secrets + pluggable LLM + embedded images.
 
 ---
 
-## 11. Decisions & open items
+## 10. Decisions & open items
 
 **Locked this revision (from the owner):**
 
@@ -365,10 +330,10 @@ See `spec/roadmap.md` for the phasing (P0 → P6). At a glance:
 4. **Theme starters** — *revised:* a bundled portfolio of editable starter themes plus a Blank theme (replaces the Ghost-free-themes catalog).
 5. **Automations** — **REST + OpenAPI only; no Zapier/Make**.
 6. **Deployment** — **Admin API push or ZIP download** only.
-7. **Dropped (SaaS-only)** — billing plans, SSO, branded account emails/account window, Ectobuilder's third-party theme dashboard and per-theme guides, Ectobuilder-update opt-in.
+7. **Dropped (SaaS-only)** — billing plans, SSO, branded account emails/account window, the hosted product's third-party theme dashboard and per-theme guides.
 8. **Store** — **SQLite + a local object store** (locked by the owner; can scale to Postgres/object storage later if needed).
 
 9. **API surface (v1)** — deploy a theme, create + publish a Ghost post, fetch new deploys (per FR-API-03's phasing); menu links, waitlist signups and missing pages follow in P4.
 
-**Nothing else is open.** All §11 items are locked; remaining scope differences live in the build phasing (`spec/roadmap.md`).
+**Nothing else is open.** All §10 items are locked; remaining scope differences live in the build phasing (`ROADMAP.md`).
 
