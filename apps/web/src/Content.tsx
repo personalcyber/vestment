@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, useLayer, confirmDialog, Tabs, Banner, Button } from "./ui/index.ts";
+import { Modal, useLayer, confirmDialog, Tabs, Banner, Button, EmptyRow } from "./ui/index.ts";
 import { api, type Site } from "./api.ts";
 
 type Item = { id: string; title: string; slug: string; excerpt: string; metaTitle: string; metaDescription: string; ogImage: string; featureImage: string; imageAlt: string; seo: string[]; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; published_at?: string | null; url: string };
@@ -136,7 +136,7 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
           <th><input type="checkbox" aria-label="Select all shown" checked={allShown} ref={(el) => { if (el) el.indeterminate = !allShown && someShown; }} onChange={() => { const n = new Set(sel); if (allShown) shown.forEach((i) => n.delete(i.id)); else shown.forEach((i) => n.add(i.id)); setSel(n); }} /></th>{sortTh("title", "Title")}<th>Status</th>{sortTh("published", "Published")}{sortTh("updated", "Updated")}<th>SEO</th><th>Access</th><th>Featured</th><th>Tags</th></tr></thead>
           <tbody>{shown.map((i) => <tr key={i.id} className={sel.has(i.id) ? "ce-on" : ""}><td><input type="checkbox" aria-label={`Select ${i.title}`} checked={sel.has(i.id)} onChange={() => {}} onClick={(e) => toggle(i.id, (e as unknown as MouseEvent).shiftKey)} /></td>
             <td><button className="ce-title" title="Edit this one" onClick={() => setEditing(i)}>{i.title || <i>(untitled)</i>}</button>{i.excerpt ? <div className="ce-excerpt">{i.excerpt}</div> : <div className="ce-excerpt ce-none">No excerpt</div>}</td><td><span className={`ce-badge ce-${i.status}`}>{i.status}</span></td><td className="ce-date">{day(i.published_at) || <span className="muted">—</span>}</td><td className="ce-date">{day(i.updated_at)}</td><td>{i.seo.length ? <span className="ce-badge ce-scheduled" title={i.seo.map((c) => SEO_WORDS[c] ?? c).join("; ")}>{i.seo.length} to fix</span> : <span className="ce-badge ce-published">OK</span>}</td><td>{accessText(i)}</td><td>{i.featured ? "★" : ""}</td><td>{i.tags.map((t) => t.name).join(", ")}</td></tr>)}
-            {!loading && shown.length === 0 && <tr><td colSpan={9} className="muted">Nothing matches.</td></tr>}</tbody></table></div>
+            {!loading && shown.length === 0 && <EmptyRow colSpan={9}>Nothing matches.</EmptyRow>}</tbody></table></div>
         <div className="ce-bar" role="group" aria-label="Changes to make to the selected items">
           <div className="ce-barhead"><b>{sel.size} selected</b>{sel.size > 0 && <Button variant="link" onClick={() => setSel(new Set())}>Clear selection</Button>}<span className="ce-spacer" />{progress && <span className="muted small" role="status">{progress}</span>}
             <Button variant="primary" disabled={busy || sel.size === 0 || !hasChange} onClick={review}>{busy ? "Working…" : "Review changes…"}</Button></div>

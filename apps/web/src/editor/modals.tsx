@@ -1,6 +1,6 @@
 import { type FieldInfo, type ThemeView, api } from "../api.ts";
 import { useState, useEffect } from "react";
-import { Modal, Loading, confirmDialog, Banner, EmptyState, Button } from "../ui/index.ts";
+import { Modal, Loading, confirmDialog, Banner, EmptyState, Button, EmptyRow } from "../ui/index.ts";
 import { ArrayEditor } from "./SettingsPanel.tsx";
 
 const LINK_FIELD = (key: string): FieldInfo => ({ key, kind: "json", value: [], item: { fields: [{ key: "label", kind: "string", value: "" }, { key: "url", kind: "string", value: "" }, { key: "dropdown", kind: "boolean", value: false }], blank: { label: "", url: "", dropdown: false }, max: 30 } });
@@ -137,7 +137,7 @@ export function FormsModal({ themeId, onClose }: { themeId: string; onClose: () 
               <tr key={r.id}><td>{new Date(r.created).toLocaleString()}</td>{isWl && <><td>{r.position}</td><td>{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
                 {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
                 <td><Button variant="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</Button></td></tr>))}
-              {!subs.items.length && <tr><td colSpan={9} className="muted">Nothing yet.</td></tr>}</tbody></table></div>
+              {!subs.items.length && <EmptyRow colSpan={9}>Nothing yet.</EmptyRow>}</tbody></table></div>
           {subs.total > 0 && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</Button>}
         </div>)}
       <div className="row mt-3"><Button onClick={onClose}>Close</Button></div>

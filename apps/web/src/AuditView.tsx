@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "./ui/index.ts";
+import { Button, EmptyRow } from "./ui/index.ts";
 import { api, requireReauth } from "./api.ts";
 
 type Item = { id: number; ts: number; actor: string; userId: string | null; action: string; detail: any; siteId: string | null; outcome: string; ipHash?: string | null; ua?: string | null };
@@ -32,7 +32,7 @@ export function AuditView({ endpoint, admin, users = [] }: { endpoint: string; a
       {note && <p className="small" role="status">{note}</p>}
       <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th></tr></thead><tbody>
         {items.map((i) => <tr key={i.id} onClick={() => setOpen(open === i.id ? null : i.id)} className="clickable"><td>{new Date(i.ts).toLocaleString()}</td><td>{i.actor}</td><td>{i.action}{open === i.id && <pre className="small">{JSON.stringify({ detail: i.detail, siteId: i.siteId, ipHash: i.ipHash, ua: i.ua }, null, 1)}</pre>}</td><td className={i.outcome === "ok" ? "" : "error"}>{i.outcome}</td></tr>)}
-        {!items.length && <tr><td colSpan={4} className="muted">{busy ? "Loading…" : "Nothing matches."}</td></tr>}</tbody></table></div>
+        {!items.length && <EmptyRow colSpan={4} loading={busy}>{busy ? "Loading…" : "Nothing matches."}</EmptyRow>}</tbody></table></div>
       {next !== null && <Button disabled={busy} onClick={() => load(true)}>Load more</Button>}
     </div>
   );

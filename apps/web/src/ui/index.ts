@@ -7,4 +7,4 @@ export { confirmDialog, promptDialog, DialogHost, type ConfirmOptions, type Prom
 export { Tabs, type TabItem } from "./Tabs.tsx";
 export { Banner } from "./Banner.tsx";
 export { Toast, useToast, type ToastMsg } from "./Toast.tsx";
-export { EmptyState, Loading } from "./States.tsx";
+export { EmptyState, EmptyRow, Loading } from "./States.tsx";

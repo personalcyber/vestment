@@ -10,3 +10,8 @@ export function EmptyState({ as: Tag = "p", small = false, children }: { as?: "p
 export function Loading({ as: Tag = "p", children = "Loading…" }: { as?: "p" | "div" | "span"; children?: ReactNode }) {
   return <Tag className="ui-loading muted" role="status"><Icon name="loader-circle" size={14} className="ui-spin" /> {children}</Tag>;
 }
+
+/** Empty or loading row spanning a whole table. Use inside <tbody>. */
+export function EmptyRow({ colSpan, loading = false, children }: { colSpan: number; loading?: boolean; children?: ReactNode }) {
+  return <tr><td colSpan={colSpan}>{loading ? <Loading as="div">{children}</Loading> : <EmptyState as="div">{children}</EmptyState>}</td></tr>;
+}

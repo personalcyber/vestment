@@ -75,7 +75,7 @@ Each PR keeps `npm test` green and includes before and after screenshots.
 2. `Button`, `Field`, `Icon`.
 3. `Layer`, `Modal`, `ConfirmDialog`, `PromptDialog`; move all modals and native dialogs.
 4. `Tabs`, `Banner`, `Toast`, `EmptyState`, `Loading`.
-5. (done) Cleanup: `Editor.tsx` and `App.tsx` split into `editor/` and `dashboard/`; every ratchet drained to 0, so the checks are now plain lints. Buttons: all 201 plain, primary, danger and link buttons now use `Button`; a plain `<button>` fails the lint. Specialised controls that carry their own class (tool, chip, tile, picker card…) stay raw by design. Not done: empty-state rows inside tables still use plain markup.
+5. (done) Cleanup: `Editor.tsx` and `App.tsx` split into `editor/` and `dashboard/`; every ratchet drained to 0, so the checks are now plain lints. Buttons: all 201 plain, primary, danger and link buttons now use `Button`; a plain `<button>` fails the lint. Specialised controls that carry their own class (tool, chip, tile, picker card…) stay raw by design. Table empty-state rows use `EmptyRow` (done).
 
 ## Baseline (audit, approximate)
 
