@@ -9,6 +9,9 @@ export function dbPath(dataDir: string): string {
   return existsSync(legacy) ? legacy : join(dataDir, "vestment.db");
 }
 
+/** Every table in the database (no SQLite internals). Erase-all uses this instead of a hand-kept list, so a new table cannot be forgotten. */
+export const dataTables = (db: DatabaseSync): string[] => (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+
 export function openDb(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
