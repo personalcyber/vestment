@@ -31,9 +31,31 @@ git fetch --quiet origin >>"$LOG" 2>&1 || finish failed "Fetching" "Could not re
 git pull --ff-only --quiet >>"$LOG" 2>&1 || finish failed "Pulling" "git pull refused (local changes or diverged history). Nothing was changed: fix the clone on the server and try again."
 TO=$(git rev-parse HEAD)
 [ "$TO" != "$FROM" ] || finish done "Done" "Already up to date"
+# Rollback image: keep the image that is running now (under a name per Compose project, so two clones on one host do not share it),
+# and take an update backup of the database with the current image before anything is replaced.
+IMAGE="${VESTMENT_IMAGE:-ghost-editor:latest}"; PREV=""
+CID=$($DC ps -q "$SERVICE" 2>/dev/null | head -1); PROJ=""
+[ -n "$CID" ] && PROJ=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$CID" 2>/dev/null)
+if [[ "$PROJ" =~ ^[a-z0-9][a-z0-9_-]*$ ]] && docker tag "$(docker inspect -f '{{.Image}}' "$CID" 2>/dev/null)" "ghost-editor-rollback:$PROJ" >>"$LOG" 2>&1; then PREV="ghost-editor-rollback:$PROJ"; else say "No running editor image to keep; a rollback would rebuild ${FROM:0:7}"; fi
+BACKUP=""
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  status running "Backing up" "Backing up the database before updating"
+  BNAME="pre-update-$(date -u +%Y%m%dT%H%M%SZ)-${FROM:0:7}.db"
+  if OUT=$($DC run --rm -T --no-deps -e "GB_BACKUP_NAME=$BNAME" "$SERVICE" node - < "$ROOT/deploy/backup.cjs" 2>>"$LOG") && [[ "$OUT" == BACKUP_OK\ * || "$OUT" == BACKUP_SKIPPED\ * ]]; then
+    say "$OUT"; [[ "$OUT" == BACKUP_OK\ * ]] && BACKUP="$BNAME"
+  else
+    git reset --keep "$FROM" >>"$LOG" 2>&1; TO="$FROM"
+    finish failed "Backing up" "Could not back up the database, so the update was stopped. Nothing was changed. See the log."
+  fi
+else say "No editor image yet; skipping the update backup"; fi
 status running "Building" "Building and starting ${TO:0:7} (this takes a minute or two)"; say "Pulled ${FROM:0:7}..${TO:0:7}; building"
 if build; then finish done "Done" "Updated ${FROM:0:7} to ${TO:0:7}"; fi
 say "The new version did not come up; rolling back to ${FROM:0:7}"; status running "Rolling back" "The new version did not start; rolling back"
 git reset --keep "$FROM" >>"$LOG" 2>&1; TO="$FROM"
-if build; then finish failed "Rolled back" "The update did not start, so ${FROM:0:7} was restored. See the log."; fi
+NOTE=""; [ -n "$BACKUP" ] && NOTE=" The database was not restored; the backup taken before the update is backups/$BACKUP in the data volume."
+# The kept image comes back without a build; with none, rebuild the old commit.
+if [ -n "$PREV" ] && docker tag "$PREV" "$IMAGE" >>"$LOG" 2>&1 && $DC up -d --no-build --wait --wait-timeout "${VESTMENT_WAIT_TIMEOUT:-120}" >>"$LOG" 2>&1; then
+  finish failed "Rolled back" "The update did not start, so ${FROM:0:7} was restored from the kept image.$NOTE See the log."; fi
+say "The kept image did not start (or there was none); rebuilding ${FROM:0:7}"
+if build; then finish failed "Rolled back" "The update did not start, so ${FROM:0:7} was restored.$NOTE See the log."; fi
 finish failed "Rollback failed" "The update did not start and the rollback also failed: run docker compose logs $SERVICE on the server."

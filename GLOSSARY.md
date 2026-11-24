@@ -98,6 +98,8 @@ Naming: the product is **Vestment**. Internal names stay as they were on purpose
 
 **Updater** — the host cron job that pulls, rebuilds, health-checks and rolls back (`deploy/updater.sh`). The editor only requests an update; it never runs git or Docker itself.
 
+**Update backup** — the copy of the database the host updater takes before it replaces the editor. Rolling back restores the code, not the database; the backup is kept for restoring by hand. Not a *Version* of a theme and not a *Migrate* export.
+
 **Migrate** — move an install to another server: export, re-encrypt secrets under the target key, import. Schedules arrive switched off.
 
 **Install setting** — an environment variable that configures this editor install (`VESTMENT_*`, `OLLAMA_*`), set in `.env` or the host's environment. Not the same as a section's *settings*; say "install setting" for these.
