@@ -1,11 +1,11 @@
 import { ThemePicker } from "./Logo.tsx";
-import { Modal, confirmDialog, promptDialog } from "./ui/index.ts";
+import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, EmptyState, Loading } from "./ui/index.ts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { MonthPicker, PickerInput } from "./Pickers.tsx";
 import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Step, type ThemeView } from "./api.ts";
-import { useToast, type Focus } from "./App.tsx";
+import type { Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
 import { AutoDeploy } from "./AutoDeploy.tsx";
 import { useViewPrefs } from "./editor/useViewPrefs.ts";
@@ -137,7 +137,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   };
 
   const lastAdd = useRef(0);
-  if (!view) return <div className="center">Loading…</div>;
+  if (!view) return <div className="center"><Loading /></div>;
   const t = view.theme;
   const access = view.access ?? "manager"; const canEdit = access !== "viewer"; const canDeploy = access === "manager"; // the server enforces this too; the controls just do not offer what would be refused
   const customs = Object.entries((t as any).customTemplates ?? {}) as [string, { name: string; brand: string }][]; const isCustom = page.startsWith("custom-"); const tplSlug = isCustom ? page.slice(7) : ""; const tplMeta = isCustom ? (t as any).customTemplates?.[tplSlug] as { name: string; brand: string } | undefined : undefined;
@@ -252,14 +252,14 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <button className="primary" disabled={!canDeploy} title={canDeploy ? undefined : "Ask a site manager to deploy"} onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</button>
         </div>
       </header>
-      {!canEdit && <div className="banner bad ro-banner" role="status">You can look at this theme but not change it.</div>}
-      {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
+      {!canEdit && <Banner tone="danger" role="status" className="ro-banner">You can look at this theme but not change it.</Banner>}
+      <Toast msg={toast.msg} />
       {report && (
-        <div className={report.ok ? "banner ok" : "banner bad"}>
+        <Banner tone={report.ok ? "ok" : "danger"} role="status">
           {report.ok ? "✓ Passes Ghost's theme validator" : `✗ ${report.errors.length} validator error(s): ${report.errors.map((e) => e.rule).join("; ")}`}
           {report.warnings.length > 0 && <span className="muted"> · {report.warnings.length} warning(s)</span>}
           {report.buildWarnings.map((w) => <div key={w} className="muted small">{w}</div>)}
-        </div>
+        </Banner>
       )}
       <div className={"body" + (panels.left ? "" : " no-left") + (panels.right ? "" : " no-right")}>
         <aside className={"left" + (canEdit ? "" : " ro")}>
@@ -387,7 +387,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           <button onClick={async () => { const label = await promptDialog({ message: "Label (optional)", confirmLabel: "Save version" }); if (label === null) return; await session.saveVersion(label || undefined); }}>Save a version now</button>
           <ul className="list">{versions.map((v) => <li key={v.id}><span>{v.label || v.kind}</span><span className="muted">{new Date(v.created).toLocaleString()}</span>
             <button onClick={async () => { if (await confirmDialog({ message: "Restore this version? Your current state stays in undo history.", confirmLabel: "Restore" })) await session.restoreVersion(v.id); }}>Restore</button></li>)}
-            {!versions.length && <li className="muted">No saved versions yet. One is saved on every deploy.</li>}</ul>
+            {!versions.length && <EmptyState as="li">No saved versions yet. One is saved on every deploy.</EmptyState>}</ul>
           <button onClick={() => session.closeVersions()}>Close</button></Modal>
       )}
       {deploy.open && (
@@ -565,7 +565,7 @@ function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteSt
       </div>
       {err && <p className="error">{err}</p>}
       {(() => { const have = Object.entries(groups).filter(([, f]) => f.length); const cur = have.find(([g]) => g === tab) ?? have[0]; if (!cur) return null; return <>
-        {have.length > 1 && <div className="ptabs" role="tablist" aria-label="Setting groups">{have.map(([g, f]) => <button key={g} type="button" role="tab" aria-selected={g === cur[0]} className={g === cur[0] ? "on" : ""} title={`${g} (${f.length})`} onClick={() => pickTab(g)}>{TAB_ICON[g]}<span>{g}</span></button>)}</div>}
+        {have.length > 1 && <Tabs variant="pills" label="Setting groups" value={cur[0]} onChange={pickTab} items={have.map(([g, f]) => ({ id: g, label: g, title: `${g} (${f.length})`, icon: TAB_ICON[g] }))} />}
         <div className="fgrid" role="tabpanel" aria-label={cur[0]}>{cur[1].map((f) => { const hint = f.kind === "json" || f.item ? undefined : fieldHint(f.key, f.description); return <div key={f.key} className={hint || wideField(f, section.settings[f.key]) ? "full" : ""}><Field f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} />{hint && <p className="fhint">{hint}</p>}</div>; })}</div></>; })()}
     </div>
   );
@@ -777,7 +777,7 @@ function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClo
   return (
     <Modal label="Ghost settings" onClose={onClose}>
       <h2>Ghost settings</h2><p className="muted small">Saved straight to your Ghost site (not part of the theme).</p>
-      {!v && !err && <p className="muted">Loading from Ghost…</p>}
+      {!v && !err && <Loading>Loading from Ghost…</Loading>}
       {v && GS_FIELDS.map((f) => <label key={f.key}>{f.label}
         {f.kind === "code" ? <textarea rows={4} spellCheck={false} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
           : f.kind === "color" ? <input type="color" value={/^#[0-9a-f]{6}$/i.test(v[f.key]) ? v[f.key] : "#000000"} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
@@ -917,10 +917,10 @@ function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void
   return (
     <Modal label="Forms and signups" onClose={onClose} size="lg">
       <h2>Forms &amp; signups</h2>
-      {cfg && !cfg.publicUrl && <p className="warnbox" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</p>}
+      {cfg && !cfg.publicUrl && <Banner tone="warn" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</Banner>}
       {err && <p className="error">{err}</p>}
       <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear below; delete them before you launch.</p>
-      {forms && !forms.length && <p className="muted">This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</p>}
+      {forms && !forms.length && <EmptyState>This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</EmptyState>}
       <ul className="list">{(forms ?? []).map((f) => (
         <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}</span>
           <button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</button>

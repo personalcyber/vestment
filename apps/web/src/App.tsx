@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, confirmDialog, promptDialog } from "./ui/index.ts";
+import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, Button, EmptyState, Loading } from "./ui/index.ts";
 import { Logo, LegalFooter, ThemePicker } from "./Logo.tsx";
 import { api, setReauthHandler, type Me, type Site } from "./api.ts";
 import { Admin, SiteAccess } from "./Admin.tsx";
@@ -11,11 +11,6 @@ import { ContentEditor } from "./Content.tsx";
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
 type Theme = { id: string; siteId: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
 type Template = { id: string; name: string; description: string; tags: string[] };
-export const useToast = () => {
-  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
-  useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(null), 6000); return () => clearTimeout(t); } }, [msg]);
-  return { msg, ok: (text: string) => setMsg({ text }), err: (e: unknown) => setMsg({ text: (e as Error).message, err: true }) };
-};
 
 export function App() {
   const [state, setState] = useState<"loading" | "setup" | "login" | "in">("loading"); const [me, setMe] = useState<Me | null>(null);
@@ -40,7 +35,7 @@ export function App() {
   const logout = async () => { await api.post("/api/auth/logout"); setMe(null); setState("login"); };
 
   let view: React.ReactNode; let inEditor = false;
-  if (state === "loading") view = <div className="center">Loading…</div>;
+  if (state === "loading") view = <div className="center"><Loading /></div>;
   else if (state === "setup" || state === "login") view = <Auth mode={state} onDone={check} invite={invite} />;
   else if (me?.needsEnrolment) view = <div className="center"><div className="card wide"><h2>Set up two-step verification</h2><p>Your administrator requires an authenticator app or a passkey before you can continue. Set one up below, then continue.</p>
       <div className="row"><button className="primary" onClick={check}>I have set one up — continue</button><button onClick={logout}>Sign out</button></div></div><Security me={me} onClose={check} /></div>;
@@ -95,8 +90,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {bulkSite && <ContentEditor site={bulkSite} onClose={() => setBulkSite(null)} />}
       {copySite && <CopyContentModal site={copySite} sites={sites} onClose={() => setCopySite(null)} />}
       {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
-      {toast.msg && <div className={toast.msg.err ? "toast err" : "toast"}>{toast.msg.text}</div>}
-      {notice && <div className="warnbox" role="status" data-testid="accounts-notice"><span><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> and <b>Security</b>.</span><button onClick={dismissNotice}>Got it</button></div>}
+      <Toast msg={toast.msg} />
+      {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> and <b>Security</b>.</Banner>}
       <div className="cols">
         <section className="card">
           <h2>Themes</h2>
@@ -109,7 +104,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
               <span className="muted themeta">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
               <span className="theacts">{siteRole(t.siteId) !== "viewer" && <button onClick={async () => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</button>}
               {siteRole(t.siteId) !== "viewer" && <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</button>}</span></li>))}
-            {!shown.length && <li className="muted">{themes.length ? "No themes match." : "No themes yet."}</li>}
+            {!shown.length && <EmptyState as="li">{themes.length ? "No themes match." : "No themes yet."}</EmptyState>}
           </ul>
           <button className="primary" onClick={() => setGallery(true)}>+ New theme</button>
         </section>
@@ -143,7 +138,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                   { label: "Remove site", danger: true, run: async () => { if (await confirmDialog({ message: `Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`, confirmLabel: "Remove site", danger: true })) { await api.del(`/api/sites/${s.id}`); await load(); } } },
                 ]} />}
               </div></li>); })}
-            {!sites.length && <li className="muted">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</li>}
+            {!sites.length && <EmptyState as="li">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</EmptyState>}
           </ul>
           {canCreateSite && <details className="connect" open={!sites.length}><summary>+ Connect a site</summary><form onSubmit={addSite} className="stack">
             <input placeholder="Name" value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} required />
@@ -346,8 +341,8 @@ function CopyContentModal({ site, sites, onClose }: { site: Site; sites: Site[];
       <div className="row wrap">{(["posts", "pages", "tags"] as const).map((k) => <label key={k} className="inline"><input type="checkbox" checked={o[k]} onChange={(e) => setO({ ...o, [k]: e.target.checked })} /> {k[0].toUpperCase() + k.slice(1)}</label>)}</div>
       <label className="inline"><input type="checkbox" checked={o.replaceExisting} onChange={(e) => setO({ ...o, replaceExisting: e.target.checked })} /> Replace posts and pages that already exist here (same address). Otherwise they are skipped.</label>
       {err && <p className="error">{err}</p>}
-      {rep && <div role="status" className="warnbox"><span><b>Done.</b> Created {sum(rep.created)}; replaced {sum(rep.replaced)}; {rep.images.copied} pictures copied; {rep.skipped.length} skipped.{rep.notes.map((n) => <span key={n} className="muted small"><br />{n}</span>)}
-        {rep.skipped.length > 0 && <details><summary>Skipped</summary><ul>{rep.skipped.map((k) => <li key={k.kind + k.slug}>{k.kind} “{k.slug}”: {k.reason}</li>)}</ul></details>}</span></div>}
+      {rep && <Banner tone="warn" role="status"><span><b>Done.</b> Created {sum(rep.created)}; replaced {sum(rep.replaced)}; {rep.images.copied} pictures copied; {rep.skipped.length} skipped.{rep.notes.map((n) => <span key={n} className="muted small"><br />{n}</span>)}
+        {rep.skipped.length > 0 && <details><summary>Skipped</summary><ul>{rep.skipped.map((k) => <li key={k.kind + k.slug}>{k.kind} “{k.slug}”: {k.reason}</li>)}</ul></details>}</span></Banner>}
       <div className="row"><button className="primary" disabled={busy || !from || !(o.posts || o.pages || o.tags)} onClick={go}>{busy ? "Copying… this can take a minute" : "Copy"}</button><button onClick={onClose}>Close</button></div>
     </Modal>
   );
@@ -437,7 +432,7 @@ function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: The
       {audit?.status === "failed" && <p className="error">{audit.error}</p>}
       {rep && <>
         {rep.notes.map((n) => <p key={n} className="muted small">{n}</p>)}
-        <div className="row wrap tabs" role="tablist">{(["all", "fix", "improve"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "all" ? `All (${open.length})` : t === "fix" ? `To fix (${open.filter((i) => i.severity === "fix").length})` : `To improve (${open.filter((i) => i.severity === "improve").length})`}</button>)}</div>
+        <Tabs className="row wrap" label="Issues" value={tab} onChange={setTab} items={(["all", "fix", "improve"] as const).map((t) => ({ id: t, label: t === "all" ? `All (${open.length})` : t === "fix" ? `To fix (${open.filter((i) => i.severity === "fix").length})` : `To improve (${open.filter((i) => i.severity === "improve").length})` }))} />
         {!rep.issues.length && <p className="okmsg">No problems found. 🎉</p>}
         <div className="row wrap">
           <button disabled={!fixableOpen.length} onClick={() => setSel(new Set(fixableOpen.map((i) => i.id)))}>Select all text fixes ({fixableOpen.length})</button>

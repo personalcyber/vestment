@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, confirmDialog } from "./ui/index.ts";
+import { Modal, confirmDialog, Tabs, EmptyState, Loading } from "./ui/index.ts";
 import { api, ApiError } from "./api.ts";
 
 type Picked = { ref: string; alt: string };
@@ -22,9 +22,7 @@ export function ImagesModal({ siteId, pick, onPick, onClose, initialTab = "mine"
   return (
     <Modal label="Images" onClose={onClose} size="lg" className="imgs">
       <div className="row between"><h2>{pick ? "Choose an image" : "Images"}</h2><button onClick={onClose} aria-label="Close">✕</button></div>
-      <div className="row wrap tabs" role="tablist" aria-label="Image sources">
-        {([["mine", "Your images"], ["photos", "Photos"], ["logos", "Logos"], ["ghost", "Ghost"]] as [Tab, string][]).map(([t, l]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => { setTab(t); setNote(null); }}>{l}</button>)}
-      </div>
+      <Tabs className="row wrap" label="Image sources" value={tab} onChange={(t) => { setTab(t); setNote(null); }} items={([["mine", "Your images"], ["photos", "Photos"], ["logos", "Logos"], ["ghost", "Ghost"]] as [Tab, string][]).map(([id, label]) => ({ id, label }))} />
       {note && <p className={note.ok ? "okmsg" : "error"} role="status">{note.text}</p>}
       {tab === "mine" && <MyImages pick={!!pick} onUse={(a) => done(a, "")} setNote={setNote} />}
       {tab === "photos" && <Photos pick={!!pick} onDone={done} setNote={setNote} />}
@@ -63,7 +61,7 @@ function MyImages({ pick, onUse, setNote }: { pick: boolean; onUse: (a: Asset) =
         {missing.length > 0 && <button disabled={!!busy} onClick={describeAll} title="Uses your AI model (it must be able to see images)">✨ Describe {missing.length} without alt text</button>}
       </div>
       <p className="muted small">Drop pictures here to add them. Pictures are stored with your theme, so your site never depends on this editor to show them.</p>
-      {items && !items.length && <p className="muted">{q ? "No images match." : "No images yet. Upload some, or find free photos and logos in the other tabs."}</p>}
+      {items && !items.length && <EmptyState>{q ? "No images match." : "No images yet. Upload some, or find free photos and logos in the other tabs."}</EmptyState>}
       <ul className="igrid">{(items ?? []).map((a) => {
         const draft = edit[a.file]; const editing = draft !== undefined;
         return (
@@ -179,15 +177,15 @@ function GhostImages({ siteId, pick, onDone, setNote }: { siteId: string | null;
     setBusy(false);
   };
   return (
-    <div>{err && <p className="error">{err}</p>}{!v && !err && <p className="muted">Loading from Ghost…</p>}
+    <div>{err && <p className="error">{err}</p>}{!v && !err && <Loading>Loading from Ghost…</Loading>}
       <ul className="igrid logos">{v && rows.map(([k, label]) => (
         <li key={k} className="itile"><span className="ithumb logo">{v[k] ? <img src={v[k]} alt={label} /> : <span className="muted small">Not set in Ghost</span>}</span>
           <div className="imeta small"><b>{label}</b><div className="row wrap">{pick && <button className="primary" disabled={busy || !v[k]} onClick={() => take(k, label, true)}>Use</button>}<button disabled={busy || !v[k]} onClick={() => take(k, label, false)}>Save</button></div></div></li>))}</ul>
       <p className="muted small">Change these under “Ghost settings → Images”.</p>
       <h3 className="small">Pictures on the site</h3>
       <input aria-label="Search the site's pictures" placeholder="Search by post, tag or alt text" value={lq} onChange={(e) => setLq(e.target.value)} />
-      {lerr && <p className="error">{lerr}</p>}{!lib && !lerr && <p className="muted">Loading the site's pictures…</p>}
-      {lib && !lib.length && <p className="muted small">{lq ? "No pictures match." : "No pictures found in the site's posts, pages, tags or authors yet."}</p>}
+      {lerr && <p className="error">{lerr}</p>}{!lib && !lerr && <Loading>Loading the site's pictures…</Loading>}
+      {lib && !lib.length && <EmptyState small>{lq ? "No pictures match." : "No pictures found in the site's posts, pages, tags or authors yet."}</EmptyState>}
       <ul className="igrid">{lib?.map((i) => (
         <li key={i.url} className="itile"><span className="ithumb"><img src={i.url} alt={i.alt} loading="lazy" /></span>
           <div className="imeta small"><span title={i.where} className="clip">{i.where}</span><div className="row wrap">{pick && <button className="primary" disabled={busy} onClick={() => takeUrl(i, true)}>Use</button>}<button disabled={busy} onClick={() => takeUrl(i, false)}>Save</button></div></div></li>))}</ul>

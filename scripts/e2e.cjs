@@ -32,8 +32,8 @@ const { chromium } = require("playwright");
   await p.waitForTimeout(500); console.log("faq count after delete:", await fr.locator(".gb-s-faq").count());
   await p.click("button[title^='Undo']"); await fr.locator(".gb-s-faq").waitFor(); console.log("undo restored faq");
   // validate
-  await p.click("button:has-text('Validate')"); await p.waitForSelector(".banner");
-  console.log("banner:", (await p.locator(".banner").innerText()).replace(/\n/g, " | "));
+  await p.click("button:has-text('Validate')"); await p.waitForSelector(".ui-banner");
+  console.log("banner:", (await p.locator(".ui-banner").innerText()).replace(/\n/g, " | "));
   // phone mode screenshot
   await p.selectOption(".bar select:has(option[value=phone])", "phone"); await p.waitForTimeout(500);
   await p.screenshot({ path: "editor.png" });

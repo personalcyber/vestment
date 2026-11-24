@@ -34,3 +34,34 @@ describe("editor ui primitives", () => {
     expect(r(h(Field, { label: "Name", children: (p) => h("input", p) }))).not.toContain("aria-describedby");
   });
 });
+
+import { Tabs, Banner, Toast, EmptyState, Loading } from "../../web/src/ui/index.ts";
+describe("editor ui primitives: feedback and navigation", () => {
+  const items = [{ id: "a", label: "One" }, { id: "b", label: "Two" }, { id: "c", label: "Three" }] as const;
+  it("Tabs: role=tab, one tab stop, selected state, variant classes", () => {
+    const m = r(h(Tabs, { items, value: "b", onChange: () => {}, label: "Kinds", variant: "segmented" }));
+    expect(m).toContain('role="tablist"'); expect(m).toContain('aria-label="Kinds"'); expect(m).toContain('class="seg"');
+    expect((m.match(/role="tab"/g) || []).length).toBe(3);
+    expect((m.match(/tabindex="0"/g) || []).length).toBe(1); expect((m.match(/tabindex="-1"/g) || []).length).toBe(2);
+    expect(m).toMatch(/aria-selected="true"[^>]*class="on"|class="on"[^>]*aria-selected="true"/); expect(m).toContain('<span class="seg-t">Two</span>');
+  });
+  it("Tabs underline variant uses .tabs and plain labels", () => {
+    const m = r(h(Tabs, { items, value: "a", onChange: () => {} }));
+    expect(m).toContain('class="tabs"'); expect(m).toContain(">One</button>");
+  });
+  it("Banner carries its tone and the role the caller chose; action goes in its own slot", () => {
+    const m = r(h(Banner, { tone: "warn", role: "alert", action: h("button", null, "Got it"), children: "Careful" }));
+    expect(m).toContain("ui-banner--warn"); expect(m).toContain('role="alert"'); expect(m).toContain("ui-banner__body"); expect(m).toContain("ui-banner__action");
+    expect(r(h(Banner, { role: "status", children: "Hi" }))).not.toContain("ui-banner__body");
+  });
+  it("Toast announces errors at once and successes politely, and renders nothing without a message", () => {
+    expect(r(h(Toast, { msg: { text: "Saved" } }))).toContain('role="status"');
+    const e = r(h(Toast, { msg: { text: "Failed", err: true } })); expect(e).toContain('role="alert"'); expect(e).toContain("toast err");
+    expect(r(h(Toast, { msg: null }))).toBe("");
+  });
+  it("EmptyState and Loading render the canonical markup", () => {
+    expect(r(h(EmptyState, { as: "li", children: "No themes yet." }))).toContain('<li class="ui-empty muted">No themes yet.</li>');
+    const l = r(h(Loading, {})); expect(l).toContain('role="status"'); expect(l).toContain("Loading…");
+    expect(r(h(Loading, { children: "Loading from Ghost…" }))).toContain("Loading from Ghost…");
+  });
+});
