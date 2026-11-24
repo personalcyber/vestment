@@ -63,7 +63,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   assert((await order())[0] === "From Scratch", "favorited theme floats to the top");
   await p.fill('input[aria-label="Search themes"]', "prod"); assert(JSON.stringify(await order()) === JSON.stringify(["My Product"]), "search filters the list"); await p.fill('input[aria-label="Search themes"]', "");
   await p.evaluate(async () => { const t = (await (await fetch("/api/themes")).json()).find((x) => x.name === "My Product"); await fetch(`/api/themes/${t.id}/deploy`, { method: "POST", headers: { "content-type": "application/json", "x-gb-csrf": "1" }, body: JSON.stringify({ confirmReplace: true }) }); });
-  await p.reload(); await p.waitForSelector("text=live on Mock"); assert((await p.locator("li", { hasText: "My Product" }).innerText()).includes("live on Mock"), "dashboard shows which theme is live and where");
+  await p.reload(); await p.waitForSelector("text=live on Mock"); assert((await p.locator("li.themerow", { hasText: "My Product" }).innerText()).includes("live on Mock"), "dashboard shows which theme is live and where");
   assert(errs.length === 0, "no console/page errors: " + JSON.stringify(errs));
   await b.close(); ghost.close(); console.log("E2E-M3 PASS");
 })().catch((e) => { console.error("E2E-M3 FAIL", e.message); process.exit(1); });
