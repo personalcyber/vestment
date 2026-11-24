@@ -28,9 +28,9 @@ Theming: light and dark, following the OS by default with a manual override stor
 
 Live in `apps/web/src/ui/`. Plain CSS classes, no UI library, no new dependency. If a primitive lacks a variant, add it there in the same PR; do not style around it.
 
-- `Button`: primary, secondary, danger, ghost/link, icon-only; sizes sm and md. Async buttons show a spinner and keep their size.
-- `Field`: label, hint and error around input, select or textarea.
-- `Icon`: inline SVG from a generated Lucide set for editor chrome (`apps/web/src/ui/icons.ts`, emitted by `scripts/gen-icons.mjs` with its own name list). It imports nothing from `@ghost-editor/core`. Emoji and glyph-font icons are retired in the chrome.
+- `Button` (done): primary, secondary, danger, ghost/link, icon-only; sizes sm and md. Async buttons show a spinner and keep their size.
+- `Field` (done): label, hint and error around one control, for an input, select or textarea, passed as a render function so it gets the ids that tie them together.
+- `Icon` (done): inline SVG from a generated Lucide set for editor chrome (`apps/web/src/ui/icons.ts`, emitted by `scripts/gen-icons.mjs` with its own name list). It imports nothing from `@ghost-editor/core`. Emoji and glyph-font icons are retired in the chrome.
 - `Layer`: one stack for every overlay (modal, drawer, popover, menu, toast). It assigns z-index from the ladder, makes Escape close only the top layer, and restores focus to the opener.
 - `Modal` (sizes sm, md, lg, drawer): focus trap, `aria-modal`, labelled title. `ConfirmDialog` and `PromptDialog` replace native `confirm()` and `prompt()`.
 - `Tabs`: real `role=tab`, arrow-key navigation.
