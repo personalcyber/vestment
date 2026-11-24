@@ -173,11 +173,14 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     const tgt = e.target as HTMLElement;
     if (tgt?.matches?.("input,textarea,select") || tgt?.isContentEditable) return;
     const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
+    if (k === "?") { dlg.toggle("help"); return; }
+    // Keys inside a dialog or menu belong to it: Undo, Delete and friends must not reach the page behind.
+    if (tgt?.closest?.("[role=dialog],[role=alertdialog],[role=menu]")) return;
     if (mod && k === "z") { e.preventDefault(); void hist(e.shiftKey ? "redo" : "undo"); return; }
-    if (k === "?" ) { dlg.toggle("help"); return; }
     if (k === "escape") { dlg.close("help"); setSel(null); return; }
     const cur = selected && pageOf(selected.id) === page ? selected : undefined;
-    if (mod && k === "c" && cur) { setClip({ type: cur.type, settings: cur.settings }); toast.ok("Section copied"); e.preventDefault(); }
+    // Copy keeps its normal meaning while text is selected.
+    if (mod && k === "c" && cur && !getSelection()?.toString()) { setClip({ type: cur.type, settings: cur.settings }); toast.ok("Section copied"); e.preventDefault(); }
     else if (mod && k === "v" && clip.current) { e.preventDefault(); const i = cur ? list.findIndex((x) => x.id === cur.id) + 1 : undefined; if (meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page)) void insertAt(clip.current.type, clip.current.settings, i); else toast.err(new Error("That section can't be placed on this page")); }
     else if (mod && k === "d" && cur) { e.preventDefault(); void send([{ op: "duplicateSection", page, id: cur.id }]); }
     else if ((k === "delete" || k === "backspace") && cur) { e.preventDefault(); void send([{ op: "removeSection", page, id: cur.id }]); setSel(null); }
@@ -264,10 +267,10 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           <div className="lscroll">
           <h3>Pages</h3>
           <ul className="pages">{PAGES.map((p) => (
-            <li key={p}><button aria-current={p === page} className={p === page ? "on" : ""} onClick={() => { setPage(p); setSel(null); }}><span className="pi">{PAGE_ICON[p]}</span><span className="pl">{PAGE_INFO[p].label}</span><span className="muted small">{PAGE_INFO[p].addr}</span></button></li>))}</ul>
+            <li key={p}><button /* ui-raw: sidebar page row, styled by the list */ aria-current={p === page} className={p === page ? "on" : ""} onClick={() => { setPage(p); setSel(null); }}><span className="pi">{PAGE_ICON[p]}</span><span className="pl">{PAGE_INFO[p].label}</span><span className="muted small">{PAGE_INFO[p].addr}</span></button></li>))}</ul>
           <h3>Templates{customs.length > 0 && <span className="count">{customs.length}</span>}</h3>
           <ul className="pages">{customs.map(([slug, m]) => (
-            <li key={slug}><button aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span className="pi">{LI.tpl}</span><span className="pl">{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
+            <li key={slug}><button /* ui-raw: sidebar page row, styled by the list */ aria-current={page === `custom-${slug}`} className={page === `custom-${slug}` ? "on" : ""} onClick={() => { setPage(`custom-${slug}`); setSel(null); }}><span className="pi">{LI.tpl}</span><span className="pl">{m.name}</span><span className="muted small">{m.brand ? "own colour" : "custom"}</span></button></li>))}
             {canEdit && <li><button className="chip" onClick={async () => { const name = await promptDialog({ message: "Name this page template (for example “Landing page”)", confirmLabel: "Create" }); if (name?.trim()) { const slug = name.trim(); if (await send([{ op: "addTemplate", name: slug }])) { const next = Object.keys((await api.get<ThemeView>(`/api/themes/${themeId}`)).theme.pages).filter((k) => k.startsWith("custom-")).pop(); if (next) { setPage(next); setSel(null); } } } }}>+ New page template</button></li>}</ul>
           {canEdit && tplMeta && <div className="tplbar"><label className="color">Own accent colour<input type="color" value={tplMeta.brand || t.design.brand} onChange={(e) => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: e.target.value }])} /></label>
             {tplMeta.brand && <Button variant="link" size="sm" onClick={() => void send([{ op: "setTemplateBrand", slug: tplSlug, brand: "" }])}>Use the theme colour</Button>}
@@ -329,7 +332,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </div>
           <div className="lfoot">
             {!sharedHere && canEdit && <button className="primary pk-open" onClick={() => dlg.open("picker")}>{LI.grid} Browse sections…</button>}
-            <button className={sel?.kind === "design" ? "on" : ""} onClick={() => setSel({ kind: "design" })}>{LI.palette} Design system…</button>
+            <button /* ui-raw: sidebar row, styled by the list */ className={sel?.kind === "design" ? "on" : ""} onClick={() => setSel({ kind: "design" })}>{LI.palette} Design system…</button>
           </div>
         </aside>
         <main className="center-pane" ref={paneRef}>
@@ -376,7 +379,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <Modal label="Keyboard shortcuts" onClose={() => dlg.close("help")} size="sm">
           <h2>Keyboard shortcuts</h2>
           <table className="keys"><tbody>
-            {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete", "Remove section"], ["Right-click", "Section menu"], ["Esc", "Deselect / close"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
+            {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete / Backspace", "Remove section"], ["Right-click", "Section menu"], ["↑ ↓ Home End", "Move in a menu"], ["Esc", "Close the top layer, else deselect"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
           </tbody></table><Button onClick={() => dlg.close("help")}>Close</Button></Modal>
       )}
       {versions && (
