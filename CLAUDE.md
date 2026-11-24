@@ -15,6 +15,7 @@ npx vitest run apps/server/test/api.test.ts -t "public API v2"     # one file / 
 ./install.sh                            # guided server install: asks questions, writes .env, starts Docker (+ Caddy or a Cloudflare tunnel); --yes/--dry-run for scripts
 npm run typecheck                       # = npx tsc --noEmit (one root tsconfig covers core, server, web)
 node scripts/sweep.cjs [type-or-prefix…]   # ~10 min: every section × 3 widths × light/dark; exit 1 on any finding
+node scripts/alignment-audit.cjs [type…]   # off-centre content inside centred containers (needs the sweep fixtures: GB_SWEEP_DIR=<dir>, see sweep below); exit 1 on any finding
 npx tsx scripts/missing-classes.ts      # gb- classes used in markup with no CSS rule
 npx tsx scripts/css-collisions.ts       # CSS classes defined by more than one section
 node scripts/install-screenshots.cjs    # regenerates docs/img/27-30 (runs the real install.sh in a pty with stand-in docker/git/curl)
@@ -36,7 +37,7 @@ Rules that bite when adding or changing sections:
 - CSS must use logical properties only (lint test) so RTL works. Text colours come from tokens (`--gb-text/--gb-muted/--gb-link/--gb-ok…`), never `--gb-brand` for text (`--gb-link` adapts to light/dark/pale brands); status colours via tokens.
 - Every section must pass Ghost's real validator (`gscan`) on every page it allows (`library.test.ts`); post-only data (`{{#post}}`, `prev_post`, comments) must be wrapped in `{{#post}}`.
 - Escape all user text with `esc()`; `url()` for hrefs (rejects `javascript:` etc.). Visitor-facing words go through `ctx.t()` and `DEFAULT_STRINGS`.
-- Template literals in `engine.ts` (`MAIN_JS`) eat backslashes: regexes there need doubled `\\s`.
+- Template literals in `mainJs.ts` (`MAIN_JS`, the theme's client script, used by `engine.ts`) eat backslashes: regexes there need doubled `\\s`.
 - `Common` settings (width, background, sizing, phone-only padding, reveal, hide-on) apply to every page section via `helpers.ts::wrap()`.
 - Buttons: use `button()`/`btnParts()` from `sections/helpers.ts` (icons before/after/only); icon set is generated (`scripts/gen-icons.mjs`, Lucide).
 
