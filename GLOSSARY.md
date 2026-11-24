@@ -108,6 +108,12 @@ Naming: the product is **Vestment**. Internal names stay as they were on purpose
 
 **Audit log** — the tamper-evident record of who did what (hash chain). Automatic runs are recorded with actor `system`. Not the same as an *SEO audit*.
 
+**Token** — a named CSS custom property for a colour, space, radius, type size, shadow, z-index or duration in the editor's `styles.css`. See `docs/DESIGN-STANDARD.md`.
+
+**Primitive** — a small shared editor UI component (`Button`, `Field`, `Modal`, …) in `apps/web/src/ui/`.
+
+**Ratchet** — a test that records today's count of violations and fails if the count rises (or falls without the record being updated), so legacy debt can only shrink.
+
 ## Words to watch
 
 | Word | Say this | Not this |

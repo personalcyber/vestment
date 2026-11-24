@@ -74,5 +74,8 @@ Manifest in every deployed and exported zip; **Themes on this site** panel, REST
 ### Deployment — guided install *(done, FR-DP-07)*
 `install.sh` (prompts or `--yes` variables → `.env` → Docker Compose), compose profiles `caddy` (xcaddy image with the DNS plugin for Cloudflare, Route 53, DigitalOcean or Namecheap) and `tunnel` (cloudflared). Not yet proven with a real certificate, a real tunnel, or on a clean host (see `docs/NFR-AUDIT.md`).
 
+### Editor design standard *(started)*
+`docs/DESIGN-STANDARD.md`: tokens, shared UI primitives, accessibility/copy/feedback rules, ratchet tests. **Done:** doc, tokens, ratchet and contrast tests (`uistandard.test.ts`). **Next:** `Button`/`Field`/`Icon`; `Layer`/`Modal`/`ConfirmDialog` and removing the 23 native dialogs; `Tabs`/`Banner`/`Toast`/`EmptyState`/`Loading`; screen-by-screen cleanup of `Editor.tsx` and `App.tsx`.
+
 ## 4. Traceability
 Every FR in SPEC §5 appears in exactly one milestone above; FR-AC-05 dropped as in SPEC. Gaps called out in v1 (FR-AC-02/03/04, versions, form runtime, search key) now have homes.
