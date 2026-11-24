@@ -9,6 +9,7 @@ import {
   type Files, type PageType,
 } from "@ghost-editor/core";
 import { VERSION } from "./version.ts";
+import { dataTables } from "./db.ts";
 import { decrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
 import { ghost, GhostError } from "./ghost.ts";
 import { imageKey } from "./postfix.ts";
@@ -179,8 +180,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (auth.isLocked(p.username, "erase")) return c.json({ error: "Too many attempts, try again later" }, 429);
     const u = one("SELECT pw_hash FROM users WHERE id=?", p.userId);
     if (!u?.pw_hash || !(await verifyPassword(b.password, u.pw_hash))) { auth.noteFailure(p.username, "erase"); return c.json({ error: "Wrong password" }, 403); }
-    db.exec("BEGIN");
-    try { for (const t of ["sessions", "api_tokens", "api_token", "login_challenges", "invites", "recovery_codes", "passkeys", "site_members", "submissions", "deploys", "audits", "versions", "history", "themes", "my_sections", "sites", "assets", "kv", "audit", "users", "owner"]) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
+    db.exec("BEGIN"); // every table, found in the database itself; the foreign keys all cascade or null, so the order does not matter
+    try { for (const t of dataTables(db)) db.exec(`DELETE FROM ${t}`); db.exec("COMMIT"); }
     catch (e) { db.exec("ROLLBACK"); throw e; }
     for (const f of readdirSync(assetDir)) { try { unlinkSync(join(assetDir, f)); } catch { /* already gone */ } }
     deleteCookie(c, "gb_session", { path: "/" });
