@@ -100,6 +100,8 @@ Naming: the product is **Vestment**. Internal names stay as they were on purpose
 
 **Migrate** — move an install to another server: export, re-encrypt secrets under the target key, import. Schedules arrive switched off.
 
+**Install setting** — an environment variable that configures this editor install (`VESTMENT_*`, `OLLAMA_*`), set in `.env` or the host's environment. Not the same as a section's *settings*; say "install setting" for these.
+
 **KEK** — the key-encryption key that protects stored credentials (AES-256-GCM).
 
 **Audit log** — the tamper-evident record of who did what (hash chain). Automatic runs are recorded with actor `system`. Not the same as an *SEO audit*.
@@ -112,5 +114,6 @@ Naming: the product is **Vestment**. Internal names stay as they were on purpose
 | site | "site" for the Ghost connection; "live site" for visitors' view | "site" for both |
 | theme | "theme" for the document; "deployed theme" for Ghost's files | "theme" for both |
 | live | "live theme" or "live site" | "live" alone |
+| settings | "settings" for one section's choices; "install setting" for an environment variable | "settings" for both |
 | audit | "SEO audit" or "audit log" | "audit" alone |
 | page | "page" (a theme page type) or "Ghost page" (content) | "page" alone when it matters |

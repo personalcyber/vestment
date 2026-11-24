@@ -23,7 +23,18 @@ services:
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.1}"
       VESTMENT_UPDATE_TOKEN: "${VESTMENT_UPDATE_TOKEN:-}"                    # only for a private repository: a read-only GitHub token (Contents: read) so Administration → Updates can look for new code
       VESTMENT_PSI_KEY: "${VESTMENT_PSI_KEY:-}"                              # optional Google PageSpeed key (higher quota)
-      # VESTMENT_KEK: ""                                  # optional: 32-byte key (hex or base64) instead of the generated /data/kek.key
+      # Optional install settings, forwarded only when set in .env (no "=": unset stays unset, so the server's own default applies).
+      VESTMENT_KEK:                 # 32-byte key (hex or base64) instead of the generated /data/kek.key
+      VESTMENT_UPDATE_REPO:
+      VESTMENT_UPDATE_BRANCH:
+      VESTMENT_UPDATE_CHECK:
+      VESTMENT_IMAGE_PROVIDERS:
+      VESTMENT_LLM_DEBUG:
+      OLLAMA_REASONING:
+      VESTMENT_ORIGIN:
+      VESTMENT_RP_ID:
+      VESTMENT_AUDIT_STDOUT:
+      VESTMENT_PSI_API:
 
   caddy:                             # profile "caddy": HTTPS with a certificate verified through DNS (no inbound port needed to get it)
     profiles: ["caddy"]
