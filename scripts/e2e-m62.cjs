@@ -50,6 +50,22 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await answer(p, undefined, { cancel: true });
   assert((await open()) === 1 && (await p.locator("text=first").count()) >= 1, "Cancel dismisses the confirm and changes nothing");
   await p.locator("li", { hasText: "first" }).locator("button:has-text('Restore')").click(); await answer(p);
+  // 5. non-modal layers: the assistant panel, a context menu and the icon popover close on Escape and give focus back; menus take arrow keys
+  while ((await open()) > 0) { await p.keyboard.press("Escape"); await p.waitForTimeout(150); }
+  const asst = p.locator("button[title=Assistant]"); await asst.focus(); await asst.click(); await p.waitForSelector("aside.assistant");
+  await p.keyboard.press("Escape"); await p.waitForSelector("aside.assistant", { state: "detached" });
+  assert(await p.evaluate(() => document.activeElement?.getAttribute("title") === "Assistant"), "Escape closes the assistant and focus returns to its button");
+  await p.locator("ul.sections > li:has(.grip)").first().click({ button: "right" }); await p.waitForSelector("ul.ctx[role=menu]");
+  assert(await p.evaluate(() => document.activeElement?.getAttribute("role") === "menuitem"), "a menu puts focus on its first item");
+  const first = await p.evaluate(() => document.activeElement.textContent);
+  await p.keyboard.press("ArrowDown"); assert(await p.evaluate((f) => document.activeElement?.getAttribute("role") === "menuitem" && document.activeElement.textContent !== f, first), "ArrowDown moves to the next menu item");
+  await p.keyboard.press("End"); await p.keyboard.press("Home"); assert(await p.evaluate((f) => document.activeElement.textContent === f, first), "End then Home returns to the first item");
+  await p.keyboard.press("Escape"); await p.waitForSelector("ul.ctx", { state: "detached" });
+  assert((await open()) === 0, "Escape closes the menu");
+  await p.locator("ul.sections > li:has(.grip)").first().click(); await p.waitForSelector(".iconpick-btn");
+  const ib = p.locator(".iconpick-btn").first(); await ib.focus(); await ib.click(); await p.waitForSelector(".iconpick-pop");
+  await p.keyboard.press("Escape"); await p.waitForSelector(".iconpick-pop", { state: "detached" });
+  assert(await p.evaluate(() => document.activeElement?.classList.contains("iconpick-btn")), "Escape closes the icon popover and focus returns to its button");
   assert(errs.length === 0, "no page errors and no native dialogs: " + errs.join(" | "));
   await b.close(); console.log("m62 done");
 })().catch((e) => { console.error(e); process.exit(1); });

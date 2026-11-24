@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, Button, EmptyState, Loading } from "./ui/index.ts";
+import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, Button, EmptyState, Loading, MenuList } from "./ui/index.ts";
 import { Logo, LegalFooter, ThemePicker } from "./Logo.tsx";
 import { api, setReauthHandler, type Me, type Site } from "./api.ts";
 import { Admin, SiteAccess } from "./Admin.tsx";
@@ -171,14 +171,13 @@ function MoreMenu({ label, items }: { label: string; items: MenuItem[] }) {
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); box.current?.querySelector<HTMLElement>("button")?.focus(); } };
-    document.addEventListener("mousedown", away); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", key); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
   }, [open]);
   return (
     <span className="moremenu" ref={box}>
       <Button aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>More ▾</Button>
-      {open && <ul className="moremenu-list" role="menu">{items.map((i) => <li key={i.label} role="none"><button role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { setOpen(false); void i.run(); }}>{i.label}</button></li>)}</ul>}
+      {open && <MenuList className="moremenu-list" label={label} onClose={() => setOpen(false)}>{items.map((i) => <li key={i.label} role="none"><button role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { setOpen(false); void i.run(); }}>{i.label}</button></li>)}</MenuList>}
     </span>
   );
 }
