@@ -12,7 +12,7 @@ const GROUPS = [
 type Result = { dryRun: boolean; inserted: Record<string, number>; skipped: Record<string, number>; warnings: string[] };
 const countText = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing";
 
-export const MIN_PASS = 12;
+const MIN_PASS = 12;
 /** Restore on a fresh install (setup screen) or import into a running one (Administration). `setup` uses the public first-run route. */
 export function ImportForm({ setup, onDone }: { setup?: boolean; onDone?: () => void }) {
   const [file, setFile] = useState<File | null>(null); const [pass, setPass] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [res, setRes] = useState<Result | null>(null);

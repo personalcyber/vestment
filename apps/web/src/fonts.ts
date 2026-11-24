@@ -1,5 +1,5 @@
 /** Font choices for the design panel. A value is a CSS font stack, exactly what the theme stores. */
-export type FontOpt = { label: string; value: string };
+type FontOpt = { label: string; value: string };
 
 export const SYSTEM_FONTS: FontOpt[] = [
   { label: "System sans-serif", value: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },

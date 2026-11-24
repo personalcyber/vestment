@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api.ts";
 
-export type Picked = { ref: string; alt: string };
+type Picked = { ref: string; alt: string };
 type Usage = { themeId: string; themeName: string; page: string; sectionId: string; section: string };
 type Asset = { file: string; ref: string; mime: string; size: number; width: number; height: number; alt: string; credit: string; source: string; created: number; usage: Usage[] };
 type Photo = { id: string; provider: "unsplash" | "pexels"; thumb: string; full: string; width: number; height: number; alt: string; author: string; authorUrl: string; sourceUrl: string; color?: string; downloadLocation?: string };
@@ -9,9 +9,9 @@ type Msg = { provider: string; message: string };
 type Tab = "mine" | "photos" | "logos" | "ghost";
 const COLORS = ["black_and_white", "black", "white", "yellow", "orange", "red", "pink", "purple", "blue", "teal", "green", "brown", "gray"];
 const prettyColor = (c: string) => c.replace(/_/g, " & ").replace(/^./, (x) => x.toUpperCase());
-export const assetFile = (ref: string) => (ref.startsWith("asset:") ? ref.slice(6) : "");
+const assetFile = (ref: string) => (ref.startsWith("asset:") ? ref.slice(6) : "");
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-export const imageSrc = (v: string) => (assetFile(v) ? `/api/assets/${assetFile(v)}` : /^https?:\/\//.test(v) ? v : "");
+const imageSrc = (v: string) => (assetFile(v) ? `/api/assets/${assetFile(v)}` : /^https?:\/\//.test(v) ? v : "");
 
 /** The Images panel: Your images / Photos / Logos / Ghost. In `pick` mode, "Use" hands the chosen image back to the caller. */
 export function ImagesModal({ siteId, pick, onPick, onClose, initialTab = "mine" }: { siteId: string | null; pick?: boolean; onPick?: (p: Picked) => void; onClose: () => void; initialTab?: Tab }) {

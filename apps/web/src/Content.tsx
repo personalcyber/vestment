@@ -58,7 +58,6 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
     if (access) c.visibility = { value: access, ...(access === "tiers" ? { tierIds } : {}) }; if (status) c.status = status; if (featured) c.featured = featured === "yes"; if (Object.keys(excerpts).length) c.excerpts = excerpts; if (Object.keys(seoMap).length) c.seo = seoMap; return c;
   };
   const hasChange = (Object.keys(changes()).length > 0 || exMode !== "" || seoFix) && !(access === "tiers" && tierIds.length === 0);
-  const body = () => ({ kind, ids: [...sel], changes: changes() });
   /** Draft excerpts with the model in small batches, so a long list shows progress and one failure doesn't lose the rest. */
   const draftAll = async (ids: string[], overwrite: boolean): Promise<{ map: Record<string, string>; notes: string[] }> => {
     const map: Record<string, string> = {}; const notes: string[] = []; let done = 0;
