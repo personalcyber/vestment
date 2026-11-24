@@ -7,6 +7,7 @@ import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, t
 import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
 import { AutoDeploy } from "./AutoDeploy.tsx";
+import { useViewPrefs } from "./editor/useViewPrefs.ts";
 import { SectionPicker } from "./Picker.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
@@ -44,15 +45,6 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [sites, setSites] = useState<Site[]>([]);
   const [page, setPage] = useState<string>("home");
   const [sel, setSel] = useState<Selection>({ kind: "design" });
-  const [device, setDevice] = useState<"desktop" | "phone">("desktop");
-  // View tools for small screens: hide the side panels, shrink the editor itself, and show the desktop preview scaled to fit. Remembered per browser.
-  const pref = <V,>(k: string, d: V): V => { try { const v = localStorage.getItem(k); return v === null ? d : (JSON.parse(v) as V); } catch { return d; } };
-  const savePref = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable: the choice lasts until reload */ } };
-  const [panels, setPanelsRaw] = useState<{ left: boolean; right: boolean }>(() => pref("gb-panels", { left: true, right: true }));
-  const setPanels = (v: { left: boolean; right: boolean }) => { setPanelsRaw(v); savePref("gb-panels", v); };
-  const [uiZoom, setUiZoomRaw] = useState<number>(() => { const z = pref<number>("gb-ui-zoom", 100); return [100, 90, 80, 70].includes(z) ? z : 100; });
-  const setUiZoom = (z: number) => { setUiZoomRaw(z); savePref("gb-ui-zoom", z); };
-  const paneRef = useRef<HTMLElement>(null); const [paneW, setPaneW] = useState(0); const fitRef = useRef(1); const zoomRef = useRef(1);
   const [report, setReport] = useState<Report | null>(null);
   const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; createPages?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
   const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
@@ -68,7 +60,6 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [addOpen, setAddOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
-  const [scheme, setScheme] = useState<"auto" | "light" | "dark">("auto");
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const clip = useRef<SecClip | null>(loadClip());
@@ -102,7 +93,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const hist = async (dir: "undo" | "redo") => { try { setView(await api.post<ThemeView>(`/api/themes/${themeId}/${dir}`)); setReport(null); } catch (e) { toast.err(e); } };
 
   const loaded = !!view;
-  useEffect(() => { const el = paneRef.current; if (!el) return; const ro = new ResizeObserver(() => setPaneW(el.clientWidth)); ro.observe(el); setPaneW(el.clientWidth); return () => ro.disconnect(); }, [loaded]);
+  const { device, setDevice, scheme, setScheme, panels, setPanels, uiZoom, setUiZoom, closedGroups, setClosedGroups, paneRef, fit, fitRef, zoomRef, DESKTOP_W } = useViewPrefs(loaded);
   // Keyboard shortcuts (FR-ED-10/11). The same handler is attached to the preview iframe.
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyRef.current(e);
@@ -163,12 +154,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   };
 
   const lastAdd = useRef(0);
-  const [closedGroups, setClosedGroupsRaw] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("gb-closed-groups") ?? "[]")); } catch { return new Set(); } });
-  const setClosedGroups = (v: Set<string> | ((p: Set<string>) => Set<string>)) => setClosedGroupsRaw((p) => { const n = typeof v === "function" ? v(p) : v; try { localStorage.setItem("gb-closed-groups", JSON.stringify([...n])); } catch { /* storage unavailable */ } return n; });
   if (!view) return <div className="center">Loading…</div>;
-  const DESKTOP_W = 1280; const avail = Math.max(0, paneW - 32);
-  const fit = device === "desktop" && avail > 0 && avail < DESKTOP_W ? avail / DESKTOP_W : 1; // narrower than a desktop: lay the page out at desktop width and shrink it, so the theme shows its desktop design
-  fitRef.current = fit; zoomRef.current = uiZoom / 100;
   const t = view.theme;
   const access = view.access ?? "manager"; const canEdit = access !== "viewer"; const canDeploy = access === "manager"; // the server enforces this too; the controls just do not offer what would be refused
   const customs = Object.entries((t as any).customTemplates ?? {}) as [string, { name: string; brand: string }][]; const isCustom = page.startsWith("custom-"); const tplSlug = isCustom ? page.slice(7) : ""; const tplMeta = isCustom ? (t as any).customTemplates?.[tplSlug] as { name: string; brand: string } | undefined : undefined;
