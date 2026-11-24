@@ -1,6 +1,6 @@
 import { type FieldInfo, type ThemeView, api } from "../api.ts";
 import { useState, useEffect } from "react";
-import { Modal, Loading, confirmDialog, Banner, EmptyState } from "../ui/index.ts";
+import { Modal, Loading, confirmDialog, Banner, EmptyState, Button } from "../ui/index.ts";
 import { ArrayEditor } from "./SettingsPanel.tsx";
 
 const LINK_FIELD = (key: string): FieldInfo => ({ key, kind: "json", value: [], item: { fields: [{ key: "label", kind: "string", value: "" }, { key: "url", kind: "string", value: "" }, { key: "dropdown", kind: "boolean", value: false }], blank: { label: "", url: "", dropdown: false }, max: 30 } });
@@ -20,7 +20,7 @@ export function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView
       <h3>Navigation</h3>
       <label className="check"><input type="checkbox" checked={managed} onChange={(e) => setManaged(e.target.checked)} /> Manage the Ghost menu from this theme</label>
       {managed && <>
-        {siteId && <button onClick={load}>Load current menu from Ghost</button>}
+        {siteId && <Button onClick={load}>Load current menu from Ghost</Button>}
         <ArrayEditor key={"n" + gen} f={LINK_FIELD("navigation")} value={nav} label="Menu links" onCommit={(v) => setNav(v as any[])} />
         <ArrayEditor key={"s" + gen} f={LINK_FIELD("secondary")} value={sec} label="Footer links" onCommit={(v) => setSec(v as any[])} />
         <label>Dropdown prefix in Ghost<select value={marker} onChange={(e) => setMarker(e.target.value)} aria-label="Dropdown prefix"><option value="-">- Name</option><option value={">"}>&gt; Name</option><option value="|">| Name</option></select></label>
@@ -29,9 +29,9 @@ export function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView
       <ArrayEditor f={REDIRECT_FIELD} value={reds} label="Redirects" onCommit={(v) => setReds(v as any[])} />
       <p className="muted small">Paths like /old-page/ → /new-page/. Skipped on deploy when empty.</p>
       {err && <p className="error">{err}</p>}
-      <div className="row"><button className="primary" onClick={async () => {
+      <div className="row"><Button variant="primary" onClick={async () => {
         setErr(""); try { await onSave([managed ? { op: "setMenu", navigation: nav, secondary: sec, marker } : { op: "clearMenu" }, { op: "setRedirects", redirects: reds }]); } catch (e) { setErr((e as Error).message); }
-      }}>Save</button><button onClick={onClose}>Cancel</button></div>
+      }}>Save</Button><Button onClick={onClose}>Cancel</Button></div>
     </Modal>
   );
 }
@@ -56,11 +56,11 @@ export function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string
       {v && <SampleContent siteId={siteId} onDone={onDone} />}
       {v && <GhostImages siteId={siteId} values={v} onChange={(k, url) => { setV({ ...v, [k]: url }); setOrig({ ...orig, [k]: url }); }} />}
       {err && <p className="error">{err}</p>}
-      <div className="row"><button className="primary" disabled={!v || !changed.length || busy} onClick={async () => {
+      <div className="row"><Button variant="primary" disabled={!v || !changed.length || busy} onClick={async () => {
         setBusy(true); setErr("");
         try { await api.put(`/api/sites/${siteId}/ghost-settings`, Object.fromEntries(changed.map((k) => [k, v![k]]))); onDone(`Saved ${changed.length} setting(s) to Ghost`); onClose(); } catch (e) { setErr((e as Error).message); }
         setBusy(false);
-      }}>{busy ? "Saving…" : `Save${changed.length ? ` (${changed.length})` : ""}`}</button><button onClick={onClose}>Cancel</button></div>
+      }}>{busy ? "Saving…" : `Save${changed.length ? ` (${changed.length})` : ""}`}</Button><Button onClick={onClose}>Cancel</Button></div>
     </Modal>
   );
 }
@@ -86,7 +86,7 @@ function GhostImages({ siteId, values, onChange }: { siteId: string; values: Rec
           <span className="gthumb">{values[r.key] ? <img src={values[r.key]} alt={`${r.label} preview`} /> : <span className="muted small">none</span>}</span>
           <span className="ginfo"><b>{r.label}</b><span className="muted small">{r.hint}</span></span>
           <label className="btn filebtn">{busy === r.kind ? "Working…" : values[r.key] ? "Replace" : "Upload"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={!!busy} aria-label={`Upload ${r.label}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void up(r, f); }} /></label>
-          {values[r.key] && <button disabled={!!busy} onClick={() => del(r)} className="danger">Remove</button>}
+          {values[r.key] && <Button variant="danger" disabled={!!busy} onClick={() => del(r)}>Remove</Button>}
         </div>))}
       {note && <p className={note.ok ? "okmsg small" : "error small"} role="status">{note.text}</p>}
     </fieldset>
@@ -103,7 +103,7 @@ function SampleContent({ siteId, onDone }: { siteId: string; onDone: (m: string)
     <fieldset className="gimgs"><legend>Sample content</legend>
       <p className="muted small">Fill the site with demo posts to judge every page of your theme, then remove them in one click. Nobody is emailed.</p>
       <div className="row wrap"><span className="small">{count === null ? "Checking…" : count ? `${count} sample posts on the site` : "No sample posts"}</span>
-        <button disabled={busy || count === null || count > 0} onClick={add}>Add sample posts</button><button className="danger" disabled={busy || !count} onClick={remove}>Remove sample posts</button></div>
+        <Button disabled={busy || count === null || count > 0} onClick={add}>Add sample posts</Button><Button variant="danger" disabled={busy || !count} onClick={remove}>Remove sample posts</Button></div>
       {err && <p className="error small" role="status">{err}</p>}
     </fieldset>
   );
@@ -128,7 +128,7 @@ export function FormsModal({ themeId, onClose }: { themeId: string; onClose: () 
       {forms && !forms.length && <EmptyState>This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</EmptyState>}
       <ul className="list">{(forms ?? []).map((f) => (
         <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}</span>
-          <button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</button>
+          <Button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</Button>
           <a className="btn" href={`/api/forms/${f.formId}/export.csv`} download>CSV</a></li>))}</ul>
       {open && subs && (
         <div className="subs"><p className="muted small">{subs.total} total{subs.total > subs.items.length ? ` (showing latest ${subs.items.length}; download the CSV for everything)` : ""}</p>
@@ -136,11 +136,11 @@ export function FormsModal({ themeId, onClose }: { themeId: string; onClose: () 
             <tbody>{subs.items.map((r) => (
               <tr key={r.id}><td>{new Date(r.created).toLocaleString()}</td>{isWl && <><td>{r.position}</td><td>{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
                 {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
-                <td><button className="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</button></td></tr>))}
+                <td><Button variant="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</Button></td></tr>))}
               {!subs.items.length && <tr><td colSpan={9} className="muted">Nothing yet.</td></tr>}</tbody></table></div>
-          {subs.total > 0 && <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</button>}
+          {subs.total > 0 && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</Button>}
         </div>)}
-      <div className="row mt-3"><button onClick={onClose}>Close</button></div>
+      <div className="row mt-3"><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }
@@ -155,7 +155,7 @@ export function StringsModal({ strings, onClose, onSave }: { strings: Record<str
       <p className="muted small">Translate or reword the interface text your theme shows (buttons, labels, messages). Leave a box empty to use the default. For right-to-left languages, turn on “Right-to-left” under Design system → Dark mode &amp; direction.</p>
       <div className="strs">{Object.entries(defaults).map(([k, d]) => (
         <label key={k}><span>{d}</span><input value={vals[k] ?? ""} placeholder={d} dir="auto" onChange={(e) => setVals({ ...vals, [k]: e.target.value })} /></label>))}</div>
-      <div className="row"><button className="primary" disabled={!changed.length} onClick={() => onSave(changed.map((k) => ({ op: "setString", key: k, value: vals[k] ?? "" })))}>Save{changed.length ? ` (${changed.length})` : ""}</button><button onClick={onClose}>Cancel</button></div>
+      <div className="row"><Button variant="primary" disabled={!changed.length} onClick={() => onSave(changed.map((k) => ({ op: "setString", key: k, value: vals[k] ?? "" })))}>Save{changed.length ? ` (${changed.length})` : ""}</Button><Button onClick={onClose}>Cancel</Button></div>
     </Modal>
   );
 }

@@ -17,8 +17,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     const sites = await (await p.request.get(`${app}/api/sites`, { headers: hdr })).json();
     const t = await (await p.request.post(`${app}/api/themes`, { headers: hdr, data: { name: "Calendar site", siteId: sites[0].id } })).json();
     await p.goto(app + "/#/theme/" + t.id).catch(() => {}); await p.reload();
-    if (!(await p.locator("button.primary:has-text('Deploy')").count())) { await p.click("text=Calendar site"); }
-    await p.click("button.primary:has-text('Deploy')");
+    if (!(await p.locator("button:is(.primary,.ui-btn--primary):has-text('Deploy')").count())) { await p.click("text=Calendar site"); }
+    await p.click("button:is(.primary,.ui-btn--primary):has-text('Deploy')");
     const box = p.locator("fieldset.autodeploy"); await box.waitFor();
     assert(!(await box.locator("input[type=checkbox]").isChecked()), "the schedule starts off");
     await box.locator("input[type=checkbox]").check(); await box.locator('select[aria-label="How often"]').waitFor();
@@ -28,7 +28,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.screenshot({ path: path.join(tmp, "autodeploy.png") });
     await box.locator("button:has-text('Run now')").click(); await box.locator("text=Skipped").waitFor();
     assert(/by hand/.test(await box.innerText()), "pinned mode with no manual deploy yet says to deploy by hand first");
-    await p.reload(); await p.click("button.primary:has-text('Deploy')"); await p.locator("fieldset.autodeploy").waitFor();
+    await p.reload(); await p.click("button:is(.primary,.ui-btn--primary):has-text('Deploy')"); await p.locator("fieldset.autodeploy").waitFor();
     assert(await p.locator("fieldset.autodeploy input[type=checkbox]").isChecked(), "the schedule is still on after a reload");
     assert(errs.length === 0, "no page errors: " + JSON.stringify(errs)); console.log("E2E-M60 PASS  (screens in " + tmp + ")");
   } finally { await b.close(); try { process.kill(-srv.pid); } catch {} ghost.close(); }

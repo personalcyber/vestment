@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { ratio } from "../../../packages/core/src/contrast.ts";
 
 const webSrc = new URL("../../web/src/", import.meta.url).pathname;
@@ -17,6 +18,22 @@ const tokenBlock = /:root(?:\[data-theme=\w+\]|:not\(\[data-theme=dark\]\))?\{[^
 const cssBody = css.replace(tokenBlock, "").replace(/\/\*[\s\S]*?\*\//g, "");
 const count = (re: RegExp, s: string) => (s.match(re) || []).length;
 
+// A plain <button> (no className, or only primary/danger/link/small) must be the Button primitive. Specialised controls that carry their own class (tool, chip, tile…) may stay raw.
+const plainButtons = tsx.filter((t) => !t.f.startsWith("ui/")).reduce((n, t) => {
+  const sf = ts.createSourceFile(t.f, t.src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let c = 0;
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText() === "button") {
+      const attrs = node.openingElement.attributes.properties; const names = attrs.map((a) => (ts.isJsxAttribute(a) ? a.name.getText() : "..."));
+      const ca = attrs.find((a) => ts.isJsxAttribute(a) && a.name.getText() === "className") as ts.JsxAttribute | undefined;
+      let plain = !names.includes("ref") && !names.includes("style") && !names.includes("...");
+      if (ca) { const init = ca.initializer; if (!init || !ts.isStringLiteral(init)) plain = false; else { const k = init.text.split(/\s+/); if (!k.every((x) => ["primary", "danger", "link", "small"].includes(x)) || (k.includes("link") && k.includes("danger"))) plain = false; } }
+      if (plain) c++;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf); return n + c;
+}, 0);
+
 const checks: Record<string, number> = {
   "css hex colour outside tokens": count(/#[0-9a-fA-F]{3,8}\b/g, cssBody),
   "css rgb()/rgba() outside tokens": count(/rgba?\(/g, cssBody),
@@ -26,6 +43,7 @@ const checks: Record<string, number> = {
   "css opacity on disabled": count(/:disabled[^{]*\{[^}]*opacity/g, cssBody),
   "tsx native confirm/prompt/alert": tsx.reduce((n, t) => n + count(/(?<![\w.$])(?:window\.)?(?:confirm|prompt|alert)\(/g, t.src), 0),
   // Geometry that depends on runtime values (zoom, pointer, chosen font) may keep an inline style, marked `/* ui-dynamic: why */` on the same line.
+  "tsx plain button (use Button)": plainButtons,
   "tsx inline style": tsx.reduce((n, t) => n + count(/\bstyle=\{\{(?![^\n]*ui-dynamic)/g, t.src), 0),
 };
 

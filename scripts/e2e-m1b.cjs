@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.goto(base);
   await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery");
   await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "M1b"); await p.click(".modal button.primary");
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "M1b"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
   const count = () => p.locator(".sections").nth(1).locator("> li:not(.layers-wrap)").count();
 

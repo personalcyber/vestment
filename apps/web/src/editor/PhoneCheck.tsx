@@ -1,7 +1,7 @@
 import { type PageFinding, runPageChecks } from "../../../../packages/core/src/pagecheck.ts";
 import { useState, useRef, useEffect } from "react";
 import { api } from "../api.ts";
-import { Modal } from "../ui/index.ts";
+import { Modal, Button } from "../ui/index.ts";
 
 // ---- Phone check: every page at phone width, checked for what trips up a visitor on a small screen ----
 type PageReport = { page: string; label: string; state: "waiting" | "running" | "done" | "error"; sideways?: boolean; findings: PageFinding[]; error?: string };
@@ -48,11 +48,11 @@ export function PhoneCheck({ themeId, version, pages, onShow, onClose }: { theme
       : <p className="muted small">Screenshots are off: {cap.reason}</p>)}
     <ul className="pcheck">{rows.map((r) => <li key={r.page} className={"pc-" + r.state}>
       <div className="pc-head"><b>{r.label}</b><span className="muted small">{r.state === "waiting" ? "waiting" : r.state === "running" ? "checking…" : r.state === "error" ? r.error : r.findings.length || r.sideways ? `${r.findings.length || 1} to look at` : "✓ fine"}</span>
-        {cap?.ok && <button className="link small" disabled={!!shooting} onClick={() => void download(r.page)} title="Download a full-page screenshot">{shooting === r.page ? "Capturing…" : "📷 Screenshot"}</button>}
-        <button className="link small" onClick={() => onShow(r.page, null)}>Open page</button></div>
+        {cap?.ok && <Button variant="link" size="sm" disabled={!!shooting} onClick={() => void download(r.page)} title="Download a full-page screenshot">{shooting === r.page ? "Capturing…" : "📷 Screenshot"}</Button>}
+        <Button variant="link" size="sm" onClick={() => onShow(r.page, null)}>Open page</Button></div>
       {r.sideways && !r.findings.some((x) => x.kind === "overflow") && <p className="small pc-f">↔ The page scrolls sideways on a phone.</p>}
-      {r.findings.length > 0 && <ul>{r.findings.map((f, i) => <li key={i} className="small pc-f"><span aria-hidden="true">{ICON[f.kind]}</span> {f.message}{f.sectionType ? <span className="muted"> · {f.sectionType}</span> : ""} <button className="link small" onClick={() => onShow(r.page, f.sectionId)}>Show</button></li>)}</ul>}
+      {r.findings.length > 0 && <ul>{r.findings.map((f, i) => <li key={i} className="small pc-f"><span aria-hidden="true">{ICON[f.kind]}</span> {f.message}{f.sectionType ? <span className="muted"> · {f.sectionType}</span> : ""} <Button variant="link" size="sm" onClick={() => onShow(r.page, f.sectionId)}>Show</Button></li>)}</ul>}
     </li>)}</ul>
-    <div className="row"><button onClick={() => setRun((n) => n + 1)} disabled={!done}>Check again</button><button onClick={onClose}>Close</button></div>
+    <div className="row"><Button onClick={() => setRun((n) => n + 1)} disabled={!done}>Check again</Button><Button onClick={onClose}>Close</Button></div>
   </Modal>;
 }

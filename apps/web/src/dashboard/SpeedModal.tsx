@@ -1,6 +1,6 @@
 import { type Site, api } from "../api.ts";
 import { useState, useEffect } from "react";
-import { Modal } from "../ui/index.ts";
+import { Modal, Button } from "../ui/index.ts";
 
 type SpeedMetric = { id: string; label: string; display: string; rating: string };
 type SpeedView = { url: string; strategy: string; at: number; score: number | null; metrics: SpeedMetric[]; field: Record<string, string> | null; fixes: { id: string; title: string; plain: string }[] };
@@ -16,7 +16,7 @@ export function SpeedModal({ site, onClose }: { site: Site; onClose: () => void 
       <h2>Speed test — {site.name}</h2>
       <p className="muted small">Uses Google PageSpeed Insights on {site.ghostUrl}. It takes up to a minute. Nothing is changed.</p>
       <div className="row wrap"><label>Device <select value={strategy} onChange={(e) => setStrategy(e.target.value as "mobile" | "desktop")}><option value="mobile">Phone</option><option value="desktop">Computer</option></select></label>
-        <button className="primary" onClick={run} disabled={busy}>{busy ? "Testing…" : r ? "Test again" : "Run speed test"}</button>
+        <Button variant="primary" onClick={run} disabled={busy}>{busy ? "Testing…" : r ? "Test again" : "Run speed test"}</Button>
         {r && <span className="muted small">{new Date(r.at).toLocaleString()}</span>}</div>
       {err && <p className="err" role="alert">{err}</p>}
       {r && <div className="speed">
@@ -26,7 +26,7 @@ export function SpeedModal({ site, onClose }: { site: Site; onClose: () => void 
         <h3>What to fix first</h3>
         {r.fixes.length ? <ol className="speed-fixes">{r.fixes.map((f) => <li key={f.id}><b>{f.title}</b><br /><span className="muted">{f.plain}</span></li>)}</ol> : <p className="muted">Nothing on our short list needs attention.</p>}
       </div>}
-      <div className="row"><button onClick={onClose}>Close</button></div>
+      <div className="row"><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }

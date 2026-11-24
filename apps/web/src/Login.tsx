@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal } from "./ui/index.ts";
+import { Modal, Button } from "./ui/index.ts";
 import { Logo } from "./Logo.tsx";
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { api, ApiError } from "./api.ts";
@@ -52,7 +52,7 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
       <h2>Save your API token</h2>
       <p>This token lets scripts and AI assistants call the API and MCP server as you. It is shown <b>once</b>; you can create more under Account → Security.</p>
       <code className="token">{token}</code>
-      <button className="primary" onClick={onDone}>I've saved it — continue</button>
+      <Button variant="primary" onClick={onDone}>I've saved it — continue</Button>
     </div></div>
   );
   if (invite && inv === "bad") return <div className="center auth"><div className="card narrow"><h1 className="brand"><Logo size={44} />Vestment</h1><p className="error" role="alert">This invitation is not valid any more. Ask the person who invited you for a new link.</p><a className="btn" href={location.pathname}>Go to sign in</a></div></div>;
@@ -62,13 +62,13 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
       <p className="muted">{useRecovery ? "Enter one of your recovery codes." : "Enter the 6-digit code from your authenticator app."}</p>
       <label>{useRecovery ? "Recovery code" : "Code"}<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode={useRecovery ? "text" : "numeric"} autoFocus required /></label>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>Verify</button>
-      <button type="button" className="link" onClick={() => { setUseRecovery(!useRecovery); setCode(""); setError(""); }}>{useRecovery ? "Use my authenticator app" : "Use a recovery code"}</button>
+      <Button variant="primary" type="submit" disabled={busy}>Verify</Button>
+      <Button variant="link" type="button" onClick={() => { setUseRecovery(!useRecovery); setCode(""); setError(""); }}>{useRecovery ? "Use my authenticator app" : "Use a recovery code"}</Button>
     </form></div>
   );
   const joining = invite && inv && inv !== "bad";
   if (restore) return (<div className="center auth"><div className="card narrow"><h1 className="brand"><Logo size={44} />Vestment</h1><p className="muted">Restore everything from a bundle exported by your other Vestment install. It brings the owner account with it.</p>
-    <ImportForm setup onDone={() => setTimeout(onDone, 1500)} /><button type="button" className="link" onClick={() => setRestore(false)}>Back</button></div></div>);
+    <ImportForm setup onDone={() => setTimeout(onDone, 1500)} /><Button variant="link" type="button" onClick={() => setRestore(false)}>Back</Button></div></div>);
   return (
     <div className="center auth"><form className="card narrow" onSubmit={submit}>
       <h1 className="brand"><Logo size={44} />Vestment</h1>
@@ -76,9 +76,9 @@ export function Auth({ mode, onDone, invite }: { mode: "setup" | "login"; onDone
       {!(joining && inv.reset) && <label>Username<input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" required minLength={3} /></label>}
       <label>{joining && inv.reset ? "New password" : "Password"}<input type="password" value={password} onChange={(e) => setP(e.target.value)} autoComplete={mode === "setup" || joining ? "new-password" : "current-password"} required minLength={mode === "setup" || joining ? 10 : 1} /></label>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{joining ? "Create my account" : mode === "setup" ? "Create account" : "Sign in"}</button>
-      {mode === "setup" && !joining && <button type="button" className="link" onClick={() => setRestore(true)}>Moving from another install? Restore a migration bundle</button>}
-      {mode === "login" && !joining && passkeys?.available && <><p className="muted small center-text">or</p><button type="button" disabled={busy} onClick={withPasskey}>Sign in with a passkey</button></>}
+      <Button variant="primary" type="submit" disabled={busy}>{joining ? "Create my account" : mode === "setup" ? "Create account" : "Sign in"}</Button>
+      {mode === "setup" && !joining && <Button variant="link" type="button" onClick={() => setRestore(true)}>Moving from another install? Restore a migration bundle</Button>}
+      {mode === "login" && !joining && passkeys?.available && <><p className="muted small center-text">or</p><Button type="button" disabled={busy} onClick={withPasskey}>Sign in with a passkey</Button></>}
       {mode === "login" && !joining && passkeys && !passkeys.available && passkeys.reason && <p className="muted small" data-testid="passkey-note">Passkeys are not available here: {passkeys.reason}</p>}
     </form></div>
   );
@@ -98,7 +98,7 @@ export function ReauthDialog({ onResult }: { onResult: (ok: boolean) => void }) 
       <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus required /></label>
       {needCode && <label>Code or recovery code<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" required /></label>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="row"><button className="primary" disabled={busy}>Continue</button><button type="button" onClick={() => onResult(false)}>Cancel</button></div>
+      <div className="row"><Button variant="primary" type="submit" disabled={busy}>Continue</Button><Button type="button" onClick={() => onResult(false)}>Cancel</Button></div>
     </form></Modal>
   );
 }

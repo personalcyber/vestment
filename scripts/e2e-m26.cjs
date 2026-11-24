@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errs.push(m.text()));
   const api = (method, url, body) => p.evaluate(async ([method, url, body]) => (await fetch(url, { method, headers: { "content-type": "application/json", "x-gb-csrf": "1" }, body: body ? JSON.stringify(body) : undefined })).json(), [method, url, body]);
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Phone Theme"); await p.click(".modal button.primary"); const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Phone Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
   await p.click("button:has-text('Phone check')"); await p.waitForSelector("[aria-label='Phone check']");
   await p.waitForFunction(() => [...document.querySelectorAll(".pcheck > li")].every((li) => /done|error/.test(li.className)), null, { timeout: 90000 });
   const rows = await p.locator(".pcheck > li").count(); assert(rows === 7, `every page is checked (${rows})`);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "./ui/index.ts";
 import { api } from "./api.ts";
 
 type Auto = { enabled: boolean; everyHours: number; mode: "pinned" | "current"; lastRun: number | null; lastStatus: "done" | "unchanged" | "skipped" | "failed" | "paused" | null; lastNote: string | null; fails: number; nextDue: number | null };
@@ -24,10 +25,10 @@ export function AutoDeploy({ themeId, disabled }: { themeId: string; disabled: b
           <option value="pinned">Only refresh calendar data (the version you last deployed)</option>
           <option value="current">Publish my latest edits too</option></select></label>
       </>}
-      {paused && <p className="error">Paused after {a.fails} failed runs. {a.lastNote} <button type="button" onClick={() => save({ enabled: true })}>Turn back on</button></p>}
+      {paused && <p className="error">Paused after {a.fails} failed runs. {a.lastNote} <Button type="button" onClick={() => save({ enabled: true })}>Turn back on</Button></p>}
       <p className="muted small">{a.lastRun ? <>Last run {new Date(a.lastRun).toLocaleString()}: <b>{RESULT[a.lastStatus ?? ""] ?? a.lastStatus}</b>{a.lastNote ? `. ${a.lastNote}` : ""}.</> : "Not run yet."}{a.enabled && a.nextDue ? ` Next run ${new Date(a.nextDue).toLocaleString()}.` : ""}</p>
       <p className="muted small">It deploys the theme files to this theme's linked site, only when the result differs from the last deploy. The site's menu, redirects, colours and fonts are left as they are, and a different live theme is never replaced. Moving an install or relinking the theme switches the schedule off.</p>
-      <div className="row"><button type="button" disabled={busy} onClick={runNow}>{busy ? "Running…" : "Run now"}</button></div>
+      <div className="row"><Button type="button" disabled={busy} onClick={runNow}>{busy ? "Running…" : "Run now"}</Button></div>
       {err && <p className="error">{err}</p>}
     </fieldset>
   );

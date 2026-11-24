@@ -16,7 +16,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   try {
     await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.fill('input[placeholder="Name"]', "Mock"); await p.fill('input[placeholder^="https://your"]', ghostUrl); await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
-    await p.click("button:has-text('New theme')"); await p.click(".tpl:has-text('Blank')"); await p.fill('input[placeholder="Theme name"]', "Forms"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button.primary"); await p.waitForSelector(prev);
+    await p.click("button:has-text('New theme')"); await p.click(".tpl:has-text('Blank')"); await p.fill('input[placeholder="Theme name"]', "Forms"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.waitForSelector(prev);
     const fr = p.frameLocator(prev);
     for (const label of ["Waitlist", "Contact (form + details)"]) { await p.locator("details.add").evaluate((e) => { e.open = true; }); await p.dblclick(`.add button:has-text("${label}")`); await p.waitForTimeout(700); }
     // make the waitlist show its count (settings panel)

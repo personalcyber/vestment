@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner } from "./ui/index.ts";
+import { Banner, Button } from "./ui/index.ts";
 import { api } from "./api.ts";
 
 const GROUPS = [
@@ -31,8 +31,8 @@ export function ImportForm({ setup, onDone }: { setup?: boolean; onDone?: () => 
     <label>Passphrase<input type="password" value={pass} onChange={(e) => { setPass(e.target.value); setRes(null); }} autoComplete="off" /></label>
     {err && <p className="error" role="alert">{err}</p>}
     {res && <Banner tone="info" role="status"><b>{res.dryRun ? "Preview, nothing changed yet:" : "Imported:"}</b> {countText(res.inserted)}.{Object.keys(res.skipped).length > 0 && <> Already here, left as they are: {countText(res.skipped)}.</>}{res.warnings.map((w, i) => <div key={i} className="muted small">{w}</div>)}</Banner>}
-    <div className="row"><button className="primary" disabled={busy || !file || !pass}>{busy ? "Working…" : "Preview import"}</button>
-      {res?.dryRun && <button type="button" disabled={busy} onClick={() => void send(false)}>Import now</button>}</div>
+    <div className="row"><Button variant="primary" type="submit" disabled={busy || !file || !pass}>{busy ? "Working…" : "Preview import"}</Button>
+      {res?.dryRun && <Button type="button" disabled={busy} onClick={() => void send(false)}>Import now</Button>}</div>
     {res && !res.dryRun && setup && <p>Done. Sign in with the owner account from the old install.</p>}
   </form>);
 }
@@ -59,7 +59,7 @@ export function Migrate() {
       <label>Passphrase<input type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" /></label>
       <label>Repeat passphrase<input type="password" value={pass2} onChange={(e) => setPass2(e.target.value)} autoComplete="new-password" /></label>
       {pass && bad && <p className="muted small">{bad}</p>}
-      <button className="primary" disabled={busy || !!bad}>{busy ? "Preparing…" : "Download bundle"}</button>
+      <Button variant="primary" type="submit" disabled={busy || !!bad}>{busy ? "Preparing…" : "Download bundle"}</Button>
     </form>
     {msg && <p className={msg.ok ? "notice" : "error"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
     <h3>Import</h3>

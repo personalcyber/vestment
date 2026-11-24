@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { api } from "../api.ts";
-import { Modal } from "../ui/index.ts";
+import { Modal, Button } from "../ui/index.ts";
 
 type Integ = { unsplash: boolean; pexels: boolean; logodevPublishable: boolean; logodevSecret: boolean };
 const INTEG_FIELDS: { key: keyof Integ; label: string; test?: string; help: string }[] = [
@@ -23,10 +23,10 @@ export function IntegrationsModal({ onClose }: { onClose: () => void }) {
         {INTEG_FIELDS.map((f) => (
           <label key={f.key}>{f.label} {st[f.key] ? <span className="okmsg small">● saved</span> : <span className="muted small">not set</span>}
             <span className="row"><input type="password" autoComplete="off" value={vals[f.key] ?? ""} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} placeholder={st[f.key] ? "Saved — type to replace" : "Paste key"} />
-              {f.test && <button type="button" disabled={!st[f.key] || !!busy} onClick={() => test(f.test!)}>{busy === f.test ? "…" : "Test"}</button>}
-              {st[f.key] && <button type="button" className="danger" disabled={!!busy} onClick={() => save({ [f.key]: null }, "Removed.")}>Remove</button>}</span>
+              {f.test && <Button type="button" disabled={!st[f.key] || !!busy} onClick={() => test(f.test!)}>{busy === f.test ? "…" : "Test"}</Button>}
+              {st[f.key] && <Button variant="danger" type="button" disabled={!!busy} onClick={() => save({ [f.key]: null }, "Removed.")}>Remove</Button>}</span>
             <span className="muted small">{f.help}</span></label>))}
-        <div className="row"><button className="primary" disabled={!Object.keys(entered).length || !!busy}>Save keys</button><button type="button" onClick={onClose}>Close</button></div>
+        <div className="row"><Button variant="primary" type="submit" disabled={!Object.keys(entered).length || !!busy}>Save keys</Button><Button type="button" onClick={onClose}>Close</Button></div>
       </form>}
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
     </Modal>

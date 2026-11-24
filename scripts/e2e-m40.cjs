@@ -9,7 +9,7 @@ const stepNow = () => Math.floor(Date.now() / 30000);
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1200, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const cdp = await ctx.newCDPSession(p); await cdp.send("WebAuthn.enable"); await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  const signIn = async () => { await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("button.primary"); };
+  const signIn = async () => { await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("button:is(.primary,.ui-btn--primary)"); };
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it"); await p.waitForSelector("text=Themes");
   // ---- authenticator app ----
   await p.click("button:has-text('Security')"); await p.click("button:has-text('Set up an authenticator app')"); await p.waitForSelector(".qr svg");

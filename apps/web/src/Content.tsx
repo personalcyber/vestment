@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, useLayer, confirmDialog, Tabs, Banner } from "./ui/index.ts";
+import { Modal, useLayer, confirmDialog, Tabs, Banner, Button } from "./ui/index.ts";
 import { api, type Site } from "./api.ts";
 
 type Item = { id: string; title: string; slug: string; excerpt: string; metaTitle: string; metaDescription: string; ogImage: string; featureImage: string; imageAlt: string; seo: string[]; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; published_at?: string | null; url: string };
@@ -104,11 +104,11 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
     <Modal label={`Bulk edit content on ${site.name}`} onClose={onClose} size="auto" className="ce">
       <div className="ce-head"><h2>Content on {site.name}</h2>
         <Tabs variant="segmented" label="Kind" value={kind} onChange={setKind} items={[{ id: "posts", label: "Posts" }, { id: "pages", label: "Pages" }]} />
-        <button onClick={onClose}>Close</button></div>
+        <Button onClick={onClose}>Close</Button></div>
       <p className="muted small">Click a title to edit one {kind === "posts" ? "post" : "page"}, or tick several and change them together. You review the list before anything is written to your live site, and the last 20 changes can be undone. No emails are sent.</p>
       {err && <p className="error" role="alert">{err}</p>}
       {report && <Banner tone="warn" role="status"><span><b>Done.</b> {report.changed.length} changed{report.unchanged ? `, ${report.unchanged} already right` : ""}{report.missing.length ? `, ${report.missing.length} no longer exist` : ""}{report.failed.length ? `, ${report.failed.length} failed` : ""}. <span className="muted small">({report.summary})</span>
-        {report.failed.length > 0 && <details open><summary>Not changed</summary><ul>{report.failed.map((x) => <li key={x.id}>{x.title}: {x.error}</li>)}</ul></details>}</span>{report.batchId && <button disabled={busy} onClick={() => undo(report.batchId!)}>Undo this change</button>}</Banner>}
+        {report.failed.length > 0 && <details open><summary>Not changed</summary><ul>{report.failed.map((x) => <li key={x.id}>{x.title}: {x.error}</li>)}</ul></details>}</span>{report.batchId && <Button disabled={busy} onClick={() => undo(report.batchId!)}>Undo this change</Button>}</Banner>}
       {undone && <Banner tone="warn" role="status"><span><b>Undone.</b> {undone.restored} restored.{undone.skipped.length > 0 && <details><summary>{undone.skipped.length} left as they are</summary><ul>{undone.skipped.map((x, i) => <li key={i}>{x.title}: {x.reason}</li>)}</ul></details>}{undone.failed.length > 0 && <ul>{undone.failed.map((x, i) => <li key={i} className="error">{x.title}: {x.error}</li>)}</ul>}</span></Banner>}
 
       {preview ? (
@@ -119,7 +119,7 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
             return <tr key={r.id} className={r.changes.length ? "" : "ce-same"}><td>{r.title}</td><td>{r.missing ? "No longer exists" : r.changes.length ? <>{others.map((c) => <div key={c.field}><b>{c.field === "access" ? "Access" : c.field[0].toUpperCase() + c.field.slice(1)}:</b> {c.from} <span aria-hidden="true">→</span><span className="sr"> to </span> {c.to}</div>)}
               {seoCh.map((c) => { const fd = SEO_FIELDS.find((x) => x.key === c.field)!; const v = seoMap[r.id]?.[fd.key] ?? ""; return <label key={fd.key} className="ce-ex"><span><b>{fd.label}</b> <span className="muted small">was: {c.from}</span></span>{fd.rows > 1 ? <textarea rows={fd.rows} maxLength={fd.max} aria-label={`${fd.label} for ${r.title}`} value={v} onChange={(e) => setSeoMap({ ...seoMap, [r.id]: { ...seoMap[r.id], [fd.key]: e.target.value } })} /> : <input type="text" maxLength={fd.max} aria-label={`${fd.label} for ${r.title}`} value={v} onChange={(e) => setSeoMap({ ...seoMap, [r.id]: { ...seoMap[r.id], [fd.key]: e.target.value } })} />}{fd.key === "meta_title" && <span className={`small ${v.length > 60 ? "error" : "muted"}`}>{v.length} characters (search shows about 60)</span>}{fd.key === "meta_description" && <span className={`small ${v.length > 160 || (v.length > 0 && v.length < 50) ? "error" : "muted"}`}>{v.length} characters (aim for 50–160)</span>}</label>; })}
               {hasEx && <label className="ce-ex"><span><b>Excerpt</b> <span className="muted small">was: {exFrom}</span></span><textarea rows={3} maxLength={EXCERPT_MAX} aria-label={`Excerpt for ${r.title}`} value={excerpts[r.id] ?? ""} onChange={(e) => setExcerpts({ ...excerpts, [r.id]: e.target.value })} /><span className={`small ${exCount(r.id) > 280 ? "error" : "muted"}`}>{exCount(r.id)}/{EXCERPT_MAX}</span></label>}</> : <span className="muted">Already like this</span>}</td></tr>; })}</tbody></table></div>
-          <div className="row"><button className="primary" disabled={busy || preview.willChange === 0} onClick={apply}>{busy ? "Applying…" : `Apply to ${preview.willChange} ${kind === "posts" ? "post" : "page"}${preview.willChange === 1 ? "" : "s"} on the live site`}</button><button disabled={busy} onClick={() => setPreview(null)}>Back</button></div>
+          <div className="row"><Button variant="primary" disabled={busy || preview.willChange === 0} onClick={apply}>{busy ? "Applying…" : `Apply to ${preview.willChange} ${kind === "posts" ? "post" : "page"}${preview.willChange === 1 ? "" : "s"} on the live site`}</Button><Button disabled={busy} onClick={() => setPreview(null)}>Back</Button></div>
         </div>
       ) : (<>
         <div className="ce-filters">
@@ -138,8 +138,8 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
             <td><button className="ce-title" title="Edit this one" onClick={() => setEditing(i)}>{i.title || <i>(untitled)</i>}</button>{i.excerpt ? <div className="ce-excerpt">{i.excerpt}</div> : <div className="ce-excerpt ce-none">No excerpt</div>}</td><td><span className={`ce-badge ce-${i.status}`}>{i.status}</span></td><td className="ce-date">{day(i.published_at) || <span className="muted">—</span>}</td><td className="ce-date">{day(i.updated_at)}</td><td>{i.seo.length ? <span className="ce-badge ce-scheduled" title={i.seo.map((c) => SEO_WORDS[c] ?? c).join("; ")}>{i.seo.length} to fix</span> : <span className="ce-badge ce-published">OK</span>}</td><td>{accessText(i)}</td><td>{i.featured ? "★" : ""}</td><td>{i.tags.map((t) => t.name).join(", ")}</td></tr>)}
             {!loading && shown.length === 0 && <tr><td colSpan={9} className="muted">Nothing matches.</td></tr>}</tbody></table></div>
         <div className="ce-bar" role="group" aria-label="Changes to make to the selected items">
-          <div className="ce-barhead"><b>{sel.size} selected</b>{sel.size > 0 && <button className="link" onClick={() => setSel(new Set())}>Clear selection</button>}<span className="ce-spacer" />{progress && <span className="muted small" role="status">{progress}</span>}
-            <button className="primary" disabled={busy || sel.size === 0 || !hasChange} onClick={review}>{busy ? "Working…" : "Review changes…"}</button></div>
+          <div className="ce-barhead"><b>{sel.size} selected</b>{sel.size > 0 && <Button variant="link" onClick={() => setSel(new Set())}>Clear selection</Button>}<span className="ce-spacer" />{progress && <span className="muted small" role="status">{progress}</span>}
+            <Button variant="primary" disabled={busy || sel.size === 0 || !hasChange} onClick={review}>{busy ? "Working…" : "Review changes…"}</Button></div>
           <div className="ce-grid">
             <fieldset className="ce-card"><legend>Tags</legend><div className="row"><select aria-label="Tag action" value={tagMode} onChange={(e) => setTagMode(e.target.value as TagMode)}><option value="add">Add</option><option value="remove">Remove</option><option value="set">Replace all with</option></select>
               <input list="ce-tags" aria-label="Tags" placeholder="Type a tag, Enter" value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTags(tagText); } }} onBlur={() => addTags(tagText)} /></div>
@@ -155,7 +155,7 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
               {(exMode === "missing" || exMode === "all") && <span className="muted small">Each item’s text, and its featured picture if the model can see pictures, goes to your AI model. You can edit every draft before applying.</span>}</fieldset>
           </div>
         </div>
-        {history.length > 0 && <details className="ce-hist"><summary>Recent bulk changes ({history.length})</summary><ul>{history.map((h) => <li key={h.id}><span>{new Date(h.created).toLocaleString()} · {h.count} {h.kind} · {h.summary} <span className="muted small">by {h.actor}</span></span> {h.undone ? <span className="muted small">undone</span> : <button disabled={busy} onClick={() => undo(h.id)}>Undo</button>}</li>)}</ul></details>}
+        {history.length > 0 && <details className="ce-hist"><summary>Recent bulk changes ({history.length})</summary><ul>{history.map((h) => <li key={h.id}><span>{new Date(h.created).toLocaleString()} · {h.count} {h.kind} · {h.summary} <span className="muted small">by {h.actor}</span></span> {h.undone ? <span className="muted small">undone</span> : <Button disabled={busy} onClick={() => undo(h.id)}>Undo</Button>}</li>)}</ul></details>}
       </>)}
       {editing && data && <ItemEditor site={site} kind={kind} item={editing} data={data} onClose={() => setEditing(null)} onSaved={async (r) => { setEditing(null); setReport(r); setUndone(null); await load(); await loadHistory(); }} />}
     </Modal>
@@ -188,18 +188,18 @@ function ItemEditor({ site, kind, item, data, onClose, onSaved }: { site: Site; 
   const save = async () => { setBusy(true); setErr(""); try { const r = await api.post<Report>(`/api/sites/${site.id}/content-bulk`, { kind, ids: [item.id], changes }); if (r.failed.length) setErr(r.failed[0].error); else onSaved(r); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   return (
     <div className="ce-drawer" ref={drawer} role="dialog" aria-modal="true" tabIndex={-1} aria-label={`Edit ${item.title}`} onClick={(e) => e.stopPropagation()}>
-      <div className="ce-drhead"><div><h3>{item.title || "(untitled)"}</h3><span className={`ce-badge ce-${item.status}`}>{item.status}</span> {item.url && <a className="small" href={item.url} target="_blank" rel="noreferrer">View on the site ↗</a>}</div><button onClick={onClose} aria-label="Close editor">✕</button></div>
+      <div className="ce-drhead"><div><h3>{item.title || "(untitled)"}</h3><span className={`ce-badge ce-${item.status}`}>{item.status}</span> {item.url && <a className="small" href={item.url} target="_blank" rel="noreferrer">View on the site ↗</a>}</div><Button onClick={onClose} aria-label="Close editor">✕</Button></div>
       <div className="ce-drbody">
         <label className="ce-field"><span>Excerpt <span className="muted small">(shown under the title and in search and social previews)</span></span>
           <textarea rows={5} maxLength={EXCERPT_MAX} value={excerpt} onChange={(e) => setExcerpt(e.target.value)} placeholder="One or two sentences that make someone want to read it" />
-          <span className="row"><button type="button" disabled={drafting || busy} onClick={draft}>{drafting ? "Drafting…" : excerpt.trim() ? "Redraft with AI" : "Draft with AI"}</button>{excerpt !== item.excerpt && <button type="button" className="link" onClick={() => setExcerpt(item.excerpt)}>Revert</button>}<span className="ce-spacer" /><span className={`small ${excerpt.length > 280 ? "error" : "muted"}`}>{excerpt.length}/{EXCERPT_MAX}</span></span></label>
+          <span className="row"><Button type="button" disabled={drafting || busy} onClick={draft}>{drafting ? "Drafting…" : excerpt.trim() ? "Redraft with AI" : "Draft with AI"}</Button>{excerpt !== item.excerpt && <Button variant="link" type="button" onClick={() => setExcerpt(item.excerpt)}>Revert</Button>}<span className="ce-spacer" /><span className={`small ${excerpt.length > 280 ? "error" : "muted"}`}>{excerpt.length}/{EXCERPT_MAX}</span></span></label>
         {note && <p className="okmsg small" role="status">{note}</p>}
         <fieldset className="ce-field ce-seo"><legend>Search and sharing {item.seo.length > 0 && <span className="ce-badge ce-scheduled" title={item.seo.map((c) => SEO_WORDS[c] ?? c).join("; ")}>{item.seo.length} to fix</span>}</legend>
           {item.seo.length > 0 && <ul className="small muted">{item.seo.map((c) => <li key={c}>{SEO_WORDS[c] ?? c}</li>)}</ul>}
           {SEO_FIELDS.map((fd) => <label key={fd.key} className="ce-field"><span>{fd.label}</span>{fd.rows > 1 ? <textarea rows={fd.rows} maxLength={fd.max} value={seo[fd.key]} onChange={(e) => setSeo({ ...seo, [fd.key]: e.target.value })} /> : <input type="text" maxLength={fd.max} value={seo[fd.key]} disabled={fd.key === "image_alt" && !item.featureImage} placeholder={fd.key === "image_alt" && !item.featureImage ? "No featured image" : ""} onChange={(e) => setSeo({ ...seo, [fd.key]: e.target.value })} />}
             {fd.key === "meta_title" && <span className={`small ${seo.meta_title.length > 60 ? "error" : "muted"}`}>{seo.meta_title.length} characters (search shows about 60; empty uses the title)</span>}
             {fd.key === "meta_description" && <span className={`small ${seo.meta_description.length > 160 || (seo.meta_description.length > 0 && seo.meta_description.length < 50) ? "error" : "muted"}`}>{seo.meta_description.length} characters (aim for 50–160)</span>}</label>)}
-          <span className="row"><button type="button" disabled={seoBusy || busy} onClick={suggestSeo}>{seoBusy ? "Drafting…" : "Fix with AI"}</button>{Object.keys(seoChanged).length > 0 && <button type="button" className="link" onClick={() => setSeo(orig)}>Revert</button>}</span></fieldset>
+          <span className="row"><Button type="button" disabled={seoBusy || busy} onClick={suggestSeo}>{seoBusy ? "Drafting…" : "Fix with AI"}</Button>{Object.keys(seoChanged).length > 0 && <Button variant="link" type="button" onClick={() => setSeo(orig)}>Revert</Button>}</span></fieldset>
         <div className="ce-field"><span>Tags</span><span className="ce-chips">{tags.map((t) => <button key={t} type="button" className="chip" title={`Remove ${t}`} onClick={() => setTags(tags.filter((x) => x !== t))}>{t} ✕</button>)}
           <input list="ce-tags-one" aria-label="Add a tag" placeholder="Add a tag, Enter" value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(tagText); } }} onBlur={() => addTag(tagText)} /></span>
           <datalist id="ce-tags-one">{data.tags.map((t) => <option key={t.slug} value={t.name} />)}</datalist></div>
@@ -209,7 +209,7 @@ function ItemEditor({ site, kind, item, data, onClose, onSaved }: { site: Site; 
         <label className="check"><input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} /> Featured</label>
         {err && <p className="error" role="alert">{err}</p>}
       </div>
-      <div className="ce-drfoot"><button className="primary" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save to the live site"}</button><button onClick={onClose} disabled={busy}>Cancel</button><span className="muted small">Saved changes can be undone from Recent bulk changes.</span></div>
+      <div className="ce-drfoot"><Button variant="primary" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save to the live site"}</Button><Button onClick={onClose} disabled={busy}>Cancel</Button><span className="muted small">Saved changes can be undone from Recent bulk changes.</span></div>
     </div>
   );
 }

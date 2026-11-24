@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Button } from "./ui/index.ts";
 import { api, requireReauth } from "./api.ts";
 
 type Item = { id: number; ts: number; actor: string; userId: string | null; action: string; detail: any; siteId: string | null; outcome: string; ipHash?: string | null; ua?: string | null };
@@ -26,13 +27,13 @@ export function AuditView({ endpoint, admin, users = [] }: { endpoint: string; a
         <input aria-label="Action starts with" placeholder="Action (for example auth. or user.)" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} />
         <select aria-label="Outcome" value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })}><option value="">Any outcome</option><option value="ok">ok</option><option value="denied">denied</option><option value="failed">failed</option></select>
         <select aria-label="Period" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })}><option value="1">Last day</option><option value="7">Last week</option><option value="30">Last 30 days</option><option value="365">Last year</option><option value="">All time</option></select>
-        {admin && <span className="filters-end"><button onClick={verify}>Verify chain</button><button onClick={() => download("csv")}>Export CSV</button><button onClick={() => download("json")}>Export JSON</button></span>}
+        {admin && <span className="filters-end"><Button onClick={verify}>Verify chain</Button><Button onClick={() => download("csv")}>Export CSV</Button><Button onClick={() => download("json")}>Export JSON</Button></span>}
       </div>
       {note && <p className="small" role="status">{note}</p>}
       <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Result</th></tr></thead><tbody>
         {items.map((i) => <tr key={i.id} onClick={() => setOpen(open === i.id ? null : i.id)} className="clickable"><td>{new Date(i.ts).toLocaleString()}</td><td>{i.actor}</td><td>{i.action}{open === i.id && <pre className="small">{JSON.stringify({ detail: i.detail, siteId: i.siteId, ipHash: i.ipHash, ua: i.ua }, null, 1)}</pre>}</td><td className={i.outcome === "ok" ? "" : "error"}>{i.outcome}</td></tr>)}
         {!items.length && <tr><td colSpan={4} className="muted">{busy ? "Loading…" : "Nothing matches."}</td></tr>}</tbody></table></div>
-      {next !== null && <button disabled={busy} onClick={() => load(true)}>Load more</button>}
+      {next !== null && <Button disabled={busy} onClick={() => load(true)}>Load more</Button>}
     </div>
   );
 }

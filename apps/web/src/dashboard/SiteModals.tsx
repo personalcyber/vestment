@@ -1,6 +1,6 @@
 import { type Site, api } from "../api.ts";
 import { useState, useEffect } from "react";
-import { Modal } from "../ui/index.ts";
+import { Modal, Button } from "../ui/index.ts";
 
 type SiteTheme = { name: string; active: boolean; importable: boolean; reason?: string };
 /** Themes installed on the Ghost site, and a way to bring one back as an editable copy (second editor, recovery). */
@@ -20,9 +20,9 @@ export function SiteThemesModal({ site, onOpen, onClose }: { site: Site; onOpen:
       {list && list.length === 0 && !err && <p className="muted">No themes of your own are installed on this site.</p>}
       {list && list.length > 0 && <ul className="stack" aria-label="Installed themes">{list.map((t) => (
         <li key={t.name} className="row"><span><b>{t.name}</b>{t.active && <span className="badge"> active</span>}<br /><span className="muted small">{t.importable ? "Can be imported" : t.reason ?? "Cannot be imported"}</span></span>
-          <button className="primary" disabled={!t.importable || !!busy} onClick={() => doImport(t.name)}>{busy === t.name ? "Importing…" : "Import"}</button></li>))}</ul>}
+          <Button variant="primary" disabled={!t.importable || !!busy} onClick={() => doImport(t.name)}>{busy === t.name ? "Importing…" : "Import"}</Button></li>))}</ul>}
       {err && <p className="error" role="alert">{err}</p>}
-      <div className="row"><button type="button" onClick={onClose}>Close</button></div>
+      <div className="row"><Button type="button" onClick={onClose}>Close</Button></div>
     </Modal>
   );
 }
@@ -58,7 +58,7 @@ export function SiteEditModal({ site, onClose, onSaved }: { site: Site; onClose:
         {site.hasStaffToken && <label className="check small"><input type="checkbox" checked={removeStaff} onChange={(e) => setRemoveStaff(e.target.checked)} /> Remove the saved staff token</label>}
         <p className="muted small">Ghost 6 only lets a staff access token change site settings (accent colour, fonts, navigation, logo). Find yours in Ghost Admin under your profile → Staff access token. Keys are encrypted at rest and never shown again.</p>
         {err && <p className="error" role="alert">{err}</p>}
-        <div className="row"><button className="primary" disabled={busy}>{busy ? "Saving…" : "Save & test"}</button><button type="button" onClick={onClose}>Cancel</button></div>
+        <div className="row"><Button variant="primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save & test"}</Button><Button type="button" onClick={onClose}>Cancel</Button></div>
       </form>
     </Modal>
   );

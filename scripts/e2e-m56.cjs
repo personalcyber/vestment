@@ -10,7 +10,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
   const b = await chromium.launch(); const errs = [];
   const mk = async (scheme) => { const p = await (await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: scheme })).newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p; };
   const bg = (p) => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  const read = (p) => p.evaluate(() => { const g = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; }; const pb = g("button.primary"), card = g(".card"), mu = g(".muted"); return { body: getComputedStyle(document.body).backgroundColor, text: getComputedStyle(document.body).color, primary: pb && [pb.color, pb.backgroundColor], muted: mu && mu.color, card: card && card.backgroundColor }; });
+  const read = (p) => p.evaluate(() => { const g = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; }; const pb = g("button:is(.primary,.ui-btn--primary)"), card = g(".card"), mu = g(".muted"); return { body: getComputedStyle(document.body).backgroundColor, text: getComputedStyle(document.body).color, primary: pb && [pb.color, pb.backgroundColor], muted: mu && mu.color, card: card && card.backgroundColor }; });
   try {
     let p = await mk("dark"); await p.goto(app); await p.waitForSelector("button.themebtn");
     const dk = await read(p); assert(lum(dk.body) < 0.05, `Auto on a dark system is dark (${dk.body})`);

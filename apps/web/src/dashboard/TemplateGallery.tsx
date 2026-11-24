@@ -1,7 +1,7 @@
 import type { Template } from "../App.tsx";
 import { type Site } from "../api.ts";
 import { useState } from "react";
-import { Modal } from "../ui/index.ts";
+import { Modal, Button } from "../ui/index.ts";
 
 export function TemplateGallery({ templates, sites, onClose, onCreate }: { templates: Template[]; sites: Site[]; onClose: () => void; onCreate: (name: string, siteId: string, template: string) => Promise<void> }) {
   const [pick, setPick] = useState("starter"); const [name, setName] = useState(""); const [siteId, setSiteId] = useState(""); const [busy, setBusy] = useState(false);
@@ -18,8 +18,8 @@ export function TemplateGallery({ templates, sites, onClose, onCreate }: { templ
       <form className="row create" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onCreate(name, siteId, pick); setBusy(false); }}>
         <input placeholder="Theme name" aria-label="Theme name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
         <select aria-label="Site" value={siteId} onChange={(e) => setSiteId(e.target.value)}><option value="">No site yet</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <button className="primary" disabled={busy || !name.trim()}>{busy ? "Creating…" : `Create theme from ${chosen?.name ?? "template"}`}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+        <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? "Creating…" : `Create theme from ${chosen?.name ?? "template"}`}</Button>
+        <Button type="button" onClick={onClose}>Cancel</Button>
       </form>
     </Modal>
   );

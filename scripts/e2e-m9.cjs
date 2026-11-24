@@ -6,7 +6,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Words"); await p.click(".modal button.primary"); await p.waitForSelector('iframe[title="Preview"]');
+  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Words"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.waitForSelector('iframe[title="Preview"]');
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-header a.gb-btn").first().waitFor({ state: "attached" });
   assert(((await fr.locator(".gb-header a.gb-btn").first().textContent()).trim()) === "Subscribe", "starts with the default wording");
   await p.click("button:has-text('Words')"); await p.waitForSelector(".strs label");
