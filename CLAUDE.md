@@ -47,14 +47,14 @@ Rules that bite when adding or changing sections:
 
 **Audit / SEO.** `audit.ts` crawls a live site and emits issues; fixes are suggested then applied only after approval (text via LLM, redirects/headings applied to the linked theme, og_image/settings to Ghost). Findings that live in the theme use `focus.ts` (`findSectionFor`, `missingAlts`, `headingCommands`) to select the offending section in the editor.
 
-**Web app (`apps/web`).** Vite + React, no router/state library; `Editor.tsx` and `App.tsx` are large single files. It talks to `/api` only and imports just two dependency-free files from core by relative path (`contrast.ts`, `pagecheck.ts`) — don't import `@ghost-editor/core` itself into the browser bundle.
+**Web app (`apps/web`).** Vite + React, no router/state library; `Editor.tsx` (editor shell) and `App.tsx` (dashboard shell) hold the screens' state; their panels and modals live in `editor/` and `dashboard/`, shared UI primitives in `ui/` (`docs/DESIGN-STANDARD.md`). It talks to `/api` only and imports just two dependency-free files from core by relative path (`contrast.ts`, `pagecheck.ts`) — don't import `@ghost-editor/core` itself into the browser bundle.
 
 **Phone check / sweep share one definition** of page checks (`packages/core/src/pagecheck.ts`, shipped as source text and run via `new Function`). Screenshots (`screenshots.ts`) need an optional Playwright + Chromium and block every request except the page's own theme files.
 
 ## Conventions and gotchas
 
 - Licence: the product is Apache-2.0 (`LICENSE`, `NOTICE`, `"license"` in every package.json); `apps/server/test/licenses.test.ts` fails on any dependency that is not permissive (documented exceptions: libvips LGPL via sharp, caniuse-lite CC-BY, see `docs/THIRD-PARTY.md`).
-- Editor UI (`apps/web`) follows `docs/DESIGN-STANDARD.md`: tokens in `styles.css`, no new literal colours/radii/px font sizes, no native `confirm`/`prompt`/`alert`, no inline `style`. `apps/server/test/uistandard.test.ts` ratchets the existing violations down via `apps/web/ui-legacy.json`.
+- Editor UI (`apps/web`) follows `docs/DESIGN-STANDARD.md`: tokens in `styles.css`, no new literal colours/radii/px font sizes, no native `confirm`/`prompt`/`alert`, no inline `style`. `apps/server/test/uistandard.test.ts` enforces this (every count in `apps/web/ui-legacy.json` is 0; a new violation fails the test). A runtime-dependent inline style needs a `/* ui-dynamic: why */` comment on the same line.
 - zod is pinned to v3 everywhere (a v4 install once shadowed it); keep one copy.
 - Tests build real theme output and assert on it; browser scripts use generated fixtures (`scripts/fixtures-*.ts`) rather than mocks of the engine.
 - Env vars are listed in `docs/DEPLOY.md` (`VESTMENT_PUBLIC_URL` is required for forms/RSVP/404 reports to work on deployed themes).

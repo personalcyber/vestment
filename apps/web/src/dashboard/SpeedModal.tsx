@@ -1,0 +1,32 @@
+import { type Site, api } from "../api.ts";
+import { useState, useEffect } from "react";
+import { Modal } from "../ui/index.ts";
+
+type SpeedMetric = { id: string; label: string; display: string; rating: string };
+type SpeedView = { url: string; strategy: string; at: number; score: number | null; metrics: SpeedMetric[]; field: Record<string, string> | null; fixes: { id: string; title: string; plain: string }[] };
+const RATING_TEXT: Record<string, string> = { good: "Good", "needs-work": "Needs work", poor: "Poor", unknown: "No data" };
+
+export function SpeedModal({ site, onClose }: { site: Site; onClose: () => void }) {
+  const [strategy, setStrategy] = useState<"mobile" | "desktop">("mobile"); const [saved, setSaved] = useState<Record<string, SpeedView>>({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  useEffect(() => { api.get<Record<string, SpeedView>>(`/api/sites/${site.id}/speed`).then(setSaved).catch(() => {}); }, [site.id]);
+  const run = async () => { setBusy(true); setErr(""); try { const r = await api.post<SpeedView>(`/api/sites/${site.id}/speed?strategy=${strategy}`); setSaved((s) => ({ ...s, [strategy]: r })); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const r = saved[strategy];
+  return (
+    <Modal label={`Speed test for ${site.name}`} onClose={onClose} size="lg">
+      <h2>Speed test — {site.name}</h2>
+      <p className="muted small">Uses Google PageSpeed Insights on {site.ghostUrl}. It takes up to a minute. Nothing is changed.</p>
+      <div className="row wrap"><label>Device <select value={strategy} onChange={(e) => setStrategy(e.target.value as "mobile" | "desktop")}><option value="mobile">Phone</option><option value="desktop">Computer</option></select></label>
+        <button className="primary" onClick={run} disabled={busy}>{busy ? "Testing…" : r ? "Test again" : "Run speed test"}</button>
+        {r && <span className="muted small">{new Date(r.at).toLocaleString()}</span>}</div>
+      {err && <p className="err" role="alert">{err}</p>}
+      {r && <div className="speed">
+        <p className={"speed-score s-" + (r.score === null ? "unknown" : r.score >= 90 ? "good" : r.score >= 50 ? "needs-work" : "poor")} aria-label={`Score ${r.score ?? "unknown"} out of 100`}><b>{r.score ?? "–"}</b><span className="muted"> / 100</span></p>
+        <ul className="speed-metrics">{r.metrics.map((m) => <li key={m.id} className={"s-" + m.rating}><span>{m.label}</span><b>{m.display || "–"}</b><span className="speed-pill">{RATING_TEXT[m.rating]}</span></li>)}</ul>
+        {r.field && <p className="muted small">What real visitors experience (Google's data): {(["lcp", "cls", "inp"] as const).filter((k) => r.field![k] && r.field![k] !== "unknown").map((k) => `${k.toUpperCase()} ${RATING_TEXT[r.field![k]].toLowerCase()}`).join(" · ") || "not enough visits yet"}</p>}
+        <h3>What to fix first</h3>
+        {r.fixes.length ? <ol className="speed-fixes">{r.fixes.map((f) => <li key={f.id}><b>{f.title}</b><br /><span className="muted">{f.plain}</span></li>)}</ol> : <p className="muted">Nothing on our short list needs attention.</p>}
+      </div>}
+      <div className="row"><button onClick={onClose}>Close</button></div>
+    </Modal>
+  );
+}

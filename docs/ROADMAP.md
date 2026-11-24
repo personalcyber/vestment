@@ -74,8 +74,8 @@ Manifest in every deployed and exported zip; **Themes on this site** panel, REST
 ### Deployment — guided install *(done, FR-DP-07)*
 `install.sh` (prompts or `--yes` variables → `.env` → Docker Compose), compose profiles `caddy` (xcaddy image with the DNS plugin for Cloudflare, Route 53, DigitalOcean or Namecheap) and `tunnel` (cloudflared). Not yet proven with a real certificate, a real tunnel, or on a clean host (see `docs/NFR-AUDIT.md`).
 
-### Editor design standard *(started)*
-`docs/DESIGN-STANDARD.md`: tokens, shared UI primitives, accessibility/copy/feedback rules, ratchet tests. **Done:** doc, tokens, ratchet and contrast tests (`uistandard.test.ts`). **Also done:** `Button`/`Field`/`Icon` in `apps/web/src/ui/` (nothing migrated to them yet). **Also done:** the layer stack, `Modal`, `confirmDialog`/`promptDialog` (all 23 modals and 23 native dialogs moved; `e2e-m62`). **Also done:** `Tabs` (all 5 tab strips), `Banner`, `Toast`, `EmptyState`, `Loading` (`e2e-m63`). **Next:** screen-by-screen cleanup of `Editor.tsx` and `App.tsx`.
+### Editor design standard *(done, except the button migration)*
+`docs/DESIGN-STANDARD.md`: tokens, shared UI primitives, accessibility/copy/feedback rules, lint tests (`uistandard.test.ts`, all counts at 0). **Done:** doc, tokens, contrast test; `Button`/`Field`/`Icon`, the layer stack, `Modal`, `confirmDialog`/`promptDialog` (no native dialogs left), `Tabs`, `Banner`, `Toast`, `EmptyState`, `Loading` in `apps/web/src/ui/`; `Editor.tsx` and `App.tsx` split into `editor/` and `dashboard/`; browser checks `e2e-m62`/`e2e-m63`. **Not done:** moving the roughly 200 plain `<button>` elements to `Button`, and table empty-state rows to `EmptyState`.
 
 ## 4. Traceability
 Every FR in SPEC §5 appears in exactly one milestone above; FR-AC-05 dropped as in SPEC. Gaps called out in v1 (FR-AC-02/03/04, versions, form runtime, search key) now have homes.

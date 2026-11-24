@@ -63,7 +63,7 @@ Extend `apps/server/test/webcss.test.ts` with checks for:
 - token colour pairs below AA contrast
 - `confirm`, `prompt`, `alert` or inline `style` in TSX
 
-Tests are in `apps/server/test/uistandard.test.ts`. Each check is a ratchet: `apps/web/ui-legacy.json` records the current violation count per check, the test fails if the count goes up, and fails if it goes down until you run `UPDATE_UI_LEGACY=1 npx vitest run apps/server/test/uistandard.test.ts` and commit the lower number. Token palette pairs are also checked for 4.5:1 contrast. A deliberate deviation needs a one-line comment explaining why.
+Tests are in `apps/server/test/uistandard.test.ts`. Each check started as a ratchet and all are now at 0 (a count above 0 fails): `apps/web/ui-legacy.json` records the current violation count per check, the test fails if the count goes up, and fails if it goes down until you run `UPDATE_UI_LEGACY=1 npx vitest run apps/server/test/uistandard.test.ts` and commit the lower number. Token palette pairs are also checked for 4.5:1 contrast. A deliberate deviation needs a one-line comment explaining why.
 
 Add `scripts/e2e-m62.cjs`: open every modal type and assert Escape, focus trap and focus restore.
 
@@ -75,7 +75,7 @@ Each PR keeps `npm test` green and includes before and after screenshots.
 2. `Button`, `Field`, `Icon`.
 3. `Layer`, `Modal`, `ConfirmDialog`, `PromptDialog`; move all modals and native dialogs.
 4. `Tabs`, `Banner`, `Toast`, `EmptyState`, `Loading`.
-5. Screen-by-screen cleanup of `Editor.tsx` and `App.tsx` (split them while there), draining the allow-list.
+5. (done) Cleanup: `Editor.tsx` and `App.tsx` split into `editor/` and `dashboard/`; every ratchet drained to 0, so the checks are now plain lints. Not done: the roughly 200 `<button>` elements still use the global button styles rather than `Button`, and empty-state rows inside tables still use plain markup. Move them as screens are touched.
 
 ## Baseline (audit, approximate)
 
