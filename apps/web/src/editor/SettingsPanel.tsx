@@ -1,11 +1,11 @@
 import { type FieldInfo, type Section, type SectionMeta, api } from "../api.ts";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { saveItemClip, loadItemClip, sameKeys, IMAGE_KEYS } from "./clipboard.ts";
 import { fieldLabel, fieldHint } from "../fieldLabels.ts";
 import { ImageInput } from "../Images.tsx";
 import { PickerInput, MonthPicker } from "../Pickers.tsx";
 import { optGlyph, SIZE_TXT, TAB_ICON } from "./glyphs.tsx";
-import { Tabs, Button } from "../ui/index.ts";
+import { Tabs, Button, useLayer } from "../ui/index.ts";
 import { uploadedStack, ghostFonts, SYSTEM_FONTS } from "../fonts.ts";
 
 export function ArrayEditor({ f, value, label, onCommit, siteId }: { f: FieldInfo; value: unknown; label: string; onCommit: (v: unknown[]) => void; siteId?: string | null }) {
@@ -204,16 +204,22 @@ type IconSet = { groups: Record<string, string[]>; icons: Record<string, string>
 let iconSet: Promise<IconSet> | null = null;
 const loadIcons = () => (iconSet ??= api.get<IconSet>("/api/icons").catch((e) => { iconSet = null; throw e; }));
 const Svg = ({ set, name }: { set: IconSet; name: string }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: set.icons[name] ?? "" }} />;
+/** The icon list that drops down under the button: Escape closes it and focus goes back to the button. */
+function IconPop({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayer(() => ref.current, onClose, { trap: false, closeOnTab: false });
+  return <div ref={ref} className="iconpick-pop" role="dialog" aria-label="Choose an icon">{children}</div>;
+}
 function IconPicker({ label, value, onPick }: { label: string; value: string; onPick: (v: string) => void }) {
   const [set, setSet] = useState<IconSet | null>(null); const [open, setOpen] = useState(false); const [q, setQ] = useState("");
   useEffect(() => { loadIcons().then(setSet).catch(() => setSet(null)); }, []);
   const names = (g: string[]) => g.filter((n) => !q.trim() || n.includes(q.trim().toLowerCase()));
   return <div className="iconpick"><span className="lbl">{label}</span>
     <button type="button" className="iconpick-btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{value && set ? <Svg set={set} name={value} /> : null}<span>{value || "None"}</span></button>
-    {open && set && <div className="iconpick-pop" role="dialog" aria-label="Choose an icon">
+    {open && set && <IconPop onClose={() => setOpen(false)}>
       <input type="search" placeholder="Search icons" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search icons" autoFocus />
       <Button variant="link" type="button" onClick={() => { onPick(""); setOpen(false); }}>No icon</Button>
       {Object.entries(set.groups).map(([g, list]) => names(list).length > 0 && <div key={g}><h5 className="muted small">{g}</h5><div className="iconpick-grid">{names(list).map((n) => <button type="button" key={n} title={n} aria-label={n} aria-pressed={n === value} className={n === value ? "on" : ""} onClick={() => { onPick(n); setOpen(false); }}><Svg set={set} name={n} /></button>)}</div></div>)}
-    </div>}
+    </IconPop>}
   </div>;
 }

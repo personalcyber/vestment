@@ -8,3 +8,4 @@ export { Tabs, type TabItem } from "./Tabs.tsx";
 export { Banner } from "./Banner.tsx";
 export { Toast, useToast, type ToastMsg } from "./Toast.tsx";
 export { EmptyState, EmptyRow, Loading } from "./States.tsx";
+export { MenuList } from "./Menu.tsx";

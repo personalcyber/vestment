@@ -1,5 +1,5 @@
 import { ThemePicker } from "./Logo.tsx";
-import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, EmptyState, Loading, Button } from "./ui/index.ts";
+import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, EmptyState, Loading, Button, MenuList } from "./ui/index.ts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { MonthPicker, PickerInput } from "./Pickers.tsx";
@@ -349,19 +349,19 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         const sec = allSections.find((x) => x.id === menu.id); const pg = pageOf(menu.id); const isPage = !!pg && sec;
         const act = (fn: () => void) => () => { setMenu(null); fn(); };
         return (
-          <ul className="ctx" style={{ left: Math.min(menu.x, innerWidth / zoomRef.current - 200), top: Math.min(menu.y, innerHeight / zoomRef.current - 260) }} /* ui-dynamic: placed at the pointer */ role="menu" onClick={(e) => e.stopPropagation()}>
-            <li role="menuitem" onClick={act(() => setSel({ kind: "section", id: menu.id }))}>Edit settings</li>
+          <MenuList className="ctx" label="Section menu" onClose={() => setMenu(null)} style={{ left: Math.min(menu.x, innerWidth / zoomRef.current - 200), top: Math.min(menu.y, innerHeight / zoomRef.current - 260) }} /* ui-dynamic: placed at the pointer */>
+            <li role="menuitem" tabIndex={-1} onClick={act(() => setSel({ kind: "section", id: menu.id }))}>Edit settings</li>
             {isPage && <>
-              <li role="menuitem" onClick={act(() => moveSec(menu.id, -1))}>Move up</li><li role="menuitem" onClick={act(() => moveSec(menu.id, 1))}>Move down</li>
-              <li role="menuitem" onClick={act(() => void send([{ op: "duplicateSection", page: pg, id: menu.id }]))}>Duplicate</li>
-              <li role="menuitem" onClick={act(() => { setClip({ type: sec!.type, settings: sec!.settings }); toast.ok("Section copied"); })}>Copy</li>
+              <li role="menuitem" tabIndex={-1} onClick={act(() => moveSec(menu.id, -1))}>Move up</li><li role="menuitem" tabIndex={-1} onClick={act(() => moveSec(menu.id, 1))}>Move down</li>
+              <li role="menuitem" tabIndex={-1} onClick={act(() => void send([{ op: "duplicateSection", page: pg, id: menu.id }]))}>Duplicate</li>
+              <li role="menuitem" tabIndex={-1} onClick={act(() => { setClip({ type: sec!.type, settings: sec!.settings }); toast.ok("Section copied"); })}>Copy</li>
             </>}
-            {clip.current && meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page) && <li role="menuitem" onClick={act(() => void insertAt(clip.current!.type, clip.current!.settings, pg === page ? list.findIndex((x) => x.id === menu.id) + 1 : undefined))}>Paste below</li>}
-            <li role="menuitem" onClick={act(() => copyStyle(sec!))}>Copy style</li>
-            {styleClip.current && <li role="menuitem" onClick={act(() => pasteStyle(sec!))}>Paste style</li>}
-            {isPage && <li role="menuitem" onClick={act(() => void saveMine(sec!))}>Save to Wardrobe</li>}
-            {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
-          </ul>);
+            {clip.current && meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page) && <li role="menuitem" tabIndex={-1} onClick={act(() => void insertAt(clip.current!.type, clip.current!.settings, pg === page ? list.findIndex((x) => x.id === menu.id) + 1 : undefined))}>Paste below</li>}
+            <li role="menuitem" tabIndex={-1} onClick={act(() => copyStyle(sec!))}>Copy style</li>
+            {styleClip.current && <li role="menuitem" tabIndex={-1} onClick={act(() => pasteStyle(sec!))}>Paste style</li>}
+            {isPage && <li role="menuitem" tabIndex={-1} onClick={act(() => void saveMine(sec!))}>Save to Wardrobe</li>}
+            {isPage && <li role="menuitem" tabIndex={-1} className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
+          </MenuList>);
       })()}
       {dlg.isOpen("picker") && !sharedHere && <SectionPicker themeId={themeId} page={page} rev={view.head} sections={addable} groups={libraryGroups(addable)} mine={mine} where={addAt.label} onAdd={(type, settings) => void insertAt(type, settings, addAt.index)} onClose={() => dlg.close("picker")} />}
       {dlg.isOpen("images") && <ImagesModal siteId={view.siteId} onClose={() => dlg.close("images")} />}

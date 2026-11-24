@@ -17,7 +17,7 @@ All tokens are CSS custom properties in the `:root` blocks of `apps/web/src/styl
 | Radius | sm 4, md 8, lg 12, full |
 | Type | xs .75rem, sm .8125rem, base .875rem, md 1rem, lg 1.25rem, xl 1.5rem |
 | Elevation | three shadows: raised, overlay, modal |
-| Z-index | named ladder: dropdown, sticky, modal, popover, toast |
+| Z-index | named ladder: dropdown, sticky, drawer, modal, popover, toast |
 | Motion | fast 120ms, base 200ms, one easing |
 
 Existing values map to the nearest token. Expected visible shifts are small (radius 5 to 4, 6 to 8).
@@ -31,7 +31,7 @@ Live in `apps/web/src/ui/`. Plain CSS classes, no UI library, no new dependency.
 - `Button` (done): primary, secondary, danger, ghost/link, icon-only; sizes sm and md. Async buttons show a spinner and keep their size.
 - `Field` (done): label, hint and error around one control, for an input, select or textarea, passed as a render function so it gets the ids that tie them together.
 - `Icon` (done): inline SVG from a generated Lucide set for editor chrome (`apps/web/src/ui/icons.ts`, emitted by `scripts/gen-icons.mjs` with its own name list). It imports nothing from `@ghost-editor/core`. Emoji and glyph-font icons are retired in the chrome.
-- `Layer` (done as `useLayer` for modals and dialogs; menus, popovers, the assistant and toasts join in later PRs): one stack for every overlay (modal, drawer, popover, menu, toast). It assigns z-index from the ladder, makes Escape close only the top layer, and restores focus to the opener.
+- `Layer` (done as `useLayer`): one stack for every overlay. It makes Escape close only the top layer and restores focus to the opener. Modals and dialogs trap Tab and take z-index from the ladder. Menus (`MenuList`: arrow keys, Home, End, Tab and Escape close), the icon popover and the docked assistant use `trap: false`. Toasts are not layers (no Escape); they sit on `--z-toast`.
 - `Modal` (done; sizes sm, md, lg; the Content drawer and the section picker use `useLayer` directly): focus trap, `aria-modal`, labelled title. `ConfirmDialog` and `PromptDialog` replace native `confirm()` and `prompt()`.
 - `Tabs` (done): real `role=tab`, one tab stop, arrow keys, Home and End; variants underline, segmented, pills.
 - `Banner` (done; the caller must choose `role`), `Toast` and `useToast` (done; errors are `alert`, successes `status`), `EmptyState` and `Loading` (done).

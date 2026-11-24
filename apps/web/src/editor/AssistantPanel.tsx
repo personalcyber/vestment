@@ -1,5 +1,5 @@
 import { type ThemeView, api } from "../api.ts";
-import { Button } from "../ui/index.ts";
+import { Button, useLayer } from "../ui/index.ts";
 import { useState, useRef, useEffect } from "react";
 
 type Proposal = { id: string; patch: Record<string, any> };
@@ -9,7 +9,8 @@ const showVal = (k: string, v: any) => (k === "announcement" ? (v?.text ? `“${
 const IDEAS = ["Make the design warmer and friendlier", "Add an FAQ with five questions about a newsletter", "Rewrite the home page hero for a bakery", "Add a pricing section with three plans"];
 export function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onTheme: (v: ThemeView) => void; onClose: () => void }) {
   const [turns, setTurns] = useState<ChatTurn[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null); const panel = useRef<HTMLElement>(null);
+  useLayer(() => panel.current, onClose, { trap: false }); // docked: Escape closes it, Tab is free
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns, busy]);
   const [pstate, setPstate] = useState<Record<string, { s: "applied" | "dismissed" | "error"; msg?: string }>>({});
   const decide = async (p: Proposal, what: "apply" | "dismiss") => {
@@ -35,7 +36,7 @@ export function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string;
     setBusy(false);
   };
   return (
-    <aside className="assistant" aria-label="AI assistant">
+    <aside ref={panel} className="assistant" aria-label="AI assistant">
       <header><b>✨ Assistant</b><Button onClick={onClose} aria-label="Close assistant">✕</Button></header>
       <div className="msgs" role="log" aria-live="polite">
         {!turns.length && <div className="muted small"><p>Describe a change and I'll edit this theme. Every change is one undo step (Ctrl+Z).</p>{IDEAS.map((i) => <button key={i} className="idea" onClick={() => send(i)}>{i}</button>)}</div>}
