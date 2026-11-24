@@ -102,6 +102,16 @@ Event and calendar sections are baked into the theme when it is deployed. In the
 
 ## Backups
 
+**Update backups.** Every update from Administration → Updates first copies the database to `backups/pre-update-<UTC time>-<old commit>.db` in the data volume (`/data/backups` in Docker); the newest five are kept. The copy is SQLite's own `VACUUM INTO`, so it is consistent while the editor runs, and it is checked before it is kept. Rolling back does **not** restore it (the old code runs on a database a newer version already changed, because migrations only add). To restore one by hand, with the editor stopped:
+
+```bash
+docker compose stop ghost-editor
+docker compose run --rm --no-deps --entrypoint sh ghost-editor -c 'cp /data/backups/pre-update-<...>.db /data/vestment.db && rm -f /data/vestment.db-wal /data/vestment.db-shm'   # ghostbuilder.db on installs made before the rename
+docker compose up -d
+```
+
+This protects against a bad update, not against losing the disk: the folder is inside the same volume, so keep your own copy as below.
+
 Back up the whole data folder (`/data` in Docker): `vestment.db` (`ghostbuilder.db` on installs made before the rename; the server keeps using whichever exists), the `assets/` images and `kek.key`. The key file is what makes the stored Ghost credentials readable, so a database restored without it can't connect to your sites (you would re-enter the keys). Stop the container (or use `sqlite3 .backup`) while copying the database.
 
 ## Upgrading
@@ -122,7 +132,7 @@ The owner can see whether GitHub has newer code and update from the admin panel.
 ./install.sh --enable-updater      # once, in the Vestment folder; ./install.sh --disable-updater turns it off
 ```
 
-This adds a per-user cron entry that runs `deploy/updater.sh` every minute. The editor only drops a request file in `./update/`; the script then runs `git pull --ff-only` and `docker compose up -d --build` (stamping the new commit into the image), waits for the editor to answer, and **rolls back to the previous commit if it does not**. If `git pull` cannot fast-forward (local changes, diverged history) nothing is changed and the panel says so. Progress and the log appear in the panel; the same log is kept in `~/.vestment-updater/update.log`.
+This adds a per-user cron entry that runs `deploy/updater.sh` every minute. The editor only drops a request file in `./update/`; the script then runs `git pull --ff-only` and `docker compose up -d --build` (stamping the new commit into the image), waits for the editor to answer, and **rolls back to the previous commit if it does not**. Before it replaces anything it keeps the running image (as `ghost-editor-rollback:<project>`) and takes an **update backup** of the database (below), so a failed update is undone by restarting the kept image, in seconds and without a build; with no kept image it rebuilds the old commit as before. If the backup cannot be taken, the update stops and nothing is changed. Rolling back restores the code, not the database. If `git pull` cannot fast-forward (local changes, diverged history) nothing is changed and the panel says so. Progress and the log appear in the panel; the same log is kept in `~/.vestment-updater/update.log`.
 
 - The folder needs Docker access for the user whose cron runs it. Settings the rebuild needs that are not in `.env` (for example `GB_BIND=0.0.0.0` in none mode, or `COMPOSE_PROJECT_NAME`) go in `update/updater.env`.
 - Nothing the editor writes is executed or used as a path by the script; a request is just "go" plus an id.
