@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Modal } from "./ui/index.ts";
 import { Logo } from "./Logo.tsx";
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { api, ApiError } from "./api.ts";
@@ -92,12 +93,12 @@ export function ReauthDialog({ onResult }: { onResult: (ok: boolean) => void }) 
     catch (err) { if (err instanceof ApiError && err.body.code === "mfa_required") { setNeedCode(true); setError("Enter the code from your authenticator app too."); } else setError((err as Error).message); } finally { setBusy(false); }
   };
   return (
-    <div className="modal" style={{ zIndex: 90 }}><form className="card narrow" onSubmit={go} role="dialog" aria-label="Confirm it is you">
+    <Modal label="Confirm it is you" size="sm" onClose={() => onResult(false)}><form onSubmit={go}>
       <h2>Confirm it is you</h2><p className="muted small">This needs a recent sign-in. Enter your password to continue.</p>
       <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus required /></label>
       {needCode && <label>Code or recovery code<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" required /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row"><button className="primary" disabled={busy}>Continue</button><button type="button" onClick={() => onResult(false)}>Cancel</button></div>
-    </form></div>
+    </form></Modal>
   );
 }

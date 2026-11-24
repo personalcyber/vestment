@@ -1,6 +1,7 @@
 // Regenerates the screenshots in docs/img used by docs/USER-GUIDE.md. Spawns its own server with mock Ghost / PageSpeed / model servers.
 //   NODE_PATH=/opt/node-tools/node_modules node scripts/docs-screenshots.cjs
 const { chromium } = require("playwright"); const http = require("node:http"); const { spawn } = require("node:child_process"); const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+const { answer, autoAccept } = require("./ui-dialogs.cjs");
 const OUT = path.join(__dirname, "..", "docs", "img"); fs.mkdirSync(OUT, { recursive: true });
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const html = (title, desc, h1, body = "") => `<!doctype html><html><head><title>${title}</title>${desc ? `<meta name="description" content="${desc}">` : ""}<meta property="og:image" content="/x.png"></head><body><h1>${h1}</h1><p>${body}</p></body></html>`;
@@ -20,7 +21,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
   for (const s of [mock, llm]) await new Promise((r) => s.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${mock.address().port}`; const llmUrl = `http://127.0.0.1:${llm.address().port}/v1`;
   const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data"), VESTMENT_PSI_API: `${base}/psi`, VESTMENT_PUBLIC_URL: app, ...(fs.existsSync("/opt/node-tools/node_modules/playwright/index.mjs") ? { VESTMENT_PLAYWRIGHT: "/opt/node-tools/node_modules/playwright/index.mjs", VESTMENT_CHROMIUM_NOSANDBOX: "1" } : {}) }, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 1 }); const p = await ctx.newPage(); p.on("dialog", (d) => d.accept(d.type() === "prompt" ? (d.defaultValue() || "Landing page") : undefined));
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 1 }); const p = await ctx.newPage(); await autoAccept(p, { fallback: "Landing page" });
   const shot = async (name, opts = {}) => { await p.waitForTimeout(350); await p.screenshot({ path: path.join(OUT, name + ".png"), ...opts }); console.log("shot", name); };
   const api = (method, url, body) => p.evaluate(async ([method, url, body]) => (await fetch(url, { method, headers: { "content-type": "application/json", "x-gb-csrf": "1" }, body: body ? JSON.stringify(body) : undefined })).json(), [method, url, body]);
   const closeModal = async () => { await p.mouse.click(4, 4); await p.waitForSelector(".modal", { state: "detached", timeout: 8000 }).catch(async () => { await p.keyboard.press("Escape"); }); };

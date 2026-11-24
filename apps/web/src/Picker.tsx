@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SectionMeta } from "./api.ts";
+import { useLayer } from "./ui/index.ts";
 
 type Mine = { id: string; name: string; type: string; settings: Record<string, unknown> };
 const PW = 1200, PH = 600; // the size a section is drawn at before it is scaled down to a card
@@ -25,6 +26,7 @@ export function SectionPicker({ themeId, page, rev, sections, groups, mine, wher
 }) {
   const [q, setQ] = useState(""); const [cat, setCat] = useState("All"); const [keep, setKeep] = useState(false); const [added, setAdded] = useState("");
   const grid = useRef<HTMLDivElement>(null); const search = useRef<HTMLInputElement>(null); const dlg = useRef<HTMLDivElement>(null);
+  const { depth } = useLayer(() => dlg.current, onClose); // Escape, Tab trap and focus restore come from the layer stack
   const [scale, setScale] = useState(0.25);
   useEffect(() => { search.current?.focus(); }, []);
   useEffect(() => { // thumbnails shrink to fit whatever width a card has
@@ -39,15 +41,13 @@ export function SectionPicker({ themeId, page, rev, sections, groups, mine, wher
   const total = shown.reduce((n, [, ms]) => n + ms.length, 0) + myShown.length;
   const pick = (type: string, settings: Record<string, unknown> | undefined, label: string) => { onAdd(type, settings); if (keep) { setAdded(label); } else onClose(); };
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") { e.stopPropagation(); onClose(); return; }
     if (e.key === "/" && document.activeElement !== search.current) { e.preventDefault(); search.current?.focus(); return; }
-    if (e.key === "Tab") { const f = [...(dlg.current?.querySelectorAll<HTMLElement>("button:not(:disabled),input,[href]") ?? [])].filter((x) => x.offsetParent !== null); if (!f.length) return; const i = f.indexOf(document.activeElement as HTMLElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
   };
   const cats = ["All", ...(mine.some(usable) ? ["Wardrobe"] : []), ...groups.map(([c]) => c)];
   const count = (c: string) => (c === "All" ? sections.length : c === "Wardrobe" ? mine.filter(usable).length : groups.find(([g]) => g === c)?.[1].length ?? 0);
   return (
-    <div className="modal pk-modal" onClick={onClose}>
-      <div className="pk" ref={dlg} role="dialog" aria-modal="true" aria-label="Add a section" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
+    <div className="modal pk-modal" data-depth={depth} onClick={onClose}>
+      <div className="pk" ref={dlg} role="dialog" aria-modal="true" aria-label="Add a section" tabIndex={-1} onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
         <header className="pk-head">
           <div><h2>Add a section</h2><p className="muted small">It goes {where}. Click a section to add it.</p></div>
           <input ref={search} type="search" className="pk-search" placeholder="Search sections…  (press / to jump here)" aria-label="Search sections" value={q} onChange={(e) => setQ(e.target.value)} />

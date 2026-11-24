@@ -41,7 +41,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.waitForSelector("text=is the live theme on this site"); assert(!seen.some((r) => r.u.includes("/themes/upload")), "nothing uploaded before the user confirms replacing the live theme");
   await p.click("button:has-text('Replace and deploy')");
   await p.waitForSelector("text=Running in the background"); await p.waitForSelector("text=Deploying");
-  await p.keyboard.press("Escape"); await p.click(".modal button:has-text('Close')");
+  await p.keyboard.press("Escape"); await p.waitForSelector(".modal", { state: "detached" });
   await p.click("text=Design system…"); await p.locator('label.color:has-text("Brand") input').fill("#00aa66"); await p.waitForTimeout(300);
   assert(true, "editor stays usable while the deploy runs");
   await p.click(".bar button:has-text('Deploy')"); await p.waitForSelector("p.okmsg", { timeout: 15000 });

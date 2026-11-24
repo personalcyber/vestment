@@ -27,7 +27,7 @@ label{display:flex;flex-direction:column;gap:.2rem;margin:.6rem 0;font-size:.85r
 .add{margin:.8rem 0}.add summary{cursor:pointer;color:var(--brand)}.add button{display:block;width:100%;text-align:left;margin:.2rem 0}
 .center-pane{background:#8884;display:flex;justify-content:center;overflow:auto;padding:1rem}.center-pane iframe{border:0;background:#fff;border-radius:6px;height:100%;box-shadow:0 2px 20px #0003}.center-pane iframe.desktop{width:100%}.center-pane iframe.phone{width:390px}
 .panel h2{margin:.2rem 0 .5rem;font-size:1.05rem}.panel details{border-top:1px solid var(--line);padding:.4rem 0}.panel summary{cursor:pointer;font-weight:600}.pad{padding:1rem}
-.modal{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:50}.steps{list-style:none;padding:0}.steps .done{color:var(--ok)}.steps .failed{color:var(--danger)}
+.modal{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:var(--z-modal)}.modal[data-depth="1"]{z-index:calc(var(--z-modal) + 1)}.modal[data-depth="2"]{z-index:calc(var(--z-modal) + 2)}.modal[data-depth="3"]{z-index:calc(var(--z-modal) + 3)}.modal[data-depth="4"]{z-index:calc(var(--z-modal) + 4)}.modal[data-depth="5"]{z-index:calc(var(--z-modal) + 5)}.steps{list-style:none;padding:0}.steps .done{color:var(--ok)}.steps .failed{color:var(--danger)}
 @media(max-width:900px){.body{grid-template-columns:1fr}.left,.right{max-height:35vh}}
 .grip{color:var(--muted);cursor:grab;margin-right:.3rem;font-size:.7rem}.sections li{gap:.2rem}.sections li>span:nth-child(2){flex:1}.sections li.dragging{opacity:.4}
 .add-hint{margin:.4rem 0 0}.add h4{margin:.8rem 0 .2rem;border-top:1px solid var(--line);padding-top:.5rem;text-transform:uppercase;letter-spacing:.05em}.keys td{padding:.2rem .5rem}kbd{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:.05rem .35rem;font-size:.8rem}
@@ -227,3 +227,4 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .ui-field__hint{margin:0;font-size:var(--text-xs);color:var(--muted)}
 .ui-field__error{margin:0;font-size:var(--text-xs);color:var(--danger)}
 .ui-field [aria-invalid=true]{border-color:var(--danger)}
+.ui-ask__msg{white-space:pre-line;margin-block:var(--space-3)}.ui-ask h2{margin-block-start:0}.card:focus{outline:none}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Modal, confirmDialog } from "./ui/index.ts";
 import { api, ApiError } from "./api.ts";
 
 type Picked = { ref: string; alt: string };
@@ -19,7 +20,7 @@ export function ImagesModal({ siteId, pick, onPick, onClose, initialTab = "mine"
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const done = (img: { ref: string; alt: string }, saved: string) => { if (pick && onPick) { onPick({ ref: img.ref, alt: img.alt }); onClose(); } else setNote({ ok: true, text: saved }); };
   return (
-    <div className="modal" onClick={onClose}><div className="card gallery imgs" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Images">
+    <Modal label="Images" onClose={onClose} size="lg" className="imgs">
       <div className="row between"><h2>{pick ? "Choose an image" : "Images"}</h2><button onClick={onClose} aria-label="Close">✕</button></div>
       <div className="row wrap tabs" role="tablist" aria-label="Image sources">
         {([["mine", "Your images"], ["photos", "Photos"], ["logos", "Logos"], ["ghost", "Ghost"]] as [Tab, string][]).map(([t, l]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => { setTab(t); setNote(null); }}>{l}</button>)}
@@ -29,7 +30,7 @@ export function ImagesModal({ siteId, pick, onPick, onClose, initialTab = "mine"
       {tab === "photos" && <Photos pick={!!pick} onDone={done} setNote={setNote} />}
       {tab === "logos" && <Logos pick={!!pick} onDone={done} setNote={setNote} />}
       {tab === "ghost" && <GhostImages siteId={siteId} pick={!!pick} onDone={done} setNote={setNote} />}
-    </div></div>
+    </Modal>
   );
 }
 
@@ -46,7 +47,7 @@ function MyImages({ pick, onUse, setNote }: { pick: boolean; onUse: (a: Asset) =
     setBusy(""); await load();
   };
   const del = async (a: Asset) => {
-    if (!confirm(a.usage.length ? `This image is used in ${a.usage.length} place(s). Delete it anyway?\n${a.usage.slice(0, 6).map((u) => `• ${u.themeName} · ${u.page} · ${u.section}`).join("\n")}` : "Delete this image?")) return;
+    if (!(await confirmDialog({ message: a.usage.length ? `This image is used in ${a.usage.length} place(s). Delete it anyway?\n${a.usage.slice(0, 6).map((u) => `• ${u.themeName} · ${u.page} · ${u.section}`).join("\n")}` : "Delete this image?", confirmLabel: "Delete", danger: true }))) return;
     try { await api.del(`/api/images/${a.file}${a.usage.length ? "?force=1" : ""}`); await load(); } catch (e) { setNote({ ok: false, text: (e as Error).message }); }
   };
   const saveAlt = async (a: Asset) => { try { await api.patch(`/api/images/${a.file}`, { alt: edit[a.file] ?? a.alt }); setEdit((m) => { const n = { ...m }; delete n[a.file]; return n; }); await load(); } catch (e) { setNote({ ok: false, text: (e as Error).message }); } };

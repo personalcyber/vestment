@@ -1,5 +1,6 @@
 // Show-in-editor: an SEO audit issue opens the right page of the theme with the offending section selected. Spawns its own server.
 const { chromium } = require("playwright"); const http = require("node:http"); const { spawn } = require("node:child_process"); const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+const { answer } = require("./ui-dialogs.cjs");
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok -", m); };
 const html = (title, desc, h1, body = "") => `<!doctype html><html><head><title>${title}</title>${desc ? `<meta name="description" content="${desc}">` : ""}<meta property="og:image" content="/x.png"></head><body><h1>${h1}</h1><p>${body}</p></body></html>`;
 const PAGES = { "/": html("Garden Notes Home Page", "A description that is long enough to count as a real description for the site.", "Garden Notes", "Notes about growing vegetables at home."), "/p1/": html("Growing Tomatoes At Home", "Everything about growing tomatoes at home, from seed to supper, in plain words.", "Growing Tomatoes", 'Tomatoes need sun. <a href="#">placeholder</a>') };
@@ -23,7 +24,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     for (const path of ["/old-page/", "/old-page/", "/typo/"]) assert((await beacon(path)) === 204, "the 404 beacon is accepted silently");
     await p.reload(); await p.click("button:has-text('SEO audit')");
     await p.waitForSelector(".missing li"); assert((await p.locator(".missing li").first().innerText()).includes("/old-page/") && (await p.locator(".missing li").first().innerText()).includes("2×"), "missing pages are listed most-requested first");
-    p.once("dialog", (d) => d.accept("/new-page/")); await p.locator(".missing li").first().locator("button:has-text('Redirect')").click(); await p.waitForSelector("text=Redirect from /old-page/ added");
+    await p.locator(".missing li").first().locator("button:has-text('Redirect')").click(); await answer(p, "/new-page/"); await p.waitForSelector("text=Redirect from /old-page/ added");
     const t = await api("GET", `/api/themes/${theme.id}`); assert(t.theme.redirects.some((r) => r.from === "/old-page/" && r.to === "/new-page/" && r.permanent), "the redirect was added to the linked theme");
     await p.locator(".missing li", { hasText: "/typo/" }).locator("button:has-text('Dismiss')").click(); await p.waitForFunction(() => !document.querySelector(".missing")?.textContent.includes("/typo/")); assert(true, "a missing page can be dismissed"); await p.click("button:has-text('Run audit'), button:has-text('Run the audit'), button:has-text('Check my site')");
     await p.waitForSelector(".issue", { timeout: 60000 });

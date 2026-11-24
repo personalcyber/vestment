@@ -31,8 +31,8 @@ Live in `apps/web/src/ui/`. Plain CSS classes, no UI library, no new dependency.
 - `Button` (done): primary, secondary, danger, ghost/link, icon-only; sizes sm and md. Async buttons show a spinner and keep their size.
 - `Field` (done): label, hint and error around one control, for an input, select or textarea, passed as a render function so it gets the ids that tie them together.
 - `Icon` (done): inline SVG from a generated Lucide set for editor chrome (`apps/web/src/ui/icons.ts`, emitted by `scripts/gen-icons.mjs` with its own name list). It imports nothing from `@ghost-editor/core`. Emoji and glyph-font icons are retired in the chrome.
-- `Layer`: one stack for every overlay (modal, drawer, popover, menu, toast). It assigns z-index from the ladder, makes Escape close only the top layer, and restores focus to the opener.
-- `Modal` (sizes sm, md, lg, drawer): focus trap, `aria-modal`, labelled title. `ConfirmDialog` and `PromptDialog` replace native `confirm()` and `prompt()`.
+- `Layer` (done as `useLayer` for modals and dialogs; menus, popovers, the assistant and toasts join in later PRs): one stack for every overlay (modal, drawer, popover, menu, toast). It assigns z-index from the ladder, makes Escape close only the top layer, and restores focus to the opener.
+- `Modal` (done; sizes sm, md, lg; the Content drawer and the section picker use `useLayer` directly): focus trap, `aria-modal`, labelled title. `ConfirmDialog` and `PromptDialog` replace native `confirm()` and `prompt()`.
 - `Tabs`: real `role=tab`, arrow-key navigation.
 - `Banner`, `Toast`, `EmptyState`, `Loading`.
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Modal, confirmDialog, promptDialog } from "./ui/index.ts";
 import { api, type Me } from "./api.ts";
 import { addPasskey, usePasskeys } from "./Login.tsx";
 
@@ -25,7 +26,7 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
   const [tk, setTk] = useState({ name: "", scope: "full", days: "" }); const [newTok, setNewTok] = useState<string | null>(null);
 
   return (
-    <div className="modal" onClick={onClose}><div className="card wide sec" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Account security">
+    <Modal label="Account security" onClose={onClose} className="sec">
       <h2>Account security</h2><p className="muted small">Signed in as <b>{me.username}</b> ({me.role}).</p>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       {codes && <div className="warnbox" role="alert"><b>Save your recovery codes</b><p className="small">Each works once if you lose your authenticator app. They are shown only now.</p><pre className="token">{codes.join("\n")}</pre>
@@ -35,7 +36,7 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
       {sec?.totp ? <>
         <p className="small">On. {sec.recoveryLeft} recovery code{sec.recoveryLeft === 1 ? "" : "s"} left.</p>
         <div className="row wrap"><button onClick={() => run(async () => setCodes((await api.post<{ recoveryCodes: string[] }>("/api/auth/recovery/regenerate")).recoveryCodes))}>New recovery codes</button>
-          <button className="danger" onClick={() => confirmBox("Turn off two-step verification?") && run(() => api.del("/api/auth/totp"), "Two-step verification is off.")}>Turn off</button></div>
+          <button className="danger" onClick={async () => { if (await confirmDialog({ message: "Turn off two-step verification?", confirmLabel: "Turn off", danger: true })) run(() => api.del("/api/auth/totp"), "Two-step verification is off."); }}>Turn off</button></div>
       </> : enrol ? (
         <form onSubmit={confirm} className="stack">
           <p className="small">Scan this with an authenticator app (1Password, Authy, Google Authenticator, …), then enter the 6-digit code it shows.</p>
@@ -48,8 +49,8 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
       <h3>Passkeys</h3>
       {passkeys && !passkeys.available && <p className="muted small" data-testid="passkey-note">Passkeys are not available here: {passkeys.reason ?? "this browser or address does not support them."}</p>}
       <ul className="list">{sec?.passkeys.map((k) => <li key={k.id}><b>{k.name}</b><span className="muted">added {when(k.created)} · last used {when(k.lastUsed)}</span>
-        <button onClick={() => { const n = prompt("Name this passkey", k.name); if (n?.trim()) void run(() => api.patch(`/api/auth/passkeys/${k.id}`, { name: n.trim() })); }}>Rename</button>
-        <button className="danger" onClick={() => confirmBox(`Remove “${k.name}”?`) && run(() => api.del(`/api/auth/passkeys/${k.id}`), "Passkey removed.")}>Remove</button></li>)}
+        <button onClick={async () => { const n = await promptDialog({ message: "Name this passkey", defaultValue: k.name, confirmLabel: "Rename" }); if (n?.trim()) void run(() => api.patch(`/api/auth/passkeys/${k.id}`, { name: n.trim() })); }}>Rename</button>
+        <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Remove “${k.name}”?`, confirmLabel: "Remove", danger: true })) run(() => api.del(`/api/auth/passkeys/${k.id}`), "Passkey removed."); }}>Remove</button></li>)}
         {sec && !sec.passkeys.length && <li className="muted">No passkeys yet.</li>}</ul>
       {passkeys?.available && <form className="row" onSubmit={(e) => { e.preventDefault(); void run(async () => { await addPasskey(pkName.trim() || "Passkey"); setPkName(""); }, "Passkey added."); }}>
         <input placeholder="Name (for example Laptop)" value={pkName} onChange={(e) => setPkName(e.target.value)} aria-label="Passkey name" /><button>Add a passkey</button></form>}
@@ -62,7 +63,7 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
       <h3>API tokens</h3><p className="muted small">A token acts as you, never more. “Read only” tokens can look but not change anything.</p>
       {newTok && <div className="warnbox" role="alert"><b>Copy your new token now</b><code className="token">{newTok}</code><button onClick={() => setNewTok(null)}>Done</button></div>}
       <ul className="list">{tokens.map((t) => <li key={t.id}><b>{t.name}</b><span className="muted">{t.scope === "read" ? "read only" : "full"} · last used {when(t.lastUsed)}{t.expires ? ` · expires ${when(t.expires)}` : ""}</span>
-        <button className="danger" onClick={() => confirmBox(`Revoke “${t.name}”? Anything using it stops working.`) && run(() => api.del(`/api/tokens/${t.id}`))}>Revoke</button></li>)}
+        <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Revoke “${t.name}”? Anything using it stops working.`, confirmLabel: "Revoke", danger: true })) run(() => api.del(`/api/tokens/${t.id}`)); }}>Revoke</button></li>)}
         {!tokens.length && <li className="muted">No tokens.</li>}</ul>
       <form className="row wrap" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await api.post<{ token: string }>("/api/tokens", { name: tk.name, scope: tk.scope, ...(tk.days ? { expiresDays: Number(tk.days) } : {}) }); setNewTok(r.token); setTk({ name: "", scope: "full", days: "" }); }); }}>
         <input placeholder="Token name" value={tk.name} onChange={(e) => setTk({ ...tk, name: e.target.value })} required aria-label="Token name" />
@@ -72,7 +73,6 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
       <h3>Recent activity</h3>
       <ul className="list small">{act.map((a) => <li key={a.id}><span>{a.action}{a.outcome !== "ok" ? ` (${a.outcome})` : ""}</span><span className="muted">{when(a.ts)}</span></li>)}</ul>
       <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
-    </div></div>
+    </Modal>
   );
 }
-const confirmBox = (m: string) => confirm(m);

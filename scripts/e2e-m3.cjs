@@ -1,5 +1,6 @@
 // Browser test: starter gallery (Blank + designed starters), dashboard (favorites/search/live), Ghost settings. Fresh server.
 const { chromium } = require("playwright"); const http = require("node:http");
+const { answer, autoAccept } = require("./ui-dialogs.cjs");
 const base = process.argv[2] || "http://127.0.0.1:4747";
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log("ok -", m); };
 (async () => {
@@ -13,7 +14,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await new Promise((r) => ghost.listen(0, "127.0.0.1", r)); const ghostUrl = `http://127.0.0.1:${ghost.address().port}`;
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/status of 409/.test(m.text()) && errs.push(m.text()));
-  p.on("dialog", (d) => d.accept());
+  await autoAccept(p);
   await p.goto(base);
   await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery");
   await p.click("text=Create account"); await p.click("text=I've saved it");

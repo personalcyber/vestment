@@ -5,6 +5,6 @@
   "css px radius": 71,
   "css px font-size": 0,
   "css opacity on disabled": 2,
-  "tsx native confirm/prompt/alert": 23,
-  "tsx inline style": 13
+  "tsx native confirm/prompt/alert": 0,
+  "tsx inline style": 12
 }
