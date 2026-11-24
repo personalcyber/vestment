@@ -26,6 +26,12 @@ describe.skipIf(!haveDocker)("docker-compose profiles", () => {
     const e = c.services["ghost-editor"].environment;
     expect(e.VESTMENT_PUBLIC_URL).toBe("http://localhost:4747"); expect(e.VESTMENT_SECURE_COOKIES).toBe("0"); expect(e.VESTMENT_TRUST_PROXY).toBe("0");
   });
+  it("Caddy and cloudflared wait for the editor's health check, which the image defines once", () => {
+    const c = compose("COMPOSE_PROFILES=caddy,tunnel\nGB_DOMAIN=editor.example.com\nCOMPOSE_FILE=docker-compose.yml\nTUNNEL_TOKEN=x\n");
+    for (const svc of ["caddy", "cloudflared"]) expect(c.services[svc].depends_on["ghost-editor"], svc).toMatchObject({ condition: "service_healthy" });
+    expect(c.services["ghost-editor"].healthcheck, "the probe lives in the Dockerfile, not in compose").toBeUndefined();
+    expect(readFileSync(join(ROOT, "Dockerfile"), "utf8")).toMatch(/^HEALTHCHECK .*\/api\/health/m);
+  });
   it("the caddy profile adds Caddy on 80/443 and keeps the editor on loopback", () => {
     const c = compose("COMPOSE_PROFILES=caddy\nGB_DOMAIN=editor.example.com\nGB_DNS_PLUGIN=cloudflare\nCOMPOSE_FILE=docker-compose.yml\n");
     expect(Object.keys(c.services).sort()).toEqual(["caddy", "ghost-editor"]);
@@ -177,11 +183,17 @@ describe("install.sh start-up path and re-runs", () => {
     expect(r.calls).toMatch(/rm -sf caddy/); expect(r.calls).not.toMatch(/rm -sf cloudflared/); expect(r.calls).toContain("up -d --build");
     expect(r.calls.indexOf("rm -sf caddy")).toBeLessThan(r.calls.indexOf("up -d --build"));
   });
-  it("--update moves an older caddy install onto the internal network, and checks health from inside the container", () => {
+  it("--update moves an older caddy install onto the internal network, and waits for the editor through Compose", () => {
     const f = join(tmp(), ".env"); install(CF, [], f); writeFileSync(f, readFileSync(f, "utf8").replace(/^COMPOSE_FILE=.*\n/m, "")); expect(parseEnv(f).COMPOSE_FILE).toBeUndefined();
     const r = stubbed({}, ["--update"], f); expect(r.status, r.out).toBe(0); expect(parseEnv(f).COMPOSE_FILE).toBe("docker-compose.yml"); expect(r.out).toMatch(/no longer published/);
-    expect(r.calls).toMatch(/exec -T ghost-editor node -e/); expect(statSync(f).mode & 0o777).toBe(0o600);
-    const n = join(tmp(), ".env"); install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747" }, [], n); const q = stubbed({}, ["--update"], n); expect(q.status, q.out).toBe(0); expect(parseEnv(n).COMPOSE_FILE).toBeUndefined(); expect(q.calls).not.toMatch(/exec -T/);
+    expect(r.calls).toMatch(/up -d --build --wait --wait-timeout 120/); expect(r.calls).not.toMatch(/exec -T/); expect(statSync(f).mode & 0o777).toBe(0o600);
+    const n = join(tmp(), ".env"); install({ GB_MODE: "none", GB_DOMAIN: "192.168.1.5:4747" }, [], n); const q = stubbed({}, ["--update"], n); expect(q.status, q.out).toBe(0); expect(parseEnv(n).COMPOSE_FILE).toBeUndefined(); expect(q.calls).toMatch(/--wait/); expect(q.calls).not.toMatch(/exec -T/);
+  });
+  it("refuses a Compose older than 2.18, which cannot wait for health", () => {
+    const f = join(tmp(), ".env"); install(CF, [], f); const bin = tmp();
+    for (const [name, body] of Object.entries({ docker: 'case "$*" in "compose version --short") echo 2.17.3 ;; esac; exit 0', git: "exit 0", curl: "exit 0", getent: "exit 0", ss: "echo State" })) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
+    const r = spawnSync("bash", [join(ROOT, "install.sh"), "--yes", "--env-file", f], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no" } });
+    expect(r.status).toBe(1); expect(`${r.stdout}${r.stderr}`).toMatch(/Compose 2\.17\.3 is too old/);
   });
   it("--update needs an existing env file, then pulls and restarts", () => {
     const none = stubbed({}, ["--update"], join(tmp(), ".env")); expect(none.status).toBe(1); expect(none.out).toMatch(/install\.sh first/);

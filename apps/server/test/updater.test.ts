@@ -25,8 +25,7 @@ esac
   writeFileSync(join(bin, "docker"), `#!/usr/bin/env bash
 S="${st}"; echo "docker $* GB_COMMIT=\${GB_COMMIT:-}" >> "$S/calls"
 case "$2" in
-  up) cp "$S/head" "$S/built" ;;
-  exec) [ -f "$S/broken" ] && [ "$(cat "$S/built" 2>/dev/null)" = "$(cat "$S/broken")" ] && exit 1; exit 0 ;;
+  up) cp "$S/head" "$S/built"; case " $* " in *" --wait "*) [ -f "$S/broken" ] && [ "$(cat "$S/built")" = "$(cat "$S/broken")" ] && exit 1 ;; esac; exit 0 ;;
 esac
 `); chmodSync(join(bin, "docker"), 0o755);
   const shared = join(root, "update"); mkdirSync(shared);
@@ -39,14 +38,14 @@ describe.skipIf(!hasBash)("deploy/updater.sh", () => {
   it("does nothing but check in when there is no request", () => {
     const w = world(); w.run(false); expect(JSON.parse(readFileSync(join(w.shared, "watcher.json"), "utf8")).commit).toBe(OLD); expect(existsSync(join(w.shared, "status.json"))).toBe(false); expect(existsSync(join(w.root, "stub", "built"))).toBe(false);
   });
-  it("pulls, rebuilds with the new commit baked in, waits for the editor and reports done", () => {
+  it("pulls, rebuilds with the new commit baked in, waits for the editor to be healthy through Compose and reports done", () => {
     const w = world(); w.run(); const s = w.status(); expect(s).toMatchObject({ id: "req123", state: "done", from: OLD, to: NEW }); expect(s.message).toBe("Updated 1111111 to 2222222");
-    expect(w.calls()).toContain("git pull --ff-only"); expect(w.calls()).toMatch(new RegExp(`docker compose up -d --build GB_COMMIT=${NEW}`)); expect(existsSync(join(w.shared, "request.json"))).toBe(false);
+    expect(w.calls()).toContain("git pull --ff-only"); expect(w.calls()).toMatch(new RegExp(`docker compose up -d --build --wait --wait-timeout 120 GB_COMMIT=${NEW}`)); expect(existsSync(join(w.shared, "request.json"))).toBe(false);
     expect(readFileSync(join(w.shared, "update.log"), "utf8")).toContain("Updated 1111111 to 2222222");
   });
   it("rolls back to the old commit when the new version does not start", () => {
     const w = world({ newIsBroken: true }); w.run(); const s = w.status(); expect(s.state).toBe("failed"); expect(s.step).toBe("Rolled back"); expect(w.head()).toBe(OLD);
-    expect(w.calls()).toMatch(new RegExp(`GB_COMMIT=${OLD}`)); expect(s.message).toMatch(/restored/);
+    expect(w.calls()).toMatch(new RegExp(`--wait --wait-timeout 120 GB_COMMIT=${OLD}`)); expect(w.calls()).not.toContain("exec"); expect(s.message).toMatch(/restored/);
   });
   it("leaves everything alone when git cannot fast-forward", () => {
     const w = world({ pullFails: true }); w.run(); const s = w.status(); expect(s.state).toBe("failed"); expect(s.message).toMatch(/Nothing was changed/); expect(w.calls()).not.toContain("docker compose up"); expect(w.head()).toBe(OLD);

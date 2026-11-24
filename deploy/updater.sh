@@ -23,17 +23,17 @@ rm -f "$REQ"; [ -n "$ID" ] || exit 0
 : > "$LOG"; START=$(now); FROM=$(git rev-parse HEAD 2>/dev/null); TO=""
 status() { printf '{"id":"%s","state":"%s","step":"%s","from":"%s","to":"%s","startedAt":"%s","finishedAt":"%s","message":"%s"}\n' "$ID" "$1" "$(clean "$2")" "$FROM" "$TO" "$START" "${4:-}" "$(clean "$3")" | publish status.json; }
 finish() { status "$1" "$2" "$3" "$(now)"; say "$3"; [ "$1" = done ]; exit $?; }
-wait_up() { local i; for i in $(seq 1 "${VESTMENT_WAIT_TRIES:-60}"); do $DC exec -T "$SERVICE" node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4747)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1 && return 0; sleep "${VESTMENT_WAIT_SLEEP:-2}"; done; return 1; }
-build() { GB_COMMIT=$(git rev-parse HEAD) GB_BUILT=$(now) $DC up -d --build >>"$LOG" 2>&1; }
+# --wait returns when the editor's own HEALTHCHECK (Dockerfile) passes and fails if it does not within the timeout.
+build() { GB_COMMIT=$(git rev-parse HEAD) GB_BUILT=$(now) $DC up -d --build --wait --wait-timeout "${VESTMENT_WAIT_TIMEOUT:-120}" >>"$LOG" 2>&1; }
 
 status running "Fetching" "Update requested"; say "Update $ID requested; currently at ${FROM:0:7}"
 git fetch --quiet origin >>"$LOG" 2>&1 || finish failed "Fetching" "Could not reach GitHub (git fetch failed). Nothing was changed."
 git pull --ff-only --quiet >>"$LOG" 2>&1 || finish failed "Pulling" "git pull refused (local changes or diverged history). Nothing was changed: fix the clone on the server and try again."
 TO=$(git rev-parse HEAD)
 [ "$TO" != "$FROM" ] || finish done "Done" "Already up to date"
-status running "Building" "Building ${TO:0:7} (this takes a minute or two)"; say "Pulled ${FROM:0:7}..${TO:0:7}; building"
-if build && { status running "Starting" "Waiting for the editor to answer"; wait_up; }; then finish done "Done" "Updated ${FROM:0:7} to ${TO:0:7}"; fi
+status running "Building" "Building and starting ${TO:0:7} (this takes a minute or two)"; say "Pulled ${FROM:0:7}..${TO:0:7}; building"
+if build; then finish done "Done" "Updated ${FROM:0:7} to ${TO:0:7}"; fi
 say "The new version did not come up; rolling back to ${FROM:0:7}"; status running "Rolling back" "The new version did not start; rolling back"
 git reset --keep "$FROM" >>"$LOG" 2>&1; TO="$FROM"
-if build && wait_up; then finish failed "Rolled back" "The update did not start, so ${FROM:0:7} was restored. See the log."; fi
+if build; then finish failed "Rolled back" "The update did not start, so ${FROM:0:7} was restored. See the log."; fi
 finish failed "Rollback failed" "The update did not start and the rollback also failed: run docker compose logs $SERVICE on the server."

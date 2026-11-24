@@ -410,11 +410,13 @@ dc() {
 }
 preflight() {
   have_docker || die "Docker with the Compose plugin is required (https://docs.docker.com/engine/install/)" 1
-  command -v curl >/dev/null 2>&1 || die "curl is required (it checks that the editor started)" 1
+  command -v curl >/dev/null 2>&1 || die "curl is required (it checks your DNS token)" 1
   dc config -q >/dev/null 2>&1 || die "docker compose rejects the configuration: run 'docker compose --env-file $ENV_FILE config' to see why" 1
   step "Checking this machine"
   local dv cv; dv="$(docker version --format '{{.Server.Version}}' 2>/dev/null)"; cv="$(docker compose version --short 2>/dev/null)"
   okline "Docker ${dv:-found} with Compose ${cv:-found}"
+  # up --wait --wait-timeout (v2.18) is how this script knows the editor is healthy; an unreadable version is let through
+  if [[ "$cv" =~ ^v?([0-9]+)\.([0-9]+) ]] && { [ "${BASH_REMATCH[1]}" -lt 2 ] || { [ "${BASH_REMATCH[1]}" -eq 2 ] && [ "${BASH_REMATCH[2]}" -lt 18 ]; }; }; then die "Docker Compose $cv is too old: version 2.18 or newer is needed (https://docs.docker.com/compose/install/)" 1; fi
   okline "the configuration is valid"
   [ -n "${ENVV[COMPOSE_FILE]:-}" ] || okline "port ${ENVV[GB_PORT]:-4747} is available for the editor"
   if [ "${ENVV[COMPOSE_PROFILES]:-}" = caddy ] && [ -z "$(dc ps -q caddy 2>/dev/null)" ]; then
@@ -427,14 +429,6 @@ preflight() {
   elif [ -n "$d" ] && command -v getent >/dev/null 2>&1; then okline "$d resolves"
   fi
 }
-wait_health() { # <url> <seconds>
-  local i; for i in $(seq 1 "$2"); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1
-}
-# With caddy or tunnel the editor publishes no host port, so ask it from inside its own container.
-internal_only() { [ -n "${ENVV[COMPOSE_FILE]:-}" ]; }
-wait_inside() { # <seconds>
-  local i; for i in $(seq 1 "$1"); do dc exec -T ghost-editor node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4747)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1 && return 0; sleep 1; done; return 1
-}
 start() {
   # A front end you switched away from keeps running (Compose ignores services outside the active profile): stop it first.
   local prof="${ENVV[COMPOSE_PROFILES]:-}" svc want
@@ -446,8 +440,9 @@ start() {
   step "Building and starting"
   echo "  Building the editor image. The first build downloads Node and the dependencies and takes a few minutes; later ones are quicker."
   local t0=$SECONDS
-  GB_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" GB_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" dc up -d --build || die "docker compose failed" 1
-  if { internal_only && wait_inside 90; } || { ! internal_only && wait_health "http://127.0.0.1:${ENVV[GB_PORT]:-4747}/api/health" 90; }; then okline "the editor is up and answering /api/health ($((SECONDS - t0))s)"; else die "the editor did not answer /api/health within 90 seconds: docker compose logs ghost-editor" 1; fi
+  # --wait returns once the editor's own HEALTHCHECK (Dockerfile) passes, and fails if it does not within the timeout.
+  GB_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" GB_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" dc up -d --build --wait --wait-timeout "${GB_WAIT_TIMEOUT:-120}" || die "the editor did not become healthy within ${GB_WAIT_TIMEOUT:-120} seconds (or docker compose failed): docker compose logs ghost-editor" 1
+  okline "the editor is up and answering /api/health ($((SECONDS - t0))s)"
 }
 
 next_steps() {
