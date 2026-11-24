@@ -1,6 +1,6 @@
 # Vestment — Optimized Roadmap (v2)
 
-Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by dependency, not by Ectobuilder's ship dates.
+Supersedes `roadmap-original.md`. Same scope as `SPEC.md`; resequenced by dependency.
 
 ## 1. Review findings (what was wrong with v1)
 
