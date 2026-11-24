@@ -69,7 +69,7 @@ editor.example.com {
 
 Then set `VESTMENT_SECURE_COOKIES=1` (session cookies get the Secure flag) and, because the proxy sets `X-Forwarded-For`, `VESTMENT_TRUST_PROXY=1` (rate limits then see real visitor addresses; with this on, the editor uses the **last** address in `X-Forwarded-For`, the one your single trusted proxy appended, because earlier entries can be written by the visitor). Do not set `TRUST_PROXY` if visitors can reach the editor directly: they could fake the header.
 
-## Settings (environment variables)
+## Install settings (environment variables)
 
 Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: the server reads `GHOSTBUILDER_X` when `VESTMENT_X` is unset. Rename them in your `.env` when convenient.
 
@@ -91,6 +91,8 @@ Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: t
 | `OLLAMA_URL` / `OLLAMA_MODEL` | `http://127.0.0.1:11434/v1` / `llama3.1` | The default assistant model. Change provider in *AI & agents*. Inside Docker use `host.docker.internal` to reach a model on the host. |
 | `OLLAMA_REASONING` | `none` | Sent to Ollama as `reasoning_effort`. `none` stops reasoning models (Qwen 3, Gemma, …) from thinking for minutes before each answer; set `low` or `medium` to allow some, or leave it empty to send nothing. |
 | `VESTMENT_LLM_DEBUG` | off | Set to `1` to log a short summary of every model reply (what it said and which tools it called) to the server log, for working out why a model misbehaves. |
+
+In Docker, only the variables Compose lists reach the editor; the optional ones above are forwarded when you put them in `.env` (leave them out to keep the default, an empty value is not the same as unset). `apps/server/test/install-settings.test.ts` fails if the server reads a variable Compose does not forward.
 
 API keys for photo and logo search live in the dashboard (*Integrations*), not in the environment.
 
