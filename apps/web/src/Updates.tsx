@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Banner } from "./ui/index.ts";
 import { api } from "./api.ts";
 
 type Latest = { sha?: string; message?: string; date?: string | null; url?: string; relation?: string; ahead?: number; commits?: { sha: string; message: string; date: string | null }[]; error?: string; disabled?: boolean };
@@ -44,11 +45,11 @@ export function Updates() {
     </>}
     <div className="row"><button onClick={() => void load(true)} disabled={active}>Check now</button>
       <button className="primary" disabled={busy || active || !st.available || !st.watcher.active} onClick={() => setSure(true)}>Update now</button></div>
-    {sure && <div className="notice" role="alertdialog"><p>Update to <code>{short(l.sha)}</code> now? The editor will be unavailable for a minute or two. Themes you have already deployed to Ghost are not changed; redeploy one to give it the new code.</p>
-      <div className="row"><button className="primary" onClick={() => void go()}>Yes, update</button><button onClick={() => setSure(false)}>Cancel</button></div></div>}
-    {!st.watcher.active && <div className="notice"><b>The host updater is not running.</b> One-click updates need a small job on the server that does the pull and rebuild, because the editor itself is not allowed to touch Docker. On the server, in the Vestment folder, run <code>./install.sh --enable-updater</code>, then reload this page.{st.watcher.lastSeen && <span className="muted"> Last seen {when(st.watcher.lastSeen)}.</span>}</div>}
+    {sure && <Banner tone="info" role="alertdialog"><p>Update to <code>{short(l.sha)}</code> now? The editor will be unavailable for a minute or two. Themes you have already deployed to Ghost are not changed; redeploy one to give it the new code.</p>
+      <div className="row"><button className="primary" onClick={() => void go()}>Yes, update</button><button onClick={() => setSure(false)}>Cancel</button></div></Banner>}
+    {!st.watcher.active && <Banner tone="info" role="status"><b>The host updater is not running.</b> One-click updates need a small job on the server that does the pull and rebuild, because the editor itself is not allowed to touch Docker. On the server, in the Vestment folder, run <code>./install.sh --enable-updater</code>, then reload this page.{st.watcher.lastSeen && <span className="muted"> Last seen {when(st.watcher.lastSeen)}.</span>}</Banner>}
     {err && <p className="error" role="alert">{err}</p>}
-    {active && <p role="status" className="notice">{restarting ? "The editor is restarting… this page keeps checking." : st.state === "requested" ? "Waiting for the host updater to pick this up (it checks every minute)…" : `Updating: ${st.last?.step ?? "starting"}…`}</p>}
+    {active && <Banner tone="info" role="status">{restarting ? "The editor is restarting… this page keeps checking." : st.state === "requested" ? "Waiting for the host updater to pick this up (it checks every minute)…" : `Updating: ${st.last?.step ?? "starting"}…`}</Banner>}
     {finished && st.last && <p role="status" className={st.state === "done" ? "notice" : "error"}>{st.state === "done" ? "Done: " : "Not updated: "}{st.last.message}{st.last.finishedAt && <span className="muted"> ({when(st.last.finishedAt)})</span>}</p>}
     {st.log.length > 0 && (active || finished) && <details open={st.state === "failed"}><summary>Log</summary><pre className="log">{st.log.join("\n")}</pre></details>}
   </div>);

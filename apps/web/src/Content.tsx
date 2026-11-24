@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, useLayer, confirmDialog } from "./ui/index.ts";
+import { Modal, useLayer, confirmDialog, Tabs, Banner } from "./ui/index.ts";
 import { api, type Site } from "./api.ts";
 
 type Item = { id: string; title: string; slug: string; excerpt: string; metaTitle: string; metaDescription: string; ogImage: string; featureImage: string; imageAlt: string; seo: string[]; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; published_at?: string | null; url: string };
@@ -103,13 +103,13 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
   return (
     <Modal label={`Bulk edit content on ${site.name}`} onClose={onClose} size="auto" className="ce">
       <div className="ce-head"><h2>Content on {site.name}</h2>
-        <div className="seg" role="tablist" aria-label="Kind">{(["posts", "pages"] as const).map((k) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><span className="seg-t">{k === "posts" ? "Posts" : "Pages"}</span></button>)}</div>
+        <Tabs variant="segmented" label="Kind" value={kind} onChange={setKind} items={[{ id: "posts", label: "Posts" }, { id: "pages", label: "Pages" }]} />
         <button onClick={onClose}>Close</button></div>
       <p className="muted small">Click a title to edit one {kind === "posts" ? "post" : "page"}, or tick several and change them together. You review the list before anything is written to your live site, and the last 20 changes can be undone. No emails are sent.</p>
       {err && <p className="error" role="alert">{err}</p>}
-      {report && <div className="warnbox" role="status"><span><b>Done.</b> {report.changed.length} changed{report.unchanged ? `, ${report.unchanged} already right` : ""}{report.missing.length ? `, ${report.missing.length} no longer exist` : ""}{report.failed.length ? `, ${report.failed.length} failed` : ""}. <span className="muted small">({report.summary})</span>
-        {report.failed.length > 0 && <details open><summary>Not changed</summary><ul>{report.failed.map((x) => <li key={x.id}>{x.title}: {x.error}</li>)}</ul></details>}</span>{report.batchId && <button disabled={busy} onClick={() => undo(report.batchId!)}>Undo this change</button>}</div>}
-      {undone && <div className="warnbox" role="status"><span><b>Undone.</b> {undone.restored} restored.{undone.skipped.length > 0 && <details><summary>{undone.skipped.length} left as they are</summary><ul>{undone.skipped.map((x, i) => <li key={i}>{x.title}: {x.reason}</li>)}</ul></details>}{undone.failed.length > 0 && <ul>{undone.failed.map((x, i) => <li key={i} className="error">{x.title}: {x.error}</li>)}</ul>}</span></div>}
+      {report && <Banner tone="warn" role="status"><span><b>Done.</b> {report.changed.length} changed{report.unchanged ? `, ${report.unchanged} already right` : ""}{report.missing.length ? `, ${report.missing.length} no longer exist` : ""}{report.failed.length ? `, ${report.failed.length} failed` : ""}. <span className="muted small">({report.summary})</span>
+        {report.failed.length > 0 && <details open><summary>Not changed</summary><ul>{report.failed.map((x) => <li key={x.id}>{x.title}: {x.error}</li>)}</ul></details>}</span>{report.batchId && <button disabled={busy} onClick={() => undo(report.batchId!)}>Undo this change</button>}</Banner>}
+      {undone && <Banner tone="warn" role="status"><span><b>Undone.</b> {undone.restored} restored.{undone.skipped.length > 0 && <details><summary>{undone.skipped.length} left as they are</summary><ul>{undone.skipped.map((x, i) => <li key={i}>{x.title}: {x.reason}</li>)}</ul></details>}{undone.failed.length > 0 && <ul>{undone.failed.map((x, i) => <li key={i} className="error">{x.title}: {x.error}</li>)}</ul>}</span></Banner>}
 
       {preview ? (
         <div className="ce-review"><h3>Review: {preview.summary}</h3>

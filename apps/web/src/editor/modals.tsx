@@ -1,0 +1,161 @@
+import { type FieldInfo, type ThemeView, api } from "../api.ts";
+import { useState, useEffect } from "react";
+import { Modal, Loading, confirmDialog, Banner, EmptyState } from "../ui/index.ts";
+import { ArrayEditor } from "./SettingsPanel.tsx";
+
+const LINK_FIELD = (key: string): FieldInfo => ({ key, kind: "json", value: [], item: { fields: [{ key: "label", kind: "string", value: "" }, { key: "url", kind: "string", value: "" }, { key: "dropdown", kind: "boolean", value: false }], blank: { label: "", url: "", dropdown: false }, max: 30 } });
+const REDIRECT_FIELD: FieldInfo = { key: "redirects", kind: "json", value: [], item: { fields: [{ key: "from", kind: "string", value: "" }, { key: "to", kind: "string", value: "" }, { key: "permanent", kind: "boolean", value: true }], blank: { from: "/", to: "/", permanent: true }, max: 500 } };
+
+export function SiteModal({ theme, siteId, onClose, onSave }: { theme: ThemeView["theme"]; siteId: string | null; onClose: () => void; onSave: (cmds: unknown[]) => Promise<void> }) {
+  const [managed, setManaged] = useState(!!(theme as any).menu);
+  const [nav, setNav] = useState<any[]>((theme as any).menu?.navigation ?? []);
+  const [sec, setSec] = useState<any[]>((theme as any).menu?.secondary ?? []); const [marker, setMarker] = useState<string>((theme as any).menu?.marker ?? "-");
+  const [reds, setReds] = useState<any[]>((theme as any).redirects ?? []);
+  const [gen, setGen] = useState(0); const [err, setErr] = useState("");
+  const load = async () => { try { const m = await api.get<{ navigation: any[]; secondary: any[]; marker?: string }>(`/api/sites/${siteId}/menu`); setNav(m.navigation); setSec(m.secondary); if (m.marker) setMarker(m.marker); setManaged(true); setGen((g) => g + 1); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Modal label="Menu & redirects" onClose={onClose}>
+      <h2>Menu & redirects</h2>
+      <p className="muted small">Saved with the theme and pushed to Ghost when you deploy.</p>
+      <h3>Navigation</h3>
+      <label className="check"><input type="checkbox" checked={managed} onChange={(e) => setManaged(e.target.checked)} /> Manage the Ghost menu from this theme</label>
+      {managed && <>
+        {siteId && <button onClick={load}>Load current menu from Ghost</button>}
+        <ArrayEditor key={"n" + gen} f={LINK_FIELD("navigation")} value={nav} label="Menu links" onCommit={(v) => setNav(v as any[])} />
+        <ArrayEditor key={"s" + gen} f={LINK_FIELD("secondary")} value={sec} label="Footer links" onCommit={(v) => setSec(v as any[])} />
+        <label>Dropdown prefix in Ghost<select value={marker} onChange={(e) => setMarker(e.target.value)} aria-label="Dropdown prefix"><option value="-">- Name</option><option value={">"}>&gt; Name</option><option value="|">| Name</option></select></label>
+        <p className="muted small">A link typed without https:// gets it added. A link marked <b>dropdown</b> opens under the link above it (one level). It is saved to Ghost with the prefix chosen here; the theme understands <code>&gt;</code>, <code>|</code> and <code>-</code> whichever you or your team type in Ghost Admin.</p></>}
+      <h3>Redirects</h3>
+      <ArrayEditor f={REDIRECT_FIELD} value={reds} label="Redirects" onCommit={(v) => setReds(v as any[])} />
+      <p className="muted small">Paths like /old-page/ → /new-page/. Skipped on deploy when empty.</p>
+      {err && <p className="error">{err}</p>}
+      <div className="row"><button className="primary" onClick={async () => {
+        setErr(""); try { await onSave([managed ? { op: "setMenu", navigation: nav, secondary: sec, marker } : { op: "clearMenu" }, { op: "setRedirects", redirects: reds }]); } catch (e) { setErr((e as Error).message); }
+      }}>Save</button><button onClick={onClose}>Cancel</button></div>
+    </Modal>
+  );
+}
+
+const GS_FIELDS: { key: string; label: string; kind?: "color" | "code" }[] = [
+  { key: "title", label: "Site title" }, { key: "description", label: "Description" }, { key: "accent_color", label: "Accent colour", kind: "color" },
+  { key: "twitter", label: "X / Twitter handle" }, { key: "facebook", label: "Facebook page name" },
+  { key: "codeinjection_head", label: "Code injection — head", kind: "code" }, { key: "codeinjection_foot", label: "Code injection — footer", kind: "code" },
+];
+export function GhostSettingsModal({ siteId, onClose, onDone }: { siteId: string; onClose: () => void; onDone: (m: string) => void }) {
+  const [v, setV] = useState<Record<string, string> | null>(null); const [orig, setOrig] = useState<Record<string, string>>({}); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get<Record<string, string>>(`/api/sites/${siteId}/ghost-settings`).then((r) => { setV(r); setOrig(r); }).catch((e) => setErr(e.message)); }, [siteId]);
+  const changed = v ? Object.keys(v).filter((k) => v[k] !== orig[k]) : [];
+  return (
+    <Modal label="Ghost settings" onClose={onClose}>
+      <h2>Ghost settings</h2><p className="muted small">Saved straight to your Ghost site (not part of the theme).</p>
+      {!v && !err && <Loading>Loading from Ghost…</Loading>}
+      {v && GS_FIELDS.map((f) => <label key={f.key}>{f.label}
+        {f.kind === "code" ? <textarea rows={4} spellCheck={false} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+          : f.kind === "color" ? <input type="color" value={/^#[0-9a-f]{6}$/i.test(v[f.key]) ? v[f.key] : "#000000"} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+          : <input value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}</label>)}
+      {v && <SampleContent siteId={siteId} onDone={onDone} />}
+      {v && <GhostImages siteId={siteId} values={v} onChange={(k, url) => { setV({ ...v, [k]: url }); setOrig({ ...orig, [k]: url }); }} />}
+      {err && <p className="error">{err}</p>}
+      <div className="row"><button className="primary" disabled={!v || !changed.length || busy} onClick={async () => {
+        setBusy(true); setErr("");
+        try { await api.put(`/api/sites/${siteId}/ghost-settings`, Object.fromEntries(changed.map((k) => [k, v![k]]))); onDone(`Saved ${changed.length} setting(s) to Ghost`); onClose(); } catch (e) { setErr((e as Error).message); }
+        setBusy(false);
+      }}>{busy ? "Saving…" : `Save${changed.length ? ` (${changed.length})` : ""}`}</button><button onClick={onClose}>Cancel</button></div>
+    </Modal>
+  );
+}
+
+const IMG_ROWS: { kind: "icon" | "logo" | "cover"; key: string; label: string; hint: string }[] = [
+  { kind: "icon", key: "icon", label: "Publication icon", hint: "Square PNG/JPEG, 512×512 or larger. Used for favicons." },
+  { kind: "logo", key: "logo", label: "Logo", hint: "Shown in the header." },
+  { kind: "cover", key: "cover_image", label: "Cover image", hint: "Social sharing / banner." },
+];
+function GhostImages({ siteId, values, onChange }: { siteId: string; values: Record<string, string>; onChange: (key: string, url: string) => void }) {
+  const [busy, setBusy] = useState(""); const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const up = async (r: (typeof IMG_ROWS)[number], file: File) => {
+    setBusy(r.kind); setNote(null);
+    try { const x = await api.postFile<{ url: string; width: number; height: number; warnings: string[] }>(`/api/sites/${siteId}/ghost-images/${r.kind}`, file); onChange(r.key, x.url); setNote({ ok: !x.warnings.length, text: x.warnings[0] ?? `${r.label} updated (${x.width}×${x.height}).` }); }
+    catch (e) { setNote({ ok: false, text: (e as Error).message }); }
+    setBusy("");
+  };
+  const del = async (r: (typeof IMG_ROWS)[number]) => { setBusy(r.kind); setNote(null); try { await api.del(`/api/sites/${siteId}/ghost-images/${r.kind}`); onChange(r.key, ""); setNote({ ok: true, text: `${r.label} removed.` }); } catch (e) { setNote({ ok: false, text: (e as Error).message }); } setBusy(""); };
+  return (
+    <fieldset className="gimgs"><legend>Images</legend>
+      {IMG_ROWS.map((r) => (
+        <div key={r.kind} className="gimg">
+          <span className="gthumb">{values[r.key] ? <img src={values[r.key]} alt={`${r.label} preview`} /> : <span className="muted small">none</span>}</span>
+          <span className="ginfo"><b>{r.label}</b><span className="muted small">{r.hint}</span></span>
+          <label className="btn filebtn">{busy === r.kind ? "Working…" : values[r.key] ? "Replace" : "Upload"}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={!!busy} aria-label={`Upload ${r.label}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void up(r, f); }} /></label>
+          {values[r.key] && <button disabled={!!busy} onClick={() => del(r)} className="danger">Remove</button>}
+        </div>))}
+      {note && <p className={note.ok ? "okmsg small" : "error small"} role="status">{note.text}</p>}
+    </fieldset>
+  );
+}
+
+function SampleContent({ siteId, onDone }: { siteId: string; onDone: (m: string) => void }) {
+  const [count, setCount] = useState<number | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const load = () => api.get<{ count: number }>(`/api/sites/${siteId}/sample-content`).then((r) => setCount(r.count)).catch((e) => setErr(e.message));
+  useEffect(() => { void load(); }, [siteId]);
+  const add = async () => { setBusy(true); setErr(""); try { const r = await api.post<{ created: number }>(`/api/sites/${siteId}/sample-content`, { count: 6 }); onDone(`Added ${r.created} sample posts`); await load(); } catch (e) { setErr((e as Error).message); await load(); } setBusy(false); };
+  const remove = async () => { if (!(await confirmDialog({ message: "Remove all sample posts and their demo tags from the site? Your own posts are not touched.", confirmLabel: "Remove", danger: true }))) return; setBusy(true); setErr(""); try { const r = await api.del<{ removed: number }>(`/api/sites/${siteId}/sample-content`); onDone(`Removed ${r.removed} sample posts`); await load(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  return (
+    <fieldset className="gimgs"><legend>Sample content</legend>
+      <p className="muted small">Fill the site with demo posts to judge every page of your theme, then remove them in one click. Nobody is emailed.</p>
+      <div className="row wrap"><span className="small">{count === null ? "Checking…" : count ? `${count} sample posts on the site` : "No sample posts"}</span>
+        <button disabled={busy || count === null || count > 0} onClick={add}>Add sample posts</button><button className="danger" disabled={busy || !count} onClick={remove}>Remove sample posts</button></div>
+      {err && <p className="error small" role="status">{err}</p>}
+    </fieldset>
+  );
+}
+
+type FormRow = { formId: string; sectionId: string; type: string; title: string; count: number };
+type Sub = { id: string; data: Record<string, string>; position: number | null; memberStatus: string | null; created: number };
+const MEMBER_LABEL: Record<string, string> = { created: "Added to Ghost", exists: "Already a member", failed: "Ghost failed", no_site: "No site linked", pending: "Pending" };
+export function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void }) {
+  const [forms, setForms] = useState<FormRow[] | null>(null); const [cfg, setCfg] = useState<{ publicUrl: string | null } | null>(null);
+  const [open, setOpen] = useState<string>(""); const [subs, setSubs] = useState<{ total: number; items: Sub[]; fields: { name: string; label: string }[] } | null>(null); const [err, setErr] = useState("");
+  const load = async () => { try { setForms(await api.get(`/api/themes/${themeId}/forms`)); setCfg(await api.get("/api/config")); } catch (e) { setErr((e as Error).message); } };
+  useEffect(() => { void load(); }, [themeId]);
+  const show = async (id: string) => { setOpen(id); setSubs(null); try { setSubs(await api.get(`/api/forms/${id}/submissions?limit=200`)); } catch (e) { setErr((e as Error).message); } };
+  const isWl = forms?.find((f) => f.formId === open)?.type === "waitlist";
+  return (
+    <Modal label="Forms and signups" onClose={onClose} size="lg">
+      <h2>Forms &amp; signups</h2>
+      {cfg && !cfg.publicUrl && <Banner tone="warn" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</Banner>}
+      {err && <p className="error">{err}</p>}
+      <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear below; delete them before you launch.</p>
+      {forms && !forms.length && <EmptyState>This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</EmptyState>}
+      <ul className="list">{(forms ?? []).map((f) => (
+        <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}</span>
+          <button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</button>
+          <a className="btn" href={`/api/forms/${f.formId}/export.csv`} download>CSV</a></li>))}</ul>
+      {open && subs && (
+        <div className="subs"><p className="muted small">{subs.total} total{subs.total > subs.items.length ? ` (showing latest ${subs.items.length}; download the CSV for everything)` : ""}</p>
+          <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th>{isWl && <><th>#</th><th>Ghost</th></>}{subs.fields.map((f) => <th key={f.name}>{f.label}</th>)}<th /></tr></thead>
+            <tbody>{subs.items.map((r) => (
+              <tr key={r.id}><td>{new Date(r.created).toLocaleString()}</td>{isWl && <><td>{r.position}</td><td>{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
+                {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
+                <td><button className="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</button></td></tr>))}
+              {!subs.items.length && <tr><td colSpan={9} className="muted">Nothing yet.</td></tr>}</tbody></table></div>
+          {subs.total > 0 && <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</button>}
+        </div>)}
+      <div className="row mt-3"><button onClick={onClose}>Close</button></div>
+    </Modal>
+  );
+}
+
+export function StringsModal({ strings, onClose, onSave }: { strings: Record<string, string>; onClose: () => void; onSave: (cmds: unknown[]) => Promise<void> }) {
+  const [defaults, setDefaults] = useState<Record<string, string>>({}); const [vals, setVals] = useState<Record<string, string>>({ ...strings });
+  useEffect(() => { api.get<Record<string, string>>("/api/strings").then(setDefaults).catch(() => {}); }, []);
+  const changed = Object.keys(defaults).filter((k) => (vals[k] ?? "") !== (strings[k] ?? ""));
+  return (
+    <Modal label="Words visitors see" onClose={onClose}>
+      <h2>Words visitors see</h2>
+      <p className="muted small">Translate or reword the interface text your theme shows (buttons, labels, messages). Leave a box empty to use the default. For right-to-left languages, turn on “Right-to-left” under Design system → Dark mode &amp; direction.</p>
+      <div className="strs">{Object.entries(defaults).map(([k, d]) => (
+        <label key={k}><span>{d}</span><input value={vals[k] ?? ""} placeholder={d} dir="auto" onChange={(e) => setVals({ ...vals, [k]: e.target.value })} /></label>))}</div>
+      <div className="row"><button className="primary" disabled={!changed.length} onClick={() => onSave(changed.map((k) => ({ op: "setString", key: k, value: vals[k] ?? "" })))}>Save{changed.length ? ` (${changed.length})` : ""}</button><button onClick={onClose}>Cancel</button></div>
+    </Modal>
+  );
+}

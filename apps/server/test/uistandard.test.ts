@@ -25,7 +25,8 @@ const checks: Record<string, number> = {
   "css px font-size": count(/font-size\s*:\s*\d+px/g, cssBody),
   "css opacity on disabled": count(/:disabled[^{]*\{[^}]*opacity/g, cssBody),
   "tsx native confirm/prompt/alert": tsx.reduce((n, t) => n + count(/(?<![\w.$])(?:window\.)?(?:confirm|prompt|alert)\(/g, t.src), 0),
-  "tsx inline style": tsx.reduce((n, t) => n + count(/\bstyle=\{\{/g, t.src), 0),
+  // Geometry that depends on runtime values (zoom, pointer, chosen font) may keep an inline style, marked `/* ui-dynamic: why */` on the same line.
+  "tsx inline style": tsx.reduce((n, t) => n + count(/\bstyle=\{\{(?![^\n]*ui-dynamic)/g, t.src), 0),
 };
 
 const legacy: Record<string, number> = JSON.parse(readFileSync(legacyPath, "utf8"));

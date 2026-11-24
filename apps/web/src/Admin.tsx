@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Modal, confirmDialog } from "./ui/index.ts";
+import { Modal, confirmDialog, Tabs, Banner, Loading } from "./ui/index.ts";
 import { api, type Me, type Site } from "./api.ts";
 import { AuditView } from "./AuditView.tsx";
 import { Migrate } from "./Migrate.tsx";
@@ -18,7 +18,7 @@ export function Admin({ me, onClose }: { me: Me; onClose: () => void }) {
   return (
     <Modal label="Administration" onClose={onClose} size="lg" className="admin">
       <div className="adminhead"><h2>Administration</h2><button onClick={onClose}>Close</button></div>
-      <div className="tabs" role="tablist">{(["users", "access", "security", "audit", ...(me.role === "owner" ? ["migrate" as const, "updates" as const] : [])] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{{ users: "Users", access: "Site access", security: "Security policy", audit: "Audit log", migrate: "Move install", updates: "Updates" }[t]}</button>)}</div>
+      <Tabs value={tab} onChange={setTab} items={(["users", "access", "security", "audit", ...(me.role === "owner" ? ["migrate" as const, "updates" as const] : [])] as const).map((t) => ({ id: t, label: { users: "Users", access: "Site access", security: "Security policy", audit: "Audit log", migrate: "Move install", updates: "Updates" }[t] }))} />
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       {tab === "users" && <Users me={me} users={users} sites={sites} run={run} />}
       {tab === "access" && <Access users={users} sites={sites} run={run} />}
@@ -36,7 +36,7 @@ function Users({ me, users, sites, run }: { me: Me; users: User[]; sites: Site[]
   const makeInvite = () => run(async () => { const r = await api.post<{ inviteUrl: string }>("/api/users/invite", { role: inv!.role, expiresHours: Number(inv!.hours) || 72, grants: Object.entries(inv!.grants).filter(([, v]) => v).map(([siteId, role]) => ({ siteId, role })) }); setLink(r.inviteUrl); setInv(null); });
   return (<>
     <div className="row"><button className="primary" onClick={() => setInv({ role: "user", hours: "72", grants: {} })}>Invite someone</button></div>
-    {link && <div className="warnbox" role="alert"><b>Send this link</b><p className="small">It works once and expires. It is not shown again.</p><code className="token">{link}</code><div className="row"><button onClick={() => void navigator.clipboard?.writeText(link)}>Copy</button><button onClick={() => setLink(null)}>Done</button></div></div>}
+    {link && <Banner tone="warn" role="alert"><b>Send this link</b><p className="small">It works once and expires. It is not shown again.</p><code className="token">{link}</code><div className="row"><button onClick={() => void navigator.clipboard?.writeText(link)}>Copy</button><button onClick={() => setLink(null)}>Done</button></div></Banner>}
     {inv && <form className="card stack" onSubmit={(e) => { e.preventDefault(); void makeInvite(); }}>
       <label>Role<select value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })}><option value="user">User (only the sites you pick)</option><option value="admin">Admin (every site and user management)</option>{me.role === "owner" && <option value="owner">Owner</option>}</select></label>
       {inv.role === "user" && <fieldset><legend className="small muted">Site access</legend>{sites.map((s) => <label key={s.id} className="row">{s.name}<select value={inv.grants[s.id] ?? ""} onChange={(e) => setInv({ ...inv, grants: { ...inv.grants, [s.id]: e.target.value } })}><option value="">No access</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></label>)}{!sites.length && <p className="muted small">Connect a site first.</p>}</fieldset>}
@@ -68,7 +68,7 @@ function Access({ users, sites, run }: { users: User[]; sites: Site[]; run: Run 
 function PolicyForm() {
   const [p, setP] = useState<Policy | null>(null); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => { api.get<Policy>("/api/settings/security").then(setP); }, []);
-  if (!p) return <p className="muted">Loading…</p>;
+  if (!p) return <Loading />;
   const num = (k: keyof Policy, label: string, min: number, max: number, help?: string) => <label>{label}<input type="number" min={min} max={max} value={p[k] as number} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) })} />{help && <span className="muted small">{help}</span>}</label>;
   return (
     <form className="stack" onSubmit={async (e) => { e.preventDefault(); setMsg(null); try { setP(await api.put<Policy>("/api/settings/security", p)); setMsg({ ok: true, text: "Saved." }); } catch (x) { setMsg({ ok: false, text: (x as Error).message }); } }}>
@@ -92,7 +92,7 @@ export function SiteAccess({ site, onClose }: { site: Site; onClose: () => void 
         <button className="danger" onClick={() => void act(() => api.del(`/api/users/${m.userId}/sites/${site.id}`))}>Remove</button></li>)}{!members.length && <li className="muted">Nobody else yet.</li>}</ul>
       {msg && <p className="error" role="alert">{msg}</p>}
       <h3>Activity on this site</h3><AuditView endpoint={`/api/sites/${site.id}/audit-log`} admin={false} />
-      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }

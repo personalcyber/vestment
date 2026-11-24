@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Banner } from "./ui/index.ts";
 import { api } from "./api.ts";
 
 const GROUPS = [
@@ -29,7 +30,7 @@ export function ImportForm({ setup, onDone }: { setup?: boolean; onDone?: () => 
     <label>Bundle file<input type="file" accept=".vestment-bundle,application/octet-stream" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null); }} /></label>
     <label>Passphrase<input type="password" value={pass} onChange={(e) => { setPass(e.target.value); setRes(null); }} autoComplete="off" /></label>
     {err && <p className="error" role="alert">{err}</p>}
-    {res && <div className="notice" role="status"><b>{res.dryRun ? "Preview, nothing changed yet:" : "Imported:"}</b> {countText(res.inserted)}.{Object.keys(res.skipped).length > 0 && <> Already here, left as they are: {countText(res.skipped)}.</>}{res.warnings.map((w, i) => <div key={i} className="muted small">{w}</div>)}</div>}
+    {res && <Banner tone="info" role="status"><b>{res.dryRun ? "Preview, nothing changed yet:" : "Imported:"}</b> {countText(res.inserted)}.{Object.keys(res.skipped).length > 0 && <> Already here, left as they are: {countText(res.skipped)}.</>}{res.warnings.map((w, i) => <div key={i} className="muted small">{w}</div>)}</Banner>}
     <div className="row"><button className="primary" disabled={busy || !file || !pass}>{busy ? "Working…" : "Preview import"}</button>
       {res?.dryRun && <button type="button" disabled={busy} onClick={() => void send(false)}>Import now</button>}</div>
     {res && !res.dryRun && setup && <p>Done. Sign in with the owner account from the old install.</p>}

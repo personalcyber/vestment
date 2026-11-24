@@ -33,8 +33,8 @@ Live in `apps/web/src/ui/`. Plain CSS classes, no UI library, no new dependency.
 - `Icon` (done): inline SVG from a generated Lucide set for editor chrome (`apps/web/src/ui/icons.ts`, emitted by `scripts/gen-icons.mjs` with its own name list). It imports nothing from `@ghost-editor/core`. Emoji and glyph-font icons are retired in the chrome.
 - `Layer` (done as `useLayer` for modals and dialogs; menus, popovers, the assistant and toasts join in later PRs): one stack for every overlay (modal, drawer, popover, menu, toast). It assigns z-index from the ladder, makes Escape close only the top layer, and restores focus to the opener.
 - `Modal` (done; sizes sm, md, lg; the Content drawer and the section picker use `useLayer` directly): focus trap, `aria-modal`, labelled title. `ConfirmDialog` and `PromptDialog` replace native `confirm()` and `prompt()`.
-- `Tabs`: real `role=tab`, arrow-key navigation.
-- `Banner`, `Toast`, `EmptyState`, `Loading`.
+- `Tabs` (done): real `role=tab`, one tab stop, arrow keys, Home and End; variants underline, segmented, pills.
+- `Banner` (done; the caller must choose `role`), `Toast` and `useToast` (done; errors are `alert`, successes `status`), `EmptyState` and `Loading` (done).
 
 ## 3. Rules
 
@@ -63,7 +63,7 @@ Extend `apps/server/test/webcss.test.ts` with checks for:
 - token colour pairs below AA contrast
 - `confirm`, `prompt`, `alert` or inline `style` in TSX
 
-Tests are in `apps/server/test/uistandard.test.ts`. Each check is a ratchet: `apps/web/ui-legacy.json` records the current violation count per check, the test fails if the count goes up, and fails if it goes down until you run `UPDATE_UI_LEGACY=1 npx vitest run apps/server/test/uistandard.test.ts` and commit the lower number. Token palette pairs are also checked for 4.5:1 contrast. A deliberate deviation needs a one-line comment explaining why.
+Tests are in `apps/server/test/uistandard.test.ts`. Each check started as a ratchet and all are now at 0 (a count above 0 fails): `apps/web/ui-legacy.json` records the current violation count per check, the test fails if the count goes up, and fails if it goes down until you run `UPDATE_UI_LEGACY=1 npx vitest run apps/server/test/uistandard.test.ts` and commit the lower number. Token palette pairs are also checked for 4.5:1 contrast. A deliberate deviation needs a one-line comment explaining why.
 
 Add `scripts/e2e-m62.cjs`: open every modal type and assert Escape, focus trap and focus restore.
 
@@ -75,7 +75,7 @@ Each PR keeps `npm test` green and includes before and after screenshots.
 2. `Button`, `Field`, `Icon`.
 3. `Layer`, `Modal`, `ConfirmDialog`, `PromptDialog`; move all modals and native dialogs.
 4. `Tabs`, `Banner`, `Toast`, `EmptyState`, `Loading`.
-5. Screen-by-screen cleanup of `Editor.tsx` and `App.tsx` (split them while there), draining the allow-list.
+5. (done) Cleanup: `Editor.tsx` and `App.tsx` split into `editor/` and `dashboard/`; every ratchet drained to 0, so the checks are now plain lints. Not done: the roughly 200 `<button>` elements still use the global button styles rather than `Button`, and empty-state rows inside tables still use plain markup. Move them as screens are touched.
 
 ## Baseline (audit, approximate)
 

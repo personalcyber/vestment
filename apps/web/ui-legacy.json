@@ -1,10 +1,10 @@
 {
-  "css hex colour outside tokens": 45,
-  "css rgb()/rgba() outside tokens": 8,
-  "css physical left/right property": 16,
-  "css px radius": 71,
+  "css hex colour outside tokens": 0,
+  "css rgb()/rgba() outside tokens": 0,
+  "css physical left/right property": 0,
+  "css px radius": 0,
   "css px font-size": 0,
-  "css opacity on disabled": 2,
+  "css opacity on disabled": 0,
   "tsx native confirm/prompt/alert": 0,
-  "tsx inline style": 12
+  "tsx inline style": 0
 }

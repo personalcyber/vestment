@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Modal, confirmDialog, promptDialog } from "./ui/index.ts";
+import { Modal, confirmDialog, promptDialog, Banner, EmptyState } from "./ui/index.ts";
 import { api, type Me } from "./api.ts";
 import { addPasskey, usePasskeys } from "./Login.tsx";
 
@@ -29,8 +29,8 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
     <Modal label="Account security" onClose={onClose} className="sec">
       <h2>Account security</h2><p className="muted small">Signed in as <b>{me.username}</b> ({me.role}).</p>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
-      {codes && <div className="warnbox" role="alert"><b>Save your recovery codes</b><p className="small">Each works once if you lose your authenticator app. They are shown only now.</p><pre className="token">{codes.join("\n")}</pre>
-        <div className="row"><button onClick={() => void navigator.clipboard?.writeText(codes.join("\n"))}>Copy</button><button className="primary" onClick={() => setCodes(null)}>I have saved them</button></div></div>}
+      {codes && <Banner tone="warn" role="alert"><b>Save your recovery codes</b><p className="small">Each works once if you lose your authenticator app. They are shown only now.</p><pre className="token">{codes.join("\n")}</pre>
+        <div className="row"><button onClick={() => void navigator.clipboard?.writeText(codes.join("\n"))}>Copy</button><button className="primary" onClick={() => setCodes(null)}>I have saved them</button></div></Banner>}
 
       <h3>Two-step verification (authenticator app)</h3>
       {sec?.totp ? <>
@@ -51,7 +51,7 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
       <ul className="list">{sec?.passkeys.map((k) => <li key={k.id}><b>{k.name}</b><span className="muted">added {when(k.created)} · last used {when(k.lastUsed)}</span>
         <button onClick={async () => { const n = await promptDialog({ message: "Name this passkey", defaultValue: k.name, confirmLabel: "Rename" }); if (n?.trim()) void run(() => api.patch(`/api/auth/passkeys/${k.id}`, { name: n.trim() })); }}>Rename</button>
         <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Remove “${k.name}”?`, confirmLabel: "Remove", danger: true })) run(() => api.del(`/api/auth/passkeys/${k.id}`), "Passkey removed."); }}>Remove</button></li>)}
-        {sec && !sec.passkeys.length && <li className="muted">No passkeys yet.</li>}</ul>
+        {sec && !sec.passkeys.length && <EmptyState as="li">No passkeys yet.</EmptyState>}</ul>
       {passkeys?.available && <form className="row" onSubmit={(e) => { e.preventDefault(); void run(async () => { await addPasskey(pkName.trim() || "Passkey"); setPkName(""); }, "Passkey added."); }}>
         <input placeholder="Name (for example Laptop)" value={pkName} onChange={(e) => setPkName(e.target.value)} aria-label="Passkey name" /><button>Add a passkey</button></form>}
 
@@ -61,7 +61,7 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
       {sec && sec.sessions.length > 1 && <button onClick={() => run(() => api.post("/api/auth/sessions/revoke-others"), "Signed out everywhere else.")}>Sign out everywhere else</button>}
 
       <h3>API tokens</h3><p className="muted small">A token acts as you, never more. “Read only” tokens can look but not change anything.</p>
-      {newTok && <div className="warnbox" role="alert"><b>Copy your new token now</b><code className="token">{newTok}</code><button onClick={() => setNewTok(null)}>Done</button></div>}
+      {newTok && <Banner tone="warn" role="alert"><b>Copy your new token now</b><code className="token">{newTok}</code><button onClick={() => setNewTok(null)}>Done</button></Banner>}
       <ul className="list">{tokens.map((t) => <li key={t.id}><b>{t.name}</b><span className="muted">{t.scope === "read" ? "read only" : "full"} · last used {when(t.lastUsed)}{t.expires ? ` · expires ${when(t.expires)}` : ""}</span>
         <button className="danger" onClick={async () => { if (await confirmDialog({ message: `Revoke “${t.name}”? Anything using it stops working.`, confirmLabel: "Revoke", danger: true })) run(() => api.del(`/api/tokens/${t.id}`)); }}>Revoke</button></li>)}
         {!tokens.length && <li className="muted">No tokens.</li>}</ul>
@@ -72,7 +72,7 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
 
       <h3>Recent activity</h3>
       <ul className="list small">{act.map((a) => <li key={a.id}><span>{a.action}{a.outcome !== "ok" ? ` (${a.outcome})` : ""}</span><span className="muted">{when(a.ts)}</span></li>)}</ul>
-      <div className="row" style={{ marginTop: "1rem" }}><button onClick={onClose}>Close</button></div>
+      <div className="row mt-4"><button onClick={onClose}>Close</button></div>
     </Modal>
   );
 }
