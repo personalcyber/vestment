@@ -35,7 +35,7 @@ describe("editor ui primitives", () => {
   });
 });
 
-import { Tabs, Banner, Toast, EmptyState, Loading } from "../../web/src/ui/index.ts";
+import { Tabs, Banner, Toast, EmptyState, EmptyRow, Loading } from "../../web/src/ui/index.ts";
 describe("editor ui primitives: feedback and navigation", () => {
   const items = [{ id: "a", label: "One" }, { id: "b", label: "Two" }, { id: "c", label: "Three" }] as const;
   it("Tabs: role=tab, one tab stop, selected state, variant classes", () => {
@@ -58,6 +58,10 @@ describe("editor ui primitives: feedback and navigation", () => {
     expect(r(h(Toast, { msg: { text: "Saved" } }))).toContain('role="status"');
     const e = r(h(Toast, { msg: { text: "Failed", err: true } })); expect(e).toContain('role="alert"'); expect(e).toContain("toast err");
     expect(r(h(Toast, { msg: null }))).toBe("");
+  });
+  it("EmptyRow spans the table and picks empty or loading", () => {
+    expect(r(h(EmptyRow, { colSpan: 3, children: "Nothing yet." }))).toBe(`<tr><td colSpan="3"><div class="ui-empty muted">Nothing yet.</div></td></tr>`);
+    expect(r(h(EmptyRow, { colSpan: 3, loading: true, children: "Loading…" }))).toContain(`role="status"`);
   });
   it("EmptyState and Loading render the canonical markup", () => {
     expect(r(h(EmptyState, { as: "li", children: "No themes yet." }))).toContain('<li class="ui-empty muted">No themes yet.</li>');

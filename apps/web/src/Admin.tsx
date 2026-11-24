@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Modal, confirmDialog, Tabs, Banner, Loading, Button } from "./ui/index.ts";
+import { Modal, confirmDialog, Tabs, Banner, Loading, Button, EmptyRow } from "./ui/index.ts";
 import { api, type Me, type Site } from "./api.ts";
 import { AuditView } from "./AuditView.tsx";
 import { Migrate } from "./Migrate.tsx";
@@ -62,7 +62,7 @@ function Access({ users, sites, run }: { users: User[]; sites: Site[]; run: Run 
     <div className="tablewrap"><table className="gb-sub"><thead><tr><th>User</th>{sites.map((s) => <th key={s.id}>{s.name}</th>)}</tr></thead><tbody>
       {plain.map((u) => <tr key={u.id}><td><b>{u.username}</b></td>{sites.map((s) => { const cur = u.sites.find((x) => x.siteId === s.id)?.role ?? "";
         return <td key={s.id}><select aria-label={`${u.username} on ${s.name}`} value={cur} onChange={(e) => void run(() => (e.target.value ? api.put(`/api/users/${u.id}/sites/${s.id}`, { role: e.target.value }) : api.del(`/api/users/${u.id}/sites/${s.id}`)), "Access updated. They were signed out so it applies at once.")}><option value="">None</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></td>; })}</tr>)}
-      {!plain.length && <tr><td className="muted" colSpan={sites.length + 1}>No plain users yet. Invite someone from the Users tab.</td></tr>}</tbody></table></div></>);
+      {!plain.length && <EmptyRow colSpan={sites.length + 1}>No plain users yet. Invite someone from the Users tab.</EmptyRow>}</tbody></table></div></>);
 }
 
 function PolicyForm() {
