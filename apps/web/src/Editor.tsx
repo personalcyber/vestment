@@ -1,5 +1,5 @@
 import { ThemePicker } from "./Logo.tsx";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { MonthPicker, PickerInput } from "./Pickers.tsx";
 import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
@@ -8,6 +8,8 @@ import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
 import { AutoDeploy } from "./AutoDeploy.tsx";
 import { useViewPrefs } from "./editor/useViewPrefs.ts";
+import { useThemeSession } from "./editor/useThemeSession.ts";
+import type { Report } from "./editor/themeSession.ts";
 import { SectionPicker } from "./Picker.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
@@ -37,18 +39,14 @@ function libraryGroups(items: SectionMeta[]): [string, SectionMeta[]][] {
     .map(([c, ms]) => [c, [...ms].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))]);
 }
 type Selection = { kind: "section"; id: string } | { kind: "design" } | null;
-type Report = { ok: boolean; errors: { rule: string }[]; warnings: { rule: string }[]; buildWarnings: string[] };
 
 export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: () => void; focus?: Focus | null }) {
-  const [view, setView] = useState<ThemeView | null>(null);
-  const [meta, setMeta] = useState<SectionMeta[]>([]);
-  const [sites, setSites] = useState<Site[]>([]);
+  const toast = useToast();
+  const { session, view, meta, sites, mine, report, versions } = useThemeSession(themeId, toast.err);
+  const send = session.send; const hist = session.hist;
   const [page, setPage] = useState<string>("home");
   const [sel, setSel] = useState<Selection>({ kind: "design" });
-  const [report, setReport] = useState<Report | null>(null);
   const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; createPages?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
-  const [mine, setMine] = useState<{ id: string; name: string; type: string; settings: Record<string, unknown> }[]>([]);
-  const [versions, setVersions] = useState<{ id: string; kind: string; label: string | null; created: number }[] | null>(null);
   const [help, setHelp] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
   const [gsOpen, setGsOpen] = useState(false);
@@ -64,7 +62,6 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const [dragId, setDragId] = useState<string | null>(null);
   const clip = useRef<SecClip | null>(loadClip());
   const setClip = (c: SecClip) => { clip.current = c; saveClip(c); };
-  const toast = useToast();
   const frame = useRef<HTMLIFrameElement>(null);
   // Keep the place in the preview across reloads: which section is selected and where it sits in the viewport (or the raw scroll offset).
   const anchor = useRef<{ page: string; id: string | null; top: number; y: number } | null>(null);
@@ -74,23 +71,16 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   useEffect(() => { void (async () => {
+    const r = await session.load(); if (!r) return;
+    const { view: v, sites: s } = r; setDeploy((d) => ({ ...d, siteId: v.siteId ?? s[0]?.id ?? "" }));
+    // Coming from an SEO audit issue: show the page, and select the element that causes it (FR-SEO-05).
     try {
-      const [v, m, s] = await Promise.all([api.get<ThemeView>(`/api/themes/${themeId}`), api.get<SectionMeta[]>("/api/sections"), api.get<Site[]>("/api/sites")]);
-      setMine(await api.get("/api/my-sections"));
-      setView(v); setMeta(m); setSites(s); setDeploy((d) => ({ ...d, siteId: v.siteId ?? s[0]?.id ?? "" }));
-      // Coming from an SEO audit issue: show the page, and select the element that causes it (FR-SEO-05).
       if (focus && (PAGES as readonly string[]).includes(focus.page)) {
         setPage(focus.page);
-        if (focus.find) { const r = await api.post<{ id: string | null; note: string }>(`/api/themes/${themeId}/focus`, { page: focus.page, find: focus.find }); if (r.id) { setSel({ kind: "section", id: r.id }); toast.ok(r.note); } else toast.ok("Couldn't pinpoint it in this theme, so the page is shown instead."); }
+        if (focus.find) { const r2 = await api.post<{ id: string | null; note: string }>(`/api/themes/${themeId}/focus`, { page: focus.page, find: focus.find }); if (r2.id) { setSel({ kind: "section", id: r2.id }); toast.ok(r2.note); } else toast.ok("Couldn't pinpoint it in this theme, so the page is shown instead."); }
       }
     } catch (e) { toast.err(e); }
-  })(); }, [themeId]);
-
-  const send = useCallback(async (commands: unknown[]) => {
-    try { setView(await api.post<ThemeView>(`/api/themes/${themeId}/commands`, { commands })); setReport(null); return true; }
-    catch (e) { toast.err(e); return false; }
-  }, [themeId]);
-  const hist = async (dir: "undo" | "redo") => { try { setView(await api.post<ThemeView>(`/api/themes/${themeId}/${dir}`)); setReport(null); } catch (e) { toast.err(e); } };
+  })(); }, [session]);
 
   const loaded = !!view;
   const { device, setDevice, scheme, setScheme, panels, setPanels, uiZoom, setUiZoom, closedGroups, setClosedGroups, paneRef, fit, fitRef, zoomRef, DESKTOP_W } = useViewPrefs(loaded);
@@ -206,13 +196,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const moveSec = (id: string, d: number) => { const pg = pageOf(id); if (!pg) return; const i = t.pages[pg].findIndex((x) => x.id === id); const j = i + d; if (j >= 0 && j < t.pages[pg].length) void send([{ op: "moveSection", page: pg, id, index: j }]); };
   const copyStyle = (sec: Section) => { styleClip.current = Object.fromEntries(STYLE_KEYS.filter((k) => sec.settings[k] !== undefined).map((k) => [k, sec.settings[k]])); toast.ok("Style copied"); };
   const pasteStyle = (sec: Section) => { if (styleClip.current) void send([{ op: "updateSection", id: sec.id, settings: styleClip.current }]); };
-  const openVersions = async () => setVersions(await api.get(`/api/themes/${themeId}/versions`));
+  const openVersions = session.openVersions;
   const saveMine = async (sec: Section) => {
     const name = prompt("Name for this saved section", meta.find((m) => m.type === sec.type)?.label ?? sec.type); if (!name) return;
-    try { await api.post("/api/my-sections", { name, type: sec.type, settings: sec.settings }); setMine(await api.get("/api/my-sections")); toast.ok("Saved to Wardrobe"); } catch (e) { toast.err(e); }
+    if (await session.saveToWardrobe(name, sec.type, sec.settings)) toast.ok("Saved to Wardrobe");
   };
 
-  const validate = async () => { try { setReport(await api.post<Report>(`/api/themes/${themeId}/validate`)); } catch (e) { toast.err(e); } };
+  const validate = () => session.validate();
   const runDeploy = async (confirmReplace = false) => {
     setDeploy((d) => ({ ...d, running: true, steps: [], error: undefined, liveTheme: undefined, warn: false, done: false }));
     try {
@@ -359,7 +349,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </div>
         </main>
         <aside className="right"><fieldset disabled={!canEdit} className="ro-set">
-          {sel?.kind === "design" && <DesignPanel design={t.design} themeId={themeId} onRefresh={async () => setView(await api.get<ThemeView>(`/api/themes/${themeId}`))} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
+          {sel?.kind === "design" && <DesignPanel design={t.design} themeId={themeId} onRefresh={() => session.refresh()} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
           {selected && <SettingsPanel key={selected.id + ":" + panelGen.current} siteId={view.siteId} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={async (settings) => { panelEdit.current = true; const ok = await send([{ op: "updateSection", id: selected.id, settings }]); if (!ok) panelEdit.current = false; return ok; }} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to {canEdit ? "edit" : "look at"} it.</p>}
         </fieldset></aside>
@@ -388,7 +378,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
       {formsOpen && <FormsModal themeId={themeId} onClose={() => setFormsOpen(false)} />}
       {phoneOpen && <PhoneCheck themeId={themeId} version={view.head} pages={[...PAGES.map((p) => [p, PAGE_INFO[p].label] as [string, string]), ...customs.map(([slug, m]) => [`custom-${slug}`, m.name] as [string, string])]}
         onShow={(pg, id) => { setPhoneOpen(false); setPage(pg); setSel(id ? { kind: "section", id } : null); }} onClose={() => setPhoneOpen(false)} />}
-      {aiOpen && <AssistantPanel themeId={themeId} onTheme={(v) => { setView(v); setReport(null); }} onClose={() => setAiOpen(false)} />}
+      {aiOpen && <AssistantPanel themeId={themeId} onTheme={(v) => session.replace(v)} onClose={() => setAiOpen(false)} />}
       {gsOpen && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => setGsOpen(false)} onDone={(m) => toast.ok(m)} />}
       {siteOpen && <SiteModal theme={t} siteId={view.siteId} onClose={() => setSiteOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setSiteOpen(false); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
       {help && (
@@ -399,13 +389,13 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </tbody></table><button onClick={() => setHelp(false)}>Close</button></div></div>
       )}
       {versions && (
-        <div className="modal" onClick={() => setVersions(null)}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
+        <div className="modal" onClick={() => session.closeVersions()}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
           <h2>Version history</h2>
-          <button onClick={async () => { const label = prompt("Label (optional)") ?? undefined; await api.post(`/api/themes/${themeId}/versions`, { label }); await openVersions(); }}>Save a version now</button>
+          <button onClick={async () => { const label = prompt("Label (optional)") ?? undefined; await session.saveVersion(label); }}>Save a version now</button>
           <ul className="list">{versions.map((v) => <li key={v.id}><span>{v.label || v.kind}</span><span className="muted">{new Date(v.created).toLocaleString()}</span>
-            <button onClick={async () => { if (confirm("Restore this version? Your current state stays in undo history.")) { try { setView(await api.post<ThemeView>(`/api/themes/${themeId}/versions/${v.id}/restore`)); setVersions(null); } catch (e) { toast.err(e); } } }}>Restore</button></li>)}
+            <button onClick={async () => { if (confirm("Restore this version? Your current state stays in undo history.")) await session.restoreVersion(v.id); }}>Restore</button></li>)}
             {!versions.length && <li className="muted">No saved versions yet. One is saved on every deploy.</li>}</ul>
-          <button onClick={() => setVersions(null)}>Close</button></div></div>
+          <button onClick={() => session.closeVersions()}>Close</button></div></div>
       )}
       {deploy.open && (
         <div className="modal" onClick={() => setDeploy((d) => ({ ...d, open: false }))}>
