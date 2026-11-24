@@ -18,15 +18,27 @@ const tokenBlock = /:root(?:\[data-theme=\w+\]|:not\(\[data-theme=dark\]\))?\{[^
 const cssBody = css.replace(tokenBlock, "").replace(/\/\*[\s\S]*?\*\//g, "");
 const count = (re: RegExp, s: string) => (s.match(re) || []).length;
 
-// A plain <button> (no className, or only primary/danger/link/small) must be the Button primitive. Specialised controls that carry their own class (tool, chip, tile…) may stay raw.
+// A plain <button> (no className, or only primary/danger/link/small, computed or not) must be the Button primitive. Specialised controls that carry their own class (tool, chip, tile…) or a role (menuitem, radio…) may stay raw, and so may one marked `/* ui-raw: why */` in its tag.
 const plainButtons = tsx.filter((t) => !t.f.startsWith("ui/")).reduce((n, t) => {
   const sf = ts.createSourceFile(t.f, t.src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let c = 0;
   const visit = (node: ts.Node) => {
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText() === "button") {
       const attrs = node.openingElement.attributes.properties; const names = attrs.map((a) => (ts.isJsxAttribute(a) ? a.name.getText() : "..."));
       const ca = attrs.find((a) => ts.isJsxAttribute(a) && a.name.getText() === "className") as ts.JsxAttribute | undefined;
-      let plain = !names.includes("ref") && !names.includes("style") && !names.includes("...");
-      if (ca) { const init = ca.initializer; if (!init || !ts.isStringLiteral(init)) plain = false; else { const k = init.text.split(/\s+/); if (!k.every((x) => ["primary", "danger", "link", "small"].includes(x)) || (k.includes("link") && k.includes("danger"))) plain = false; } }
+      let plain = !names.includes("ref") && !names.includes("style") && !names.includes("...") && !names.includes("role");
+      // A deliberate raw button carries a `/* ui-raw: why */` comment inside its opening tag.
+      if (node.openingElement.getText().includes("ui-raw:")) plain = false;
+      if (ca) {
+        const init = ca.initializer;
+        if (!init) plain = false;
+        else if (ts.isStringLiteral(init)) { const k = init.text.split(/\s+/); if (!k.every((x) => ["primary", "danger", "link", "small"].includes(x)) || (k.includes("link") && k.includes("danger"))) plain = false; }
+        else {
+          // Computed className: only the string pieces are known. A stable base class (anything besides primary/danger/link/small and the "on" state) makes it a specialised control.
+          const parts: string[] = []; const grab = (n: ts.Node) => { if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) parts.push(n.text); ts.forEachChild(n, grab); };
+          grab(init);
+          if (parts.join(" ").split(/\s+/).some((x) => x && !["primary", "danger", "link", "small", "on"].includes(x))) plain = false;
+        }
+      }
       if (plain) c++;
     }
     ts.forEachChild(node, visit);

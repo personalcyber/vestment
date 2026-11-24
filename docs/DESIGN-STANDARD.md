@@ -40,7 +40,7 @@ Live in `apps/web/src/ui/`. Plain CSS classes, no UI library, no new dependency.
 
 **Accessibility.** WCAG 2.1 AA is a hard requirement. Contrast pairs pass `contrast.ts`. Focus is always visible. Every control is keyboard operable in a logical tab order. Minimum interactive target is 32px visually, with a 24px hard floor (the same bar as the sweep). CSS uses logical properties only, so RTL works.
 
-**Keyboard.** Menus and tabs use arrow keys. Escape closes the topmost layer only. Shortcuts are listed in one help dialog and must not collide. Nothing is mouse-only.
+**Keyboard.** Menus and tabs use arrow keys. Escape closes the topmost layer only. Shortcuts are listed in one help dialog (the `?` button, or the `?` key) and must not collide. Keys typed inside a dialog or menu never reach the page behind it, and Copy keeps its normal meaning while text is selected. Nothing is mouse-only.
 
 **Feedback.**
 - Toast: transient success ("Saved") and background results.
@@ -63,7 +63,7 @@ Extend `apps/server/test/webcss.test.ts` with checks for:
 - token colour pairs below AA contrast
 - `confirm`, `prompt`, `alert` or inline `style` in TSX
 
-Tests are in `apps/server/test/uistandard.test.ts`. Each check started as a ratchet and all are now at 0 (a count above 0 fails): `apps/web/ui-legacy.json` records the current violation count per check, the test fails if the count goes up, and fails if it goes down until you run `UPDATE_UI_LEGACY=1 npx vitest run apps/server/test/uistandard.test.ts` and commit the lower number. Token palette pairs are also checked for 4.5:1 contrast. A deliberate deviation needs a one-line comment explaining why.
+Tests are in `apps/server/test/uistandard.test.ts`. Each check started as a ratchet and all are now at 0 (a count above 0 fails): `apps/web/ui-legacy.json` records the current violation count per check, the test fails if the count goes up, and fails if it goes down until you run `UPDATE_UI_LEGACY=1 npx vitest run apps/server/test/uistandard.test.ts` and commit the lower number. Token palette pairs are also checked for 4.5:1 contrast. A deliberate deviation needs a one-line comment explaining why: `/* ui-dynamic: why */` for an inline style, `/* ui-raw: why */` inside the tag for a button that stays raw. Computed class names are linted too: a button is plain unless some string in its `className` expression is a base class other than primary, danger, link, small or the `on` state, or it has a `role`.
 
 Add `scripts/e2e-m62.cjs`: open every modal type and assert Escape, focus trap and focus restore.
 

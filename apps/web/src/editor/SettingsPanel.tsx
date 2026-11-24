@@ -219,7 +219,7 @@ function IconPicker({ label, value, onPick }: { label: string; value: string; on
     {open && set && <IconPop onClose={() => setOpen(false)}>
       <input type="search" placeholder="Search icons" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search icons" autoFocus />
       <Button variant="link" type="button" onClick={() => { onPick(""); setOpen(false); }}>No icon</Button>
-      {Object.entries(set.groups).map(([g, list]) => names(list).length > 0 && <div key={g}><h5 className="muted small">{g}</h5><div className="iconpick-grid">{names(list).map((n) => <button type="button" key={n} title={n} aria-label={n} aria-pressed={n === value} className={n === value ? "on" : ""} onClick={() => { onPick(n); setOpen(false); }}><Svg set={set} name={n} /></button>)}</div></div>)}
+      {Object.entries(set.groups).map(([g, list]) => names(list).length > 0 && <div key={g}><h5 className="muted small">{g}</h5><div className="iconpick-grid">{names(list).map((n) => <button /* ui-raw: icon grid cell */ type="button" key={n} title={n} aria-label={n} aria-pressed={n === value} className={n === value ? "on" : ""} onClick={() => { onPick(n); setOpen(false); }}><Svg set={set} name={n} /></button>)}</div></div>)}
     </IconPop>}
   </div>;
 }

@@ -66,6 +66,16 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const ib = p.locator(".iconpick-btn").first(); await ib.focus(); await ib.click(); await p.waitForSelector(".iconpick-pop");
   await p.keyboard.press("Escape"); await p.waitForSelector(".iconpick-pop", { state: "detached" });
   assert(await p.evaluate(() => document.activeElement?.classList.contains("iconpick-btn")), "Escape closes the icon popover and focus returns to its button");
+  // 6. shortcuts: keys typed inside a dialog never reach the page behind; "?" opens the sheet, which lists what the handler does
+  const rowsN = () => p.locator("ul.sections > li:has(.grip)").count(); const n0 = await rowsN();
+  await p.locator("ul.sections > li:has(.grip)").first().click(); await p.locator("button:has-text('History')").first().click(); await p.waitForSelector(".modal");
+  await p.keyboard.press("Tab"); await p.keyboard.press("Backspace"); await p.keyboard.press("Delete"); await p.keyboard.press("Control+z"); await p.waitForTimeout(400);
+  assert((await rowsN()) === n0, "Delete, Backspace and Undo typed inside a dialog leave the page behind alone");
+  await p.keyboard.press("Escape"); await p.waitForSelector(".modal", { state: "detached" });
+  await p.locator("button[aria-label='Keyboard shortcuts']").click(); await p.waitForSelector(".keys");
+  const sheet = (await p.locator(".keys").innerText());
+  assert(/Delete \/ Backspace/.test(sheet) && /Ctrl\/⌘ \+ Z/.test(sheet) && /Esc/.test(sheet), "the shortcuts sheet lists Delete / Backspace, Undo and Esc");
+  await p.keyboard.press("Escape"); await p.waitForSelector(".modal", { state: "detached" });
   assert(errs.length === 0, "no page errors and no native dialogs: " + errs.join(" | "));
   await b.close(); console.log("m62 done");
 })().catch((e) => { console.error(e); process.exit(1); });
