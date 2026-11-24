@@ -3,13 +3,13 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { fieldHint, fieldLabel } from "./fieldLabels.ts";
 import { MonthPicker, PickerInput } from "./Pickers.tsx";
 import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
-import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Site, type Step, type ThemeView } from "./api.ts";
+import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Step, type ThemeView } from "./api.ts";
 import { useToast, type Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
 import { AutoDeploy } from "./AutoDeploy.tsx";
 import { useViewPrefs } from "./editor/useViewPrefs.ts";
 import { useThemeSession } from "./editor/useThemeSession.ts";
-import type { Report } from "./editor/themeSession.ts";
+import { useDialogs } from "./editor/useDialogs.ts";
 import { SectionPicker } from "./Picker.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
@@ -42,20 +42,12 @@ type Selection = { kind: "section"; id: string } | { kind: "design" } | null;
 
 export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: () => void; focus?: Focus | null }) {
   const toast = useToast();
+  const dlg = useDialogs();
   const { session, view, meta, sites, mine, report, versions } = useThemeSession(themeId, toast.err);
   const send = session.send; const hist = session.hist;
   const [page, setPage] = useState<string>("home");
   const [sel, setSel] = useState<Selection>({ kind: "design" });
   const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; createPages?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
-  const [help, setHelp] = useState(false);
-  const [siteOpen, setSiteOpen] = useState(false);
-  const [gsOpen, setGsOpen] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false); const [phoneOpen, setPhoneOpen] = useState(false);
-  const [formsOpen, setFormsOpen] = useState(false);
-  const [strOpen, setStrOpen] = useState(false);
-  const [imgOpen, setImgOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
@@ -183,8 +175,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     if (tgt?.matches?.("input,textarea,select") || tgt?.isContentEditable) return;
     const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
     if (mod && k === "z") { e.preventDefault(); void hist(e.shiftKey ? "redo" : "undo"); return; }
-    if (k === "?" ) { setHelp((h) => !h); return; }
-    if (k === "escape") { setHelp(false); setSel(null); return; }
+    if (k === "?" ) { dlg.toggle("help"); return; }
+    if (k === "escape") { dlg.close("help"); setSel(null); return; }
     const cur = selected && pageOf(selected.id) === page ? selected : undefined;
     if (mod && k === "c" && cur) { setClip({ type: cur.type, settings: cur.settings }); toast.ok("Section copied"); e.preventDefault(); }
     else if (mod && k === "v" && clip.current) { e.preventDefault(); const i = cur ? list.findIndex((x) => x.id === cur.id) + 1 : undefined; if (meta.find((m) => m.type === clip.current!.type)?.pages.some((p) => p === "*" || p === page)) void insertAt(clip.current.type, clip.current.settings, i); else toast.err(new Error("That section can't be placed on this page")); }
@@ -240,19 +232,19 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <button className="tool vt" aria-pressed={panels.left} title={panels.left ? "Hide the pages and sections panel" : "Show the pages and sections panel"} onClick={() => setPanels({ ...panels, left: !panels.left })}>{T(LI.panelL, "Sections panel")}</button>
         <button className="tool vt" aria-pressed={panels.right} title={panels.right ? "Hide the settings panel" : "Show the settings panel"} onClick={() => setPanels({ ...panels, right: !panels.right })}>{T(LI.panelR, "Settings panel")}</button>
         <select aria-label="Editor size" title="Shrink the editor to fit a small screen" value={uiZoom} onChange={(e) => setUiZoom(Number(e.target.value))}>{[100, 90, 80, 70].map((z) => <option key={z} value={z}>Editor {z}%</option>)}</select>
-        {canEdit && <button className="tool" title="Assistant" onClick={() => setAiOpen((o) => !o)} aria-pressed={aiOpen}>{T(LI.spark, "✨ Assistant")}</button>}
+        {canEdit && <button className="tool" title="Assistant" onClick={() => dlg.toggle("assistant")} aria-pressed={dlg.isOpen("assistant")}>{T(LI.spark, "✨ Assistant")}</button>}
         <i className="vr" aria-hidden="true" />
-        {canEdit && <><button className="tool" title="Images" onClick={() => setImgOpen(true)}>{T(LI.media, "Images")}</button>
-        <button className="tool" title="Forms" onClick={() => setFormsOpen(true)}>{T(LI.form, "Forms")}</button>
-        <button className="tool" title="Words" onClick={() => setStrOpen(true)}>{T(LI.words, "Words")}</button>
-        <button className="tool" title="Menu & redirects" onClick={() => setSiteOpen(true)}>{T(LI.menu, "Menu & redirects")}</button></>}
-        {view.siteId && canDeploy && <button className="tool" title="Ghost settings" onClick={() => setGsOpen(true)}>{T(LI.gear, "Ghost settings")}</button>}
+        {canEdit && <><button className="tool" title="Images" onClick={() => dlg.open("images")}>{T(LI.media, "Images")}</button>
+        <button className="tool" title="Forms" onClick={() => dlg.open("forms")}>{T(LI.form, "Forms")}</button>
+        <button className="tool" title="Words" onClick={() => dlg.open("words")}>{T(LI.words, "Words")}</button>
+        <button className="tool" title="Menu & redirects" onClick={() => dlg.open("site")}>{T(LI.menu, "Menu & redirects")}</button></>}
+        {view.siteId && canDeploy && <button className="tool" title="Ghost settings" onClick={() => dlg.open("settings")}>{T(LI.gear, "Ghost settings")}</button>}
         {canEdit && <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>}
-        <button className="tool" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{LI.help}</button>
+        <button className="tool" onClick={() => dlg.open("help")} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{LI.help}</button>
         <ThemePicker className="tool" />
         <i className="vr" aria-hidden="true" />
         <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
-        <button className="tool" onClick={() => setPhoneOpen(true)} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
+        <button className="tool" onClick={() => dlg.open("phoneCheck")} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
         </div>
         <div className="bar-end">
         <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
@@ -321,8 +313,8 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             </Fragment>))}
             {!list.length && !sharedHere && <li className="muted">Empty page.</li>}
           </ul>
-          {!sharedHere && canEdit && <details className="add" open={addOpen} onToggle={(e) => setAddOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>+ Add section</summary>
-            {addOpen && <>
+          {!sharedHere && canEdit && <details className="add" open={dlg.isOpen("add")} onToggle={(e) => dlg.set("add", (e.currentTarget as HTMLDetailsElement).open)}><summary>+ Add section</summary>
+            {dlg.isOpen("add") && <>
             {mine.filter((x) => addable.some((m) => m.type === x.type)).length > 0 && <h4 className="muted small">Wardrobe</h4>}
             {mine.filter((x) => addable.some((m) => m.type === x.type)).map((x) => <button key={x.id} title={`Double-click to add ${addAt.label}`} onClick={(e) => addClick(e, x.type, x.settings)} onDoubleClick={(e) => addClick(e, x.type, x.settings, true)}>★ {x.name}</button>)}
             <p className="muted small add-hint">Double-click (or tap +) to add {addAt.label}.</p>
@@ -337,7 +329,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
           </details>}
           </div>
           <div className="lfoot">
-            {!sharedHere && canEdit && <button className="primary pk-open" onClick={() => setPickerOpen(true)}>{LI.grid} Browse sections…</button>}
+            {!sharedHere && canEdit && <button className="primary pk-open" onClick={() => dlg.open("picker")}>{LI.grid} Browse sections…</button>}
             <button className={sel?.kind === "design" ? "on" : ""} onClick={() => setSel({ kind: "design" })}>{LI.palette} Design system…</button>
           </div>
         </aside>
@@ -372,21 +364,21 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
             {isPage && <li role="menuitem" className="danger" onClick={act(() => { void send([{ op: "removeSection", page: pg, id: menu.id }]); setSel(null); })}>Delete</li>}
           </ul>);
       })()}
-      {pickerOpen && !sharedHere && <SectionPicker themeId={themeId} page={page} rev={view.head} sections={addable} groups={libraryGroups(addable)} mine={mine} where={addAt.label} onAdd={(type, settings) => void insertAt(type, settings, addAt.index)} onClose={() => setPickerOpen(false)} />}
-      {imgOpen && <ImagesModal siteId={view.siteId} onClose={() => setImgOpen(false)} />}
-      {strOpen && <StringsModal strings={t.strings} onClose={() => setStrOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setStrOpen(false); toast.ok("Words updated"); } }} />}
-      {formsOpen && <FormsModal themeId={themeId} onClose={() => setFormsOpen(false)} />}
-      {phoneOpen && <PhoneCheck themeId={themeId} version={view.head} pages={[...PAGES.map((p) => [p, PAGE_INFO[p].label] as [string, string]), ...customs.map(([slug, m]) => [`custom-${slug}`, m.name] as [string, string])]}
-        onShow={(pg, id) => { setPhoneOpen(false); setPage(pg); setSel(id ? { kind: "section", id } : null); }} onClose={() => setPhoneOpen(false)} />}
-      {aiOpen && <AssistantPanel themeId={themeId} onTheme={(v) => session.replace(v)} onClose={() => setAiOpen(false)} />}
-      {gsOpen && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => setGsOpen(false)} onDone={(m) => toast.ok(m)} />}
-      {siteOpen && <SiteModal theme={t} siteId={view.siteId} onClose={() => setSiteOpen(false)} onSave={async (cmds) => { if (await send(cmds)) { setSiteOpen(false); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
-      {help && (
-        <div className="modal" onClick={() => setHelp(false)}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
+      {dlg.isOpen("picker") && !sharedHere && <SectionPicker themeId={themeId} page={page} rev={view.head} sections={addable} groups={libraryGroups(addable)} mine={mine} where={addAt.label} onAdd={(type, settings) => void insertAt(type, settings, addAt.index)} onClose={() => dlg.close("picker")} />}
+      {dlg.isOpen("images") && <ImagesModal siteId={view.siteId} onClose={() => dlg.close("images")} />}
+      {dlg.isOpen("words") && <StringsModal strings={t.strings} onClose={() => dlg.close("words")} onSave={async (cmds) => { if (await send(cmds)) { dlg.close("words"); toast.ok("Words updated"); } }} />}
+      {dlg.isOpen("forms") && <FormsModal themeId={themeId} onClose={() => dlg.close("forms")} />}
+      {dlg.isOpen("phoneCheck") && <PhoneCheck themeId={themeId} version={view.head} pages={[...PAGES.map((p) => [p, PAGE_INFO[p].label] as [string, string]), ...customs.map(([slug, m]) => [`custom-${slug}`, m.name] as [string, string])]}
+        onShow={(pg, id) => { dlg.close("phoneCheck"); setPage(pg); setSel(id ? { kind: "section", id } : null); }} onClose={() => dlg.close("phoneCheck")} />}
+      {dlg.isOpen("assistant") && <AssistantPanel themeId={themeId} onTheme={(v) => session.replace(v)} onClose={() => dlg.close("assistant")} />}
+      {dlg.isOpen("settings") && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => dlg.close("settings")} onDone={(m) => toast.ok(m)} />}
+      {dlg.isOpen("site") && <SiteModal theme={t} siteId={view.siteId} onClose={() => dlg.close("site")} onSave={async (cmds) => { if (await send(cmds)) { dlg.close("site"); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
+      {dlg.isOpen("help") && (
+        <div className="modal" onClick={() => dlg.close("help")}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
           <h2>Keyboard shortcuts</h2>
           <table className="keys"><tbody>
             {[["Double-click text", "Edit in place"], ["Ctrl/⌘ + Z", "Undo"], ["Ctrl/⌘ + Shift + Z", "Redo"], ["Ctrl/⌘ + C / V", "Copy / paste section"], ["Ctrl/⌘ + D", "Duplicate section"], ["Delete", "Remove section"], ["Right-click", "Section menu"], ["Esc", "Deselect / close"], ["?", "This sheet"]].map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{d}</td></tr>)}
-          </tbody></table><button onClick={() => setHelp(false)}>Close</button></div></div>
+          </tbody></table><button onClick={() => dlg.close("help")}>Close</button></div></div>
       )}
       {versions && (
         <div className="modal" onClick={() => session.closeVersions()}><div className="card narrow" onClick={(e) => e.stopPropagation()}>
@@ -682,7 +674,6 @@ function CalendarSetting({ value, onChange }: { value: { google: string; limit: 
 
 function DesignPanel({ design, onChange, themeId, onRefresh }: { design: Record<string, any>; onChange: (p: Record<string, unknown>) => void; themeId: string; onRefresh: () => Promise<void> }) {
   const color = (k: string, label: string) => <label className="color">{label}<input type="color" value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })} /></label>;
-  const sel = (k: string, opts: string[]) => <select value={design[k]} onChange={(e) => onChange({ [k]: e.target.value })}>{opts.map((o) => <option key={o}>{o}</option>)}</select>;
   const seg = (k: string, label: string, opts: string[]) => <Seg label={label} value={design[k]} f={{ key: k, kind: "enum", options: opts } as any} onPick={(v) => onChange({ [k]: v })} />;
   const btn = (patch: Record<string, unknown>) => onChange({ button: { ...design.button, ...patch } });
   const [css, setCss] = useState<string>(design.customCss);
