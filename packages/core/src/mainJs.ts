@@ -31,6 +31,7 @@ export const MAIN_JS = `(function(){
         last.appendChild(b);last.appendChild(sub)}
       sub.appendChild(li)}
     else last=li});
+    nav.classList.add("gb-nav-ready");
     on(d,"click",function(){[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");x.querySelector(".gb-sub-btn").setAttribute("aria-expanded","false")})});
     on(navUl,"mouseleave",function(){navUl.classList.remove("gb-nohover")});
     // arrow keys inside a dropdown: Down from the toggle opens it, Up/Down move between links, Home/End jump
