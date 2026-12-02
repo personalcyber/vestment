@@ -48,7 +48,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
   type: "header", label: "Header", category: "Header", pages: ["*"], global: true,
   schema: HeaderSchema,
   render(s, ctx) {
-    const logo = `{{#if @site.logo}}<img class="gb-logo" src="{{@site.logo}}" alt="{{@site.title}}" style="height:${s.logoHeight}px" width="auto" height="${s.logoHeight}">{{else}}<span class="gb-logo-text">${s.logoText ? esc(s.logoText) : "{{@site.title}}"}</span>{{/if}}`;
+    const logo = `{{#if @site.logo}}<img class="gb-logo" src="{{@site.logo}}" alt="{{@site.title}}" style="height:${s.logoHeight}px" height="${s.logoHeight}" decoding="sync" fetchpriority="high">{{else}}<span class="gb-logo-text">${s.logoText ? esc(s.logoText) : "{{@site.title}}"}</span>{{/if}}`;
     const toggle = ctx.design.darkMode === "toggle"
       ? `<button class="gb-icon-btn" type="button" data-gb-theme-toggle aria-label="${esc(ctx.t("Toggle dark mode"))}">${CONTRAST}</button>` : "";
     const search = s.showSearch ? `<button class="gb-icon-btn" type="button" data-ghost-search aria-label="${esc(ctx.t("Search"))}">${iconSvg("search")}</button>` : "";
