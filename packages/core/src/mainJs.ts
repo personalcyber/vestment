@@ -43,6 +43,14 @@ export const MAIN_JS = `(function(){
       if(k==="ArrowDown")ls[(i+1)%ls.length].focus();else if(k==="ArrowUp"){if(i===0)btn.focus();else ls[i-1].focus()}else if(k==="Home")ls[0].focus();else ls[ls.length-1].focus()});
     on(d,"keydown",function(e){if(e.key==="Escape"){navUl.classList.add("gb-nohover");[].forEach.call(navUl.querySelectorAll(".gb-has-sub.open"),function(x){x.classList.remove("open");var b=x.querySelector(".gb-sub-btn");b.setAttribute("aria-expanded","false");b.focus()})}})}
 
+  // fade the header in once it is final: dropdowns built (above), logo and fonts loaded. A 2s cap so a slow logo never keeps it hidden.
+  var hd=d.querySelector(".gb-header");
+  if(hd){var lg=hd.querySelector(".gb-logo"),ws=[],shown=false;
+    if(lg&&!lg.complete)ws.push(new Promise(function(ok){lg.addEventListener("load",ok);lg.addEventListener("error",ok)}));
+    if(d.fonts&&d.fonts.ready)ws.push(d.fonts.ready);
+    var show=function(){if(shown)return;shown=true;requestAnimationFrame(function(){hd.classList.add("gb-ready")})};
+    Promise.all(ws).then(show,show);setTimeout(show,2000)}
+
   // live bits: past events, countdowns, directory filter, today's opening hours
   [].forEach.call(d.querySelectorAll("[data-gb-hidepast]"),function(ol){
     var t=new Date(),today=t.getFullYear()+"-"+("0"+(t.getMonth()+1)).slice(-2)+"-"+("0"+t.getDate()).slice(-2),shown=0,max=parseInt(ol.getAttribute("data-gb-max"),10)||0;
