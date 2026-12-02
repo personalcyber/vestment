@@ -158,7 +158,7 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
 ${boot}
 <link rel="stylesheet" href="{{asset "css/screen.css"}}">
 {{ghost_head}}
-${headerHtml.includes('class="gb-logo"') ? '{{#if @site.logo}}<link rel="preload" as="image" href="{{@site.logo}}" fetchpriority="high">{{/if}}\n' : ""}<noscript><style>.gb-nav>ul{visibility:visible!important;animation:none!important;flex-wrap:wrap!important;overflow:visible!important}</style></noscript>
+${headerHtml.includes('class="gb-logo"') ? '{{#if @site.logo}}<link rel="preload" as="image" href="{{@site.logo}}" fetchpriority="high">{{/if}}\n' : ""}<noscript><style>.gb-header{opacity:1!important;visibility:visible!important;animation:none!important}.gb-nav>ul{animation:none!important;flex-wrap:wrap!important;overflow:visible!important}</style></noscript>
 ${design.headCode}
 </head>
 <body class="{{body_class}}" data-s-copy="${esc(ctx.t("Copy"))}" data-s-copied="${esc(ctx.t("Copied"))}" data-s-more="${esc(ctx.t("Load more"))}" data-s-close="${esc(ctx.t("Close"))}" data-s-prev="${esc(ctx.t("Previous"))}" data-s-next="${esc(ctx.t("Next"))}" data-s-viewer="${esc(ctx.t("Image viewer"))}" data-s-submenu="${esc(ctx.t("Show submenu"))}">
