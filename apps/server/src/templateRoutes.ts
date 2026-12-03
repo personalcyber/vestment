@@ -24,6 +24,6 @@ export function mountTemplateRoutes(d: { app: Hono }) {
   app.get("/api/templates/:id/preview-assets/*", (c) => {
     const f = tpl(c.req.param("id")).files.get(`assets/${c.req.path.split("/preview-assets/")[1] ?? ""}`);
     if (typeof f !== "string") return c.text("Not found", 404);
-    return new Response(f, { headers: { "Content-Type": c.req.path.endsWith(".css") ? "text/css" : "text/javascript", "X-Content-Type-Options": "nosniff" } });
+    return new Response(f, { headers: { "Content-Type": c.req.path.endsWith(".css") ? "text/css" : "text/javascript", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" } });
   });
 }
