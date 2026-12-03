@@ -39,9 +39,19 @@ function fmtDate(iso: string, f: string) {
 /** A tiny Ghost-compatible Handlebars environment: only the helpers our generated templates use. */
 // A public tag nobody has used yet: tag summaries must leave it out, as they do on a real site.
 const EMPTY_TAGS = [{ name: "Archive", slug: "archive", url: "/tag/archive/", visibility: "public", accent_color: null, feature_image: null, count: { posts: 0 } }];
-function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "") {
+/** Short content hash (FNV-1a), so an asset's URL changes whenever its bytes do and a CDN keyed on the URL cannot serve an old copy. */
+function contentHash(f: string | Uint8Array): string {
+  let h = 0x811c9dc5;
+  if (typeof f === "string") for (let i = 0; i < f.length; i++) { h ^= f.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  else for (let i = 0; i < f.length; i++) { h ^= f[i]!; h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "", files?: Files) {
   const hb = Handlebars.create();
-  hb.registerHelper("asset", (p: string) => `${assetBase}${p}`);
+  hb.registerHelper("asset", (p: string) => {
+    const f = files?.get(`assets/${p}`);
+    return f === undefined ? `${assetBase}${p}` : new hb.SafeString(`${assetBase}${hb.escapeExpression(p)}?v=${contentHash(f as string | Uint8Array)}`);
+  });
   hb.registerHelper("ghost_head", () => new hb.SafeString('<meta name="generator" content="Ghost">' + (d.cardCss ? `<style data-ghost-cards>${d.cardCss.replace(/<\/style/gi, "")}</style>` : "")));
   hb.registerHelper("ghost_foot", () => "");
   hb.registerHelper("body_class", function (this: any) { return this.__page + "-template"; });
@@ -102,7 +112,7 @@ export function renderPage(theme: Theme, page: PageType | `custom-${string}`, op
   const files = opts.files ?? buildTheme(theme, { ...opts, preview: true }).files;
   const sample = sampleData();
   const d: PreviewData = { ...sample, ...(opts.data ?? {}) };
-  const hb = ghostEnv(opts.assetBase ?? "/assets/", d, String(files.get("partials/pagination.hbs") ?? ""), String(files.get("partials/recommendations.hbs") ?? ""));
+  const hb = ghostEnv(opts.assetBase ?? "/assets/", d, String(files.get("partials/pagination.hbs") ?? ""), String(files.get("partials/recommendations.hbs") ?? ""), files);
   if (theme.menu && !opts.data?.navigation) { // the theme's own menu is what deploy will push, so preview it
     const m = (l: { label: string; url: string; dropdown?: boolean }[]) => flattenMenu(l, theme.menu?.marker).map((n, i) => ({ label: n.label, url: n.url, slug: n.label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), current: i === 0 }));
     d.navigation = m(theme.menu.navigation); d.secondary_navigation = m(theme.menu.secondary);
