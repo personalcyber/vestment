@@ -9,6 +9,7 @@ import type { Focus } from "./App.tsx";
 import { ImageInput, ImagesModal } from "./Images.tsx";
 import { AutoDeploy } from "./AutoDeploy.tsx";
 import { useViewPrefs } from "./editor/useViewPrefs.ts";
+import { scaledFrameHeight } from "./editor/viewPrefs.ts";
 import { useThemeSession } from "./editor/useThemeSession.ts";
 import { useDialogs } from "./editor/useDialogs.ts";
 import { SectionPicker } from "./Picker.tsx";
@@ -338,7 +339,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <main className="center-pane" ref={paneRef}>
           <div className="scaled" style={{ width: device === "phone" ? 390 : fit < 1 ? DESKTOP_W * fit : "100%" }} /* ui-dynamic: follows the zoom */>
             <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
-              style={fit < 1 ? { width: DESKTOP_W, height: `${100 / fit}%`, transform: `scale(${fit})`, transformOrigin: "0 0" } : undefined}
+              style={fit < 1 ? { width: DESKTOP_W, height: scaledFrameHeight(fit), transform: `scale(${fit})`, transformOrigin: "0 0" } : undefined}
               src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${dataMode === "site" ? "&data=site" : ""}`} />
           </div>
         </main>
