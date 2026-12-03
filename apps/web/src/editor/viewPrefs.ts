@@ -24,7 +24,7 @@ export function fitFor(device: "desktop" | "phone", paneW: number): number {
   return device === "desktop" && avail > 0 && avail < DESKTOP_W ? avail / DESKTOP_W : 1;
 }
 
-/** Height of a typical desktop browser window. A scaled preview is as tall as the pane divided by the scale, which can be well over this; `vh` sections would then be taller than on a real screen. */
+/** Height of a typical desktop browser window. A scaled preview frame is as tall as the pane divided by the scale, which can be well over this; the server pins the stylesheet's `vh` units to this height (`?vh=`) so full-screen sections still match a real screen. */
 export const DESKTOP_VIEWPORT_H = 800;
-/** CSS height for the scaled desktop preview: fills the pane, but never taller than a real window, so full-screen (`100vh`) sections match the live site. */
-export const scaledFrameHeight = (fit: number): string => `min(${100 / fit}%, ${DESKTOP_VIEWPORT_H}px)`;
+/** CSS height for the scaled desktop preview frame: the whole pane once scaled back up. */
+export const scaledFrameHeight = (fit: number): string => `${100 / fit}%`;

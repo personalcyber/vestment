@@ -40,8 +40,8 @@ describe("desktop preview scale", () => {
 });
 
 describe("scaledFrameHeight", () => {
-  it("fills the pane but is never taller than a real browser window", () => {
-    expect(scaledFrameHeight(0.5)).toBe("min(200%, 800px)");
-    expect(scaledFrameHeight(1)).toBe("min(100%, 800px)");
+  it("fills the whole pane once scaled back up", () => {
+    expect(scaledFrameHeight(0.5)).toBe("200%");
+    expect(scaledFrameHeight(1)).toBe("100%");
   });
 });

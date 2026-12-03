@@ -17,7 +17,7 @@ import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
 import { ghostFont } from "./ghostfonts.ts";
 import { ghostCardCss } from "./livedata.ts";
-import { applyCalendars, withManifest, readManifest, newFormKey, googleIcsUrl, parseIcs, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, ICONS, ICON_GROUPS } from "@ghost-editor/core";
+import { applyCalendars, withManifest, readManifest, newFormKey, googleIcsUrl, parseIcs, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, ICONS, ICON_GROUPS, pinViewportUnits } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -379,7 +379,10 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = { ...(await liveData(sid)), cardCss: await ghostCardCss(conn(sid).url) }; } catch { data = undefined; } } }
     // Sample mode still wears the linked site's identity (logo, title, description) so the header previews as it will look live.
     else { const sid = row_site(c.req.param("id")); if (sid) { try { data = { site: (await liveData(sid)).site }; } catch { data = undefined; } } }
-    const html = renderPage(cdoc, page, { files, assetBase: base, data });
+    let html = renderPage(cdoc, page, { files, assetBase: base, data });
+    // A scaled preview frame is taller than a real window: the editor passes ?vh=<window height> and the stylesheet is served with its vh units pinned to that.
+    const vh = Math.round(Number(c.req.query("vh")));
+    if (vh >= 300 && vh <= 3000) html = html.replace(/(css\/screen\.css\?v=[\w-]+)/, `$1&vh=${vh}`);
     // The preview is sandboxed from the editor: no scripts from theme code run with editor privileges.
     if (c.req.query("thumb") === "1") { // dashboard thumbnail: a picture, so no executable scripts at all
       return c.html(html.replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/gi, ""), 200, { "Content-Security-Policy": "default-src 'none'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; media-src 'self' https:" });
@@ -409,8 +412,10 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   app.get("/api/themes/:id/preview-assets/*", (c) => {
     const { doc } = loadTheme(c.req.param("id"));
     const path = c.req.path.split("/preview-assets/")[1] ?? "";
-    const files = build(doc).files; const f = files.get(`assets/${path}`);
+    const files = build(doc).files; let f = files.get(`assets/${path}`);
     if (f === undefined) return c.text("Not found", 404);
+    const vh = Math.round(Number(c.req.query("vh")));
+    if (typeof f === "string" && path.endsWith(".css") && vh >= 300 && vh <= 3000) f = pinViewportUnits(f, vh);
     const type = path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[path.split(".").pop() ?? ""] ?? "application/octet-stream");
     // Built fresh from the stored theme on every request and behind login, at a URL that never changes: a CDN that caches by file extension (Cloudflare does, for 4 hours) would keep serving an old stylesheet, to anyone.
     return new Response(f as BodyInit, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" } });
