@@ -337,6 +337,7 @@ describe("templates", () => {
     expect(prev.headers.get("content-security-policy")).not.toContain("script-src"); // no scripts at all in thumbnails
     expect(html).not.toMatch(/<script\b(?![^>]*ld\+json)/); // ...and none in the markup either
     expect((await req("GET", "/api/templates/saas/preview-assets/css/screen.css")).headers.get("content-type")).toBe("text/css");
+    expect((await req("GET", "/api/templates/saas/preview-assets/css/screen.css")).headers.get("cache-control")).toBe("private, no-store");
     expect((await req("GET", "/api/templates/nope/preview/home")).status).toBe(404);
     expect((await req("GET", "/api/templates/saas/preview/nope")).status).toBe(404);
     const blank = await (await req("POST", "/api/themes", { name: "Mine", template: "blank" })).json();
