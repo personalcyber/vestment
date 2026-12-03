@@ -164,6 +164,18 @@ describe("theme editing", () => {
     expect(css.headers.get("content-type")).toBe("text/css");
     expect(css.headers.get("cache-control")).toBe("private, no-store"); // a CDN must not keep an old stylesheet for a theme that is edited under the same URL
   });
+  it("preview stylesheet URL carries a content hash that changes when the theme does", async () => {
+    const { req } = setup(); await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const t = await (await req("POST", "/api/themes", { name: "H" })).json();
+    const href = async () => (await (await req("GET", `/api/themes/${t.id}/preview/home`)).text()).match(/preview-assets\/css\/screen\.css\?v=([a-z0-9]+)/)?.[1];
+    const before = await href();
+    expect(before).toBeTruthy();
+    expect(await href()).toBe(before); // stable while nothing changes
+    const r = await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "addSection", page: "home", type: "faq" }] });
+    expect(r.status, await r.clone().text()).toBeLessThan(300);
+    const after = await href();
+    expect(after).toBeTruthy(); expect(after).not.toBe(before);
+  });
 });
 
 describe("section pictures for the Add section picker", () => {
@@ -695,7 +707,7 @@ describe("scheduled deploy", () => {
     const b = await boot();
     await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "setMenu", navigation: [{ label: "Docs", url: "/docs/" }], secondary: [] }, { op: "setRedirects", redirects: [{ from: "/old/", to: "/new/", permanent: true }] }] });
     await b.manual(); await b.req("PUT", b.auto, { mode: "current" });
-    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "updateDesign", patch: { brand: "#123456" } }] });
+    await b.req("POST", `/api/themes/${b.t.id}/commands`, { commands: [{ op: "addSection", page: "home", type: "faq" }] });
     received.length = 0; const r = await b.run(); expect(r.lastStatus).toBe("done");
     expect(received.some((x) => x.path?.includes("/themes/upload"))).toBe(true);
     expect(received.filter((x) => x.method === "PUT" && x.path?.includes("/settings/")).length).toBe(0);
