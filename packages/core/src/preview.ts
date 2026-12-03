@@ -129,3 +129,9 @@ export function renderPage(theme: Theme, page: PageType | `custom-${string}`, op
   ctx.body = hb.compile(tpl)(ctx, { data });
   return hb.compile(files.get("default.hbs") as string)(ctx, { data });
 }
+
+/** Rewrite the stylesheet's viewport-height units (`vh`, `svh`, `dvh`, `lvh`) to fixed pixels as if the window were `windowH` tall. The editor preview can be drawn in a frame much taller than a real window (it is scaled down to fit the pane), and `100vh` sections would otherwise stretch with it. */
+export function pinViewportUnits(css: string, windowH: number): string {
+  const px = windowH / 100;
+  return css.replace(/(^|[^\w-])(\d*\.?\d+)[sdl]?vh\b/g, (_m, pre: string, n: string) => `${pre}calc(${n}*${px}px)`);
+}
