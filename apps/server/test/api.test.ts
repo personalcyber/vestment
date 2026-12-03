@@ -162,6 +162,7 @@ describe("theme editing", () => {
     }
     const css = await req("GET", `/api/themes/${t.id}/preview-assets/css/screen.css`);
     expect(css.headers.get("content-type")).toBe("text/css");
+    expect(css.headers.get("cache-control")).toBe("private, no-store"); // a CDN must not keep an old stylesheet for a theme that is edited under the same URL
   });
 });
 

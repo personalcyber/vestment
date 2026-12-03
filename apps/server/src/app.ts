@@ -412,7 +412,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const files = build(doc).files; const f = files.get(`assets/${path}`);
     if (f === undefined) return c.text("Not found", 404);
     const type = path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[path.split(".").pop() ?? ""] ?? "application/octet-stream");
-    return new Response(f as BodyInit, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff" } });
+    // Built fresh from the stored theme on every request and behind login, at a URL that never changes: a CDN that caches by file extension (Cloudflare does, for 4 hours) would keep serving an old stylesheet, to anyone.
+    return new Response(f as BodyInit, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" } });
   });
   // Screenshots (optional): needs Playwright + Chromium on the server. Capability is probed once and re-checked when asked.
   let shotCap: { ok: boolean; reason?: string } | undefined;
