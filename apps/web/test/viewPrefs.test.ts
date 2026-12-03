@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DESKTOP_W, ZOOMS, cleanZoom, fitFor, readPref, readSet, writePref, writeSet, type KeyValueStore } from "../src/editor/viewPrefs.ts";
+import { DESKTOP_W, ZOOMS, cleanZoom, fitFor, scaledFrameHeight, readPref, readSet, writePref, writeSet, type KeyValueStore } from "../src/editor/viewPrefs.ts";
 
 const store = (init: Record<string, string> = {}): KeyValueStore & { data: Record<string, string> } => {
   const data = { ...init };
@@ -36,5 +36,12 @@ describe("desktop preview scale", () => {
     expect(fitFor("desktop", 1280 + 32)).toBe(1); expect(fitFor("desktop", 2000)).toBe(1);
     expect(fitFor("phone", 600)).toBe(1);
     expect(fitFor("desktop", 0)).toBe(1); expect(fitFor("desktop", 20)).toBe(1);
+  });
+});
+
+describe("scaledFrameHeight", () => {
+  it("fills the pane but is never taller than a real browser window", () => {
+    expect(scaledFrameHeight(0.5)).toBe("min(200%, 800px)");
+    expect(scaledFrameHeight(1)).toBe("min(100%, 800px)");
   });
 });
