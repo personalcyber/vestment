@@ -190,15 +190,9 @@ export const ghost = {
   replaceEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", id: string, e: Record<string, unknown>) => call(c, `/${kind}/${id}/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [e] }) }),
   activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT" }),
   /** Create a DRAFT post from HTML. There is deliberately no status, publish date or newsletter here: a draft can only be published, scheduled or emailed from the Ghost site itself. */
-  createDraft: (c: GhostConn, p: { title: string; html: string; custom_excerpt?: string }) =>
+  createDraft: (c: GhostConn, p: { title: string; html: string; custom_excerpt?: string; tags?: string[] }) =>
     call(c, "/posts/?source=html", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ posts: [{ title: p.title, html: p.html, ...(p.custom_excerpt ? { custom_excerpt: p.custom_excerpt } : {}), status: "draft" }] }),
-    }),
-  /** Create (and optionally publish) a post from HTML (FR-API-01). */
-  createPost: (c: GhostConn, p: { title: string; html: string; status?: "draft" | "published"; tags?: string[] }) =>
-    call(c, "/posts/?source=html", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ posts: [{ title: p.title, html: p.html, status: p.status ?? "draft", tags: (p.tags ?? []).map((name) => ({ name })) }] }),
+      body: JSON.stringify({ posts: [{ title: p.title, html: p.html, ...(p.custom_excerpt ? { custom_excerpt: p.custom_excerpt } : {}), ...(p.tags?.length ? { tags: p.tags.map((name) => ({ name })) } : {}), status: "draft" }] }),
     }),
 };

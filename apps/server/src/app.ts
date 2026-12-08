@@ -669,7 +669,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     addMenuLink: (sid, link, by) => addMenuLink(sid, MenuLinkIn.parse(link), by),
     listMissingPages: (sid) => { one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return missingFor(sid); },
     runAudit: async (sid, by) => { const a = startAudit(sid, by); await a.done; const r = loadAudit(a.id).report; if (!r) throw new Error(loadAudit(a.id).error ?? "Audit failed"); return { auditId: a.id, summary: r.summary, notes: r.notes, issues: r.issues.slice(0, 60).map((i) => ({ severity: i.severity, code: i.code, url: i.url, message: i.message })), truncated: r.issues.length > 60 }; },
-    createPost: async (sid, p, by) => { const r = await ghost.createPost(conn(sid), { title: p.title, html: p.html, status: p.publish ? "published" : "draft", tags: p.tags }); audit(by, "post.created", { siteId: sid, published: p.publish }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
+    createPost: async (sid, p, by) => { const r = await ghost.createDraft(conn(sid), { title: p.title, html: p.html, tags: p.tags }); audit(by, "post.created", { siteId: sid, status: "draft" }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
   };
   /** Every tool call is checked against the caller (the user behind the session or token) before it runs: same rules as the REST routes. */
   const enforceTool = (p: Principal, t: Tool, a: any) => {
@@ -711,10 +711,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const since = Number(c.req.query("since") ?? 0) || 0; const ok = new Set(access.visibleSiteIds(principalOf(c)));
     return c.json(q("SELECT * FROM deploys WHERE created>? ORDER BY created DESC LIMIT 100", since).filter((r) => r.site_id && ok.has(r.site_id)).map(deployView));
   });
+  // Creates a DRAFT only. `publish` (and anything else unknown) is refused so a client that expects publishing finds out instead of silently getting a draft; publishing and newsletters happen on the Ghost site.
   app.post("/api/v1/sites/:id/posts", async (c) => {
-    const b = z.object({ title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.boolean().default(false), tags: z.array(z.string().max(80)).max(20).optional() }).parse(await c.req.json());
-    const r = await ghost.createPost(conn(c.req.param("id")), { title: b.title, html: b.html, status: b.publish ? "published" : "draft", tags: b.tags });
-    const post = r.posts?.[0]; audit(actor(c), "post.created", { siteId: c.req.param("id"), published: b.publish });
+    const b = z.object({ title: z.string().min(1).max(255), html: z.string().max(2_000_000), tags: z.array(z.string().max(80)).max(20).optional() }).strict().parse(await c.req.json());
+    const r = await ghost.createDraft(conn(c.req.param("id")), { title: b.title, html: b.html, tags: b.tags });
+    const post = r.posts?.[0]; audit(actor(c), "post.created", { siteId: c.req.param("id"), status: "draft" });
     return c.json({ id: post?.id, url: post?.url, status: post?.status }, 201);
   });
 
@@ -764,7 +765,7 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   run_site_audit: { siteId: "SITE_ID" }, run_speed_test: { siteId: "SITE_ID", strategy: "mobile" }, list_missing_pages: { siteId: "SITE_ID" },
   get_site_menu: { siteId: "SITE_ID" }, list_site_themes: { siteId: "SITE_ID" }, import_site_theme: { siteId: "SITE_ID", name: "my-theme" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
   get_site_settings: { siteId: "SITE_ID" }, update_site_settings: { siteId: "SITE_ID", accent_color: "#4f46e5", announcement: { text: "Spring sale this weekend", visibility: ["visitors"], background: "accent" } },
-  create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", publish: false, tags: ["news"] },
+  create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", tags: ["news"] },
 };
 function buildOpenApi(tools: Tool[]) {
   const toolPaths = Object.fromEntries(tools.map((t) => [`/api/v1/tools/${t.name}`, { post: { operationId: t.name, summary: t.description.split(". ")[0], description: t.description, "x-readOnly": t.readOnly, "x-destructive": t.destructive,
@@ -779,7 +780,7 @@ const openapi = {
   components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } }, security: [{ bearer: [] }],
   paths: {
     "/api/v1/themes/{id}/deploy": { post: { summary: "Deploy a theme to its Ghost site", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { content: { "application/json": { schema: { type: "object", properties: { siteId: { type: "string" }, activate: { type: "boolean", default: true } } } } } }, responses: { "200": { description: "Deployed" }, "502": { description: "Deploy failed (see steps)" } } } },
-    "/api/v1/sites/{id}/posts": { post: { summary: "Create (and optionally publish) a Ghost post", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["title", "html"], properties: { title: { type: "string" }, html: { type: "string" }, publish: { type: "boolean" }, tags: { type: "array", items: { type: "string" } } } } } } }, responses: { "201": { description: "Created" } } } },
+    "/api/v1/sites/{id}/posts": { post: { summary: "Create a draft Ghost post (publish it, or send it as a newsletter, on the Ghost site)", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["title", "html"], properties: { title: { type: "string" }, html: { type: "string" }, tags: { type: "array", items: { type: "string" } } } } } } }, responses: { "201": { description: "Created" } } } },
     "/api/v1/deploys": { get: { summary: "Fetch deploys newer than `since` (epoch ms)", parameters: [{ name: "since", in: "query", schema: { type: "integer" } }], responses: { "200": { description: "List of deploys" } } } },
   },
 };

@@ -487,16 +487,18 @@ describe("assets + export + deploy", () => {
     const f = await req("POST", `/api/themes/${t.id}/deploy`, { siteId: bad.id, confirmReplace: true });
     expect(f.status).toBe(502); expect((await f.json()).steps.find((s: any) => s.name === "uploading").status).toBe("failed");
   });
-  it("public API v1: create+publish a post and list deploys with the API token", async () => {
+  it("public API v1: create a draft post (never published) and list deploys with the API token", async () => {
     const { req, setCookie } = setup();
     const { apiToken } = await (await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" })).json();
     const site = await (await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
     setCookie("");
     const h = { authorization: `Bearer ${apiToken}` };
     received.length = 0;
-    const p = await req("POST", `/api/v1/sites/${site.id}/posts`, { title: "Hi", html: "<p>x</p>", publish: true }, h);
+    expect((await req("POST", `/api/v1/sites/${site.id}/posts`, { title: "Hi", html: "<p>x</p>", publish: true }, h)).status).toBe(400); // publishing is only done on the Ghost site
+    expect(received.find((r) => r.path?.includes("/posts/"))).toBeUndefined();
+    const p = await req("POST", `/api/v1/sites/${site.id}/posts`, { title: "Hi", html: "<p>x</p>", tags: ["News"] }, h);
     expect(p.status).toBe(201);
-    expect(received.find((r) => r.path?.includes("/posts/"))?.body.posts[0]).toMatchObject({ title: "Hi", status: "published" });
+    expect(received.find((r) => r.path?.includes("/posts/"))?.body.posts[0]).toMatchObject({ title: "Hi", status: "draft", tags: [{ name: "News" }] });
     expect((await req("GET", "/api/v1/deploys", undefined, h)).status).toBe(200);
     expect(((await (await req("GET", "/api/v1/openapi.json", undefined, h)).json()) as any).paths).toHaveProperty("/api/v1/themes/{id}/deploy");
   });

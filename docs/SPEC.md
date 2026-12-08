@@ -37,7 +37,7 @@ Components, for a self-hosted deployment:
 - **Image service** — stores uploaded images/Photos/Logos; serves them in the editor and, on deploy, embeds them so the theme travels self-contained.
 - **Secrets & keys store** — stores per-theme Ghost Admin-URL + API key + optional staff token, **encrypted at rest** and never returned to the browser.
 - **LLM / AI service** — the AI assistant & agent; **default provider = Ollama (local)**; **OpenRouter** and **agent harnesses (Claude Code, Hermes Agent)** are alternative call targets, plus any local OpenAI-compatible endpoint.
-- **MCP server** — exposes the editor as a Model-Context-Protocol server so external assistants (Claude, etc.) can build/edit/deploy themes and publish posts.
+- **MCP server** — exposes the editor as a Model-Context-Protocol server so external assistants (Claude, etc.) can build/edit/deploy themes and create draft posts.
 - **Public API + auth** — REST API with a **per-install API token** (shared with the MCP connector; no Zapier/Make bridges). **Authentication = username + password** for a single owner user serving multiple sites.
 - **SEO / audit service** — crawls the linked Ghost site's public pages, runs checks, and applies fixes back to Ghost.
 
@@ -46,7 +46,7 @@ Components, for a self-hosted deployment:
 ## 4. Users, roles & authentication
 
 - **4.1 Owner** — the single user, authenticated with **username + password**; owns every site, theme, key and the API token. One deployment may hold **multiple Ghost connections** (one or more themes per site).
-- **4.2 External integrations** — any process holding the API token or an MCP connection may build, edit and deploy or publish Ghost posts (no third-party automation bridges).
+- **4.2 External integrations** — any process holding the API token or an MCP connection may build, edit and deploy themes and create draft Ghost posts (no third-party automation bridges).
 - **4.3 External assistants / integrations** — any process holding the API token can call the public API and MCP server.
 - **4.4 Ghost roles** — the editor acts *as* the linked Ghost user (content editor or admin, depending on the key/token level). A **Ghost staff token** unlocks changing *Ghost's own* settings; it is optional.
 
@@ -221,16 +221,16 @@ Deliver the library covering, at minimum, the section families a hosted editor t
 
 ### 5.15 Automation & API
 
-- **FR-API-01 Public API.** Deploy themes; create and publish Ghost posts; add menu links; and fetch new deploys, waitlist signups and missing pages — using a **per-install API token** (the same token the MCP connector uses). Ships an OpenAPI reference (`/api/v1/openapi.json`). **No Zapier/Make or other third-party automation bridges.**
+- **FR-API-01 Public API.** Deploy themes; create draft Ghost posts (publishing and newsletters happen on the Ghost site); add menu links; and fetch new deploys, waitlist signups and missing pages — using a **per-install API token** (the same token the MCP connector uses). Ships an OpenAPI reference (`/api/v1/openapi.json`). **No Zapier/Make or other third-party automation bridges.**
 - **FR-API-02 Webhooks / fetch endpoints.** Retrieve the new-deploy / waitlist / missing-page events the API exposes.
-- **FR-API-03 Phased endpoint set.** The API ships in this order: **v1 = deploy a theme, create + publish a Ghost post, fetch new deploys**; **v2 = add a menu link** (once the menu panel exists, P4); **later = fetch waitlist signups** (once waitlist exists, P4) and **fetch missing pages** (once 404 capture exists, P2). The OpenAPI reference (`/api/v1/openapi.json`) lists exactly what is live at each stage.
+- **FR-API-03 Phased endpoint set.** The API ships in this order: **v1 = deploy a theme, create a draft Ghost post, fetch new deploys**; **v2 = add a menu link** (once the menu panel exists, P4); **later = fetch waitlist signups** (once waitlist exists, P4) and **fetch missing pages** (once 404 capture exists, P2). The OpenAPI reference (`/api/v1/openapi.json`) lists exactly what is live at each stage.
 
 ### 5.16 AI assistant & MCP
 
 - **FR-AI-01 Assistant chat build.** Describe a business in a chat and get a **complete theme**; the editor can read prices from a picture you provide.
 - **FR-AI-02 Agent capabilities.** Open and edit any page/post **by its address**; read and change the Ghost menu (icons, dropdowns), site settings and the announcement bar (with the staff token). **Create + publish a page in one step**, and edit and publish pages as well as posts; small edits to a post do not resend the whole post.
 - **FR-AI-03 Assistant scope & speed.** The assistant can change **any section setting the editor offers**, edit footer columns, **run the site audit and speed test**, take screenshots you drop on a page, and capture **2×-resolution** screenshots of pages for blogs/docs. After an app update, the user is returned to the page they were on.
-- **FR-AI-04 MCP server.** Expose the editor over **Model Context Protocol** so an external assistant (Claude, etc.) can build and edit themes, deploy them, and write/publish posts. *LLM is pluggable: **default = Ollama (local)**; **OpenRouter** and **agent harnesses (Claude Code, Hermes Agent)** are also valid call targets.*
+- **FR-AI-04 MCP server.** Expose the editor over **Model Context Protocol** so an external assistant (Claude, etc.) can build and edit themes, deploy them, and write draft posts. *LLM is pluggable: **default = Ollama (local)**; **OpenRouter** and **agent harnesses (Claude Code, Hermes Agent)** are also valid call targets.*
 - **FR-AI-05 Human + AI concurrency.** A human and the AI may edit the same theme at once (shared with FR-ED-18).
 
 ### 5.17 Waitlist
@@ -333,7 +333,7 @@ See `ROADMAP.md` for the phasing (P0 → P6). At a glance:
 7. **Dropped (SaaS-only)** — billing plans, SSO, branded account emails/account window, the hosted product's third-party theme dashboard and per-theme guides.
 8. **Store** — **SQLite + a local object store** (locked by the owner; can scale to Postgres/object storage later if needed).
 
-9. **API surface (v1)** — deploy a theme, create + publish a Ghost post, fetch new deploys (per FR-API-03's phasing); menu links, waitlist signups and missing pages follow in P4.
+9. **API surface (v1)** — deploy a theme, create a draft Ghost post, fetch new deploys (per FR-API-03's phasing); menu links, waitlist signups and missing pages follow in P4.
 
 **Nothing else is open.** All §10 items are locked; remaining scope differences live in the build phasing (`ROADMAP.md`).
 
