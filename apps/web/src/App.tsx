@@ -139,7 +139,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
           <p className="muted small">Keys are encrypted at rest and never shown again.</p>
         </form>}
         <ul className="sitelist">{sites.map((s) => { const role = siteRole(s.id); const mine = themes.filter((t) => t.siteId === s.id); const live = themes.find((t) => t.liveOn.some((x) => x.id === s.id)); let host = s.ghostUrl; try { host = new URL(s.ghostUrl).host; } catch { /* keep as typed */ }
-          const cur = [...mine].sort((a, b) => b.updated - a.updated)[0]; const shot = live ?? cur; const st = siteState[s.id];
+          const cur = (live && mine.includes(live) ? live : undefined) ?? [...mine].sort((a, b) => b.updated - a.updated)[0]; const shot = live ?? cur; const st = siteState[s.id];
           return (
           <li key={s.id} className="sitecard siteband">
             <div className="siteshot">{shot ? thumb(shot, "sitethumb") : <span className="sitethumb empty" aria-hidden="true">{(s.name.trim()[0] ?? "?").toUpperCase()}</span>}{live && <span className="livebadge">Live</span>}</div>

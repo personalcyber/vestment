@@ -73,7 +73,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     // ghost settings
     await p.reload(); await fr().locator(".gb-hero-title").waitFor().catch(() => {}); const gs = p.locator("button:has-text('Ghost settings')"); if (await gs.count()) { await gs.click(); await p.waitForTimeout(500); await shot("20-ghost-settings"); await closeModal(); }
     // ---- dashboard
-    await p.click("button:has-text('Themes')"); await p.waitForTimeout(2500); await shot("21-dashboard");
+    await p.click("button:has-text('Themes')"); await p.waitForTimeout(2500); await shot("21-dashboard", { fullPage: true });
     await p.click("button:has-text('Speed test')"); await p.waitForSelector("[aria-label^='Speed test']"); await p.click("button:has-text('Run speed test')"); await p.waitForSelector(".speed-score"); await shot("22-speed-test"); await closeModal();
     for (const path2 of ["/e/missing"]) { for (const pth of ["/old-page/", "/old-page/", "/typo/"]) await fetch(`${app}${path2}`, { method: "POST", headers: { origin: base, "content-type": "text/plain" }, body: JSON.stringify({ path: pth, ref: "https://news.example/a" }) }); }
     await p.click("button:has-text('SEO audit')"); await p.waitForSelector("[aria-label^='SEO audit']"); await p.click("button:has-text('Run audit')"); await p.waitForSelector(".issue", { timeout: 60000 }); await p.waitForTimeout(600); await shot("23-seo-audit");

@@ -58,7 +58,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
 
     // dashboard thumbnails
     await p.click("button:has-text('← Themes')"); await p.waitForSelector(".dthumb iframe");
-    await p.frameLocator('iframe[title="Showcase thumbnail"]').locator(".gb-hero-title").waitFor(); assert(true, "the dashboard shows a live thumbnail of each theme");
+    await p.locator('.themegrid iframe[title="Showcase thumbnail"]').scrollIntoViewIfNeeded(); await p.frameLocator('.themegrid iframe[title="Showcase thumbnail"]').locator(".gb-hero-title").waitFor(); assert(true, "the dashboard shows a live thumbnail of each theme");
     await p.screenshot({ path: "dashboard.png" });
 
     // deploy with routes opt-in
@@ -70,7 +70,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
     await p.click(".modal button:has-text('Close')"); await p.click("button:has-text('← Themes')");
 
     // account
-    await p.click("button:has-text('Account')"); await p.locator('input[autocomplete="current-password"]').first().fill("correct horse battery"); await p.fill('input[autocomplete="new-password"]', "an even longer password"); await p.click("button:has-text('Change password')"); await p.waitForSelector("text=Password changed");
+    await p.click("[aria-label^='Account menu']"); await p.click("[role=menuitem]:has-text('Account')"); await p.locator('input[autocomplete="current-password"]').first().fill("correct horse battery"); await p.fill('input[autocomplete="new-password"]', "an even longer password"); await p.click("button:has-text('Change password')"); await p.waitForSelector("text=Password changed");
     const del = p.locator("form", { hasText: "Type DELETE" }); await del.locator("input[type=password]").fill("an even longer password");
     assert(await del.locator("button:is(.danger,.ui-btn--danger)").isDisabled(), "delete is disabled until DELETE is typed"); await del.locator('input[autocomplete="off"]').fill("DELETE"); await del.locator("button:is(.danger,.ui-btn--danger)").click();
     await p.waitForSelector("text=Create the owner account"); assert(true, "deleting the account returns to first-run setup");
