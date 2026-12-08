@@ -50,6 +50,9 @@ POST /api/auth/password
 POST /api/account/delete
 POST /api/account/erase
 POST /api/token/rotate
+GET /api/research
+PUT /api/research
+POST /api/research/test
 GET /api/sites
 POST /api/sites
 PATCH /api/sites/:id
@@ -66,6 +69,8 @@ POST /api/sites/:id/content-bulk/:batch/undo
 POST /api/sites/:id/content-excerpt/draft
 POST /api/sites/:id/content-excerpt/drafts
 GET /api/sites/:id/post-draft/references
+GET /api/sites/:id/post-draft/research
+POST /api/sites/:id/post-draft/research
 POST /api/sites/:id/post-draft/generate
 POST /api/sites/:id/post-draft
 POST /api/sites/:id/content-seo/drafts

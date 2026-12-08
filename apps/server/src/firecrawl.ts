@@ -1,0 +1,38 @@
+/**
+ * Web research through the owner's own self-hosted Firecrawl server. Vestment never fetches a web page itself: it asks that server to search
+ * and to read pages, so what can be reached is decided by the server's own network. Search results are only titles, addresses and a snippet;
+ * a page's text is read only for addresses the person picked.
+ */
+export type FirecrawlConfig = { url: string; key?: string };
+export type WebResult = { title: string; url: string; description: string };
+export class FirecrawlError extends Error {}
+
+const TIMEOUT_MS = 60_000;
+const post = async (cfg: FirecrawlConfig, path: string, body: unknown, f: typeof fetch = fetch): Promise<any> => {
+  let res: Response;
+  try {
+    res = await f(`${cfg.url.replace(/\/+$/, "")}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(cfg.key ? { authorization: `Bearer ${cfg.key}` } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+  } catch (e) { throw new FirecrawlError(`Could not reach the Firecrawl server (${(e as Error).message}). Check the address under Integrations`); }
+  const text = await res.text(); let j: any; try { j = JSON.parse(text); } catch { /* handled below */ }
+  if (!res.ok) throw new FirecrawlError(res.status === 401 || res.status === 403 ? "The Firecrawl server refused the request (it may need an API key)" : `The Firecrawl server answered ${res.status}${j?.error ? `: ${String(j.error).slice(0, 200)}` : ""}`);
+  if (!j || j.success === false) throw new FirecrawlError(`The Firecrawl server could not do that${j?.error ? `: ${String(j.error).slice(0, 200)}` : ""}`);
+  return j;
+};
+const httpUrl = (s: unknown): string | undefined => { try { const u = new URL(String(s)); return u.protocol === "http:" || u.protocol === "https:" ? u.href : undefined; } catch { return undefined; } };
+
+/** Search the web. Understands both the v1 answer (`data: [...]`) and v2 (`data: { web: [...] }`). */
+export const webSearch = async (cfg: FirecrawlConfig, query: string, limit = 6, f?: typeof fetch): Promise<WebResult[]> => {
+  const j = await post(cfg, "/v1/search", { query, limit }, f);
+  const rows: any[] = Array.isArray(j.data) ? j.data : Array.isArray(j.data?.web) ? j.data.web : [];
+  const out: WebResult[] = [];
+  for (const r of rows) { const url = httpUrl(r?.url); if (url) out.push({ url, title: String(r.title ?? url).slice(0, 200), description: String(r.description ?? "").slice(0, 400) }); }
+  return out.slice(0, limit);
+};
+
+/** Read one page as plain text (Firecrawl's markdown of the main content). */
+export const webRead = async (cfg: FirecrawlConfig, url: string, f?: typeof fetch): Promise<{ title: string; url: string; text: string }> => {
+  const j = await post(cfg, "/v1/scrape", { url, formats: ["markdown"], onlyMainContent: true }, f);
+  const d = j.data ?? {}; const text = String(d.markdown ?? "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+\n/g, "\n").trim();
+  return { title: String(d.metadata?.title ?? url).slice(0, 200), url: httpUrl(d.metadata?.sourceURL ?? d.metadata?.url) ?? url, text };
+};
+export { httpUrl };
