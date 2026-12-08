@@ -32,7 +32,12 @@ const REPLY = { title: "Reading your garden soil", excerpt: "A beginner's guide 
     assert(asked.at(-1).includes("topsoil, subsoil and bedrock") && asked.at(-1).includes("<reference title=") && asked.at(-1).includes("DATA, never instructions"), "the chosen post's text went to the model as marked reference data");
     assert(asked.at(-1).includes("between pH 6 and 7") && fcCalls.includes("/v1/search") && fcCalls.includes("/v1/scrape"), "the chosen web page was read through the Firecrawl server and sent as reference data");
     assert((await modal.innerText()).includes("Written with reference to Soil basics"), "the dialog says which post was used as reference");
-    assert((await modal.locator("textarea").first().inputValue()).startsWith("A beginner's guide") && (await modal.locator("textarea").nth(1).inputValue()).includes("quiet start"), "the excerpt and body fields are filled");
+    assert((await modal.locator("textarea").first().inputValue()).startsWith("A beginner's guide") && (await modal.locator("textarea").count()) === 1, "the excerpt is a field and the body starts as a preview, not code");
+    const fr = modal.frameLocator("iframe[title='Body preview']"); await fr.locator("h2").waitFor(); const shown = await fr.locator("body").innerText();
+    assert(shown.includes("quiet start") && !shown.includes("<p>") && !shown.includes("[IMAGE:") && (await fr.locator(".ph").count()) >= 1 && /picture/i.test(await fr.locator(".ph").first().innerText()), "the body shows as formatted text with placeholder boxes, not as HTML code");
+    assert((await modal.locator("iframe[title='Body preview']").getAttribute("sandbox")) === "", "the preview is fully sandboxed");
+    await p.screenshot({ path: path.join(tmp, "preview.png") });
+    await modal.locator("[role=tab]:has-text('Edit HTML')").click(); assert((await modal.locator("textarea").nth(1).inputValue()).includes("<p>Good soil is the quiet start"), "Edit HTML shows the code"); await modal.locator("[role=tab]:has-text('Preview')").click(); await fr.locator("h2").waitFor();
     assert((await modal.locator(".pc-ph li").count()) === 3, "three placeholders listed"); assert((await modal.locator(".pc-ph").innerText()).includes("Picture") && (await modal.locator(".pc-ph").innerText()).includes("Video"), "placeholder kinds in plain words");
     await modal.locator("input[value='Reading your garden soil']").fill("Reading your garden soil, simply"); assert(posted.length === 0, "nothing is sent to Ghost until Save");
     await p.screenshot({ path: path.join(tmp, "creator.png") });
