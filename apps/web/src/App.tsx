@@ -82,11 +82,36 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [siteState, setSiteState] = useState<Record<string, { ok: boolean; text: string; at: number } | "busy">>({});
   const test = async (id: string) => { setSiteState((m) => ({ ...m, [id]: "busy" })); try { const r = await api.post<{ title: string; staff: { ok: boolean; message: string } | null }>(`/api/sites/${id}/test`); if (r.staff && !r.staff.ok) { toast.err(new Error(`Connected to “${r.title}”, but ${r.staff.message}`)); setSiteState((m) => ({ ...m, [id]: { ok: false, text: r.staff!.message, at: Date.now() } })); } else { toast.ok(`Connected to “${r.title}”${r.staff ? `. ${r.staff.message}` : ""}`); setSiteState((m) => ({ ...m, [id]: { ok: true, text: "Connected", at: Date.now() } })); } } catch (x) { toast.err(x); setSiteState((m) => ({ ...m, [id]: { ok: false, text: (x as Error).message, at: Date.now() } })); } };
 
+  const renameTheme = async (t: Theme) => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } };
+  const deleteTheme = async (t: Theme) => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } };
+  const [filter, setFilter] = useState<"all" | "live" | "drafts" | "favs">("all");
+  const [nav, setNav] = useState<"themes" | "sites">("themes");
+  const [connectOpen, setConnectOpen] = useState(false);
+  const goTo = (id: "themes" | "sites") => { setNav(id); document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }); };
+
   const shown = themes.filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
+    .filter((t) => filter === "all" || (filter === "live" ? t.liveOn.length > 0 : filter === "drafts" ? t.liveOn.length === 0 : t.favorite))
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
+  const thumb = (t: Theme, cls: string) => <span className={cls} aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span>;
   return (
-    <div className="page">
-      <header className="top"><h1><Logo size={30} />Vestment</h1><span className="row topbtns"><ThemePicker /><span className="who small muted" title={`Signed in as ${me.username}`}>{me.username === me.role ? me.role : `${me.username} · ${me.role}`}</span><Button onClick={() => setAiOpen(true)}>AI &amp; agents</Button>{me.perms.includes("admin.settings") && <Button onClick={() => setIntegOpen(true)}>Integrations</Button>}{isAdmin && <Button onClick={() => setAdminOpen(true)}>Admin</Button>}<Button onClick={() => setSecOpen(true)}>Security</Button><Button onClick={() => setAcctOpen(true)}>Account</Button><Button onClick={onLogout}>Sign out</Button></span></header>
+    <div className="page dash">
+      <aside className="rail" aria-label="Dashboard navigation">
+        <h1 className="railbrand"><Logo size={30} />Vestment</h1>
+        <nav aria-label="Main" className="railnav">
+          <Button variant="ghost" aria-current={nav === "themes" ? "true" : undefined} onClick={() => goTo("themes")}>Themes</Button>
+          <Button variant="ghost" aria-current={nav === "sites" ? "true" : undefined} onClick={() => goTo("sites")}>Sites</Button>
+        </nav>
+        <nav aria-labelledby="rail-ws" className="railnav">
+          <span id="rail-ws" className="railhead small muted">Workspace</span>
+          <Button variant="ghost" onClick={() => setAiOpen(true)}>AI &amp; agents</Button>
+          {me.perms.includes("admin.settings") && <Button variant="ghost" onClick={() => setIntegOpen(true)}>Integrations</Button>}
+          {isAdmin && <Button variant="ghost" onClick={() => setAdminOpen(true)}>Admin</Button>}
+        </nav>
+        <div className="railfoot"><ThemePicker /><MoreMenu label={`Account menu for ${me.username}`} trigger={<>{me.username === me.role ? me.role : `${me.username} · ${me.role}`} ▾</>} items={[
+          { label: "Account", run: () => setAcctOpen(true) }, { label: "Security", run: () => setSecOpen(true) }, { label: "Sign out", run: onLogout },
+        ]} /></div>
+      </aside>
+      <div className="dmain">
       {aiOpen && <AiModal canConfigure={me.perms.includes("admin.settings")} onClose={() => setAiOpen(false)} />}
       {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
@@ -100,33 +125,34 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {copySite && <CopyContentModal site={copySite} sites={sites} onClose={() => setCopySite(null)} />}
       {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       <Toast msg={toast.msg} />
-      {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> and <b>Security</b>.</Banner>}
-      <div className="cols">
-        <section className="card">
-          <h2>Themes</h2>
-          <div className="row"><input placeholder="Search themes" aria-label="Search themes" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select></div>
-          <ul className="list">{shown.map((t) => (
-            <li key={t.id} className="themerow">
-              <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "♥" : "♡"}</button>
-              <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}><span className="dthumb" aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span></button>
-              <span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
-              <span className="muted themeta">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : sites.find((s) => s.id === t.siteId)?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
-              <span className="theacts">{siteRole(t.siteId) !== "viewer" && <Button onClick={async () => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } }}>Rename</Button>}
-              {siteRole(t.siteId) !== "viewer" && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } }}>Delete</Button>}</span></li>))}
-            {!shown.length && <EmptyState as="li">{themes.length ? "No themes match." : "No themes yet."}</EmptyState>}
-          </ul>
-          <Button variant="primary" onClick={() => setGallery(true)}>+ New theme</Button>
-        </section>
-        <section className="card">
-          <h2 className="siteshead">Ghost sites{sites.length > 0 && <span className="count" aria-label={`${sites.length} connected`}>{sites.length}</span>}</h2>
-          <ul className="sitelist">{sites.map((s) => { const role = siteRole(s.id); const mine = themes.filter((t) => t.siteId === s.id); const live = themes.find((t) => t.liveOn.some((x) => x.id === s.id)); let host = s.ghostUrl; try { host = new URL(s.ghostUrl).host; } catch { /* keep as typed */ }
-            return (
-            <li key={s.id} className="sitecard">
-              <div className="sitehead"><span className="siteicon" aria-hidden="true">{(s.name.trim()[0] ?? "?").toUpperCase()}</span><span className="sitenames"><b className="sitetitle" title={s.name}>{s.name}</b>
+      {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> in the sidebar and <b>Security</b> in the account menu.</Banner>}
+
+      <section id="dash-sites" className="dsec" aria-labelledby="sites-h">
+        <div className="dsechead"><h2 id="sites-h" className="siteshead">Your sites{sites.length > 0 && <span className="count" aria-label={`${sites.length} connected`}>{sites.length}</span>}</h2>
+          {canCreateSite && sites.length > 0 && <Button aria-expanded={connectOpen} onClick={() => setConnectOpen(!connectOpen)}>+ Connect a site</Button>}</div>
+        {canCreateSite && (connectOpen || !sites.length) && <form onSubmit={addSite} className="card stack connectform" aria-label="Connect a site">
+          <input placeholder="Name" aria-label="Site name" value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} required />
+          <input placeholder="https://your-site.ghost.io" aria-label="Ghost address" value={site.ghostUrl} onChange={(e) => setSite({ ...site, ghostUrl: e.target.value })} required />
+          <input placeholder="Admin API key (id:secret)" aria-label="Admin API key" type="password" autoComplete="off" value={site.adminKey} onChange={(e) => setSite({ ...site, adminKey: e.target.value })} required />
+          <input placeholder="Staff token (optional)" aria-label="Staff token" type="password" autoComplete="off" value={site.staffToken} onChange={(e) => setSite({ ...site, staffToken: e.target.value })} />
+          <div className="row"><Button variant="primary" type="submit">Connect site</Button>{sites.length > 0 && <Button onClick={() => setConnectOpen(false)}>Cancel</Button>}</div>
+          <p className="muted small">Keys are encrypted at rest and never shown again.</p>
+        </form>}
+        <ul className="sitelist">{sites.map((s) => { const role = siteRole(s.id); const mine = themes.filter((t) => t.siteId === s.id); const live = themes.find((t) => t.liveOn.some((x) => x.id === s.id)); let host = s.ghostUrl; try { host = new URL(s.ghostUrl).host; } catch { /* keep as typed */ }
+          const cur = [...mine].sort((a, b) => b.updated - a.updated)[0]; const shot = live ?? cur; const st = siteState[s.id];
+          return (
+          <li key={s.id} className="sitecard siteband">
+            <div className="siteshot">{shot ? thumb(shot, "sitethumb") : <span className="sitethumb empty" aria-hidden="true">{(s.name.trim()[0] ?? "?").toUpperCase()}</span>}{live && <span className="livebadge">Live</span>}</div>
+            <div className="sitebody">
+              <div className="sitehead"><span className="sitenames"><b className="sitetitle" title={s.name}>{s.name}</b>
                 <span className="sitelinks small"><a className="siteurl" href={s.ghostUrl} target="_blank" rel="noreferrer noopener" title={`Open ${s.ghostUrl}`}>{host} ↗</a>{role && role !== "viewer" && <a className="siteurl" href={`${s.ghostUrl.replace(/\/+$/, "")}/ghost/`} target="_blank" rel="noreferrer noopener" title="Open Ghost admin in a new tab">Ghost admin ↗</a>}</span></span>{role && <span className={`rolebadge role-${role}`}>{role}</span>}</div>
-              <p className="muted small sitefacts"><span className="sitechip">{mine.length} theme{mine.length === 1 ? "" : "s"}</span>{live ? <span className="sitechip on" title={live.lastDeploy ? `Last deploy ${new Date(live.lastDeploy.at).toLocaleString()}` : undefined}>● Live: {live.name}{live.lastDeploy ? ` · ${new Date(live.lastDeploy.at).toLocaleDateString()}` : ""}</span> : <span className="sitechip">Nothing deployed from here</span>}
-                {siteState[s.id] === "busy" ? <span className="sitechip" role="status">Testing…</span> : siteState[s.id] ? <span className={`sitechip ${(siteState[s.id] as any).ok ? "on" : "bad"}`} role="status" title={(siteState[s.id] as any).text}>{(siteState[s.id] as any).ok ? "✓ Connected" : "✕ " + (siteState[s.id] as any).text.slice(0, 60)} · {new Date((siteState[s.id] as any).at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : null}</p>
-              {role !== "viewer" && themes.length > 0 && (() => { const cur = [...mine].sort((a, b) => b.updated - a.updated)[0]; const ok = themes.filter((t) => siteRole(t.siteId) !== "viewer"); const otherSites = ok.filter((t) => t.siteId && t.siteId !== s.id), free = ok.filter((t) => !t.siteId);
+              <dl className="sitestats">
+                <div><dt className="small muted">Live theme</dt><dd className={live ? "live" : "muted"}>{live ? live.name : "Nothing deployed from here"}</dd></div>
+                <div><dt className="small muted">Last deploy</dt><dd title={live?.lastDeploy ? new Date(live.lastDeploy.at).toLocaleString() : undefined}>{live?.lastDeploy ? new Date(live.lastDeploy.at).toLocaleDateString() : "Never"}</dd></div>
+                <div><dt className="small muted">Themes linked</dt><dd>{mine.length}</dd></div>
+                <div><dt className="small muted">Connection</dt><dd>{st === "busy" ? <span className="sitechip" role="status">Testing…</span> : st ? <span className={`sitechip ${st.ok ? "on" : "bad"}`} role="status" title={st.text}>{st.ok ? "✓ Connected" : "✕ " + st.text.slice(0, 60)} · {new Date(st.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : <span className="muted">Not tested yet</span>}</dd></div>
+              </dl>
+              {role !== "viewer" && themes.length > 0 && (() => { const ok = themes.filter((t) => siteRole(t.siteId) !== "viewer"); const otherSites = ok.filter((t) => t.siteId && t.siteId !== s.id), free = ok.filter((t) => !t.siteId);
                 const opt = (t: Theme) => <option key={t.id} value={t.id}>{t.name}{t.liveOn.some((x) => x.id === s.id) ? " (live)" : ""}</option>;
                 return <div className="siteswitch"><label className="small muted" htmlFor={`sw-${s.id}`}>Theme</label>
                   <select id={`sw-${s.id}`} value={cur?.id ?? ""} onChange={(e) => switchTheme(s, e.target.value)} aria-label={`Theme linked to ${s.name}`}>
@@ -134,30 +160,41 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                     {mine.length > 0 && <optgroup label="Linked to this site">{mine.map(opt)}</optgroup>}
                     {free.length > 0 && <optgroup label="Not linked to a site">{free.map(opt)}</optgroup>}
                     {otherSites.length > 0 && <optgroup label="Linked to another site (moves it here)">{otherSites.map((t) => <option key={t.id} value={t.id}>{t.name} — {sites.find((x) => x.id === t.siteId)?.name ?? "other site"}</option>)}</optgroup>}
-                  </select>{cur && <Button onClick={() => onOpen(cur.id)} title="Open this theme in the editor">Open</Button>}</div>; })()}
+                  </select>{cur && <Button variant="primary" onClick={() => onOpen(cur.id)} title="Open this theme in the editor">Open theme</Button>}</div>; })()}
               <div className="siteacts" role="group" aria-label={`Actions for ${s.name}`}>
-                {role === "manager" && <Button onClick={() => setBulkSite(s)}>Bulk edit content</Button>}
-                {role !== "viewer" && <><Button onClick={() => setAuditSite(s)}>SEO audit</Button><Button onClick={() => setSpeedSite(s)}>Speed test</Button></>}
-                {role === "manager" && <MoreMenu label={`More actions for ${s.name}`} items={[
+                {role === "manager" && <div className="actgrp"><span className="small muted">Edit</span><Button onClick={() => setBulkSite(s)}>Bulk edit content</Button></div>}
+                {role !== "viewer" && <div className="actgrp"><span className="small muted">Check</span><span className="row"><Button onClick={() => setAuditSite(s)}>SEO audit</Button><Button onClick={() => setSpeedSite(s)}>Speed test</Button></span></div>}
+                {role === "manager" && <div className="actgrp"><span className="small muted">Manage</span><MoreMenu label={`More actions for ${s.name}`} items={[
                   { label: "Edit connection…", run: () => setEditSite(s) },
                   { label: "Themes on this site…", run: () => setThemesSite(s) },
-                  { label: siteState[s.id] === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: siteState[s.id] === "busy" },
+                  { label: st === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: st === "busy" },
                   { label: "Who has access…", run: () => setAccessSite(s) },
                   ...(sites.length > 1 ? [{ label: "Copy content in…", run: () => setCopySite(s) }] : []),
                   { label: "Remove site", danger: true, run: async () => { if (await confirmDialog({ message: `Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`, confirmLabel: "Remove site", danger: true })) { await api.del(`/api/sites/${s.id}`); await load(); } } },
-                ]} />}
-              </div></li>); })}
-            {!sites.length && <EmptyState as="li">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</EmptyState>}
-          </ul>
-          {canCreateSite && <details className="connect" open={!sites.length}><summary>+ Connect a site</summary><form onSubmit={addSite} className="stack">
-            <input placeholder="Name" value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} required />
-            <input placeholder="https://your-site.ghost.io" value={site.ghostUrl} onChange={(e) => setSite({ ...site, ghostUrl: e.target.value })} required />
-            <input placeholder="Admin API key (id:secret)" type="password" autoComplete="off" value={site.adminKey} onChange={(e) => setSite({ ...site, adminKey: e.target.value })} required />
-            <input placeholder="Staff token (optional)" type="password" autoComplete="off" value={site.staffToken} onChange={(e) => setSite({ ...site, staffToken: e.target.value })} />
-            <Button variant="primary" type="submit">Connect site</Button>
-            <p className="muted small">Keys are encrypted at rest and never shown again.</p>
-          </form></details>}
-        </section>
+                ]} /></div>}
+              </div></div></li>); })}
+          {!sites.length && <EmptyState as="li">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</EmptyState>}
+        </ul>
+      </section>
+
+      <section id="dash-themes" className="dsec" aria-labelledby="themes-h">
+        <div className="dsechead"><h2 id="themes-h" className="siteshead">Themes{themes.length > 0 && <span className="count" aria-label={`${themes.length} themes`}>{themes.length}</span>}</h2>
+          <span className="row"><input placeholder="Search themes" aria-label="Search themes" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select></span></div>
+        <Tabs variant="segmented" label="Filter themes" value={filter} onChange={setFilter} items={[{ id: "all", label: "All" }, { id: "live", label: "Live" }, { id: "drafts", label: "Drafts" }, { id: "favs", label: "★ Favourites" }]} />
+        <ul className="themegrid">
+          {shown.map((t) => { const canEdit = siteRole(t.siteId) !== "viewer"; const site = sites.find((s) => s.id === t.siteId);
+            return (
+            <li key={t.id} className="themerow gc">
+              <div className="cardthumb"><button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}>{thumb(t, "dthumb gimg")}</button>
+                {t.liveOn.length > 0 && <span className="livebadge">Live</span>}
+                <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "★" : "☆"}</button></div>
+              <div className="gbody"><span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
+                <span className="muted themeta">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : site?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
+                {canEdit && <MoreMenu label={`Actions for ${t.name}`} trigger="⋯" items={[{ label: "Rename", run: () => renameTheme(t) }, { label: "Delete", danger: true, run: () => deleteTheme(t) }]} />}</div></li>); })}
+          <li className="themerow gc gnew"><Button variant="primary" onClick={() => setGallery(true)}>+ New theme</Button></li>
+        </ul>
+        {!shown.length && <EmptyState>{themes.length ? "No themes match." : "No themes yet."}</EmptyState>}
+      </section>
       </div>
       {gallery && <TemplateGallery templates={templates} sites={sites} onClose={() => setGallery(false)} onCreate={createTheme} />}
     </div>
@@ -166,7 +203,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
 
 /** Change a connected site's name, address, Admin API key or staff token. Keys are never shown again: a blank field keeps what is stored. */
 type MenuItem = { label: string; run: () => void | Promise<void>; danger?: boolean; disabled?: boolean };
-function MoreMenu({ label, items }: { label: string; items: MenuItem[] }) {
+function MoreMenu({ label, items, trigger = "More ▾" }: { label: string; items: MenuItem[]; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false); const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -176,7 +213,7 @@ function MoreMenu({ label, items }: { label: string; items: MenuItem[] }) {
   }, [open]);
   return (
     <span className="moremenu" ref={box}>
-      <Button aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>More ▾</Button>
+      <Button aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>{trigger}</Button>
       {open && <MenuList className="moremenu-list" label={label} onClose={() => setOpen(false)}>{items.map((i) => <li key={i.label} role="none"><button role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { setOpen(false); void i.run(); }}>{i.label}</button></li>)}</MenuList>}
     </span>
   );
