@@ -70,15 +70,18 @@ Keys are encrypted on disk and never shown again. **Test** checks the connection
 
 ![The starter gallery](img/04-starter-gallery.png)
 
-Name the theme and, if you like, link it to a site now. These are the thirteen starters (the Literary starter is described below the pictures):
+Name the theme and, if you like, link it to a site now. These are the sixteen starters (the Literary starter is described below the pictures):
 
 | | | | |
 |---|---|---|---|
 | ![Blank](img/starter-blank.png) Blank | ![Simple site](img/starter-starter.png) Simple site | ![Newsletter](img/starter-newsletter.png) Newsletter | ![Magazine](img/starter-magazine.png) Magazine |
 | ![Personal blog](img/starter-blog.png) Personal blog | ![Product landing](img/starter-saas.png) Product landing | ![Portfolio](img/starter-portfolio.png) Portfolio | ![Membership](img/starter-membership.png) Membership |
 | ![Social club](img/starter-social-club.png) Social club | ![Podcast](img/starter-podcast.png) Podcast | ![Café and restaurant](img/starter-restaurant.png) Café & restaurant | ![Help centre](img/starter-docs.png) Help centre & docs |
+| ![Literary](img/starter-dandelion.png) Literary | ![Nonprofit and cause](img/starter-nonprofit.png) Nonprofit & cause | ![Event and conference](img/starter-event.png) Event & conference | ![Photography journal](img/starter-photography.png) Photography journal |
 
 **Podcast:** the latest episode with a player, an episode list with show-note links, where to listen, the hosts and listener mail; show notes are ordinary posts. **Café & restaurant:** menu, opening hours, a booking button, reviews and a "Find us" block, plus a *Menu* page template (create a Ghost page and choose that template). **Help centre & docs:** a big search box, a topic index, a short how-to, grouped FAQs, a system-status panel and a changelog, with a table of contents on every guide.
+
+**Nonprofit & cause:** a mission hero, impact numbers that count up, what you do, stories from the field, a donation block with preset amounts, volunteer roles and testimonials. **Event & conference:** a countdown, speakers, a day-by-day programme, venue and directions, ticket tiers and an FAQ for a single event. **Photography journal:** a large statement, photo essays as a grid, a contact sheet of favourites and a commissions form.
 
 **Literary:** a warm serif look: a dark title band under a transparent header, a raised white sheet holding alternating story entries, a post page with the text on a sheet over the cover and dark "keep reading" tiles, plus *Membership* and *Authors* page templates (create a Ghost page and choose the template). For the serif headings add EB Garamond under *Design → Fonts*; without it the theme uses Garamond or Georgia.
 
