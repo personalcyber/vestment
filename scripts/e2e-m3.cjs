@@ -59,8 +59,8 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
 
   // dashboard: favorite, search, live badge
   await p.click("button:has-text('← Themes')"); await p.waitForSelector("button.heart");
-  await p.locator("li", { hasText: "From Scratch" }).locator("button.heart").click(); await p.waitForTimeout(300);
-  const order = async () => { await p.waitForTimeout(250); return p.locator(".page .card").first().locator("li button:is(.link,.ui-btn--link)").allInnerTexts(); };
+  await p.locator(".themerow", { hasText: "From Scratch" }).locator("button.heart").click(); await p.waitForTimeout(300);
+  const order = async () => { await p.waitForTimeout(250); return p.locator(".themegrid .thename").allInnerTexts(); };
   assert((await order())[0] === "From Scratch", "favorited theme floats to the top");
   await p.fill('input[aria-label="Search themes"]', "prod"); assert(JSON.stringify(await order()) === JSON.stringify(["My Product"]), "search filters the list"); await p.fill('input[aria-label="Search themes"]', "");
   await p.evaluate(async () => { const t = (await (await fetch("/api/themes")).json()).find((x) => x.name === "My Product"); await fetch(`/api/themes/${t.id}/deploy`, { method: "POST", headers: { "content-type": "application/json", "x-gb-csrf": "1" }, body: JSON.stringify({ confirmReplace: true }) }); });
