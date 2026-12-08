@@ -1,10 +1,12 @@
 import { type Site, api } from "../api.ts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Banner, Button, Field } from "../ui/index.ts";
 
 type Draft = { title: string; excerpt: string; html: string; placeholders: { kind: string; note: string }[] };
 type Saved = { id: string; status: "draft"; title: string; editUrl: string; placeholders: number };
-const EXCERPT_MAX = 300;
+const EXCERPT_MAX = 300; const MAX_REFS = 5;
+type RefItem = { id: string; title: string; status: string; url: string; updated: string };
+type Ref = { kind: "posts" | "pages"; id: string; title: string };
 const PH = /\[(IMAGE|GALLERY|VIDEO|AUDIO|EMBED|CALLOUT|BUTTON|BOOKMARK|FILE)(?::\s*([^\]]{0,300}))?\]/g;
 const placeholdersIn = (html: string) => [...html.matchAll(PH)].map((m) => ({ kind: m[1], note: (m[2] ?? "").trim() }));
 const KIND_TEXT: Record<string, string> = { IMAGE: "Picture", GALLERY: "Gallery", VIDEO: "Video", AUDIO: "Audio", EMBED: "Embed", CALLOUT: "Call-out", BUTTON: "Button", BOOKMARK: "Link card", FILE: "File" };
@@ -14,11 +16,20 @@ const KIND_TEXT: Record<string, string> = { IMAGE: "Picture", GALLERY: "Gallery"
 export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () => void }) {
   const [brief, setBrief] = useState(""); const [audience, setAudience] = useState(""); const [tone, setTone] = useState(""); const [length, setLength] = useState<"short" | "medium" | "long">("medium");
   const [draft, setDraft] = useState<{ title: string; excerpt: string; html: string } | null>(null);
+  const [refsOpen, setRefsOpen] = useState(false); const [refKind, setRefKind] = useState<"posts" | "pages">("posts"); const [refQ, setRefQ] = useState(""); const [refList, setRefList] = useState<RefItem[] | null>(null); const [refErr, setRefErr] = useState(""); const [picked, setPicked] = useState<Ref[]>([]);
+  const [usedRefs, setUsedRefs] = useState<{ title: string; url: string }[]>([]); const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => { // the site's posts and pages, once the section is opened and whenever the search changes
+    if (!refsOpen) return; let live = true;
+    const t = setTimeout(() => { api.get<{ items: RefItem[] }>(`/api/sites/${site.id}/post-draft/references?kind=${refKind}&q=${encodeURIComponent(refQ)}`).then((r) => { if (live) { setRefList(r.items); setRefErr(""); } }).catch((e) => { if (live) setRefErr((e as Error).message); }); }, refQ ? 250 : 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [refsOpen, refKind, refQ, site.id]);
+  const isPicked = (kind: string, id: string) => picked.some((r) => r.kind === kind && r.id === id);
+  const toggle = (it: RefItem) => setPicked((p) => (isPicked(refKind, it.id) ? p.filter((r) => !(r.kind === refKind && r.id === it.id)) : p.length >= MAX_REFS ? p : [...p, { kind: refKind, id: it.id, title: it.title }]));
   const [busy, setBusy] = useState<"" | "write" | "save">(""); const [err, setErr] = useState(""); const [saved, setSaved] = useState<Saved | null>(null);
 
   const write = async () => {
     setBusy("write"); setErr("");
-    try { const r = await api.post<{ draft: Draft }>(`/api/sites/${site.id}/post-draft/generate`, { brief, ...(audience.trim() ? { audience } : {}), ...(tone.trim() ? { tone } : {}), length }); setDraft({ title: r.draft.title, excerpt: r.draft.excerpt, html: r.draft.html }); }
+    try { const r = await api.post<{ draft: Draft; references: { title: string; url: string }[]; skipped: string[] }>(`/api/sites/${site.id}/post-draft/generate`, { brief, ...(audience.trim() ? { audience } : {}), ...(tone.trim() ? { tone } : {}), length, references: picked.map(({ kind, id }) => ({ kind, id })) }); setDraft({ title: r.draft.title, excerpt: r.draft.excerpt, html: r.draft.html }); setUsedRefs(r.references); setSkipped(r.skipped); }
     catch (e) { setErr((e as Error).message); }
     setBusy("");
   };
@@ -27,7 +38,7 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
     try { setSaved(await api.post<Saved>(`/api/sites/${site.id}/post-draft`, draft)); } catch (e) { setErr((e as Error).message); }
     setBusy("");
   };
-  const reset = () => { setBrief(""); setDraft(null); setSaved(null); setErr(""); };
+  const reset = () => { setBrief(""); setDraft(null); setSaved(null); setErr(""); setPicked([]); setUsedRefs([]); setSkipped([]); };
   const ph = draft ? placeholdersIn(draft.html) : [];
 
   return (
@@ -47,8 +58,20 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
             <Field label="Tone">{(p) => <input {...p} maxLength={100} value={tone} onChange={(e) => setTone(e.target.value)} placeholder="Friendly, practical" />}</Field>
             <Field label="Length">{(p) => <select {...p} value={length} onChange={(e) => setLength(e.target.value as typeof length)}><option value="short">Short (about 300 words)</option><option value="medium">Medium (about 600 words)</option><option value="long">Long (about 1,000 words)</option></select>}</Field>
           </div>
+          <details className="pc-refs" open={refsOpen} onToggle={(e) => setRefsOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary>Use posts or pages from {site.name} as reference{picked.length ? ` (${picked.length} chosen)` : ""}</summary>
+            <p className="muted small">The AI reads them to match your voice, avoid repeating what is already said, and link to them. Their text goes to your AI model, nothing else leaves. Up to {MAX_REFS}.</p>
+            <div className="row"><select aria-label="Posts or pages" value={refKind} onChange={(e) => { setRefKind(e.target.value as typeof refKind); setRefList(null); }}><option value="posts">Posts</option><option value="pages">Pages</option></select>
+              <input type="search" aria-label="Search by title" placeholder="Search by title" value={refQ} onChange={(e) => setRefQ(e.target.value)} /></div>
+            {picked.length > 0 && <ul className="pc-picked" aria-label="Chosen references">{picked.map((r) => <li key={r.kind + r.id}>{r.title || r.id} <Button size="sm" variant="ghost" aria-label={`Remove ${r.title || r.id}`} onClick={() => setPicked(picked.filter((x) => x !== r))}>Remove</Button></li>)}</ul>}
+            {refErr && <p className="error" role="alert">{refErr}</p>}
+            {!refErr && refList === null && <p className="muted small" role="status">Loading…</p>}
+            {refList && <ul className="pc-reflist" aria-label={refKind === "posts" ? "Posts on the site" : "Pages on the site"}>{refList.map((it) => <li key={it.id}><label className="inline"><input type="checkbox" checked={isPicked(refKind, it.id)} disabled={!isPicked(refKind, it.id) && picked.length >= MAX_REFS} onChange={() => toggle(it)} /> {it.title || it.id} <span className="muted small">{it.status === "published" ? "" : it.status}</span></label></li>)}
+              {!refList.length && <li className="muted small">{refQ ? "Nothing matches." : "Nothing here yet."}</li>}</ul>}
+          </details>
         </>}
         {draft && <>
+          {(usedRefs.length > 0 || skipped.length > 0) && <p className="muted small" role="status">{usedRefs.length > 0 && <>Written with reference to {usedRefs.map((r) => r.title).join(", ")}. Links to them are kept; any other link was removed.</>}{skipped.length > 0 && <> Could not read: {skipped.join(", ")}.</>}</p>}
           <Field label="Title" required>{(p) => <input {...p} maxLength={255} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}</Field>
           <Field label="Excerpt" hint={`${draft.excerpt.length} of ${EXCERPT_MAX} characters. Shown under the title and in search and social previews.`} error={draft.excerpt.length > EXCERPT_MAX ? `Shorten the excerpt by ${draft.excerpt.length - EXCERPT_MAX} characters` : undefined}>
             {(p) => <textarea {...p} rows={2} value={draft.excerpt} onChange={(e) => setDraft({ ...draft, excerpt: e.target.value })} />}
