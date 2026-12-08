@@ -207,7 +207,8 @@ export function mountSiteRoutes(d: Deps) {
     const fc = d.firecrawl();
     if (b.web.length) {
       if (!fc) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");
-      for (const w of b.web) { const u = httpUrl(w.url); if (!u) { skipped.push(w.url.slice(0, 80)); continue; } try { const r = await webRead(fc, u); if (r.text) references.push({ title: r.title, url: r.url, text: r.text }); else skipped.push(r.title); } catch { skipped.push(u); } }
+      const read = await Promise.all(b.web.map(async (w) => { const u = httpUrl(w.url); if (!u) return { skip: w.url.slice(0, 80) }; try { const r = await webRead(fc, u); return r.text ? { ref: { title: r.title, url: r.url, text: r.text } as PostReference } : { skip: r.title }; } catch { return { skip: u }; } }));
+      for (const r of read) { if (r.ref) references.push(r.ref); else if (r.skip) skipped.push(r.skip); }
     }
     try { return c.json({ draft: await draftPost(llmConfig(), { brief: b.brief, audience: b.audience, tone: b.tone, length: b.length, siteTitle, references }), references: references.map((r) => ({ title: r.title, url: r.url })), skipped }); }
     catch (e) { return fail(e instanceof LlmError ? 502 : 500, e instanceof LlmError ? `${e.message} (check Account → AI)` : `Could not draft the post: ${(e as Error).message}`); }
