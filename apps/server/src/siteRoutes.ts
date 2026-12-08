@@ -7,7 +7,8 @@ import { fail } from "./errors.ts";
 import { mapLiveData } from "./livedata.ts";
 import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
-import { LlmError, describeImage, draftExcerpt, simpleCompletion, type LlmConfig } from "./llm.ts";
+import { LlmError, describeImage, draftExcerpt, draftPost, simpleCompletion, type LlmConfig } from "./llm.ts";
+import { cleanExcerpt, cleanPostHtml, findPlaceholders, TITLE_MAX } from "./postDraft.ts";
 import { copyContent } from "./copyContent.js";
 import { applyBulk, undoBulk, plan as planBulk, describeChanges, seoProblems, EXCERPT_MAX, SEO_LIMITS, type BulkChanges, type BulkItemResult, type SeoValues } from "./bulkContent.js";
 import { cleanAlt } from "./images.ts";
@@ -177,6 +178,25 @@ export function mountSiteRoutes(d: Deps) {
       catch (e) { if (e instanceof LlmError && !out.some((x) => x.draft)) return fail(502, `${e.message} (check Account → AI)`); out.push({ id, title: String(cur.title ?? ""), current, error: (e as Error).message }); }
     }
     return c.json({ drafts: out });
+  });
+  // ---- post creator: the AI writes a first draft (title, excerpt, body with placeholders); Vestment saves it to Ghost as a DRAFT and nothing else ----
+  // Publishing, scheduling and sending as a newsletter are not offered here or anywhere in the editor: they happen on the Ghost site. The body schemas are strict, so a request that names a status, publish date or newsletter is refused.
+  app.post("/api/sites/:id/post-draft/generate", async (c) => {
+    const gc = conn(c.req.param("id"));
+    const b = z.object({ brief: z.string().trim().min(10, "Describe the post in a sentence or two").max(4000), audience: z.string().trim().max(200).optional(), tone: z.string().trim().max(100).optional(), length: z.enum(["short", "medium", "long"]).default("medium") }).strict().parse(await c.req.json());
+    let siteTitle: string | undefined; try { siteTitle = String((await ghost.site(gc))?.site?.title ?? "") || undefined; } catch { /* the title only adds context */ }
+    try { return c.json({ draft: await draftPost(llmConfig(), { ...b, siteTitle }) }); }
+    catch (e) { return fail(e instanceof LlmError ? 502 : 500, e instanceof LlmError ? `${e.message} (check Account → AI)` : `Could not draft the post: ${(e as Error).message}`); }
+  });
+  app.post("/api/sites/:id/post-draft", async (c) => {
+    const id = c.req.param("id"); const gc = conn(id);
+    const b = z.object({ title: z.string().trim().min(1, "Add a title").max(TITLE_MAX), excerpt: z.string().max(2000).default(""), html: z.string().max(500_000).default("") }).strict().parse(await c.req.json());
+    const html = cleanPostHtml(b.html); if (!html.replace(/<[^>]+>/g, "").trim()) return fail(400, "Add some text to the post first");
+    let r: any; try { r = await ghost.createDraft(gc, { title: b.title, html, custom_excerpt: cleanExcerpt(b.excerpt) || undefined }); } catch (e) { return fail(502, `Ghost did not accept the draft: ${(e as Error).message}`); }
+    const post = r?.posts?.[0]; if (!post?.id) return fail(502, "Ghost did not return the new draft");
+    if (post.status !== "draft") return fail(502, `Ghost saved the post as “${post.status}” instead of a draft. Open it in Ghost to check it`);
+    const placeholders = findPlaceholders(html).length; audit(actor(c), "post.draft_created", { siteId: id, postId: post.id, placeholders });
+    return c.json({ id: post.id, status: "draft", title: post.title ?? b.title, editUrl: `${gc.url.replace(/\/+$/, "")}/ghost/#/editor/post/${post.id}`, placeholders }, 201);
   });
   /** AI drafts for the SEO problems of live posts and pages: meta title, meta description, a sharing image (the site's own cover, logo or icon) and alt text for the featured image. Writes nothing. */
   app.post("/api/sites/:id/content-seo/drafts", async (c) => {

@@ -23,7 +23,7 @@ export interface Services {
   getSiteSettings(siteId: string): Promise<unknown>;
   updateSiteSettings(siteId: string, patch: Record<string, unknown>, by: string): Promise<unknown>;
   addMenuLink(siteId: string, link: { label: string; url: string; secondary?: boolean; dropdown?: boolean }, by: string): Promise<unknown>;
-  createPost(siteId: string, p: { title: string; html: string; publish: boolean; tags?: string[] }, by: string): Promise<unknown>;
+  createPost(siteId: string, p: { title: string; html: string; tags?: string[] }, by: string): Promise<unknown>;
 }
 
 export interface Tool {
@@ -119,9 +119,9 @@ export function buildTools(svc: Services): Tool[] {
       run: (a, by) => svc.addMenuLink(a.siteId, { label: a.label, url: a.url, secondary: a.secondary, dropdown: a.dropdown }, by),
     }),
     t({
-      name: "create_post", description: "Create a post on a Ghost site from HTML, as a draft unless publish is true.",
-      schema: z.object({ siteId, title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.boolean().default(false), tags: z.array(z.string().max(80)).max(20).optional() }), readOnly: false, destructive: true,
-      run: (a, by) => svc.createPost(a.siteId, { title: a.title, html: a.html, publish: a.publish, tags: a.tags }, by),
+      name: "create_post", description: "Create a DRAFT post on a Ghost site from HTML. It is never published or emailed from here: publish it, or send it as a newsletter, on the Ghost site.",
+      schema: z.object({ siteId, title: z.string().min(1).max(255), html: z.string().max(2_000_000), tags: z.array(z.string().max(80)).max(20).optional() }).strict(), readOnly: false, destructive: true,
+      run: (a, by) => svc.createPost(a.siteId, { title: a.title, html: a.html, tags: a.tags }, by),
     }),
   ];
 }

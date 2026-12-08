@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { inputSchema, toText, type Tool } from "./tools.ts";
+import { buildPostPrompt, parsePostDraft, type PostDraft, type PostLength } from "./postDraft.ts";
 
 export interface LlmConfig { baseUrl: string; model: string; apiKey?: string }
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -112,4 +113,11 @@ export async function describeImage(config: LlmConfig, dataUrl: string, fetchImp
   const system = "You write alt text for images on websites. Reply with ONLY the alt text: one plain sentence under 125 characters, no quotes, no label, no 'image of' or 'picture of'. Describe what is visible; do not guess names, brands or places unless text in the image shows them.";
   const m = await complete(config, { model: config.model, temperature: 0.2, stream: false, messages: [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: "Write the alt text for this image." }, { type: "image_url", image_url: { url: dataUrl } }] }] }, fetchImpl);
   return String(m.content ?? "").trim();
+}
+
+/** The post creator's first draft: title, excerpt and a body with marked placeholders for pictures, video and other elements. Writes nothing anywhere. */
+export async function draftPost(config: LlmConfig, input: { brief: string; audience?: string; tone?: string; length: PostLength; siteTitle?: string }, fetchImpl: typeof fetch = fetch): Promise<PostDraft> {
+  const { system, user } = buildPostPrompt(input);
+  const m = await complete(config, { model: config.model, temperature: 0.6, stream: false, messages: [{ role: "system", content: system }, { role: "user", content: user }] }, fetchImpl);
+  try { return parsePostDraft(String(m.content ?? "")); } catch (e) { throw new LlmError((e as Error).message); }
 }

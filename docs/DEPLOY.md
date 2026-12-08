@@ -143,7 +143,7 @@ This adds a per-user cron entry that runs `deploy/updater.sh` every minute. The 
 
 - Credentials (Ghost Admin keys, staff tokens, AI keys) are encrypted at rest and never sent back to the browser.
 - The only public endpoints are the form/waitlist endpoint (`/f/…`), the 404 report (`/e/missing`) and the health check. The first two accept requests only from your connected sites' origins, are size-capped and rate-limited, and always answer in a way that reveals nothing about what was stored.
-- The API token (Account → API token) can deploy themes and publish posts. Treat it like a password.
+- The API token (Account → API token) can deploy themes and create draft posts (it cannot publish a post or send a newsletter: that is done on the Ghost site). Treat it like a password.
 - Screenshots run a real browser on the server; it is limited to the page and its own theme files (all other requests are aborted), but it still executes the theme's code-injection scripts, so only enable it for a theme you trust.
 - `node:sqlite` is still marked experimental by Node; the server prints a warning on start. It works on Node 22.17+.
 - Nothing here has been run against a production Ghost install by its author: deploy to a staging site first, and keep *Upload only* (don't activate) until you've looked at the result.
