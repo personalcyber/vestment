@@ -25,11 +25,15 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
   }, [refsOpen, refKind, refQ, site.id]);
   const isPicked = (kind: string, id: string) => picked.some((r) => r.kind === kind && r.id === id);
   const toggle = (it: RefItem) => setPicked((p) => (isPicked(refKind, it.id) ? p.filter((r) => !(r.kind === refKind && r.id === it.id)) : p.length >= MAX_REFS ? p : [...p, { kind: refKind, id: it.id, title: it.title }]));
+  const [web, setWeb] = useState<{ enabled: boolean; max: number } | null>(null); const [webQ, setWebQ] = useState(""); const [webFound, setWebFound] = useState<{ title: string; url: string; description: string }[] | null>(null); const [webPicked, setWebPicked] = useState<{ title: string; url: string }[]>([]); const [webBusy, setWebBusy] = useState(false); const [webErr, setWebErr] = useState("");
+  useEffect(() => { api.get<{ enabled: boolean; max: number }>(`/api/sites/${site.id}/post-draft/research`).then(setWeb).catch(() => setWeb({ enabled: false, max: 0 })); }, [site.id]);
+  const searchWeb = async () => { setWebBusy(true); setWebErr(""); try { setWebFound((await api.post<{ results: { title: string; url: string; description: string }[] }>(`/api/sites/${site.id}/post-draft/research`, { query: webQ })).results); } catch (e) { setWebErr((e as Error).message); } setWebBusy(false); };
+  const toggleWeb = (r: { title: string; url: string }) => setWebPicked((p) => (p.some((x) => x.url === r.url) ? p.filter((x) => x.url !== r.url) : p.length >= (web?.max ?? 0) ? p : [...p, { title: r.title, url: r.url }]));
   const [busy, setBusy] = useState<"" | "write" | "save">(""); const [err, setErr] = useState(""); const [saved, setSaved] = useState<Saved | null>(null);
 
   const write = async () => {
     setBusy("write"); setErr("");
-    try { const r = await api.post<{ draft: Draft; references: { title: string; url: string }[]; skipped: string[] }>(`/api/sites/${site.id}/post-draft/generate`, { brief, ...(audience.trim() ? { audience } : {}), ...(tone.trim() ? { tone } : {}), length, references: picked.map(({ kind, id }) => ({ kind, id })) }); setDraft({ title: r.draft.title, excerpt: r.draft.excerpt, html: r.draft.html }); setUsedRefs(r.references); setSkipped(r.skipped); }
+    try { const r = await api.post<{ draft: Draft; references: { title: string; url: string }[]; skipped: string[] }>(`/api/sites/${site.id}/post-draft/generate`, { brief, ...(audience.trim() ? { audience } : {}), ...(tone.trim() ? { tone } : {}), length, references: picked.map(({ kind, id }) => ({ kind, id })), web: webPicked.map(({ url }) => ({ url })) }); setDraft({ title: r.draft.title, excerpt: r.draft.excerpt, html: r.draft.html }); setUsedRefs(r.references); setSkipped(r.skipped); }
     catch (e) { setErr((e as Error).message); }
     setBusy("");
   };
@@ -69,6 +73,14 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
             {refList && <ul className="pc-reflist" aria-label={refKind === "posts" ? "Posts on the site" : "Pages on the site"}>{refList.map((it) => <li key={it.id}><label className="inline"><input type="checkbox" checked={isPicked(refKind, it.id)} disabled={!isPicked(refKind, it.id) && picked.length >= MAX_REFS} onChange={() => toggle(it)} /> {it.title || it.id} <span className="muted small">{it.status === "published" ? "" : it.status}</span></label></li>)}
               {!refList.length && <li className="muted small">{refQ ? "Nothing matches." : "Nothing here yet."}</li>}</ul>}
           </details>
+          {web?.enabled && <details className="pc-refs">
+            <summary>Look up background on the web{webPicked.length ? ` (${webPicked.length} chosen)` : ""}</summary>
+            <p className="muted small">Your Firecrawl server searches the web and reads the pages you choose (up to {web.max}). Their text goes to your AI model as background. The draft may link only to pages you chose.</p>
+            <form className="row" onSubmit={(e) => { e.preventDefault(); if (webQ.trim().length >= 3) void searchWeb(); }}><input type="search" aria-label="Search the web" placeholder="What should the AI know more about?" value={webQ} onChange={(e) => setWebQ(e.target.value)} /><Button type="submit" disabled={webBusy || webQ.trim().length < 3}>{webBusy ? "Searching…" : "Search"}</Button></form>
+            {webErr && <p className="error" role="alert">{webErr}</p>}
+            {webPicked.length > 0 && <ul className="pc-picked" aria-label="Chosen web pages">{webPicked.map((r) => <li key={r.url}>{r.title} <Button size="sm" variant="ghost" aria-label={`Remove ${r.title}`} onClick={() => toggleWeb(r)}>Remove</Button></li>)}</ul>}
+            {webFound && <ul className="pc-reflist" aria-label="Web results">{webFound.map((r) => <li key={r.url}><label className="inline"><input type="checkbox" checked={webPicked.some((x) => x.url === r.url)} disabled={!webPicked.some((x) => x.url === r.url) && webPicked.length >= web.max} onChange={() => toggleWeb(r)} /> {r.title} <span className="muted small">{new URL(r.url).hostname}</span></label></li>)}{!webFound.length && <li className="muted small">Nothing found.</li>}</ul>}
+          </details>}
         </>}
         {draft && <>
           {(usedRefs.length > 0 || skipped.length > 0) && <p className="muted small" role="status">{usedRefs.length > 0 && <>Written with reference to {usedRefs.map((r) => r.title).join(", ")}. Links to them are kept; any other link was removed.</>}{skipped.length > 0 && <> Could not read: {skipped.join(", ")}.</>}</p>}

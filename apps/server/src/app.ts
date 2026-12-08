@@ -32,6 +32,7 @@ import { mountAuditLogRoutes } from "./auditLogRoutes.ts";
 import { mountSpeedRoutes } from "./speedRoutes.ts";
 import { mountAiRoutes } from "./aiRoutes.ts";
 import { mountSiteRoutes } from "./siteRoutes.ts";
+import { mountResearchRoutes } from "./researchRoutes.ts";
 import { mountAuditRoutes } from "./auditRoutes.ts";
 import { MIME_BY_EXT, mountImageRoutes } from "./imageRoutes.ts";
 import { mountUpdateRoutes, type UpdateOpts } from "./updates.ts";
@@ -197,7 +198,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return c.json({ apiToken: tok });
   });
 
-  const { conn, siteView, liveData, GhostSettingsIn } = mountSiteRoutes({ app, access, principalOf, actor, kek, q, one, run, audit, now, staffToken: (id) => staffToken(id), llmConfig: () => llmConfig() });
+  const { firecrawl } = mountResearchRoutes({ app, actor, kek, one, run, audit });
+  const { conn, siteView, liveData, GhostSettingsIn } = mountSiteRoutes({ app, access, firecrawl: () => firecrawl(), principalOf, actor, kek, q, one, run, audit, now, staffToken: (id) => staffToken(id), llmConfig: () => llmConfig() });
 
   mountTemplateRoutes({ app });
 

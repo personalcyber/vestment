@@ -9,6 +9,7 @@ import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { LlmError, describeImage, draftExcerpt, draftPost, simpleCompletion, type LlmConfig } from "./llm.ts";
 import { cleanExcerpt, cleanPostHtml, findPlaceholders, MAX_REFERENCES, TITLE_MAX, type PostReference } from "./postDraft.ts";
+import { FirecrawlError, httpUrl, webRead, webSearch, type FirecrawlConfig } from "./firecrawl.ts";
 import { copyContent } from "./copyContent.js";
 import { applyBulk, undoBulk, plan as planBulk, describeChanges, seoProblems, EXCERPT_MAX, SEO_LIMITS, type BulkChanges, type BulkItemResult, type SeoValues } from "./bulkContent.js";
 import { cleanAlt } from "./images.ts";
@@ -23,7 +24,7 @@ type Deps = {
   app: Hono; access: Access; principalOf: (c: Context) => Principal; actor: (c: Context) => string; kek: Buffer;
   q: (sql: string, ...p: any[]) => Row[]; one: (sql: string, ...p: any[]) => Row | undefined; run: (sql: string, ...p: any[]) => unknown;
   audit: (actor: string, action: string, detail?: unknown, outcome?: "ok" | "denied" | "failed") => void; now: () => number;
-  staffToken: (siteId: string) => string | undefined; llmConfig: () => LlmConfig;
+  staffToken: (siteId: string) => string | undefined; llmConfig: () => LlmConfig; firecrawl: () => FirecrawlConfig | undefined;
 };
 
 /**
@@ -188,13 +189,26 @@ export function mountSiteRoutes(d: Deps) {
       return c.json({ kind, items: items.map((e) => ({ id: String(e.id), title: String(e.title ?? ""), status: String(e.status ?? ""), url: String(e.url ?? ""), updated: String(e.updated_at ?? "") })) });
     } catch (e) { return fail(502, `Could not read the site's ${kind}: ${(e as Error).message}`); }
   });
+  const MAX_WEB = 3;
+  app.get("/api/sites/:id/post-draft/research", (c) => { conn(c.req.param("id")); return c.json({ enabled: !!d.firecrawl(), max: MAX_WEB }); });
+  app.post("/api/sites/:id/post-draft/research", async (c) => {
+    conn(c.req.param("id")); const cfg = d.firecrawl(); if (!cfg) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");
+    const b = z.object({ query: z.string().trim().min(3, "Type what to look up").max(200) }).strict().parse(await c.req.json());
+    try { return c.json({ results: await webSearch(cfg, b.query) }); } catch (e) { if (e instanceof FirecrawlError) return fail(502, e.message); throw e; }
+  });
   app.post("/api/sites/:id/post-draft/generate", async (c) => {
     const gc = conn(c.req.param("id"));
     const b = z.object({ brief: z.string().trim().min(10, "Describe the post in a sentence or two").max(4000), audience: z.string().trim().max(200).optional(), tone: z.string().trim().max(100).optional(), length: z.enum(["short", "medium", "long"]).default("medium"),
-      references: z.array(z.object({ kind: z.enum(["posts", "pages"]), id: z.string().min(1).max(64) }).strict()).max(MAX_REFERENCES, `Choose at most ${MAX_REFERENCES} references`).default([]) }).strict().parse(await c.req.json());
+      references: z.array(z.object({ kind: z.enum(["posts", "pages"]), id: z.string().min(1).max(64) }).strict()).max(MAX_REFERENCES, `Choose at most ${MAX_REFERENCES} references`).default([]),
+      web: z.array(z.object({ url: z.string().trim().max(2000) }).strict()).max(MAX_WEB, `Choose at most ${MAX_WEB} web pages`).default([]) }).strict().parse(await c.req.json());
     let siteTitle: string | undefined; try { siteTitle = String((await ghost.site(gc))?.site?.title ?? "") || undefined; } catch { /* the title only adds context */ }
     const references: PostReference[] = []; const skipped: string[] = [];
     for (const r of b.references) { try { const e = await ghost.getForReference(gc, r.kind, r.id); const text = e ? stripHtml(e.html) : ""; if (e && text) references.push({ title: e.title, url: e.url, text }); else skipped.push(e?.title || r.id); } catch { skipped.push(r.id); } }
+    const fc = d.firecrawl();
+    if (b.web.length) {
+      if (!fc) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");
+      for (const w of b.web) { const u = httpUrl(w.url); if (!u) { skipped.push(w.url.slice(0, 80)); continue; } try { const r = await webRead(fc, u); if (r.text) references.push({ title: r.title, url: r.url, text: r.text }); else skipped.push(r.title); } catch { skipped.push(u); } }
+    }
     try { return c.json({ draft: await draftPost(llmConfig(), { brief: b.brief, audience: b.audience, tone: b.tone, length: b.length, siteTitle, references }), references: references.map((r) => ({ title: r.title, url: r.url })), skipped }); }
     catch (e) { return fail(e instanceof LlmError ? 502 : 500, e instanceof LlmError ? `${e.message} (check Account → AI)` : `Could not draft the post: ${(e as Error).message}`); }
   });
