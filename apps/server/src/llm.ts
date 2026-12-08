@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { inputSchema, toText, type Tool } from "./tools.ts";
-import { buildPostPrompt, parsePostDraft, type PostDraft, type PostLength } from "./postDraft.ts";
+import { buildPostPrompt, parsePostDraft, trimReferences, type PostDraft, type PostLength, type PostReference } from "./postDraft.ts";
 
 export interface LlmConfig { baseUrl: string; model: string; apiKey?: string }
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -116,8 +116,8 @@ export async function describeImage(config: LlmConfig, dataUrl: string, fetchImp
 }
 
 /** The post creator's first draft: title, excerpt and a body with marked placeholders for pictures, video and other elements. Writes nothing anywhere. */
-export async function draftPost(config: LlmConfig, input: { brief: string; audience?: string; tone?: string; length: PostLength; siteTitle?: string }, fetchImpl: typeof fetch = fetch): Promise<PostDraft> {
-  const { system, user } = buildPostPrompt(input);
+export async function draftPost(config: LlmConfig, input: { brief: string; audience?: string; tone?: string; length: PostLength; siteTitle?: string; references?: PostReference[] }, fetchImpl: typeof fetch = fetch): Promise<PostDraft> {
+  const references = trimReferences(input.references ?? []); const { system, user } = buildPostPrompt({ ...input, references });
   const m = await complete(config, { model: config.model, temperature: 0.6, stream: false, messages: [{ role: "system", content: system }, { role: "user", content: user }] }, fetchImpl);
-  try { return parsePostDraft(String(m.content ?? "")); } catch (e) { throw new LlmError((e as Error).message); }
+  try { return parsePostDraft(String(m.content ?? ""), { allowedLinks: references.map((r) => r.url) }); } catch (e) { throw new LlmError((e as Error).message); }
 }

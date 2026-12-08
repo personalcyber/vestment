@@ -65,6 +65,7 @@ GET /api/sites/:id/content-bulk
 POST /api/sites/:id/content-bulk/:batch/undo
 POST /api/sites/:id/content-excerpt/draft
 POST /api/sites/:id/content-excerpt/drafts
+GET /api/sites/:id/post-draft/references
 POST /api/sites/:id/post-draft/generate
 POST /api/sites/:id/post-draft
 POST /api/sites/:id/content-seo/drafts

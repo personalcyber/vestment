@@ -8,7 +8,7 @@ import { mapLiveData } from "./livedata.ts";
 import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { LlmError, describeImage, draftExcerpt, draftPost, simpleCompletion, type LlmConfig } from "./llm.ts";
-import { cleanExcerpt, cleanPostHtml, findPlaceholders, TITLE_MAX } from "./postDraft.ts";
+import { cleanExcerpt, cleanPostHtml, findPlaceholders, MAX_REFERENCES, TITLE_MAX, type PostReference } from "./postDraft.ts";
 import { copyContent } from "./copyContent.js";
 import { applyBulk, undoBulk, plan as planBulk, describeChanges, seoProblems, EXCERPT_MAX, SEO_LIMITS, type BulkChanges, type BulkItemResult, type SeoValues } from "./bulkContent.js";
 import { cleanAlt } from "./images.ts";
@@ -181,11 +181,21 @@ export function mountSiteRoutes(d: Deps) {
   });
   // ---- post creator: the AI writes a first draft (title, excerpt, body with placeholders); Vestment saves it to Ghost as a DRAFT and nothing else ----
   // Publishing, scheduling and sending as a newsletter are not offered here or anywhere in the editor: they happen on the Ghost site. The body schemas are strict, so a request that names a status, publish date or newsletter is refused.
+  // Posts and pages from the site itself, offered as background for the AI. Only titles, addresses and status are listed here; the text is read when the draft is written.
+  app.get("/api/sites/:id/post-draft/references", async (c) => {
+    const gc = conn(c.req.param("id")); const kind = c.req.query("kind") === "pages" ? "pages" : "posts"; const q = String(c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
+    try { const items = (await ghost.listContent(gc, kind)).filter((e) => !q || String(e.title ?? "").toLowerCase().includes(q)).slice(0, 40);
+      return c.json({ kind, items: items.map((e) => ({ id: String(e.id), title: String(e.title ?? ""), status: String(e.status ?? ""), url: String(e.url ?? ""), updated: String(e.updated_at ?? "") })) });
+    } catch (e) { return fail(502, `Could not read the site's ${kind}: ${(e as Error).message}`); }
+  });
   app.post("/api/sites/:id/post-draft/generate", async (c) => {
     const gc = conn(c.req.param("id"));
-    const b = z.object({ brief: z.string().trim().min(10, "Describe the post in a sentence or two").max(4000), audience: z.string().trim().max(200).optional(), tone: z.string().trim().max(100).optional(), length: z.enum(["short", "medium", "long"]).default("medium") }).strict().parse(await c.req.json());
+    const b = z.object({ brief: z.string().trim().min(10, "Describe the post in a sentence or two").max(4000), audience: z.string().trim().max(200).optional(), tone: z.string().trim().max(100).optional(), length: z.enum(["short", "medium", "long"]).default("medium"),
+      references: z.array(z.object({ kind: z.enum(["posts", "pages"]), id: z.string().min(1).max(64) }).strict()).max(MAX_REFERENCES, `Choose at most ${MAX_REFERENCES} references`).default([]) }).strict().parse(await c.req.json());
     let siteTitle: string | undefined; try { siteTitle = String((await ghost.site(gc))?.site?.title ?? "") || undefined; } catch { /* the title only adds context */ }
-    try { return c.json({ draft: await draftPost(llmConfig(), { ...b, siteTitle }) }); }
+    const references: PostReference[] = []; const skipped: string[] = [];
+    for (const r of b.references) { try { const e = await ghost.getForReference(gc, r.kind, r.id); const text = e ? stripHtml(e.html) : ""; if (e && text) references.push({ title: e.title, url: e.url, text }); else skipped.push(e?.title || r.id); } catch { skipped.push(r.id); } }
+    try { return c.json({ draft: await draftPost(llmConfig(), { brief: b.brief, audience: b.audience, tone: b.tone, length: b.length, siteTitle, references }), references: references.map((r) => ({ title: r.title, url: r.url })), skipped }); }
     catch (e) { return fail(e instanceof LlmError ? 502 : 500, e instanceof LlmError ? `${e.message} (check Account → AI)` : `Could not draft the post: ${(e as Error).message}`); }
   });
   app.post("/api/sites/:id/post-draft", async (c) => {

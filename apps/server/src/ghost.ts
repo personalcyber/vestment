@@ -178,6 +178,10 @@ export const ghost = {
   async getForExcerpt(c: GhostConn, kind: "posts" | "pages", id: string): Promise<{ title: string; html: string; image: string; imageAlt: string } | undefined> {
     try { const r = await call(c, `/${kind}/${encodeURIComponent(id)}/?formats=html`); const e = r?.[kind]?.[0]; return e ? { title: String(e.title ?? ""), html: String(e.html ?? ""), image: String(e.feature_image ?? ""), imageAlt: String(e.feature_image_alt ?? "") } : undefined; } catch (err) { if (err instanceof GhostError && err.status === 404) return undefined; throw err; }
   },
+  /** A post or page as background for the AI: title, text (HTML), public address and status. */
+  async getForReference(c: GhostConn, kind: "posts" | "pages", id: string): Promise<{ title: string; html: string; url: string; status: string } | undefined> {
+    try { const r = await call(c, `/${kind}/${encodeURIComponent(id)}/?formats=html&fields=${encodeURIComponent("title,html,url,status")}`); const e = r?.[kind]?.[0]; return e ? { title: String(e.title ?? ""), html: String(e.html ?? ""), url: String(e.url ?? ""), status: String(e.status ?? "") } : undefined; } catch (err) { if (err instanceof GhostError && err.status === 404) return undefined; throw err; }
+  },
   async tagList(c: GhostConn): Promise<{ id: string; name: string; slug: string; visibility: string; count: number }[]> {
     const out: any[] = []; for (let page = 1; page <= 20; page++) { const r = await call(c, `/tags/?limit=100&page=${page}&include=count.posts&order=${encodeURIComponent("name asc")}`); out.push(...(r?.tags ?? [])); if (!r?.meta?.pagination?.next) break; }
     return out.map((t) => ({ id: String(t.id), name: String(t.name), slug: String(t.slug), visibility: String(t.visibility ?? "public"), count: Number(t.count?.posts) || 0 }));
