@@ -210,7 +210,7 @@ export const MAIN_JS = `(function(){
 
   // table of contents
   var toc=d.querySelector("[data-gb-toc]");
-  if(toc){var hs=toc.querySelectorAll("h2,h3");if(hs.length){var ul=d.createElement("ul");ul.className="gb-toc";hs.forEach(function(h){if(!h.id)h.id=h.textContent.toLowerCase().replace(/[^a-z0-9]+/g,"-");var li=d.createElement("li"),a=d.createElement("a");a.href="#"+h.id;a.textContent=h.textContent;li.appendChild(a);ul.appendChild(li)});toc.parentNode.insertBefore(ul,toc)}}
+  if(toc){var hs=[].filter.call(toc.querySelectorAll("h2,h3"),function(h){return!h.closest(".gh-post-upgrade-cta")});if(hs.length){var ul=d.createElement("ul");ul.className="gb-toc";hs.forEach(function(h){if(!h.id)h.id=h.textContent.toLowerCase().replace(/[^a-z0-9]+/g,"-");var li=d.createElement("li"),a=d.createElement("a");a.href="#"+h.id;a.textContent=h.textContent;li.appendChild(a);ul.appendChild(li)});toc.parentNode.insertBefore(ul,toc)}}
 
   // sticky bar: appears after the reader has scrolled a little; closing it is remembered
   [].forEach.call(d.querySelectorAll("[data-gb-sticky]"),function(bar){var k="gb-sc-"+bar.getAttribute("data-gb-sticky"),st=null;try{st=localStorage.getItem(k)}catch(e){}if(st)return;var after=+bar.getAttribute("data-after")||0,x=bar.querySelector("[data-gb-sticky-close]"),gone=false;
@@ -378,13 +378,13 @@ export const MAIN_JS = `(function(){
     function done(){b.className+=" gb-sh-done";if(note)note.textContent=b.getAttribute("data-done")||"";setTimeout(function(){b.className=b.className.replace(" gb-sh-done","")},2000)}
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(done,function(){});else{var ta=d.createElement("textarea");ta.value=u;ta.style.position="fixed";ta.style.opacity="0";d.body.appendChild(ta);ta.select();try{d.execCommand("copy");done()}catch(e){}ta.remove()}})});
   // inline table of contents: built from the headings of the post body
-  [].forEach.call(d.querySelectorAll("[data-gb-itoc]"),function(box){var art=d.querySelector(".gb-prose")||d.querySelector("article");if(!art)return;var sub=box.getAttribute("data-sub")==="1",min=+box.getAttribute("data-min")||3,hs=[].slice.call(art.querySelectorAll(sub?"h2,h3":"h2")),list=box.querySelector("[data-gb-itoc-list]");
+  [].forEach.call(d.querySelectorAll("[data-gb-itoc]"),function(box){var art=d.querySelector(".gb-prose")||d.querySelector("article");if(!art)return;var sub=box.getAttribute("data-sub")==="1",min=+box.getAttribute("data-min")||3,hs=[].filter.call(art.querySelectorAll(sub?"h2,h3":"h2"),function(h){return!h.closest(".gh-post-upgrade-cta")}),list=box.querySelector("[data-gb-itoc-list]");
     if(hs.length<min)return;var used={};hs.forEach(function(h){var base=h.id||h.textContent.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"section",id=base,n=2;while(used[id]){id=base+"-"+n++}used[id]=1;h.id=id;
       var li=d.createElement("li"),a=d.createElement("a");if(h.tagName==="H3")li.className="gb-itoc-sub";a.href="#"+id;a.textContent=h.textContent;li.appendChild(a);list.appendChild(li)});box.hidden=false});
   // table-of-contents box (post sidebar): built from the article's headings, highlights the one being read, scrolls on its own
   d.querySelectorAll("[data-gb-toc-box]").forEach(function(box){
     var lay=box.closest(".gb-post-layout"),art=lay&&lay.querySelector("article"),list=box.querySelector("[data-gb-toc-list]");
-    var hs=art?[].slice.call(art.querySelectorAll("h2,h3")):[];
+    var hs=art?[].filter.call(art.querySelectorAll("h2,h3"),function(h){return!h.closest(".gh-post-upgrade-cta")}):[];
     if(!hs.length){box.hidden=true;return}
     var used={},links=[];
     hs.forEach(function(h){var base=h.id||h.textContent.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"section",id=base,n=2;while(used[id]){id=base+"-"+n++}used[id]=1;h.id=id;
