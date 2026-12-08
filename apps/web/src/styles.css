@@ -276,3 +276,6 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 @media(max-width:900px){.page.dash{grid-template-columns:minmax(0,1fr)}.rail{position:static;min-block-size:0;flex-direction:row;flex-wrap:wrap;align-items:center}.railnav{flex-direction:row;flex-wrap:wrap;align-items:center}.railhead{display:none}.railfoot{margin-block-start:0;border-block-start:0;padding-block-start:0;margin-inline-start:auto}.rail .moremenu-list{inset-block-end:auto;inset-block-start:calc(100% + .25rem);inset-inline-start:auto;inset-inline-end:0}.siteband{grid-template-columns:minmax(0,1fr)}}
 
 .dsec>.seg{inline-size:fit-content;margin-block-end:.9rem}
+/* Narrow screens: the rail becomes a compact two-row bar, the site preview keeps its size, the grid centres */
+@media(max-width:900px){.rail{gap:.4rem .6rem;padding:.6rem .8rem}.railbrand{order:1;margin:0;flex:1 1 auto}.railfoot{order:2;flex:0 1 auto;max-inline-size:100%}.railnav{order:3;flex:0 1 auto}.railnav .ui-btn{inline-size:auto}.siteshot{max-inline-size:18rem}.page.dash{padding-inline:.9rem}}
+@media(max-width:560px){.themegrid{justify-content:center}.dsechead .row{inline-size:100%}.dsechead .row input{flex:1 1 0;min-inline-size:0}.sitebody .siteacts{gap:.5rem}}
