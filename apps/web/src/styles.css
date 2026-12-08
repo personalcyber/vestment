@@ -289,3 +289,5 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .pc-refs{margin-block:.7rem;padding:.55rem .75rem;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg)}.pc-refs>summary{cursor:pointer;font-weight:600;color:var(--brand)}
 .pc-reflist,.pc-picked{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.2rem}.pc-reflist{max-block-size:11rem;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-md);padding:.3rem .5rem;background:var(--panel)}
 .pc-picked li{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.pc-refs .row input[type=search]{flex:1 1 10rem;inline-size:auto}.pc-refs .row select{inline-size:auto}
+
+.postcreator .pc-preview{display:block;inline-size:100%;block-size:24rem;min-block-size:10rem;margin-block-start:var(--space-2);border:1px solid var(--line);border-radius:var(--radius-md);resize:vertical;overflow:auto}

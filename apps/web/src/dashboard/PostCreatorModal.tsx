@@ -1,6 +1,6 @@
 import { type Site, api } from "../api.ts";
 import { useEffect, useState } from "react";
-import { Modal, Banner, Button, Field } from "../ui/index.ts";
+import { Modal, Banner, Button, Field, Tabs } from "../ui/index.ts";
 
 type Draft = { title: string; excerpt: string; html: string; placeholders: { kind: string; note: string }[] };
 type Saved = { id: string; status: "draft"; title: string; editUrl: string; placeholders: number };
@@ -10,6 +10,14 @@ type Ref = { kind: "posts" | "pages"; id: string; title: string };
 const PH = /\[(IMAGE|GALLERY|VIDEO|AUDIO|EMBED|CALLOUT|BUTTON|BOOKMARK|FILE)(?::\s*([^\]]{0,300}))?\]/g;
 const placeholdersIn = (html: string) => [...html.matchAll(PH)].map((m) => ({ kind: m[1], note: (m[2] ?? "").trim() }));
 const KIND_TEXT: Record<string, string> = { IMAGE: "Picture", GALLERY: "Gallery", VIDEO: "Video", AUDIO: "Audio", EMBED: "Embed", CALLOUT: "Call-out", BUTTON: "Button", BOOKMARK: "Link card", FILE: "File" };
+
+const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** The body as it will read: a sandboxed page with no scripts. A paragraph that is only a placeholder becomes a labelled box. Colours follow the person's light or dark setting. */
+const PREVIEW_CSS = "html{color-scheme:light dark}body{margin:0;padding:1rem 1.25rem;font:1rem/1.65 system-ui,-apple-system,Segoe UI,sans-serif;color:CanvasText;background:Canvas;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.25;margin:1.4em 0 .5em}p,ul,ol,blockquote{margin:0 0 1em}img{max-inline-size:100%;block-size:auto}a{color:LinkText}blockquote{margin-inline:0;padding-inline-start:1rem;border-inline-start:3px solid GrayText}.ph{margin:1em 0;padding:.9rem 1rem;border:2px dashed GrayText;border-radius:8px;color:GrayText}.ph b{display:block;margin-block-end:.15rem;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase}";
+const previewDoc = (html: string) => {
+  const body = html.replace(/<p>\s*\[(IMAGE|GALLERY|VIDEO|AUDIO|EMBED|CALLOUT|BUTTON|BOOKMARK|FILE)(?::\s*([^\]]{0,300}))?\]\s*<\/p>/g, (_m, k: string, note?: string) => `<div class="ph"><b>${KIND_TEXT[k] ?? k} goes here</b>${note ? escHtml(note.trim()) : ""}</div>`);
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: data:"><style>${PREVIEW_CSS}</style><body>${body || "<p>The body is empty.</p>"}`;
+};
 
 /** The post creator: describe a post, let the AI write a first draft (title, excerpt, body with marked placeholders), edit it, and save it to Ghost as a draft.
  *  It cannot publish or send anything: that is done on the Ghost site, where the draft is finished. */
@@ -29,6 +37,7 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
   useEffect(() => { api.get<{ enabled: boolean; max: number }>(`/api/sites/${site.id}/post-draft/research`).then(setWeb).catch(() => setWeb({ enabled: false, max: 0 })); }, [site.id]);
   const searchWeb = async () => { setWebBusy(true); setWebErr(""); try { setWebFound((await api.post<{ results: { title: string; url: string; description: string }[] }>(`/api/sites/${site.id}/post-draft/research`, { query: webQ })).results); } catch (e) { setWebErr((e as Error).message); } setWebBusy(false); };
   const toggleWeb = (r: { title: string; url: string }) => setWebPicked((p) => (p.some((x) => x.url === r.url) ? p.filter((x) => x.url !== r.url) : p.length >= (web?.max ?? 0) ? p : [...p, { title: r.title, url: r.url }]));
+  const [bodyView, setBodyView] = useState<"preview" | "html">("preview");
   const [busy, setBusy] = useState<"" | "write" | "save">(""); const [err, setErr] = useState(""); const [saved, setSaved] = useState<Saved | null>(null);
 
   const write = async () => {
@@ -88,8 +97,13 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
           <Field label="Excerpt" hint={`${draft.excerpt.length} of ${EXCERPT_MAX} characters. Shown under the title and in search and social previews.`} error={draft.excerpt.length > EXCERPT_MAX ? `Shorten the excerpt by ${draft.excerpt.length - EXCERPT_MAX} characters` : undefined}>
             {(p) => <textarea {...p} rows={2} value={draft.excerpt} onChange={(e) => setDraft({ ...draft, excerpt: e.target.value })} />}
           </Field>
-          <Field label="Body" hint="Simple HTML. Lines like [IMAGE: …] are placeholders: they become real pictures, videos and other elements when you finish the post in Ghost.">
-            {(p) => <textarea {...p} className="pc-body" rows={14} spellCheck value={draft.html} onChange={(e) => setDraft({ ...draft, html: e.target.value })} />}
+          <Field label="Body" hint="Dashed boxes are placeholders: they become real pictures, videos and other elements when you finish the post in Ghost. Use Edit HTML to change the text.">
+            {(p) => <>
+              <Tabs variant="segmented" label="Body view" value={bodyView} onChange={setBodyView} items={[{ id: "preview", label: "Preview" }, { id: "html", label: "Edit HTML" }]} />
+              {bodyView === "preview"
+                ? <iframe id={p.id} className="pc-preview" title="Body preview" sandbox="" srcDoc={previewDoc(draft.html)} />
+                : <textarea {...p} className="pc-body" rows={14} spellCheck value={draft.html} onChange={(e) => setDraft({ ...draft, html: e.target.value })} />}
+            </>}
           </Field>
           <div className="pc-ph"><b>{ph.length ? `${ph.length} placeholder${ph.length === 1 ? "" : "s"} to fill in Ghost` : "No placeholders in the body"}</b>
             {ph.length > 0 && <ul>{ph.map((x, i) => <li key={i}><span className="pc-kind">{KIND_TEXT[x.kind] ?? x.kind}</span> {x.note || <span className="muted">no note</span>}</li>)}</ul>}</div>
