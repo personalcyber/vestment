@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Modal, Banner, Button, Field, Tabs } from "../ui/index.ts";
 
 type Draft = { title: string; excerpt: string; html: string; placeholders: { kind: string; note: string }[] };
-type Saved = { id: string; status: "draft"; title: string; editUrl: string; placeholders: number };
+type Saved = { id: string; status: "draft"; title: string; editUrl: string; placeholders: number; removed?: string[] };
 const EXCERPT_MAX = 300; const MAX_REFS = 5;
 type RefItem = { id: string; title: string; status: string; url: string; updated: string };
 type Ref = { kind: "posts" | "pages"; id: string; title: string };
@@ -33,16 +33,16 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
   }, [refsOpen, refKind, refQ, site.id]);
   const isPicked = (kind: string, id: string) => picked.some((r) => r.kind === kind && r.id === id);
   const toggle = (it: RefItem) => setPicked((p) => (isPicked(refKind, it.id) ? p.filter((r) => !(r.kind === refKind && r.id === it.id)) : p.length >= MAX_REFS ? p : [...p, { kind: refKind, id: it.id, title: it.title }]));
-  const [web, setWeb] = useState<{ enabled: boolean; max: number } | null>(null); const [webQ, setWebQ] = useState(""); const [webFound, setWebFound] = useState<{ title: string; url: string; description: string }[] | null>(null); const [webPicked, setWebPicked] = useState<{ title: string; url: string }[]>([]); const [webBusy, setWebBusy] = useState(false); const [webErr, setWebErr] = useState("");
+  const [web, setWeb] = useState<{ enabled: boolean; max: number } | null>(null); const [webQ, setWebQ] = useState(""); const [webFound, setWebFound] = useState<{ title: string; url: string; description: string; sig: string }[] | null>(null); const [webPicked, setWebPicked] = useState<{ title: string; url: string; sig: string }[]>([]); const [webBusy, setWebBusy] = useState(false); const [webErr, setWebErr] = useState("");
   useEffect(() => { api.get<{ enabled: boolean; max: number }>(`/api/sites/${site.id}/post-draft/research`).then(setWeb).catch(() => setWeb({ enabled: false, max: 0 })); }, [site.id]);
-  const searchWeb = async () => { setWebBusy(true); setWebErr(""); try { setWebFound((await api.post<{ results: { title: string; url: string; description: string }[] }>(`/api/sites/${site.id}/post-draft/research`, { query: webQ })).results); } catch (e) { setWebErr((e as Error).message); } setWebBusy(false); };
-  const toggleWeb = (r: { title: string; url: string }) => setWebPicked((p) => (p.some((x) => x.url === r.url) ? p.filter((x) => x.url !== r.url) : p.length >= (web?.max ?? 0) ? p : [...p, { title: r.title, url: r.url }]));
+  const searchWeb = async () => { setWebBusy(true); setWebErr(""); try { setWebFound((await api.post<{ results: { title: string; url: string; description: string; sig: string }[] }>(`/api/sites/${site.id}/post-draft/research`, { query: webQ })).results); } catch (e) { setWebErr((e as Error).message); } setWebBusy(false); };
+  const toggleWeb = (r: { title: string; url: string; sig: string }) => setWebPicked((p) => (p.some((x) => x.url === r.url) ? p.filter((x) => x.url !== r.url) : p.length >= (web?.max ?? 0) ? p : [...p, { title: r.title, url: r.url, sig: r.sig }]));
   const [bodyView, setBodyView] = useState<"preview" | "html">("preview");
   const [busy, setBusy] = useState<"" | "write" | "save">(""); const [err, setErr] = useState(""); const [saved, setSaved] = useState<Saved | null>(null);
 
   const write = async () => {
     setBusy("write"); setErr("");
-    try { const r = await api.post<{ draft: Draft; references: { title: string; url: string }[]; skipped: string[] }>(`/api/sites/${site.id}/post-draft/generate`, { brief, ...(audience.trim() ? { audience } : {}), ...(tone.trim() ? { tone } : {}), length, references: picked.map(({ kind, id }) => ({ kind, id })), web: webPicked.map(({ url }) => ({ url })) }); setDraft({ title: r.draft.title, excerpt: r.draft.excerpt, html: r.draft.html }); setUsedRefs(r.references); setSkipped(r.skipped); }
+    try { const r = await api.post<{ draft: Draft; references: { title: string; url: string }[]; skipped: string[] }>(`/api/sites/${site.id}/post-draft/generate`, { brief, ...(audience.trim() ? { audience } : {}), ...(tone.trim() ? { tone } : {}), length, references: picked.map(({ kind, id }) => ({ kind, id })), web: webPicked.map(({ url, sig }) => ({ url, sig })) }); setDraft({ title: r.draft.title, excerpt: r.draft.excerpt, html: r.draft.html }); setUsedRefs(r.references); setSkipped(r.skipped); }
     catch (e) { setErr((e as Error).message); }
     setBusy("");
   };
@@ -59,7 +59,7 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
       <h2>New post — {site.name}</h2>
       <p className="muted small">Creates a <b>draft</b> on {site.name}. It is not published and no email is sent. Publish it, or send it as a newsletter, from Ghost when it is ready.</p>
       {saved ? <>
-        <Banner tone="warn" role="status"><span><b>Draft saved to Ghost.</b> “{saved.title}” is a draft{saved.placeholders ? ` with ${saved.placeholders} placeholder${saved.placeholders === 1 ? "" : "s"} to fill in` : ""}. Open it in Ghost to add pictures and other elements, edit the text, and publish.</span></Banner>
+        <Banner tone="warn" role="status"><span><b>Draft saved to Ghost.</b> “{saved.title}” is a draft{saved.placeholders ? ` with ${saved.placeholders} placeholder${saved.placeholders === 1 ? "" : "s"} to fill in` : ""}.{saved.removed?.length ? ` Unsupported markup was removed: ${saved.removed.join(", ")}.` : ""} Open it in Ghost to add pictures and other elements, edit the text, and publish.</span></Banner>
         <div className="row"><a className="ui-btn ui-btn--primary ui-btn--md" href={saved.editUrl} target="_blank" rel="noreferrer noopener">Open the draft in Ghost ↗</a><Button onClick={reset}>Write another</Button><Button onClick={onClose}>Close</Button></div>
       </> : <>
         {!draft && <>

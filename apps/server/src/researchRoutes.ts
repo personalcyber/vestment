@@ -16,7 +16,7 @@ export function mountResearchRoutes({ app, actor, kek, one, run, audit }: Deps) 
   app.get("/api/research", (c) => c.json(view()));
   app.put("/api/research", async (c) => {
     const b = z.object({ url: z.string().trim().max(300).nullable().optional(), key: z.string().trim().min(4).max(300).nullable().optional() }).strict().parse(await c.req.json());
-    if (b.url !== undefined) { if (b.url === null || b.url === "") { kvSet("research_firecrawl_url", null); kvSet("research_firecrawl_key", null); } else { const u = httpUrl(b.url); if (!u) return fail(400, "Enter the server address, for example http://firecrawl:3002"); kvSet("research_firecrawl_url", u.replace(/\/+$/, "")); } }
+    if (b.url !== undefined) { if (b.url === null || b.url === "") { kvSet("research_firecrawl_url", null); kvSet("research_firecrawl_key", null); } else { const u = httpUrl(b.url); if (!u) return fail(400, "Enter the server address, for example http://firecrawl:3002"); const next = u.replace(/\/+$/, ""); if (next !== kvGet("research_firecrawl_url") && b.key === undefined) kvSet("research_firecrawl_key", null); /* a saved key belongs to the old server: never send it to a new address */ kvSet("research_firecrawl_url", next); } }
     if (b.key !== undefined) kvSet("research_firecrawl_key", b.key === null ? null : encrypt(kek, b.key, "research:firecrawl"));
     audit(actor(c), "research.changed", { url: !!view().url, key: view().hasKey }); // never the values
     return c.json(view());

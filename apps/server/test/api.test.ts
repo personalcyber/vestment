@@ -496,7 +496,7 @@ describe("assets + export + deploy", () => {
     received.length = 0;
     expect((await req("POST", `/api/v1/sites/${site.id}/posts`, { title: "Hi", html: "<p>x</p>", publish: true }, h)).status).toBe(400); // publishing is only done on the Ghost site
     expect(received.find((r) => r.path?.includes("/posts/"))).toBeUndefined();
-    const p = await req("POST", `/api/v1/sites/${site.id}/posts`, { title: "Hi", html: "<p>x</p>", tags: ["News"] }, h);
+    const p = await req("POST", `/api/v1/sites/${site.id}/posts`, { title: "Hi", html: "<p>x</p>", publish: false, tags: ["News"] }, h); // publish:false was always valid
     expect(p.status).toBe(201);
     expect(received.find((r) => r.path?.includes("/posts/"))?.body.posts[0]).toMatchObject({ title: "Hi", status: "draft", tags: [{ name: "News" }] });
     expect((await req("GET", "/api/v1/deploys", undefined, h)).status).toBe(200);
