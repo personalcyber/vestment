@@ -8,7 +8,8 @@ import { mapLiveData } from "./livedata.ts";
 import { newId } from "./users.ts";
 import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { LlmError, describeImage, draftExcerpt, draftPost, simpleCompletion, type LlmConfig } from "./llm.ts";
-import { cleanExcerpt, cleanPostHtml, findPlaceholders, MAX_REFERENCES, TITLE_MAX, type PostReference } from "./postDraft.ts";
+import { cleanExcerpt, cleanPostHtmlReport, findPlaceholders, MAX_REFERENCES, MAX_WEB_REFERENCES, TITLE_MAX, trimReferences, type PostReference } from "./postDraft.ts";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { FirecrawlError, httpUrl, webRead, webSearch, type FirecrawlConfig } from "./firecrawl.ts";
 import { copyContent } from "./copyContent.js";
 import { applyBulk, undoBulk, plan as planBulk, describeChanges, seoProblems, EXCERPT_MAX, SEO_LIMITS, type BulkChanges, type BulkItemResult, type SeoValues } from "./bulkContent.js";
@@ -189,39 +190,42 @@ export function mountSiteRoutes(d: Deps) {
       return c.json({ kind, items: items.map((e) => ({ id: String(e.id), title: String(e.title ?? ""), status: String(e.status ?? ""), url: String(e.url ?? ""), updated: String(e.updated_at ?? "") })) });
     } catch (e) { return fail(502, `Could not read the site's ${kind}: ${(e as Error).message}`); }
   });
-  const MAX_WEB = 3;
+  const MAX_WEB = MAX_WEB_REFERENCES;
+  // Only a page that a search returned can be read: each result carries a signature that this server made, so a typed-in address (an internal host, say) is refused.
+  const webSig = (url: string) => createHmac("sha256", kek).update(`post-draft-web:${url}`).digest("base64url");
+  const webSigOk = (url: string, sig: string) => { const a = Buffer.from(webSig(url)), b = Buffer.from(sig); return a.length === b.length && timingSafeEqual(a, b); };
   app.get("/api/sites/:id/post-draft/research", (c) => { conn(c.req.param("id")); return c.json({ enabled: !!d.firecrawl(), max: MAX_WEB }); });
   app.post("/api/sites/:id/post-draft/research", async (c) => {
     conn(c.req.param("id")); const cfg = d.firecrawl(); if (!cfg) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");
     const b = z.object({ query: z.string().trim().min(3, "Type what to look up").max(200) }).strict().parse(await c.req.json());
-    try { return c.json({ results: await webSearch(cfg, b.query) }); } catch (e) { if (e instanceof FirecrawlError) return fail(502, e.message); throw e; }
+    try { return c.json({ results: (await webSearch(cfg, b.query)).map((r) => ({ ...r, sig: webSig(r.url) })) }); } catch (e) { if (e instanceof FirecrawlError) return fail(502, e.message); throw e; }
   });
   app.post("/api/sites/:id/post-draft/generate", async (c) => {
     const gc = conn(c.req.param("id"));
     const b = z.object({ brief: z.string().trim().min(10, "Describe the post in a sentence or two").max(4000), audience: z.string().trim().max(200).optional(), tone: z.string().trim().max(100).optional(), length: z.enum(["short", "medium", "long"]).default("medium"),
       references: z.array(z.object({ kind: z.enum(["posts", "pages"]), id: z.string().min(1).max(64) }).strict()).max(MAX_REFERENCES, `Choose at most ${MAX_REFERENCES} references`).default([]),
-      web: z.array(z.object({ url: z.string().trim().max(2000) }).strict()).max(MAX_WEB, `Choose at most ${MAX_WEB} web pages`).default([]) }).strict().parse(await c.req.json());
+      web: z.array(z.object({ url: z.string().trim().max(2000), sig: z.string().max(100) }).strict()).max(MAX_WEB, `Choose at most ${MAX_WEB} web pages`).default([]) }).strict().parse(await c.req.json());
     let siteTitle: string | undefined; try { siteTitle = String((await ghost.site(gc))?.site?.title ?? "") || undefined; } catch { /* the title only adds context */ }
     const references: PostReference[] = []; const skipped: string[] = [];
     for (const r of b.references) { try { const e = await ghost.getForReference(gc, r.kind, r.id); const text = e ? stripHtml(e.html) : ""; if (e && text) references.push({ title: e.title, url: e.url, text }); else skipped.push(e?.title || r.id); } catch { skipped.push(r.id); } }
     const fc = d.firecrawl();
     if (b.web.length) {
       if (!fc) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");
-      const read = await Promise.all(b.web.map(async (w) => { const u = httpUrl(w.url); if (!u) return { skip: w.url.slice(0, 80) }; try { const r = await webRead(fc, u); return r.text ? { ref: { title: r.title, url: r.url, text: r.text } as PostReference } : { skip: r.title }; } catch { return { skip: u }; } }));
+      const read = await Promise.all(b.web.map(async (w) => { const u = httpUrl(w.url); if (!u || !webSigOk(u, w.sig)) return { skip: w.url.slice(0, 80) }; try { const r = await webRead(fc, u); return r.text ? { ref: { title: r.title, url: r.url, text: r.text } as PostReference } : { skip: r.title }; } catch { return { skip: u }; } }));
       for (const r of read) { if (r.ref) references.push(r.ref); else if (r.skip) skipped.push(r.skip); }
     }
-    try { return c.json({ draft: await draftPost(llmConfig(), { brief: b.brief, audience: b.audience, tone: b.tone, length: b.length, siteTitle, references }), references: references.map((r) => ({ title: r.title, url: r.url })), skipped }); }
+    try { const used = trimReferences(references); return c.json({ draft: await draftPost(llmConfig(), { brief: b.brief, audience: b.audience, tone: b.tone, length: b.length, siteTitle, references: used }), references: used.map((r) => ({ title: r.title, url: r.url })), skipped }); }
     catch (e) { return fail(e instanceof LlmError ? 502 : 500, e instanceof LlmError ? `${e.message} (check Account → AI)` : `Could not draft the post: ${(e as Error).message}`); }
   });
   app.post("/api/sites/:id/post-draft", async (c) => {
     const id = c.req.param("id"); const gc = conn(id);
     const b = z.object({ title: z.string().trim().min(1, "Add a title").max(TITLE_MAX), excerpt: z.string().max(2000).default(""), html: z.string().max(500_000).default("") }).strict().parse(await c.req.json());
-    const html = cleanPostHtml(b.html); if (!html.replace(/<[^>]+>/g, "").trim()) return fail(400, "Add some text to the post first");
+    const { html, removed } = cleanPostHtmlReport(b.html); if (!html.replace(/<[^>]+>/g, "").trim()) return fail(400, "Add some text to the post first");
     let r: any; try { r = await ghost.createDraft(gc, { title: b.title, html, custom_excerpt: cleanExcerpt(b.excerpt) || undefined }); } catch (e) { return fail(502, `Ghost did not accept the draft: ${(e as Error).message}`); }
     const post = r?.posts?.[0]; if (!post?.id) return fail(502, "Ghost did not return the new draft");
     if (post.status !== "draft") return fail(502, `Ghost saved the post as “${post.status}” instead of a draft. Open it in Ghost to check it`);
     const placeholders = findPlaceholders(html).length; audit(actor(c), "post.draft_created", { siteId: id, postId: post.id, placeholders });
-    return c.json({ id: post.id, status: "draft", title: post.title ?? b.title, editUrl: `${gc.url.replace(/\/+$/, "")}/ghost/#/editor/post/${post.id}`, placeholders }, 201);
+    return c.json({ id: post.id, status: "draft", title: post.title ?? b.title, editUrl: `${gc.url.replace(/\/+$/, "")}/ghost/#/editor/post/${post.id}`, placeholders, removed }, 201);
   });
   /** AI drafts for the SEO problems of live posts and pages: meta title, meta description, a sharing image (the site's own cover, logo or icon) and alt text for the featured image. Writes nothing. */
   app.post("/api/sites/:id/content-seo/drafts", async (c) => {
