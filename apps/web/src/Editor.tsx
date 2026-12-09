@@ -15,6 +15,7 @@ import { useDialogs } from "./editor/useDialogs.ts";
 import { SectionPicker } from "./Picker.tsx";
 import { contrastWarnings } from "../../../packages/core/src/contrast.ts";
 import { runPageChecks, type PageFinding } from "../../../packages/core/src/pagecheck.ts";
+import { RibbonGroup, useRibbonFit } from "./editor/Ribbon.tsx";
 import { T, LI, PAGE_ICON, CAT_ICON } from "./editor/glyphs.tsx";
 import { DesignPanel } from "./editor/DesignPanel.tsx";
 import { SettingsPanel } from "./editor/SettingsPanel.tsx";
@@ -136,6 +137,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   };
 
   const lastAdd = useRef(0);
+  const ribbon = useRibbonFit(["publish", "check", "preview", "add", "panels", "site"]);
   if (!view) return <div className="center"><Loading /></div>;
   const t = view.theme;
   const access = view.access ?? "manager"; const canEdit = access !== "viewer"; const canDeploy = access === "manager"; // the server enforces this too; the controls just do not offer what would be refused
@@ -217,41 +219,54 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
 
   return (
     <div className="editor" style={uiZoom !== 100 ? ({ zoom: uiZoom / 100, "--ui-zoom": uiZoom / 100 } as React.CSSProperties) : undefined}>
-      <header className="bar">
-        <div className="bar-main">
+<header className="bar">
+        <div className="bar-title">
         <Button onClick={onBack}>← Themes</Button>
         <b className="name">{t.name}</b>
         {canEdit && <Button variant="link" size="sm" title="Rename theme" aria-label="Rename theme" onClick={async () => { const n = await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }); if (n?.trim() && n.trim() !== t.name) await send([{ op: "rename", name: n.trim().slice(0, 80) }]); }}>Rename</Button>}
         <span className="sp" />
         <Button disabled={!canEdit || !view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</Button>
         <Button disabled={!canEdit || !view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</Button>
-        {view.siteId && <select value={dataMode} title="Preview data" onChange={async (e) => {
-          const m = e.target.value as "sample" | "site";
-          if (m === "site") { try { const r = await api.get<{ posts: number; title: string }>(`/api/sites/${view.siteId}/preview-data`); toast.ok(`Using “${r.title}” — ${r.posts} post(s)`); } catch (x) { toast.err(x); return; } }
-          setDataMode(m);
-        }}><option value="sample">Sample data</option><option value="site">Live site data</option></select>}
-        <select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
-        <select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
-        <button className="tool vt" aria-pressed={panels.left} title={panels.left ? "Hide the pages and sections panel" : "Show the pages and sections panel"} onClick={() => setPanels({ ...panels, left: !panels.left })}>{T(LI.panelL, "Sections panel")}</button>
-        <button className="tool vt" aria-pressed={panels.right} title={panels.right ? "Hide the settings panel" : "Show the settings panel"} onClick={() => setPanels({ ...panels, right: !panels.right })}>{T(LI.panelR, "Settings panel")}</button>
-        <select aria-label="Editor size" title="Shrink the editor to fit a small screen" value={uiZoom} onChange={(e) => setUiZoom(Number(e.target.value))}>{[100, 90, 80, 70].map((z) => <option key={z} value={z}>Editor {z}%</option>)}</select>
-        {canEdit && <button className="tool" title="Assistant" onClick={() => dlg.toggle("assistant")} aria-pressed={dlg.isOpen("assistant")}>{T(LI.spark, "✨ Assistant")}</button>}
-        <i className="vr" aria-hidden="true" />
-        {canEdit && <><button className="tool" title="Images" onClick={() => dlg.open("images")}>{T(LI.media, "Images")}</button>
-        <button className="tool" title="Forms" onClick={() => dlg.open("forms")}>{T(LI.form, "Forms")}</button>
-        <button className="tool" title="Words" onClick={() => dlg.open("words")}>{T(LI.words, "Words")}</button>
-        <button className="tool" title="Menu & redirects" onClick={() => dlg.open("site")}>{T(LI.menu, "Menu & redirects")}</button></>}
-        {view.siteId && canDeploy && <button className="tool" title="Ghost settings" onClick={() => dlg.open("settings")}>{T(LI.gear, "Ghost settings")}</button>}
-        {canEdit && <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>}
-        <button className="tool" onClick={() => dlg.open("help")} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{LI.help}</button>
-        <ThemePicker className="tool" />
-        <i className="vr" aria-hidden="true" />
-        <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
-        <button className="tool" onClick={() => dlg.open("phoneCheck")} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
-        </div>
-        <div className="bar-end">
-        <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
         <Button variant="primary" disabled={!canDeploy} title={canDeploy ? undefined : "Ask a site manager to deploy"} onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</Button>
+        </div>
+        <div className="ribbon" ref={ribbon.ref} role="toolbar" aria-label="Editor tools">
+        <RibbonGroup id="preview" label="Preview" collapsed={ribbon.collapsed.has("preview")}>
+          <div className="rb-selects">
+            {view.siteId && <label className="rb-sel"><span>Data</span>
+            <select value={dataMode} title="Preview data" onChange={async (e) => {
+const m = e.target.value as "sample" | "site";
+if (m === "site") { try { const r = await api.get<{ posts: number; title: string }>(`/api/sites/${view.siteId}/preview-data`); toast.ok(`Using “${r.title}” — ${r.posts} post(s)`); } catch (x) { toast.err(x); return; } }
+setDataMode(m);
+}}><option value="sample">Sample data</option><option value="site">Live site data</option></select></label>}
+            <label className="rb-sel"><span>Colours</span><select value={scheme} onChange={(e) => setScheme(e.target.value as any)} title="Preview colour scheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+            <label className="rb-sel"><span>Device</span><select value={device} onChange={(e) => setDevice(e.target.value as any)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select></label>
+            <label className="rb-sel"><span>Zoom</span><select aria-label="Editor size" title="Shrink the editor to fit a small screen" value={uiZoom} onChange={(e) => setUiZoom(Number(e.target.value))}>{[100, 90, 80, 70].map((z) => <option key={z} value={z}>Editor {z}%</option>)}</select></label>
+          </div>
+        </RibbonGroup>
+        <RibbonGroup id="panels" label="Panels" collapsed={ribbon.collapsed.has("panels")}>
+          <button className="tool vt" aria-pressed={panels.left} title={panels.left ? "Hide the pages and sections panel" : "Show the pages and sections panel"} onClick={() => setPanels({ ...panels, left: !panels.left })}>{T(LI.panelL, "Sections")}</button>
+          <button className="tool vt" aria-pressed={panels.right} title={panels.right ? "Hide the settings panel" : "Show the settings panel"} onClick={() => setPanels({ ...panels, right: !panels.right })}>{T(LI.panelR, "Settings")}</button>
+        </RibbonGroup>
+        {canEdit && <RibbonGroup id="add" label="Add content" collapsed={ribbon.collapsed.has("add")}>
+          {canEdit && <button className="tool" title="Assistant" onClick={() => dlg.toggle("assistant")} aria-pressed={dlg.isOpen("assistant")}>{T(LI.spark, "Assistant")}</button>}
+          <button className="tool" title="Images" onClick={() => dlg.open("images")}>{T(LI.media, "Images")}</button>
+          <button className="tool" title="Forms" onClick={() => dlg.open("forms")}>{T(LI.form, "Forms")}</button>
+          <button className="tool" title="Words" onClick={() => dlg.open("words")}>{T(LI.words, "Words")}</button>
+          <button className="tool" title="Menu & redirects" onClick={() => dlg.open("site")}>{T(LI.menu, "Menu")}</button>
+        </RibbonGroup>}
+        <RibbonGroup id="site" label="Site" collapsed={ribbon.collapsed.has("site")}>
+          {view.siteId && canDeploy && <button className="tool" title="Ghost settings" onClick={() => dlg.open("settings")}>{T(LI.gear, "Ghost settings")}</button>}
+          {canEdit && <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>}
+          <button className="tool" onClick={() => dlg.open("help")} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{T(LI.help, "Help")}</button>
+          <ThemePicker className="tool" text="Appearance" />
+        </RibbonGroup>
+        <RibbonGroup id="check" label="Check" collapsed={ribbon.collapsed.has("check")}>
+          <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
+          <button className="tool" onClick={() => dlg.open("phoneCheck")} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
+        </RibbonGroup>
+        <RibbonGroup id="publish" label="Publish" collapsed={ribbon.collapsed.has("publish")}>
+          <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
+        </RibbonGroup>
         </div>
       </header>
       {!canEdit && <Banner tone="danger" role="status" className="ro-banner">You can look at this theme but not change it.</Banner>}

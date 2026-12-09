@@ -15,7 +15,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.evaluate(async (u) => { await fetch("/api/ai/config", { method: "PUT", headers: { "content-type": "application/json", "x-gb-csrf": "1" }, body: JSON.stringify({ provider: "custom", baseUrl: u, model: "vision" }) }); }, llmUrl);
     await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Pic Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor();
-    await p.click("button:has-text('✨ Assistant')"); await p.waitForSelector(".assistant");
+    await p.click("button[title=Assistant]"); await p.waitForSelector(".assistant");
     await p.setInputFiles(".assistant input[type=file]", path.join(tmp, "notes.txt")); assert((await p.locator(".assistant .err").innerText()).includes("PNG, JPEG"), "a non-picture is refused with a clear message");
     await p.setInputFiles(".assistant input[type=file]", path.join(tmp, "menu.png")); await p.waitForSelector(".chatpics.pending img"); assert(true, "an attached picture is previewed before sending");
     await p.setInputFiles(".assistant input[type=file]", [path.join(tmp, "menu.png"), path.join(tmp, "menu.png"), path.join(tmp, "menu.png")]); await p.waitForFunction(() => document.querySelectorAll(".chatpics.pending img").length === 3); assert(true, "at most three pictures can be attached");
