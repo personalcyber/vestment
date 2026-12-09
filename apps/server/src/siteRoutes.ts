@@ -207,7 +207,10 @@ export function mountSiteRoutes(d: Deps) {
       web: z.array(z.object({ url: z.string().trim().max(2000), sig: z.string().max(100) }).strict()).max(MAX_WEB, `Choose at most ${MAX_WEB} web pages`).default([]) }).strict().parse(await c.req.json());
     let siteTitle: string | undefined; try { siteTitle = String((await ghost.site(gc))?.site?.title ?? "") || undefined; } catch { /* the title only adds context */ }
     const references: PostReference[] = []; const skipped: string[] = [];
-    for (const r of b.references) { try { const e = await ghost.getForReference(gc, r.kind, r.id); const text = e ? stripHtml(e.html) : ""; if (e && text) references.push({ title: e.title, url: e.url, text }); else skipped.push(e?.title || r.id); } catch { skipped.push(r.id); } }
+    let readErr: Error | undefined;
+    const got = await Promise.all(b.references.map(async (r) => { try { const e = await ghost.getForReference(gc, r.kind, r.id); const text = e ? stripHtml(e.html) : ""; return e && text ? { ref: { title: e.title, url: e.url, text } as PostReference } : { skip: e?.title || r.id }; } catch (err) { readErr ??= err as Error; return { skip: r.id }; } }));
+    for (const g of got) { if (g.ref) references.push(g.ref); else skipped.push(g.skip!); }
+    if (b.references.length && !references.length && readErr && !b.web.length) return fail(502, `Could not read the chosen posts from Ghost: ${readErr.message}`); // every read failed: say why, instead of writing without the context
     const fc = d.firecrawl();
     if (b.web.length) {
       if (!fc) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");

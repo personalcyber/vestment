@@ -120,7 +120,7 @@ export function buildTools(svc: Services): Tool[] {
     }),
     t({
       name: "create_post", description: "Create a DRAFT post on a Ghost site from HTML. It is never published or emailed from here: publish it, or send it as a newsletter, on the Ghost site.",
-      schema: z.object({ siteId, title: z.string().min(1).max(255), html: z.string().max(2_000_000), tags: z.array(z.string().max(80)).max(20).optional() }).strict(), readOnly: false, destructive: true,
+      schema: z.object({ siteId, title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.literal(false).optional(), tags: z.array(z.string().max(80)).max(20).optional() }).strict() /* publish:false was always valid and still is (it is the only behaviour); true is refused */, readOnly: false, destructive: true,
       run: (a, by) => svc.createPost(a.siteId, { title: a.title, html: a.html, tags: a.tags }, by),
     }),
   ];

@@ -715,7 +715,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
   // Creates a DRAFT only. `publish` (and anything else unknown) is refused so a client that expects publishing finds out instead of silently getting a draft; publishing and newsletters happen on the Ghost site.
   app.post("/api/v1/sites/:id/posts", async (c) => {
-    const b = z.object({ title: z.string().min(1).max(255), html: z.string().max(2_000_000), tags: z.array(z.string().max(80)).max(20).optional() }).strict().parse(await c.req.json());
+    const b = z.object({ title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.literal(false).optional(), tags: z.array(z.string().max(80)).max(20).optional() }).strict().parse(await c.req.json());
     const r = await ghost.createDraft(conn(c.req.param("id")), { title: b.title, html: b.html, tags: b.tags });
     const post = r.posts?.[0]; audit(actor(c), "post.created", { siteId: c.req.param("id"), status: "draft" });
     return c.json({ id: post?.id, url: post?.url, status: post?.status }, 201);
