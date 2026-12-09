@@ -67,9 +67,9 @@ export function btnParts(label: string, icon?: string, pos?: string): { cls: str
   return { cls: `${ic ? " gb-has-ico" : ""}${only ? " gb-btn-only" : ""}`, inner: !ic ? text : pos === "after" ? `${text}${ic}` : `${ic}${text}` };
 }
 /** One button link, with an optional icon before/after the label or on its own (the label then becomes the accessible name). `rawHref` is an already-escaped href. */
-export function button(o: { label: string; url: string; ghost?: boolean; icon?: string; pos?: string; extra?: string; rawHref?: string }): string {
+export function button(o: { label: string; url: string; ghost?: boolean; icon?: string; pos?: string; extra?: string; rawHref?: string; cls?: string }): string {
   const p = btnParts(o.label, o.icon, o.pos);
-  return `<a class="gb-btn${o.ghost ? " gb-btn-ghost" : ""}${p.cls}" href="${o.rawHref ?? url(o.url)}"${o.extra ? ` ${o.extra}` : ""}>${p.inner}</a>`;
+  return `<a class="gb-btn${o.ghost ? " gb-btn-ghost" : ""}${p.cls}${o.cls ? ` ${o.cls}` : ""}" href="${o.rawHref ?? url(o.url)}"${o.extra ? ` ${o.extra}` : ""}>${p.inner}</a>`;
 }
 
 /** Sign-up call to action: opens Ghost's own Portal sign-up, which asks for name and email and lets the visitor choose to join or subscribe (free or paid). Replaces the old email-only inline form. */
