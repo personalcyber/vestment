@@ -54,6 +54,32 @@ describe("add-to-calendar button in the event ticker", () => {
   });
 });
 
+describe("add-to-calendar button in the sidebar event lists", () => {
+  it("is a round icon button after the event in both sidebar lists, above the row-wide link, and can be switched off", () => {
+    let t: any = createTheme("S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { calendar: { google: "club@gmail.com", limit: 5 } } } as any);
+    for (const type of ["feed-events-aside", "feed-tabs-aside"]) t = applyCommand(t, { op: "addSection", page: "home", type, settings: {} } as any);
+    const feed = () => parseIcs(ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\r\nURL:https://x.example/q")), "2027-03-01", "2027-04-30");
+    const built = (th: any) => buildTheme(applyCalendars(th, feed, new Date("2027-03-01")));
+    const html = (th: any) => String([...built(th).files.entries()].find(([n]) => n === "home.hbs")![1]);
+    const on = html(t);
+    expect(on).toMatch(/<\/div><a class="gb-btn gb-btn-ghost gb-has-ico gb-btn-only gb-evbtn gb-pe-add" href="https:\/\/calendar\.google\.com\/[^"]*"[^>]*><svg[^>]*>.*?<\/svg><span class="gb-sr">Add to calendar: Quiz night<\/span><\/a><\/li>/);
+    expect(on).toMatch(/gb-btn-only gb-evbtn gb-ftb-add/);
+    const css = String(built(t).files.get("assets/css/screen.css")); expect(css).toMatch(/\.gb-pe-ev \.gb-btn\.gb-pe-add\{position:relative;z-index:1/); expect(css).toMatch(/\.gb-ftb-ev \.gb-btn\.gb-ftb-add\{position:relative;z-index:1/);
+    let off = t; for (const type of ["feed-events-aside", "feed-tabs-aside"]) off = applyCommand(off, { op: "updateSection", id: off.pages.home.find((x: any) => x.type === type).id, settings: { addLabel: "" } } as any);
+    expect(html(off)).not.toContain("-add\"");
+  });
+});
+
+describe("month calendar polish", () => {
+  it("keeps the day-cell add button small and names the month once when the month bar is showing", () => {
+    const t: any = applyCommand(createTheme("S", "s"), { op: "addSection", page: "home", type: "calendar-month", settings: {} } as any);
+    const css = String(buildTheme(t).files.get("assets/css/screen.css"));
+    expect(css).toMatch(/\.gb-cal \.gb-cal-ev \.gb-btn\.gb-evbtn\.gb-cal-add\{[^}]*inline-size:1\.2rem;block-size:1\.2rem/); // a ~19px round button, not a pill
+    expect(css).toMatch(/\.gb-calc-bar:not\(\[hidden\]\)~\.gb-calc-track \.gb-cal caption\{position:absolute/); // the bar's label is the visible one; the caption stays for screen readers
+    expect(css).toMatch(/\.gb-cal\{width:100%;border-collapse:collapse/); // the table styles are still there
+  });
+});
+
 describe("ics parser", () => {
   it("reads timed, all-day and multi-day events with escapes and folded lines", () => {
     const t = ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\\, big\r\nLOCATION:Town Hall\\, Main St\\, Springfield") + ev("UID:2\r\nDTSTART;VALUE=DATE:20270320\r\nDTEND;VALUE=DATE:20270323\r\nSUMMARY:Camp wee\r\n kend") + ev("UID:3\r\nDTSTART:20270401T230000Z\r\nSUMMARY:Late"));
