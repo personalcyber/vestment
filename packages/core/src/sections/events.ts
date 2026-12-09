@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { DateStr, asFormat, fmt, head, initials, lvl, tile, TILE_CSS, validDate, HeadAlign } from "./kit.ts";
+import { DateStr, asFormat, fmt, head, initials, lvl, tile, TILE_CSS, validDate, HeadAlign, ADD_EVENT_LABEL, ADD_EVENT_URL, ADD_EVENT_CSS, addEventLink } from "./kit.ts";
 import { formMarkup, FormFields } from "./forms.ts";
 import { googleSubscribeUrl } from "../ics.ts";
 
@@ -34,11 +34,12 @@ const EventListSchema = Common.extend({
   showTime: z.boolean().default(true), showPlace: z.boolean().default(true), showTag: z.boolean().default(true),
   linkStyle: z.enum(["title", "button"]).default("title").describe("title: the event name is the link. button: a button after each event that has a link."),
   buttonLabel: z.string().max(40).default("Details").describe("Text of the button (button link style)."),
+  eventAddLabel: ADD_EVENT_LABEL,
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one). A calendar entered in the box below is used instead."),
   googleCalendar: z.string().max(400).default("").describe("Optional. A public Google Calendar: its calendar ID (like name@gmail.com) or its 'Public address in iCal format' link. Its events are added to any listed here each time the theme is built or deployed."),
   ...AddFields,
   googleLimit: z.number().int().min(1).max(100).default(10).describe("The most events to take from the Google Calendar (the soonest first). Events you list yourself are not counted."),
-  items: z.array(z.object({ date: DateStr, time: asFormat(z.string().max(40), "time-text").default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), tag: z.string().max(30).default("") })).max(400)
+  items: z.array(z.object({ date: DateStr, time: asFormat(z.string().max(40), "time-text").default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), tag: z.string().max(30).default(""), addUrl: ADD_EVENT_URL })).max(400)
     .default([{ date: "2027-03-12", time: "7:00 pm", title: "Community meetup", place: "Town Hall", url: "", tag: "Meetup" }, { date: "2027-04-02", time: "10:00 am", title: "Spring workshop", place: "Online", url: "", tag: "Workshop" }, { date: "2027-05-21", time: "6:30 pm", title: "Annual gathering", place: "The Old Mill", url: "", tag: "" }]),
 });
 export const eventList: SectionDef<typeof EventListSchema> = {
@@ -51,10 +52,11 @@ export const eventList: SectionDef<typeof EventListSchema> = {
       const when = [day, s.showTime ? e.time : ""].filter(Boolean).join(" · ");
       const rel = s.showRelative && s.hidePast ? ` <span class="gb-evi-rel" data-gb-rel></span>` : "";
       const lead = s.layout === "timeline" ? `<span class="gb-evi-dot" aria-hidden="true"></span>` : s.layout === "table" || s.dateStyle === "none" ? "" : s.dateStyle === "plain" ? `<time class="gb-evi-when" datetime="${esc(e.date)}"><b>${esc(fmt(e.date, { day: "numeric" }))}</b> ${esc(fmt(e.date, { month: "short" }))}</time>` : tile(e.date);
-      const meta = `<p class="gb-meta">${esc(when)}${rel}${s.showPlace && e.place ? ` · ${esc(e.place)}` : ""}</p>`;
+      const add = addEventLink(e, s.eventAddLabel, "gb-evi-add");
+      const meta = `<p class="gb-meta">${esc(when)}${rel}${s.showPlace && e.place ? ` · ${esc(e.place)}` : ""}</p>${add}`;
       const badge = s.showTag && e.tag ? ` <span class="gb-badge">${esc(e.tag)}</span>` : "";
       const btn = s.linkStyle === "button" && e.url ? `<div class="gb-evi-act">${button({ label: s.buttonLabel || ctx.t("Details"), url: e.url, ghost: true })}</div>` : "";
-      if (s.layout === "table") return `<li class="gb-evi" data-gb-date="${esc(e.date)}"><time class="gb-evt-d" datetime="${esc(e.date)}">${esc(fmt(e.date, { month: "short", day: "numeric", year: "numeric" }))}${s.showTime && e.time ? `<span class="gb-meta"> ${esc(e.time)}</span>` : ""}${rel}</time><h3 class="gb-evi-title">${t}${badge}</h3>${s.showPlace ? `<span class="gb-evt-p gb-meta">${esc(e.place)}</span>` : ""}${btn}</li>`;
+      if (s.layout === "table") return `<li class="gb-evi" data-gb-date="${esc(e.date)}"><time class="gb-evt-d" datetime="${esc(e.date)}">${esc(fmt(e.date, { month: "short", day: "numeric", year: "numeric" }))}${s.showTime && e.time ? `<span class="gb-meta"> ${esc(e.time)}</span>` : ""}${rel}</time><h3 class="gb-evi-title">${t}${badge}</h3>${s.showPlace ? `<span class="gb-evt-p gb-meta">${esc(e.place)}</span>` : ""}${btn || !add ? btn.replace("</div>", `${add}</div>`) : `<div class="gb-evi-act">${add}</div>`}</li>`;
       return `<li class="gb-evi" data-gb-date="${esc(e.date)}">${lead}<div class="gb-evi-body"><h3 class="gb-evi-title">${t}${badge}</h3>${meta}</div>${btn}</li>`;
     };
     let items = ""; let last = "";
@@ -66,7 +68,7 @@ export const eventList: SectionDef<typeof EventListSchema> = {
     const attrs = `${s.hidePast ? " data-gb-hidepast" : ""}${s.hidePast && s.maxShown ? ` data-gb-max="${s.maxShown}"` : ""}${s.showRelative && s.hidePast ? ` data-t-today="${esc(ctx.t("Today"))}" data-t-tomorrow="${esc(ctx.t("Tomorrow"))}" data-t-in="${esc(ctx.t("In {n} days"))}"` : ""}`;
     return wrap("event-list", s, ctx, `${head(s, ctx)}<ol class="${cls}"${attrs}>${items}</ol>${s.hidePast && s.emptyText ? `<p class="gb-ev-empty gb-align-center" hidden>${esc(ctx.t("No upcoming events"))}</p>` : ""}${addToCalendar(s, ctx)}`, id);
   },
-  css: `${SUB_CSS}${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evw-normal{max-width:44rem}.gb-evl-list{gap:1rem}.gb-evw-narrow{max-width:34rem}.gb-evw-wide{max-width:64rem}.gb-evw-full{max-width:none}
+  css: `${SUB_CSS}${ADD_EVENT_CSS}.gb-evi-add{margin-block-start:.2rem}${TILE_CSS}.gb-evl{list-style:none;margin:0 auto;padding:0;max-width:44rem;display:grid;gap:1rem}.gb-evw-normal{max-width:44rem}.gb-evl-list{gap:1rem}.gb-evw-narrow{max-width:34rem}.gb-evw-wide{max-width:64rem}.gb-evw-full{max-width:none}
 .gb-evi{display:flex;gap:1.1rem;align-items:center;padding:1rem 1.25rem;border:1px solid var(--gb-line);border-radius:var(--gb-radius);background:var(--gb-surface)}.gb-evi-title{margin:0 0 .2rem;font-size:1.1rem}.gb-evi-title a{color:var(--gb-text);text-decoration:none}.gb-evi-title a:hover{color:var(--gb-link)}.gb-evi-body{flex:1;min-width:0}.gb-evi-body p{margin:0}.gb-evi-act{flex:none;margin-inline-start:auto}.gb-evi-act .gb-btn{padding:.35rem .9rem;font-size:.9rem}.gb-evi-when{flex:none;min-width:3.5rem;text-align:center;line-height:1.1;color:var(--gb-link)}.gb-evi-when b{display:block;font-size:1.7rem;font-family:var(--gb-font-h)}.gb-evi-rel{color:var(--gb-link);font-weight:600}
 .gb-ev-empty{color:var(--gb-muted)}.gb-ev-empty[hidden]{display:none}.gb-evi[hidden],.gb-evm[hidden]{display:none}
 .gb-evs-soft .gb-evi{border-color:transparent}.gb-evs-flat .gb-evi{border:0;border-block-end:1px solid var(--gb-line);border-radius:0;background:none;padding-inline:0}

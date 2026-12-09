@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F } from "./helpers.ts";
 import { esc, url } from "../util.ts";
-import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, DateStr, asFormat, fmt, responsiveSrc, HeadAlign } from "./kit.ts";
+import { head, lvl, SecHead, FeaturedOnly, TagFilter, AuthorFilter, DateStr, asFormat, fmt, responsiveSrc, HeadAlign, ADD_EVENT_URL } from "./kit.ts";
 import { get, dateMeta, alt } from "./blogextras.ts";
 
 // Five "posts on the left, sidebar on the right" sections. The post list is filled by Ghost; the sidebar is yours: an events list,
@@ -16,7 +16,7 @@ const FEED = {
   sidebarSide: z.enum(["end", "start"]).default("end").describe("end: the sidebar on the right (the left in right-to-left languages). start: on the other side."),
   sticky: z.boolean().default(true).describe("Keep the sidebar in view while the post list scrolls past (large screens only)."),
 };
-export const EVENTS = z.array(z.object({ date: DateStr, time: asFormat(z.string().max(40), "time-text").default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default("") })).max(100);
+export const EVENTS = z.array(z.object({ date: DateStr, time: asFormat(z.string().max(40), "time-text").default(""), title: z.string(), place: z.string().max(120).default(""), url: z.string().default(""), addUrl: ADD_EVENT_URL })).max(100);
 export const EVENT_OPTS = {
   eventCount: z.number().int().min(1).max(12).default(4).describe("The most upcoming events to show. Past events are hidden automatically."),
   useSiteCalendar: z.boolean().default(true).describe("Also list the events from the Google Calendar set under Design → Events calendar (if there is one)."),
