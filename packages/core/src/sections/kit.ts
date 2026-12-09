@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { esc } from "../util.ts";
+import { esc, url } from "../util.ts";
 import { F } from "./helpers.ts";
 
 export const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -60,3 +60,9 @@ export const postFilter = (s: { featuredOnly?: boolean; tag?: string; author?: s
 /** Ghost resizes pictures it hosts: ask for a few widths as WebP so phones don't download a 2000px original. (Pictures hosted elsewhere come back unchanged.) */
 export const responsiveSrc = (field: string, sizes: string, base: "s" | "m" | "l" | "xl" = "m"): string =>
   `src="{{img_url ${field} size="${base}"}}" srcset="${([["s", 300], ["m", 600], ["l", 1000], ["xl", 2000]] as const).map(([n, w]) => `{{img_url ${field} size="${n}" format="webp"}} ${w}w`).join(", ")}" sizes="${sizes}"`;
+
+/** The words and the link for "add this event to my calendar". Events that come from a Google Calendar get the link on their own; a hand-typed event can carry one in its `addUrl`. Empty label = off. */
+export const ADD_EVENT_LABEL = z.string().max(40).default("Add to calendar").describe("The words on each event's \"add to my calendar\" link. Events that come from your Google Calendar get the link automatically. Leave empty to hide it.");
+export const ADD_EVENT_URL = z.string().max(1500).default("").describe("Optional. A link that adds this event to a calendar. Filled in by itself for events that come from a Google Calendar.");
+export const addEventLink = (e: { addUrl?: string }, label: string, cls: string): string => (label && e.addUrl ? `<a class="gb-evadd ${cls}" href="${url(e.addUrl)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : "");
+export const ADD_EVENT_CSS = ".gb-evadd{display:inline-block;margin-block-start:.35rem;font-size:.85rem;font-weight:600;color:var(--gb-link);text-decoration:underline;text-underline-offset:.15em}.gb-evadd:hover{text-decoration-thickness:2px}.gb-evadd:focus-visible{outline:2px solid var(--gb-link);outline-offset:2px;border-radius:2px}";

@@ -4,6 +4,27 @@ import { parseIcs, googleIcsUrl, applyCalendars, calendarSources, createTheme, a
 const ICS = (body: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-TIMEZONE:America/New_York\r\n${body}END:VCALENDAR\r\n`;
 const ev = (lines: string) => `BEGIN:VEVENT\r\n${lines}\r\nEND:VEVENT\r\n`;
 
+describe("add-to-calendar link for one event", () => {
+  const q = (u: string) => new URL(u).searchParams;
+  it("carries the event's own title, time, zone and place; an all-day event ends the day after its last day", () => {
+    const r = parseIcs(ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nDTEND;TZID=America/New_York:20270312T213000\r\nSUMMARY:Quiz night\r\nLOCATION:Town Hall\\, Main St\r\nURL:https://x.example/q") + ev("UID:2\r\nDTSTART;VALUE=DATE:20270320\r\nDTEND;VALUE=DATE:20270323\r\nSUMMARY:Camp") + ev("UID:3\r\nDTSTART:20270401T230000Z\r\nSUMMARY:No end")), "2027-03-01", "2027-04-30");
+    const a = r[0].addUrl!; expect(a.startsWith("https://calendar.google.com/calendar/render?action=TEMPLATE")).toBe(true);
+    expect(q(a).get("text")).toBe("Quiz night"); expect(q(a).get("dates")).toBe("20270312T190000/20270312T213000"); expect(q(a).get("ctz")).toBe("America/New_York"); expect(q(a).get("location")).toBe("Town Hall, Main St"); expect(q(a).get("details")).toBe("https://x.example/q");
+    const d = q(r[1].addUrl!); expect(d.get("dates")).toBe("20270320/20270323"); expect(d.get("ctz")).toBeNull(); // 20, 21 and 22 March; Google wants the exclusive end
+    expect(q(r[2].addUrl!).get("dates")).toBe("20270401T190000/20270401T200000"); // no end: one hour, in the calendar's own time
+  });
+  it("is passed to the event list, up-next and ticket stubs, shown as a link, and can be switched off", () => {
+    let t: any = createTheme("S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { calendar: { google: "club@gmail.com", limit: 5 } } } as any);
+    for (const type of ["event-list", "event-up-next", "event-tickets"]) t = applyCommand(t, { op: "addSection", page: "home", type, settings: {} } as any);
+    const feed = () => parseIcs(ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night")), "2027-03-01", "2027-04-30");
+    const html = (th: any) => String([...buildTheme(applyCalendars(th, feed, new Date("2027-03-01"))).files.entries()].find(([n]) => n === "home.hbs")![1]);
+    const on = html(t); expect(on.match(/class="gb-evadd gb-(evi|eun|ets)-add" href="https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE[^"]*" target="_blank" rel="noopener noreferrer">Add to calendar</g)).toHaveLength(3);
+    expect(on).not.toContain('Add to calendar</a></p>Add'); // the hand-typed sample events have no link
+    const off = html(applyCommand(applyCommand(applyCommand(t, { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "event-list").id, settings: { eventAddLabel: "" } } as any), { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "event-up-next").id, settings: { addLabel: "" } } as any), { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "event-tickets").id, settings: { addLabel: "" } } as any));
+    expect(off).not.toContain("gb-evadd gb-");
+  });
+});
+
 describe("ics parser", () => {
   it("reads timed, all-day and multi-day events with escapes and folded lines", () => {
     const t = ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\\, big\r\nLOCATION:Town Hall\\, Main St\\, Springfield") + ev("UID:2\r\nDTSTART;VALUE=DATE:20270320\r\nDTEND;VALUE=DATE:20270323\r\nSUMMARY:Camp wee\r\n kend") + ev("UID:3\r\nDTSTART:20270401T230000Z\r\nSUMMARY:Late"));

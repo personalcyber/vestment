@@ -1,5 +1,6 @@
 /** A small iCalendar (.ics) reader: enough of RFC 5545 for a Google Calendar feed. Pure, no network. */
-export interface FeedEvent { date: string; endDate: string; time: string; title: string; place: string; url: string }
+/** `addUrl` is a Google Calendar "add this event" link that carries the event's own date, time and place (not the whole calendar). */
+export interface FeedEvent { date: string; endDate: string; time: string; title: string; place: string; url: string; addUrl?: string }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -38,6 +39,13 @@ const clock = (d: Date) => { const h = d.getUTCHours(), m = d.getUTCMinutes(); r
 
 interface Raw { uid: string; start: Stamp; end?: Stamp; title: string; place: string; url: string; rrule?: Record<string, string>; exdates: Set<string>; recId?: string; cancelled: boolean }
 
+const stampDigits = (d: Date, allDay: boolean) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${allDay ? "" : `T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00`}`;
+/** The link that offers one event to a visitor's own Google Calendar. `start` and `end` are wall-clock times held in UTC fields; an all-day event ends the day after its last day, as Google expects. `tz` is the calendar's time zone, when it has one. */
+export function googleEventUrl(e: { title: string; place?: string; details?: string; start: Date; end: Date; allDay: boolean; tz?: string }): string {
+  const q = (k: string, v: string | undefined) => (v ? `&${k}=${encodeURIComponent(v)}` : "");
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${stampDigits(e.start, e.allDay)}/${stampDigits(e.end, e.allDay)}${e.allDay ? "" : q("ctz", e.tz)}${q("location", e.place)}${q("details", e.details && /^https?:\/\//i.test(e.details) ? e.details : "")}`;
+}
+
 /** Events starting between `from` and `to` (YYYY-MM-DD, inclusive), oldest first, at most `max`. */
 export function parseIcs(text: string, from: string, to: string, max = 400): FeedEvent[] {
   let calTz = ""; const raws: Raw[] = [];
@@ -67,7 +75,9 @@ export function parseIcs(text: string, from: string, to: string, max = 400): Fee
     if (r.start.utc && calTz) w = inZone(startWall, calTz);
     const date = ymd(w);
     if (date < from || date > to) return;
-    out.push({ date, endDate: ymd(addDays(w, Math.max(0, spanDays))), time: r.start.allDay ? "" : clock(w), title: r.title, place: r.place, url: r.url });
+    const allDay = r.start.allDay; const ms = r.end ? r.end.date.getTime() - r.start.date.getTime() : 0;
+    const end = allDay ? addDays(w, Math.max(0, spanDays) + 1) : new Date(w.getTime() + (ms > 0 ? ms : 3600000));
+    out.push({ date, endDate: ymd(addDays(w, Math.max(0, spanDays))), time: allDay ? "" : clock(w), title: r.title, place: r.place, url: r.url, addUrl: googleEventUrl({ title: r.title, place: r.place, details: r.url, start: w, end, allDay, tz: calTz }) });
   };
   for (const r of raws) {
     if (r.cancelled) continue;

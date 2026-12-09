@@ -46,8 +46,8 @@ export function applyCalendars(theme: Theme, events: (source: string, from: stri
     } else {
       const take = feed.slice(0, limitFor(t, s)); const have = new Set(((s.type === "event-list" ? s.settings.items : s.settings.events) ?? []).map((x: any) => `${x.date}|${x.title}`)); // an event already listed by hand is not added twice
       const fresh = take.filter((e) => !have.has(`${e.date}|${e.title.slice(0, 200)}`));
-      if (s.type === "event-list") s.settings.items = [...(s.settings.items ?? []), ...fresh.map((e) => ({ date: e.date, time: e.time, title: e.title.slice(0, 200), place: e.place.slice(0, 120), url: /^https?:\/\//i.test(e.url) ? e.url : "", tag: "" }))].slice(0, 400);
-      else s.settings.events = [...(s.settings.events ?? []), ...fresh.map((e) => ({ date: e.date, time: e.time, title: e.title.slice(0, 200), place: e.place.slice(0, 120), url: /^https?:\/\//i.test(e.url) ? e.url : "" }))].slice(0, 100);
+      if (s.type === "event-list") s.settings.items = [...(s.settings.items ?? []), ...fresh.map((e) => ({ date: e.date, time: e.time, title: e.title.slice(0, 200), place: e.place.slice(0, 120), url: /^https?:\/\//i.test(e.url) ? e.url : "", tag: "", addUrl: e.addUrl ?? "" }))].slice(0, 400);
+      else s.settings.events = [...(s.settings.events ?? []), ...fresh.map((e) => ({ date: e.date, time: e.time, title: e.title.slice(0, 200), place: e.place.slice(0, 120), url: /^https?:\/\//i.test(e.url) ? e.url : "", addUrl: e.addUrl ?? "" }))].slice(0, 100);
     }
   }
   return t;
