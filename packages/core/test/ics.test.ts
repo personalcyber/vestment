@@ -25,6 +25,21 @@ describe("add-to-calendar link for one event", () => {
   });
 });
 
+describe("add-to-calendar link in the month calendar", () => {
+  it("goes in the day cell as a +, and as the full words in the list under the month; hand-typed lines are untouched; empty words hide it", () => {
+    let t: any = createTheme("S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { calendar: { google: "club@gmail.com", limit: 5 } } } as any);
+    t = applyCommand(t, { op: "addSection", page: "home", type: "calendar-month", settings: { year: 2027, month: 3, months: 1, followToday: false, events: ["2027-03-26 | Book club"] } } as any);
+    const feed = () => parseIcs(ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\r\nURL:https://x.example/q") + ev("UID:2\r\nDTSTART;TZID=America/New_York:20270314T190000\r\nSUMMARY:No page")), "2027-03-01", "2027-03-31");
+    const html = (th: any) => String([...buildTheme(applyCalendars(th, feed, new Date("2027-03-01"))).files.entries()].find(([n]) => n === "home.hbs")![1]);
+    const on = html(t);
+    expect(on).toMatch(/<a href="https:\/\/x\.example\/q">Quiz night<\/a><a class="gb-evadd gb-cal-add" href="https:\/\/calendar\.google\.com\/calendar\/render\?[^"]*" target="_blank" rel="noopener noreferrer" title="Add to calendar" aria-label="Add to calendar: Quiz night">\+<\/a>/);
+    expect(on).toMatch(/<li><b>12<\/b> <a href="https:\/\/x\.example\/q">Quiz night<\/a><a class="gb-evadd gb-cal-addl"[^>]*>Add to calendar<\/a><\/li>/);
+    expect(on).toMatch(/<li><b>14<\/b> No page<a class="gb-evadd gb-cal-addl"/); // an event with no page of its own still gets the link
+    expect(on).toContain("<li><b>26</b> Book club</li>");
+    const off = html(applyCommand(t, { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "calendar-month").id, settings: { eventAddLabel: "" } } as any)); expect(off).not.toContain("gb-cal-add");
+  });
+});
+
 describe("ics parser", () => {
   it("reads timed, all-day and multi-day events with escapes and folded lines", () => {
     const t = ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\\, big\r\nLOCATION:Town Hall\\, Main St\\, Springfield") + ev("UID:2\r\nDTSTART;VALUE=DATE:20270320\r\nDTEND;VALUE=DATE:20270323\r\nSUMMARY:Camp wee\r\n kend") + ev("UID:3\r\nDTSTART:20270401T230000Z\r\nSUMMARY:Late"));

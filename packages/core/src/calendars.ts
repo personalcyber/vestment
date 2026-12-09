@@ -41,7 +41,7 @@ export function applyCalendars(theme: Theme, events: (source: string, from: stri
     const feed = events(g, from, to); if (!feed) continue;
     if (s.type === "calendar-month") {
       const lines: string[] = [];
-      for (const e of feed) { const span = Math.min(30, Math.round((Date.parse(`${e.endDate}T00:00:00Z`) - Date.parse(`${e.date}T00:00:00Z`)) / 86400000)); for (let i = 0; i <= span; i++) lines.push(`${ymd(new Date(Date.parse(`${e.date}T00:00:00Z`) + i * 86400000))} | ${e.title.replace(/\|/g, "/")}${e.url ? ` | ${e.url}` : ""}`); }
+      for (const e of feed) { const span = Math.min(30, Math.round((Date.parse(`${e.endDate}T00:00:00Z`) - Date.parse(`${e.date}T00:00:00Z`)) / 86400000)); for (let i = 0; i <= span; i++) lines.push(`${ymd(new Date(Date.parse(`${e.date}T00:00:00Z`) + i * 86400000))} | ${e.title.replace(/\|/g, "/")}${e.url || e.addUrl ? ` | ${e.url}` : ""}${e.addUrl ? ` | ${e.addUrl}` : ""}`); }
       s.settings.events = [...(s.settings.events ?? []), ...lines].slice(0, 400);
     } else {
       const take = feed.slice(0, limitFor(t, s)); const have = new Set(((s.type === "event-list" ? s.settings.items : s.settings.events) ?? []).map((x: any) => `${x.date}|${x.title}`)); // an event already listed by hand is not added twice
