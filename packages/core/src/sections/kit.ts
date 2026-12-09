@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { esc, url } from "../util.ts";
-import { F } from "./helpers.ts";
+import { F, button } from "./helpers.ts";
 
 export const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 /** An eyebrow line above, and a sentence under, a section's title; and where the three sit. Sections that show a title can spread this into their settings. */
@@ -64,5 +64,7 @@ export const responsiveSrc = (field: string, sizes: string, base: "s" | "m" | "l
 /** The words and the link for "add this event to my calendar". Events that come from a Google Calendar get the link on their own; a hand-typed event can carry one in its `addUrl`. Empty label = off. */
 export const ADD_EVENT_LABEL = z.string().max(40).default("Add to calendar").describe("The words on each event's \"add to my calendar\" link. Events that come from your Google Calendar get the link automatically. Leave empty to hide it.");
 export const ADD_EVENT_URL = z.string().max(1500).default("").describe("Optional. A link that adds this event to a calendar. Filled in by itself for events that come from a Google Calendar.");
-export const addEventLink = (e: { addUrl?: string }, label: string, cls: string): string => (label && e.addUrl ? `<a class="gb-evadd ${cls}" href="${url(e.addUrl)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : "");
-export const ADD_EVENT_CSS = ".gb-evadd{display:inline-block;margin-block-start:.35rem;font-size:.85rem;font-weight:600;color:var(--gb-link);text-decoration:underline;text-underline-offset:.15em}.gb-evadd:hover{text-decoration-thickness:2px}.gb-evadd:focus-visible{outline:2px solid var(--gb-link);outline-offset:2px;border-radius:2px}";
+/** The "add this event to my calendar" button: a compact outline button with a calendar icon. `name` (icon-only use) is what a screen reader hears, so each button says which event it adds. */
+export const addEventLink = (e: { addUrl?: string }, label: string, cls: string, o: { iconOnly?: boolean; name?: string } = {}): string =>
+  label && e.addUrl ? button({ label: o.iconOnly ? o.name ?? label : label, url: e.addUrl, ghost: true, icon: "calendar-plus", pos: o.iconOnly ? "only" : undefined, cls: `gb-evbtn ${cls}`, extra: `target="_blank" rel="noopener noreferrer"${o.iconOnly ? ` title="${esc(label)}"` : ""}` }) : "";
+export const ADD_EVENT_CSS = ".gb-btn.gb-evbtn{margin-block-start:.5rem;padding-block:.3rem;padding-inline:.85rem;min-block-size:2.75rem;font-size:.85rem}.gb-btn.gb-evbtn.gb-btn-only{padding-inline:.6rem}";

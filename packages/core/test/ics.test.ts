@@ -13,15 +13,30 @@ describe("add-to-calendar link for one event", () => {
     const d = q(r[1].addUrl!); expect(d.get("dates")).toBe("20270320/20270323"); expect(d.get("ctz")).toBeNull(); // 20, 21 and 22 March; Google wants the exclusive end
     expect(q(r[2].addUrl!).get("dates")).toBe("20270401T190000/20270401T200000"); // no end: one hour, in the calendar's own time
   });
-  it("is passed to the event list, up-next and ticket stubs, shown as a link, and can be switched off", () => {
+  it("is passed to the event list, up-next and ticket stubs, shown as a button, and can be switched off", () => {
     let t: any = createTheme("S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { calendar: { google: "club@gmail.com", limit: 5 } } } as any);
     for (const type of ["event-list", "event-up-next", "event-tickets"]) t = applyCommand(t, { op: "addSection", page: "home", type, settings: {} } as any);
     const feed = () => parseIcs(ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night")), "2027-03-01", "2027-04-30");
     const html = (th: any) => String([...buildTheme(applyCalendars(th, feed, new Date("2027-03-01"))).files.entries()].find(([n]) => n === "home.hbs")![1]);
-    const on = html(t); expect(on.match(/class="gb-evadd gb-(evi|eun|ets)-add" href="https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE[^"]*" target="_blank" rel="noopener noreferrer">Add to calendar</g)).toHaveLength(3);
+    const on = html(t); expect(on.match(/<a class="gb-btn gb-btn-ghost gb-has-ico gb-evbtn gb-(evi|eun|ets)-add" href="https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE[^"]*" target="_blank" rel="noopener noreferrer"><svg[^>]*>.*?<\/svg>Add to calendar<\/a>/g)).toHaveLength(3); // a button, not a text link
     expect(on).not.toContain('Add to calendar</a></p>Add'); // the hand-typed sample events have no link
     const off = html(applyCommand(applyCommand(applyCommand(t, { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "event-list").id, settings: { eventAddLabel: "" } } as any), { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "event-up-next").id, settings: { addLabel: "" } } as any), { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "event-tickets").id, settings: { addLabel: "" } } as any));
-    expect(off).not.toContain("gb-evadd gb-");
+    expect(off).not.toContain("gb-evbtn");
+  });
+});
+
+describe("add-to-calendar link in the month calendar", () => {
+  it("is an icon button in the day cell, and a button with the full words in the list under the month; hand-typed lines are untouched; empty words hide it", () => {
+    let t: any = createTheme("S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { calendar: { google: "club@gmail.com", limit: 5 } } } as any);
+    t = applyCommand(t, { op: "addSection", page: "home", type: "calendar-month", settings: { year: 2027, month: 3, months: 1, followToday: false, events: ["2027-03-26 | Book club"] } } as any);
+    const feed = () => parseIcs(ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\r\nURL:https://x.example/q") + ev("UID:2\r\nDTSTART;TZID=America/New_York:20270314T190000\r\nSUMMARY:No page")), "2027-03-01", "2027-03-31");
+    const html = (th: any) => String([...buildTheme(applyCalendars(th, feed, new Date("2027-03-01"))).files.entries()].find(([n]) => n === "home.hbs")![1]);
+    const on = html(t);
+    expect(on).toMatch(/<a href="https:\/\/x\.example\/q">Quiz night<\/a><a class="gb-btn gb-btn-ghost gb-has-ico gb-btn-only gb-evbtn gb-cal-add" href="https:\/\/calendar\.google\.com\/calendar\/render\?[^"]*" target="_blank" rel="noopener noreferrer" title="Add to calendar"><svg[^>]*>.*?<\/svg><span class="gb-sr">Add to calendar: Quiz night<\/span><\/a>/); // an icon-only button that still says which event
+    expect(on).toMatch(/<li><b>12<\/b> <a href="https:\/\/x\.example\/q">Quiz night<\/a><a class="gb-btn gb-btn-ghost gb-has-ico gb-evbtn gb-cal-addl"[^>]*>.*?Add to calendar<\/a><\/li>/);
+    expect(on).toMatch(/<li><b>14<\/b> No page<a class="gb-btn gb-btn-ghost gb-has-ico gb-evbtn gb-cal-addl"/); // an event with no page of its own still gets the button
+    expect(on).toContain("<li><b>26</b> Book club</li>");
+    const off = html(applyCommand(t, { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "calendar-month").id, settings: { eventAddLabel: "" } } as any)); expect(off).not.toContain("gb-cal-add");
   });
 });
 
