@@ -9,7 +9,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gb-m60-")); const port = 4861; const app = `http://127.0.0.1:${port}`;
   const srv = spawn("npx", ["tsx", "apps/server/src/main.ts"], { env: { ...process.env, PORT: String(port), VESTMENT_DATA: path.join(tmp, "data") }, stdio: "ignore", detached: true });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
-  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1000, height: 700 } })).newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1000, height: 700 } })).newPage(); const errs = []; const pick = async (css, v) => { const sel = p.locator(css); if (!(await sel.isVisible())) await p.locator(".ribbon-group[data-group=preview] > button").click(); await sel.selectOption(v); await p.keyboard.press("Escape"); }; const setSize = (v) => pick('select[aria-label="Editor size"]', v); // the ribbon collapses the Preview group on a narrow window p.on("pageerror", (e) => errs.push(e.message));
   try {
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.fill('input[placeholder="Name"]', "Live"); await p.fill('input[placeholder^="https://your"]', ghostUrl); await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
@@ -25,13 +25,13 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.click('button[title^="Hide the pages"]'); await p.click('button[title^="Hide the settings"]'); await p.waitForTimeout(400); a = await info();
     assert(!(await p.locator(".body > .left").isVisible()) && !(await p.locator(".body > .right").isVisible()), "both panels hidden"); assert(a.vis > 900 && a.iw === 1280, "preview is bigger with the panels hidden: " + JSON.stringify(a));
     await p.reload(); await p.waitForSelector('iframe[title="Preview"]'); await p.waitForTimeout(600); assert(!(await p.locator(".body > .left").isVisible()), "the choice survives a reload");
-    await p.locator('select[aria-label="Editor size"]').selectOption("80"); await p.waitForTimeout(500); a = await info();
+    await setSize("80"); await p.waitForTimeout(500); a = await info();
     assert(a.edBottom <= a.vh + 1 && a.scrollY <= a.vh + 1, "editor at 80% still fits the window: " + JSON.stringify(a));
     await p.click('button[title^="Show the pages"]'); await p.waitForTimeout(300);
     const box = await p.locator('iframe[title="Preview"]').boundingBox(); const px = box.x + box.width / 2, py = box.y + 120; await p.mouse.click(px, py, { button: "right" });
     const m = await p.evaluate(() => { const e = document.querySelector("[role=menuitem]").closest("ul"); return e ? { l: e.getBoundingClientRect().left, t: e.getBoundingClientRect().top, style: e.getAttribute("style") } : null; }); assert(m && Math.abs(m.l - px) < 4 && Math.abs(m.t - py) < 4, "the right-click menu opens at the pointer even when scaled: " + JSON.stringify([m, px, py]));
-    await p.keyboard.press("Escape"); await p.locator('select[aria-label="Editor size"]').selectOption("100"); await p.locator('select[title="Preview colour scheme"], select').nth(0).waitFor();
-    await p.selectOption('select:has(option[value="phone"])', "phone"); await p.waitForTimeout(300); a = await info(); assert(a.vis === 390, "phone preview still 390 wide: " + JSON.stringify(a));
+    await p.keyboard.press("Escape"); await setSize("100"); await p.locator(".ribbon").waitFor();
+    await pick('select:has(option[value="phone"])', "phone"); await p.waitForTimeout(300); a = await info(); assert(a.vis === 390, "phone preview still 390 wide: " + JSON.stringify(a));
     assert(errs.length === 0, "no page errors: " + JSON.stringify(errs)); console.log("E2E-M61 PASS  (screens in " + tmp + ")");
   } finally { await b.close(); try { process.kill(-srv.pid); } catch {} ghost.close(); }
 })().catch((e) => { console.error("E2E-M61 FAIL", e.message); process.exit(1); });

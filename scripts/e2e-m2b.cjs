@@ -24,7 +24,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
 
   // menu + redirects
-  await p.click("button:has-text('Menu & redirects')");
+  await p.click("button[title='Menu & redirects']");
   await p.check("text=Manage the Ghost menu from this theme"); await p.click("button:has-text('Load current menu from Ghost')");
   await p.waitForSelector(".arr-item"); assert((await p.locator(".card.wide .arr-item").count()) === 1, "loaded the site's current menu (1 link)");
   await p.locator(".card.wide .arr").first().locator("button:has-text('+ Add item')").click();
