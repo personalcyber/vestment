@@ -40,6 +40,20 @@ describe("add-to-calendar link in the month calendar", () => {
   });
 });
 
+describe("add-to-calendar button in the event ticker", () => {
+  it("is an icon button that names its event, is skipped by keyboard in the hidden copy, and can be switched off", () => {
+    let t: any = createTheme("S", "s"); t = applyCommand(t, { op: "updateDesign", patch: { calendar: { google: "club@gmail.com", limit: 5 } } } as any);
+    t = applyCommand(t, { op: "addSection", page: "home", type: "event-ticker", settings: {} } as any);
+    const feed = () => parseIcs(ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\r\nURL:https://x.example/q")), "2027-03-01", "2027-04-30");
+    const html = (th: any) => String([...buildTheme(applyCalendars(th, feed, new Date("2027-03-01"))).files.entries()].find(([n]) => n === "home.hbs")![1]);
+    const on = html(t); const btns = on.match(/<a [^>]*gb-etk-add[^>]*>/g) ?? [];
+    expect(btns).toHaveLength(2); // the visible list and its hidden copy
+    expect(btns.filter((b) => b.includes('tabindex="-1"'))).toHaveLength(1); expect(on.match(/<a [^>]*>/g)!.filter((a) => a.includes('tabindex="-1"'))).toHaveLength(2); // the title link and the button, in the copy only
+    expect(on).toContain("Add to calendar: Quiz night");
+    const off = html(applyCommand(t, { op: "updateSection", id: t.pages.home.find((x: any) => x.type === "event-ticker").id, settings: { addLabel: "" } } as any)); expect(off).not.toContain("gb-etk-add\"");
+  });
+});
+
 describe("ics parser", () => {
   it("reads timed, all-day and multi-day events with escapes and folded lines", () => {
     const t = ICS(ev("UID:1\r\nDTSTART;TZID=America/New_York:20270312T190000\r\nSUMMARY:Quiz night\\, big\r\nLOCATION:Town Hall\\, Main St\\, Springfield") + ev("UID:2\r\nDTSTART;VALUE=DATE:20270320\r\nDTEND;VALUE=DATE:20270323\r\nSUMMARY:Camp wee\r\n kend") + ev("UID:3\r\nDTSTART:20270401T230000Z\r\nSUMMARY:Late"));
