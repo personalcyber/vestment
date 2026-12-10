@@ -129,7 +129,7 @@ export const PROSE_CSS = `/* Ghost's members paywall box (gh-post-upgrade-cta), 
 .gb-tk-k{color:var(--tk-k)}.gb-tk-s{color:var(--tk-s)}.gb-tk-c{color:var(--tk-c);font-style:italic}.gb-tk-n{color:var(--tk-n)}.gb-tk-f{color:var(--tk-f)}
 .gb-code-wrap pre{white-space:pre-wrap;overflow-wrap:anywhere}.gb-ln{display:block}.gb-code-ln pre code{counter-reset:ln}.gb-code-ln .gb-ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:2.2em;margin-inline-end:1em;text-align:end;opacity:.45;user-select:none}
 .gb-prose :not(pre)>code{background:var(--gb-surface);padding:.1em .35em;border-radius:4px}.gb-prose blockquote{border-inline-start:4px solid var(--gb-brand);margin-inline:0;padding-inline-start:1rem;color:var(--gb-muted)}
-.gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-link)}
+.gb-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--gb-brand);z-index:50}.gb-share{margin-top:2rem;color:var(--gb-muted)}.gb-share a{color:var(--gb-link)}.gb-share-icons,.gb-share-both{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .9rem}.gb-share-icons a,.gb-share-both a{display:inline-flex;align-items:center;gap:.4rem}.gb-share-icons a{min-inline-size:2.5rem;min-block-size:2.5rem;justify-content:center}
 .gb-copy{position:absolute;top:.4rem;inset-inline-end:.4rem;font-size:.75rem;cursor:pointer;min-height:24px;min-width:24px}.kg-width-wide{max-width:var(--gb-wide);margin-inline:auto}.kg-width-full{width:100%}
 .gb-prose .kg-product-card{max-width:none}.gb-prose .kg-product-card-container{display:grid;grid-template-columns:minmax(0,12rem) minmax(0,1fr);column-gap:1.25rem;align-items:start;max-width:none;width:100%;text-align:start}
 .gb-prose .kg-product-card-container>*{grid-column:2;margin-block:0}.gb-prose .kg-product-card-container>*+*{margin-block-start:.6rem}.gb-prose .kg-product-card-image{grid-column:1;grid-row:1/span 4;width:100%;height:auto;margin:0;object-fit:cover}
@@ -137,24 +137,27 @@ export const PROSE_CSS = `/* Ghost's members paywall box (gh-post-upgrade-cta), 
 .gb-prose .kg-product-card-button{justify-self:start;width:auto}
 @media(max-width:36rem){.gb-prose .kg-product-card-container{grid-template-columns:minmax(0,1fr)}.gb-prose .kg-product-card-container>*,.gb-prose .kg-product-card-image{grid-column:1;grid-row:auto}.gb-prose .kg-product-card-container>*+*{margin-block-start:.6rem}}`;
 
+/** How a list of social/share links is drawn: names only, the service's logo only, or both. */
+export const LinkStyle = z.enum(["text", "icons", "both"]).default("text").describe("text: names only. icons: logos only. both: logo and name.");
 /** Share links for the current post. Must be used inside {{#post}}. */
-export function shareLinks(ctx: { t(k: string): string }, label = true) {
+export function shareLinks(ctx: { t(k: string): string }, label = true, display: "text" | "icons" | "both" = "text") {
   const u = `{{url absolute="true"}}`; const t = `{{encode title}}`;
-  const links: [string, string][] = [["X", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["LinkedIn", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
-    ["Threads", `https://www.threads.net/intent/post?text=${t}%20${u}`], ["Bluesky", `https://bsky.app/intent/compose?text=${t}%20${u}`], ["Reddit", `https://www.reddit.com/submit?url=${u}&title=${t}`]];
-  return `<p class="gb-share">${label ? `${esc(ctx.t("Share"))}: ` : ""}${links.map(([n, h]) => `<a href="${h}" rel="noopener" target="_blank">${n}</a>`).join(" · ")}</p>`;
+  const links: [string, string, string][] = [["X", "twitter", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["LinkedIn", "linkedin", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ["Facebook", "facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+    ["Threads", "message-circle", `https://www.threads.net/intent/post?text=${t}%20${u}`], ["Bluesky", "cloud", `https://bsky.app/intent/compose?text=${t}%20${u}`], ["Reddit", "message-square", `https://www.reddit.com/submit?url=${u}&title=${t}`]];
+  const item = ([n, ic, h]: [string, string, string]) => `<a href="${h}" rel="noopener" target="_blank">${display === "text" ? "" : iconSvg(ic)}${display === "icons" ? `<span class="gb-sr">${n}</span>` : n}</a>`;
+  return `<p class="gb-share${display === "text" ? "" : ` gb-share-${display}`}">${label ? `${esc(ctx.t("Share"))}: ` : ""}${links.map(item).join(display === "icons" ? "" : " · ")}</p>`;
 }
 /** Classes for the <article> that holds a post body. */
 export const articleClasses = (s: { codeTheme: string; codeLineNumbers: boolean; codeWrap: boolean }, extra = "") => `gb-prose gb-code-${s.codeTheme}${s.codeLineNumbers ? " gb-code-ln" : ""}${s.codeWrap ? " gb-code-wrap" : ""}${extra}`;
 
 const PostContentSchema = Common.extend({
-  showShare: z.boolean().default(true), progressBar: z.boolean().default(true), toc: z.boolean().default(false),
+  showShare: z.boolean().default(true), shareStyle: LinkStyle, progressBar: z.boolean().default(true), toc: z.boolean().default(false),
   codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false), codeWrap: z.boolean().default(false),
 });
 export const postContent: SectionDef<typeof PostContentSchema> = {
   type: "post-content", label: "Post content", category: "Post", pages: ["post", "page"], schema: PostContentSchema,
   render(s, ctx, id) {
-    const share = s.showShare ? shareLinks(ctx) : "";
+    const share = s.showShare ? shareLinks(ctx, true, s.shareStyle) : "";
     return wrap("post-content", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<article class="${articleClasses(s, s.toc ? " gb-has-toc" : "")}" ${s.toc ? "data-gb-toc" : ""}>{{content}}</article>${share}{{/post}}`, id);
   },
   css: PROSE_CSS,

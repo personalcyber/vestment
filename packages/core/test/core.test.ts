@@ -271,6 +271,20 @@ describe("post sidebar", () => {
     expect(post).toContain("A &lt;b&gt;note&lt;/b&gt;"); expect(post).not.toContain("<b>note</b>"); expect(post).toContain('href="#"'); expect(post).not.toContain("javascript:"); // hostile text/URLs neutralised
     expect(post.match(/<h2 class="gb-w-title">/g)!.length).toBe(4); // only widgets given a title get a heading; the TOC uses its own summary
   });
+  it("draws share links as names, service logos, or both (default names)", () => {
+    const share = (linkStyle?: string) => buildTheme(withSidebar({ widgets: [{ type: "share", ...(linkStyle ? { linkStyle } : {}) }] })).files.get("post.hbs") as string;
+    const text = share(); expect(text).toContain('<p class="gb-share">'); expect(text).not.toMatch(/<a href="https:\/\/twitter[^>]*><svg/);
+    const icons = share("icons"); expect(icons).toContain("gb-share-icons"); expect(icons).toMatch(/<a href="https:\/\/twitter[^>]*><svg[^>]*>.*?<\/svg><span class="gb-sr">X<\/span><\/a>/); expect(icons.match(/<p class="gb-share[^>]*>.*?<\/p>/)![0]).not.toContain(" · ");
+    const both = share("both"); expect(both).toContain("gb-share-both"); expect(both).toMatch(/<\/svg>LinkedIn<\/a>/);
+    for (const n of ["X", "LinkedIn", "Facebook", "Threads", "Bluesky", "Reddit"]) expect(icons, n).toContain(`>${n}</span></a>`);
+  });
+  it("offers the same choice on Post content and the author spotlight", () => {
+    const b = createTheme("T", "t"); const pc = b.pages.post.find((x) => x.type === "post-content")!;
+    const t1 = applyCommand(b, { op: "updateSection", page: "post", id: pc.id, settings: { shareStyle: "icons" } } as any);
+    expect(buildTheme(t1).files.get("post.hbs") as string).toContain("gb-share-icons");
+    const t2 = applyCommand(b, { op: "addSection", page: "home", type: "author-spotlight", settings: { linkStyle: "icons" } });
+    const home = buildTheme(t2).files.get("home.hbs") as string; expect(home).toMatch(/twitter_url\}\}" rel="me noopener" target="_blank"><svg/); expect(home).toContain('<span class="gb-sr">X</span>');
+  });
   it("controls side, stickiness and phone behaviour through classes", () => {
     const d = buildTheme(withSidebar()).files.get("post.hbs") as string; expect(d).toContain("gb-post-layout gb-side-right gb-sticky-side"); expect(d).not.toContain("gb-side-hide-phone");
     const c = buildTheme(withSidebar({ side: "left", sticky: false, phone: "hide" })).files.get("post.hbs") as string; expect(c).toContain("gb-post-layout gb-side-left"); expect(c).toContain("gb-side-hide-phone"); expect(c).not.toContain("gb-sticky-side");
