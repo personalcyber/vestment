@@ -2,7 +2,8 @@ import { describe, it, expect, afterEach } from "vitest";
 import { boot, setupOwner, addUser, grant, type Booted } from "./helpers.ts";
 import { smtpMock } from "./smtpMock.ts";
 import { createApp } from "../src/app.ts";
-import { readSmtp, type Mailer } from "../src/mailer.ts";
+import { readSmtp, siteMailMode, type Mailer } from "../src/mailer.ts";
+import { decrypt } from "../src/crypto.ts";
 import { exportBundle, importBundle } from "../src/migrate.ts";
 import { mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,12 +12,12 @@ import { join } from "node:path";
 const KEY = "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32);
 const H = 3600_000, DAY = 24 * H;
 const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", from: "vestment@example.com", password: "s3cret-pass" };
-type Sent = { to: string; subject: string; text: string };
+type Sent = { to: string; subject: string; text: string; via: string; from: string };
 
 /** An app whose mail goes to an in-memory list (or fails on demand), with one site, one theme and a contact form on it. */
 async function setup(opts: { sites?: number } = {}) {
-  const sent: Sent[] = []; const ctl = { fail: false };
-  const mailer: Mailer = async (_cfg, m) => { if (ctl.fail) throw new Error("550 mailbox unavailable"); sent.push(m); };
+  const sent: Sent[] = []; const ctl = { fail: false, failHosts: new Set<string>() };
+  const mailer: Mailer = async (cfg, m) => { if (ctl.fail || ctl.failHosts.has(cfg.host)) throw new Error("550 mailbox unavailable"); sent.push({ ...m, via: cfg.host, from: cfg.from }); };
   const b = boot({ app: { mailer, digestTickMs: 0, digestSleep: async () => {} } }); const o = await setupOwner(b);
   const forms: { siteId: string; formId: string }[] = [];
   for (let i = 0; i < (opts.sites ?? 1); i++) {
@@ -84,7 +85,7 @@ describe("digest schedule, dedupe and empty periods", () => {
     const s = await setup(); await s.o.c.req("PUT", "/api/settings/smtp", SMTP); const f = s.forms[0].formId; const t0 = Date.now(); await s.enable(s.o.c);
     s.submit(f, { name: "A" }); await s.tick(t0 + 2 * DAY); expect(s.sent).toHaveLength(1);
     s.submit(f, { name: "B" });
-    const again = createApp({ db: s.b.db, kek: s.b.kek, dataDir: s.b.dir, mailer: async (_c, m) => { s.sent.push(m); }, digestTickMs: 0 });      // a restart: same database, new process
+    const again = createApp({ db: s.b.db, kek: s.b.kek, dataDir: s.b.dir, mailer: async (c, m) => { s.sent.push({ ...m, via: c.host, from: c.from }); }, digestTickMs: 0 });      // a restart: same database, new process
     await (again as any).digestTick(t0 + 4 * DAY); expect(s.sent).toHaveLength(2); expect(s.sent[1].text).toContain("1 new submission"); expect(s.sent[1].text).toContain("Name: B");
     await (again as any).digestTick(t0 + 6 * DAY); expect(s.sent).toHaveLength(2);
   });
@@ -182,5 +183,95 @@ describe("tools and migration", () => {
     expect(readSmtp({ get: (k) => (t.db.prepare("SELECT value FROM kv WHERE key=?").get(k) as any)?.value, set: () => {} }, t.kek)).toMatchObject({ host: "smtp.example.com", user: "mailer", password: "s3cret-pass" });
     const sub = t.db.prepare("SELECT * FROM digest_subs").get() as any; expect(sub).toMatchObject({ enabled: 0, every_hours: 168, detail: "counts", recipient: "admin@example.com", next_due: null });
     expect((t.db.prepare("SELECT value FROM kv WHERE key='smtp_pass'").get() as any).value).not.toContain("s3cret");
+  });
+});
+
+describe("per-site mail servers", () => {
+  const SITE_B = { host: "mail.site-b.example", port: 465, security: "tls", user: "b-user", from: "news@site-b.example", password: "site-b-secret" };
+  const mocks: { close(): Promise<void> }[] = []; afterEach(async () => { for (const m of mocks.splice(0)) await m.close(); });
+  const withManager = async (s: Awaited<ReturnType<typeof setup>>, siteId: string, role: "manager" | "editor" | "viewer" = "manager", name = "mgr") => { const u = await addUser(s.b, name, "user"); grant(s.b, u.id, siteId, role); return u; };
+
+  it("a site manager sets only their own site's server; install-wide stays owner/admin; secrets never come back", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; await s.o.c.req("PUT", "/api/settings/smtp", SMTP);
+    const mgr = await withManager(s, A.siteId); const ed = await withManager(s, A.siteId, "editor", "ed2");
+    expect((await mgr.c.req("PUT", `/api/sites/${A.siteId}/smtp`, SITE_B)).status).toBe(200);
+    expect((await ed.c.req("PUT", `/api/sites/${A.siteId}/smtp`, SITE_B)).status).toBe(403); expect((await ed.c.req("GET", `/api/sites/${A.siteId}/smtp`)).status).toBe(403);
+    expect([403, 404]).toContain((await mgr.c.req("PUT", `/api/sites/${B.siteId}/smtp`, SITE_B)).status); expect([403, 404]).toContain((await mgr.c.req("GET", `/api/sites/${B.siteId}/smtp`)).status);
+    expect((await mgr.c.req("GET", "/api/settings/smtp")).status).toBe(403); expect((await mgr.c.req("PUT", "/api/settings/smtp", SMTP)).status).toBe(403);
+    const view = await mgr.c.json("GET", `/api/sites/${A.siteId}/smtp`); expect(view).toMatchObject({ mode: "own", installWideConfigured: true, settings: { host: SITE_B.host, from: SITE_B.from, hasPassword: true } }); expect(JSON.stringify(view)).not.toContain("site-b-secret");
+    const raw = (k: string) => (s.b.db.prepare("SELECT value FROM kv WHERE key=?").get(k) as any)?.value as string;
+    expect(raw(`smtp_pass:site:${A.siteId}`)).not.toContain("site-b-secret"); expect(decrypt(s.b.kek, raw(`smtp_pass:site:${A.siteId}`), `smtp:site:${A.siteId}`)).toBe("site-b-secret");
+    expect(() => decrypt(s.b.kek, raw(`smtp_pass:site:${A.siteId}`), "smtp")).toThrow(); expect(() => decrypt(s.b.kek, raw(`smtp_pass:site:${A.siteId}`), `smtp:site:${B.siteId}`)).toThrow();   // sealed to this site only
+    expect((await s.o.c.json("GET", "/api/settings/smtp")).host).toBe("smtp.example.com");                                   // the install-wide server is untouched
+    expect((await mgr.c.req("PUT", `/api/sites/${A.siteId}/smtp`, { ...SITE_B, port: 0 })).status).toBe(400);
+    expect((await mgr.c.req("DELETE", `/api/sites/${A.siteId}/smtp`)).status).toBe(200); expect((await mgr.c.json("GET", `/api/sites/${A.siteId}/smtp`)).mode).toBe("inherit"); expect(raw(`smtp_pass:site:${A.siteId}`)).toBeUndefined();
+  });
+
+  it("sends each site's digest through that site's server, with that server's from address, and one failing server never blocks or repeats the other", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; const t0 = Date.now();
+    await s.o.c.req("PUT", "/api/settings/smtp", SMTP); await s.o.c.req("PUT", `/api/sites/${B.siteId}/smtp`, SITE_B); await s.enable(s.o.c);
+    s.submit(A.formId, { name: "on A" }); s.submit(B.formId, { name: "on B" });
+    s.ctl.failHosts.add(SITE_B.host); await s.tick(t0 + 2 * DAY);
+    expect(s.sent).toHaveLength(1); expect(s.sent[0]).toMatchObject({ via: SMTP.host, from: SMTP.from }); expect(s.sent[0].text).toContain("Contact 1"); expect(s.sent[0].text).not.toContain("Contact 2");
+    const st = (await s.o.c.json("GET", "/api/digest")).subscription; expect(st.lastError).toContain("Blog 2"); expect(st.lastError).not.toContain("Blog 1"); expect(st.lastSent).not.toBeNull();
+    s.ctl.failHosts.clear(); await s.tick(t0 + 2 * DAY + H);
+    expect(s.sent).toHaveLength(2); expect(s.sent[1]).toMatchObject({ via: SITE_B.host, from: SITE_B.from }); expect(s.sent[1].subject).toBe("Vestment: 1 new form submission (Blog 2)"); expect(s.sent[1].text).toContain("on B"); expect(s.sent[1].text).not.toContain("on A");
+    await s.tick(t0 + 9 * DAY); expect(s.sent).toHaveLength(2);                              // nothing repeated
+    const audit = s.b.db.prepare("SELECT detail FROM audit WHERE action='digest.failed'").all() as any[]; expect(audit).toHaveLength(1); expect(audit[0].detail).toContain(B.siteId); expect(audit[0].detail).not.toContain("site-b-secret");
+  });
+
+  it("really goes through the site's own SMTP server when it has one, and the shared one when it has none", async () => {
+    const shared = await smtpMock(), own = await smtpMock(); mocks.push(shared, own); own.state.requireAuth = { user: "b-user", pass: "site-b-secret" };
+    const b = boot({ app: { digestTickMs: 0, digestSleep: async () => {} } }); const o = await setupOwner(b); const mk = async (n: string) => (await o.c.json("POST", "/api/sites", { name: n, ghostUrl: "http://127.0.0.1:1", adminKey: KEY })).id as string; const A = await mk("A"), B = await mk("B");
+    await o.c.req("PUT", "/api/settings/smtp", { host: "127.0.0.1", port: shared.port, security: "none", user: "", from: "shared@example.com" });
+    await o.c.req("PUT", `/api/sites/${B}/smtp`, { host: "127.0.0.1", port: own.port, security: "none", user: "b-user", from: "news@site-b.example", password: "site-b-secret" });
+    expect((await o.c.req("POST", `/api/sites/${A}/smtp/test`, { to: "me@example.com" })).status).toBe(200); expect((await o.c.req("POST", `/api/sites/${B}/smtp/test`, { to: "me@example.com" })).status).toBe(200);
+    expect(shared.mails.map((m) => m.from)).toEqual(["shared@example.com"]); expect(own.mails).toHaveLength(1); expect(own.mails[0]).toMatchObject({ from: "news@site-b.example", auth: "b-user:site-b-secret" });
+    await o.c.req("PUT", `/api/sites/${B}/smtp`, { ...SITE_B, host: "127.0.0.1", port: own.port, security: "none", user: "b-user", password: "wrong" });
+    const bad = await o.c.req("POST", `/api/sites/${B}/smtp/test`, { to: "me@example.com" }); expect(bad.status).toBe(502); expect(shared.mails).toHaveLength(1);   // a broken own server does not silently fall back to the shared one
+  });
+
+  it("a site can switch its notification mail off: no digests for its forms, and the test says why", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; const t0 = Date.now(); await s.o.c.req("PUT", "/api/settings/smtp", SMTP); await s.enable(s.o.c);
+    expect((await s.o.c.req("PUT", `/api/sites/${B.siteId}/smtp`, { mode: "off" })).status).toBe(200); expect((await s.o.c.json("GET", `/api/sites/${B.siteId}/smtp`)).mode).toBe("off");
+    s.submit(A.formId, { name: "on A" }); s.submit(B.formId, { name: "on B" }); await s.tick(t0 + 2 * DAY);
+    expect(s.sent).toHaveLength(1); expect(s.sent[0].text).toContain("on A"); expect(s.sent.map((m) => m.text).join()).not.toContain("on B");
+    const t = await s.o.c.req("POST", `/api/sites/${B.siteId}/smtp/test`, { to: "me@example.com" }); expect(t.status).toBe(502); expect((await t.json()).error).toContain("switched off");
+    expect((await s.o.c.req("DELETE", `/api/sites/${B.siteId}/smtp`)).status).toBe(200); expect((await s.o.c.json("POST", `/api/sites/${B.siteId}/smtp/test`, { to: "me@example.com" })).ok).toBe(true);
+  });
+
+  it("with no install-wide server, a site's own server is enough to switch a digest on; with neither, the error names the site", async () => {
+    const s = await setup({ sites: 1 }); const A = s.forms[0]; const t0 = Date.now();
+    expect((await s.o.c.req("PUT", "/api/digest", { enabled: true, recipient: "a@example.com" })).status).toBe(400);
+    await s.o.c.req("PUT", `/api/sites/${A.siteId}/smtp`, SITE_B); expect((await s.o.c.req("PUT", "/api/digest", { enabled: true, recipient: "a@example.com" })).status).toBe(200);
+    s.submit(A.formId, { n: 1 }); await s.tick(t0 + 2 * DAY); expect(s.sent[0]).toMatchObject({ via: SITE_B.host });
+    await s.o.c.req("DELETE", `/api/sites/${A.siteId}/smtp`); s.submit(A.formId, { n: 2 }); await s.tick(t0 + 4 * DAY);
+    expect((await s.o.c.json("GET", "/api/digest")).subscription.lastError).toContain("Mail is not set up for Blog 1");
+  });
+
+  it("the tools follow the same rules: a manager may name their site, not the install-wide server", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; const mgr = await withManager(s, A.siteId); const call = (c: any, n: string, a: object = {}) => c.req("POST", `/api/v1/tools/${n}`, a);
+    expect((await call(mgr.c, "update_smtp_settings", SITE_B)).status).toBe(403); expect((await call(mgr.c, "get_smtp_settings")).status).toBe(403);
+    expect((await call(mgr.c, "update_smtp_settings", { ...SITE_B, siteId: A.siteId })).status).toBe(200); expect((await call(mgr.c, "update_smtp_settings", { ...SITE_B, siteId: B.siteId })).status).toBeGreaterThanOrEqual(403);
+    const got = (await (await call(mgr.c, "get_smtp_settings", { siteId: A.siteId })).json()).result; expect(got).toMatchObject({ mode: "own", settings: { host: SITE_B.host } }); expect(JSON.stringify(got)).not.toContain("site-b-secret");
+    expect((await call(mgr.c, "send_test_email", { to: "me@example.com", siteId: A.siteId })).status).toBe(200); expect(s.sent.at(-1)).toMatchObject({ via: SITE_B.host });
+    expect((await call(mgr.c, "update_smtp_settings", { siteId: A.siteId, mode: "off" })).status).toBe(200); expect((await (await call(mgr.c, "get_smtp_settings", { siteId: A.siteId })).json()).result.mode).toBe("off");
+    expect((await call(s.o.c, "update_smtp_settings", { host: "x" })).status).toBe(400);   // the install-wide server still needs every field
+  });
+
+  it("deleting a site deletes its mail server; export/import re-seals each site's password for the new install", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; await s.o.c.req("PUT", "/api/settings/smtp", SMTP); await s.o.c.req("PUT", `/api/sites/${A.siteId}/smtp`, SITE_B);
+    await s.o.c.req("PUT", `/api/sites/${B.siteId}/smtp`, { mode: "off" });
+    const groups = { users: true, sites: true, themes: true, library: false, submissions: false, settings: true };
+    const bytes = await exportBundle({ db: s.b.db, kek: s.b.kek, assetDir: join(s.b.dir, "assets") }, groups, "a long shared passphrase");
+    const t = boot(); mkdirSync(join(t.dir, "assets"), { recursive: true });
+    await importBundle({ db: t.db, kek: t.kek, assetDir: join(t.dir, "assets") }, bytes, "a long shared passphrase", { groups });
+    const kvT = { get: (k: string) => (t.db.prepare("SELECT value FROM kv WHERE key=?").get(k) as any)?.value as string | undefined, set: () => {} };
+    expect(readSmtp(kvT, t.kek, A.siteId)).toMatchObject({ host: SITE_B.host, user: "b-user", password: "site-b-secret" }); expect(siteMailMode(kvT, B.siteId)).toBe("off"); expect(readSmtp(kvT, t.kek)?.password).toBe("s3cret-pass");
+    expect(decrypt(t.kek, kvT.get(`smtp_pass:site:${A.siteId}`)!, `smtp:site:${A.siteId}`)).toBe("site-b-secret");
+    const only = boot(); mkdirSync(join(only.dir, "assets"), { recursive: true });                                           // a bundle without sites drops the site-level servers instead of leaving orphans
+    const r = await importBundle({ db: only.db, kek: only.kek, assetDir: join(only.dir, "assets") }, bytes, "a long shared passphrase", { groups: { ...groups, sites: false } });
+    expect(only.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'smtp%:site:%'").get()).toEqual({ n: 0 }); void r;
+    expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}`)).status).toBe(200); expect(s.b.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'smtp%:site:%'").get()).toEqual({ n: 1 });   // only the other site's (off) setting remains
   });
 });
