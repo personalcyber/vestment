@@ -9,6 +9,7 @@ import { Editor } from "./Editor.tsx";
 import { ContentEditor } from "./Content.tsx";
 import { AiModal } from "./dashboard/AiModal.tsx";
 import { IntegrationsModal } from "./dashboard/IntegrationsModal.tsx";
+import { NotificationsModal } from "./dashboard/NotificationsModal.tsx";
 import { AccountModal } from "./dashboard/AccountModal.tsx";
 import { AuditModal } from "./dashboard/AuditModal.tsx";
 import { SiteThemesModal, SiteEditModal } from "./dashboard/SiteModals.tsx";
@@ -62,7 +63,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const dismissNotice = () => { setNotice(false); try { localStorage.setItem("gb-accounts-notice", "1"); } catch { /* storage unavailable */ } };
   const [secOpen, setSecOpen] = useState(false); const [adminOpen, setAdminOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null); const [postSite, setPostSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [notifOpen, setNotifOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null); const [postSite, setPostSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -105,6 +106,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
         <nav aria-labelledby="rail-ws" className="railnav">
           <span id="rail-ws" className="railhead small muted">Workspace</span>
           <Button variant="ghost" onClick={() => setAiOpen(true)}>AI &amp; agents</Button>
+          <Button variant="ghost" onClick={() => setNotifOpen(true)}>Notifications</Button>
           {me.perms.includes("admin.settings") && <Button variant="ghost" onClick={() => setIntegOpen(true)}>Integrations</Button>}
           {isAdmin && <Button variant="ghost" onClick={() => setAdminOpen(true)}>Admin</Button>}
         </nav>
@@ -118,6 +120,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
       {accessSite && <SiteAccess site={accessSite} onClose={() => setAccessSite(null)} />}
       {integOpen && <IntegrationsModal onClose={() => setIntegOpen(false)} />}
+      {notifOpen && <NotificationsModal canConfigureMail={me.perms.includes("admin.settings")} onClose={() => setNotifOpen(false)} />}
       {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
       {themesSite && <SiteThemesModal site={themesSite} onOpen={(id, msg) => { setThemesSite(null); toast.ok(msg); onOpen(id); }} onClose={() => setThemesSite(null)} />}

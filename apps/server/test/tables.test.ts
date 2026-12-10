@@ -19,6 +19,7 @@ const NOT_MOVED: Record<string, string> = {
   audits: "SEO audit reports of the old install",
   bulk_changes: "undo records for the old install's live sites",
   missing: "missing-page reports collected by the old install",
+  digest_marks: "a digest starts from the moment it is switched on, so what it already reported does not travel (digest_subs does)",
 };
 
 describe("tables and moving an install", () => {

@@ -56,6 +56,7 @@ export const ROUTE_RULES: Rule[] = [
   R("GET", /^\/api\/(assets|images|my-sections|sections|icons|strings|templates|capabilities|config|ai\/config)(\/.*)?$/, "none", "authenticated"),
   R("WRITE", /^\/api\/(assets|fonts|images|my-sections)(\/.*)?$/, "none", "library.write"),
   R("WRITE", /^\/api\/calendar\/check$/, "none", "authenticated"),
+  R("ANY", /^\/api\/digest(\/.*)?$/, "none", "authenticated"), // a user's own digest subscription; the handlers only offer forms the caller may read
   // ---- instance administration ----
   R("ANY", /^\/api\/(integrations|research|ai\/(config|test|models))(\/.*)?$/, "none", "admin.settings"),
   R("ANY", /^\/api\/settings(\/.*)?$/, "none", "admin.settings"),

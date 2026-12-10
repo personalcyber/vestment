@@ -20,7 +20,7 @@ The logos themselves are **trademarks of their owners**. They are used only to l
 
 ## npm dependencies
 
-Vestment is Apache-2.0. Everything it installs is permissively licensed (about 280 packages: MIT, Apache-2.0, ISC, BSD-2/3-Clause, 0BSD, BlueOak-1.0.0) apart from two items that need a notice:
+Vestment is Apache-2.0. Everything it installs is permissively licensed (about 280 packages: MIT, Apache-2.0, ISC, BSD-2/3-Clause, 0BSD, BlueOak-1.0.0, MIT-0) apart from two items that need a notice:
 
 ### libvips (LGPL-3.0-or-later), through `sharp`
 
@@ -29,6 +29,10 @@ Vestment is Apache-2.0. Everything it installs is permissively licensed (about 2
 ### caniuse-lite (CC-BY-4.0)
 
 Browser-support data from https://github.com/browserslist/caniuse-lite, pulled in by the build tools, licensed under Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/.
+
+### nodemailer (MIT-0)
+
+Sends the form-submission digests over SMTP. MIT No Attribution is MIT without the attribution requirement, so it is on the allow-list in `apps/server/test/licenses.test.ts`.
 
 ### Tools not shipped with the product
 

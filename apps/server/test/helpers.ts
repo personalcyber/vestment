@@ -8,9 +8,9 @@ import { hashPassword, sha256 } from "../src/crypto.ts";
 import { newId } from "../src/users.ts";
 
 /** An app on an in-memory database plus a tiny cookie-jar client per signed-in user. */
-export function boot(opts: { trustProxy?: boolean; publicUrl?: string; clock?: () => number; updates?: import("../src/updates.ts").UpdateOpts extends infer U ? Partial<U> : never } = {}) {
+export function boot(opts: { trustProxy?: boolean; publicUrl?: string; clock?: () => number; updates?: import("../src/updates.ts").UpdateOpts extends infer U ? Partial<U> : never; app?: Partial<import("../src/app.ts").AppDeps> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gb-auth-")); const db = openDb(":memory:"); const kek = randomBytes(32);
-  const app = createApp({ db, kek, dataDir: dir, trustProxy: opts.trustProxy, publicUrl: opts.publicUrl, clock: opts.clock, updates: opts.updates });
+  const app = createApp({ db, kek, dataDir: dir, trustProxy: opts.trustProxy, publicUrl: opts.publicUrl, clock: opts.clock, updates: opts.updates, ...opts.app });
   const client = () => {
     let cookie = "";
     const req = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => {

@@ -177,6 +177,13 @@ GET /api/forms/:formId/submissions
 GET /api/forms/:formId/export.csv
 DELETE /api/forms/:formId/submissions/:sid
 DELETE /api/forms/:formId/submissions
+GET /api/settings/smtp
+PUT /api/settings/smtp
+DELETE /api/settings/smtp
+POST /api/settings/smtp/test
+GET /api/digest
+PUT /api/digest
+POST /api/digest/send-now
 GET /api/v1/openapi.json
 POST /api/v1/themes/:id/deploy
 GET /api/v1/deploys
