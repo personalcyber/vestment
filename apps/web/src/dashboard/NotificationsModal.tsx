@@ -24,9 +24,11 @@ export function NotificationsModal({ canConfigureMail, onClose }: { canConfigure
   const chosen = (id: string) => !s.formIds || s.formIds.includes(id);
   const toggleForm = (id: string) => { const all = st.forms.map((x) => x.formId); const cur = s.formIds ?? all; const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; void saveSub({ formIds: next.length === all.length ? null : next }); };
   return (
-    <Modal label="Notifications" onClose={onClose}>
+    <Modal label="Notifications" size="auto" className={`notif${canConfigureMail ? "" : " solo"}`} onClose={onClose}>
       <h2>Notifications</h2>
-      <h3>Form submission digest</h3>
+      <div className="notif-cols">
+      <section aria-labelledby="notif-digest">
+      <h3 id="notif-digest">Form submission digest</h3>
       <p className="muted small">Get an email summary of new contact, waitlist and RSVP submissions, so you don't have to log in to find out. Nothing is sent when nothing is new. Email is not an encrypted channel: submissions can contain visitors' personal details, so the default shows only a short preview.</p>
       {!st.mailReady && <p className="error" role="status">{canConfigureMail ? "Set up the mail server below first." : "An owner or admin needs to set up the mail server before digests can be sent."}</p>}
       <label className="check"><input type="checkbox" checked={s.enabled} disabled={!!busy || (!s.enabled && !st.mailReady)} onChange={(e) => void saveSub({ enabled: e.target.checked, })} /> Email me a digest of new submissions</label>
@@ -43,21 +45,25 @@ export function NotificationsModal({ canConfigureMail, onClose }: { canConfigure
       <p className="muted small">{s.lastSent ? `Last digest sent ${new Date(s.lastSent).toLocaleString()}. ` : "No digest sent yet. "}{s.enabled && s.nextDue ? `Next check ${new Date(s.nextDue).toLocaleString()}.` : ""}</p>
       {s.lastError && <p className="error" role="alert">The last attempt failed: {s.lastError}. It will try again automatically with the same entries.</p>}
       <div className="row"><Button type="button" disabled={!s.enabled || !!busy} onClick={() => void run("send", async () => { const r = await api.post<{ result: string; subscription: Sub }>("/api/digest/send-now", {}); setSt((x) => (x ? { ...x, subscription: r.subscription } : x)); if (r.result === "failed") throw new Error(r.subscription.lastError ?? "The mail server refused the message"); return r.result === "sent" ? "Digest sent." : "Nothing new to send."; })}>{busy === "send" ? "Sending…" : "Send now"}</Button></div>
+      </section>
 
-      {canConfigureMail && <form onSubmit={(e) => { e.preventDefault(); void saveSmtp(); }}>
-        <h3>Mail server {smtp ? <span className="okmsg small">● saved</span> : <span className="muted small">not set</span>}</h3>
+      {canConfigureMail && <section aria-labelledby="notif-mail"><form onSubmit={(e) => { e.preventDefault(); void saveSmtp(); }}>
+        <h3 id="notif-mail">Mail server {smtp ? <span className="okmsg small">● saved</span> : <span className="muted small">not set</span>}</h3>
         <p className="muted small">The SMTP server Vestment sends notification email through. The password is encrypted on this server and never shown again.</p>
-        <label>Host<input value={f.host} autoComplete="off" placeholder="smtp.example.com" onChange={(e) => setF({ ...f, host: e.target.value })} /></label>
-        <div className="row"><label>Port<input inputMode="numeric" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} /></label>
-          <label>Security<select aria-label="Security" value={f.security} onChange={(e) => setF({ ...f, security: e.target.value as Smtp["security"] })}><option value="starttls">STARTTLS (usually port 587)</option><option value="tls">TLS (usually port 465)</option><option value="none">None (trusted local relay only)</option></select></label></div>
+        <div className="notif-fields">
+        <label className="span2">Host<input value={f.host} autoComplete="off" placeholder="smtp.example.com" onChange={(e) => setF({ ...f, host: e.target.value })} /></label>
+        <label>Port<input inputMode="numeric" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} /></label>
+          <label>Security<select aria-label="Security" value={f.security} onChange={(e) => setF({ ...f, security: e.target.value as Smtp["security"] })}><option value="starttls">STARTTLS (587)</option><option value="tls">TLS (465)</option><option value="none">None (local relay)</option></select></label>
         <label>User name<input value={f.user} autoComplete="off" onChange={(e) => setF({ ...f, user: e.target.value })} /></label>
         <label>Password {smtp?.hasPassword && <span className="okmsg small">● saved</span>}<input type="password" autoComplete="new-password" value={f.password} placeholder={smtp?.hasPassword ? "Saved — type to replace" : ""} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
-        <label>Send from<input type="email" value={f.from} placeholder="vestment@example.com" onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+        <label className="span2">Send from<input type="email" value={f.from} placeholder="vestment@example.com" onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+        </div>
         <div className="row"><Button variant="primary" type="submit" disabled={!!busy || !f.host.trim() || !f.from.trim()}>{busy === "smtp" ? "Saving…" : "Save mail server"}</Button>
           {smtp && <Button variant="danger" type="button" disabled={!!busy} onClick={() => void run("smtp", async () => { await api.del("/api/settings/smtp"); setSmtp(null); setF({ host: "", port: "587", security: "starttls", user: "", from: "", password: "" }); await load(); return "Mail server removed."; })}>Remove</Button>}</div>
-        {smtp && <div className="row"><input type="email" aria-label="Send a test message to" value={testTo} placeholder="Send a test message to…" onChange={(e) => setTestTo(e.target.value)} />
+        {smtp && <div className="row"><input className="grow" type="email" aria-label="Send a test message to" value={testTo} placeholder="Send a test message to…" onChange={(e) => setTestTo(e.target.value)} />
           <Button type="button" disabled={!!busy || !testTo.trim()} onClick={() => void run("test", async () => { await api.post("/api/settings/smtp/test", { to: testTo.trim() }); return `Test message accepted by the mail server for ${testTo.trim()}.`; })}>{busy === "test" ? "Sending…" : "Send test"}</Button></div>}
-      </form>}
+      </form></section>}
+      </div>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       <div className="row"><Button type="button" onClick={onClose}>Close</Button></div>
     </Modal>
