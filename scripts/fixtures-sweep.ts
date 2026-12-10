@@ -38,6 +38,8 @@ for (const style of ["icons", "both"]) {
   let t = fresh("post"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-sidebar", settings: { widgets: [{ type: "share", title: "Share", linkStyle: style }] } }); emit(`post-sidebar@share-${style}`, t, "post", "main");
   t = fresh("post"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-content", settings: { shareStyle: style } }); emit(`post-content@share-${style}`, t, "post", "main");
   t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "author-spotlight", settings: { linkStyle: style } }); emit(`author-spotlight@links-${style}`, t, "home", "main");
+  t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "team", settings: { linkStyle: style, items: [{ name: "Alex Rivera", role: "Editor", x: "https://x.com/a", linkedin: "https://linkedin.com/in/a", website: "https://a.example", email: "a@a.example" }] } }); emit(`team@links-${style}`, t, "home", "main");
+  t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "authors-grid", settings: { style: "profile", linkStyle: style } }); emit(`authors-grid@links-${style}`, t, "home", "main");
 }
 // event list: every layout, date style and card style, with month headings, the next-event highlight, relative dates, buttons
 for (const layout of ["list", "cards", "timeline", "table"]) for (const dateStyle of ["tile", "plain", "none"]) for (const cardStyle of ["bordered", "soft", "flat"]) {
