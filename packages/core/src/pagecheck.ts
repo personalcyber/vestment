@@ -24,9 +24,16 @@ function parse(s) {
   cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1); var d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255];
 }
 var worst = false;
+// A header laid over the page (overlay) is judged against whatever is painted under it, not the page behind that.
+function under(el) {
+  var hv = el.closest && el.closest(".gb-hov"); if (!hv || !doc.elementsFromPoint) return null;
+  var r = el.getBoundingClientRect(), hits = doc.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  for (var k = 0; k < hits.length; k++) { var h = hits[k]; if (!hv.contains(h) && h !== doc.documentElement && h !== doc.body) return h; }
+  return null;
+}
 function bgOf(el) {
   worst = false;
-  for (var e = el; e; e = e.parentElement) { var cs = win.getComputedStyle(e);
+  for (var e = under(el) || el; e; e = e.parentElement) { var cs = win.getComputedStyle(e);
     // Text over a picture or video: judge it against the brightest picture possible (pure white) under the section's darkening overlay.
     if (e.classList && e.classList.contains("gb-has-bgm")) { var sh = e.querySelector(".gb-bgm-shade"); var sc = sh && parse(win.getComputedStyle(sh).backgroundColor); var v = Math.round(255 * (1 - (sc ? sc[3] : 0))); worst = true; return [v, v, v, 1]; }
     if (cs.backgroundImage && cs.backgroundImage !== "none") return null; var c = parse(cs.backgroundColor); if (c && c[3] >= 0.99) return c; }
