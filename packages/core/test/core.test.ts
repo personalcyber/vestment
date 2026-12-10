@@ -285,6 +285,18 @@ describe("post sidebar", () => {
     const t2 = applyCommand(b, { op: "addSection", page: "home", type: "author-spotlight", settings: { linkStyle: "icons" } });
     const home = buildTheme(t2).files.get("home.hbs") as string; expect(home).toMatch(/twitter_url\}\}" rel="me noopener" target="_blank"><svg/); expect(home).toContain('<span class="gb-sr">X</span>');
   });
+  it("draws real brand logos (filled), not stand-in glyphs, for networks Lucide lacks", () => {
+    const icons = buildTheme(withSidebar({ widgets: [{ type: "share", linkStyle: "icons" }] })).files.get("post.hbs") as string;
+    const svgFor = (href: string) => icons.match(new RegExp(`<a href="https://${href}[^>]*>(<svg[^>]*>.*?</svg>)`))![1];
+    for (const host of ["www.threads.net", "bsky.app", "www.reddit.com"]) { const svg = svgFor(host.replace(/\./g, "\\.")); expect(svg, host).toContain('fill="currentColor"'); expect(svg, host).not.toContain("stroke"); expect(svg, host).toMatch(/<path d="M[^"]{80,}"\/>/); }
+    expect(svgFor("twitter\\.com")).toContain('stroke="currentColor"'); // networks Lucide covers stay as they were
+  });
+  it("uses the same brand logos in the Social links section", () => {
+    const b = createTheme("T", "t"); const items = ["mastodon", "bluesky", "threads", "tiktok", "pinterest"].map((network) => ({ network, url: `https://example.com/${network}` }));
+    const home = buildTheme(applyCommand(b, { op: "addSection", page: "home", type: "social-links", settings: { display: "icons", items } })).files.get("home.hbs") as string;
+    const links = home.match(/<a class="gb-soc"[^>]*>.*?<\/a>/g)!; expect(links.length).toBe(5);
+    for (const l of links) { expect(l).toContain('fill="currentColor"'); expect(l).not.toContain("stroke"); }
+  });
   it("controls side, stickiness and phone behaviour through classes", () => {
     const d = buildTheme(withSidebar()).files.get("post.hbs") as string; expect(d).toContain("gb-post-layout gb-side-right gb-sticky-side"); expect(d).not.toContain("gb-side-hide-phone");
     const c = buildTheme(withSidebar({ side: "left", sticky: false, phone: "hide" })).files.get("post.hbs") as string; expect(c).toContain("gb-post-layout gb-side-left"); expect(c).toContain("gb-side-hide-phone"); expect(c).not.toContain("gb-sticky-side");

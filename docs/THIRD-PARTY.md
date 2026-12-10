@@ -10,7 +10,13 @@ The button icons in `packages/core/src/icons.ts` are a 82-icon subset of [Lucide
 >
 > THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-The "brand" icons (GitHub, YouTube, Instagram, …) are Lucide's generic glyphs, **not** official logo artwork. Official store badges (for example Google Play or the App Store) are trademarked artwork with their own usage rules and are not included.
+The "brand" icons (GitHub, YouTube, Instagram, …) are Lucide's generic glyphs, **not** official logo artwork. The exceptions are the six logos below. Official store badges (for example Google Play or the App Store) are trademarked artwork with their own usage rules and are not included.
+
+## Brand logos (Simple Icons, CC0 1.0)
+
+`packages/core/src/brandIcons.ts` holds the logo shapes for Threads, Bluesky, Reddit, Mastodon, TikTok and Pinterest, taken from [Simple Icons](https://simpleicons.org) (v16.40.0) by `scripts/gen-brand-icons.mjs`. They are used for share and social links when a section is set to show icons. The Simple Icons artwork is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), so it needs no attribution. It is a build-time source only: it is not an npm dependency and nothing from it is shipped except those six paths.
+
+The logos themselves are **trademarks of their owners**. They are used only to link to or share on that service, which is the nominative use each owner's brand guidelines generally allow, but check a service's guidelines before using its mark for anything else. To add a network, add its name to `NAMES` in the script and run it against a Simple Icons checkout.
 
 ## npm dependencies
 
