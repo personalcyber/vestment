@@ -285,6 +285,21 @@ describe("post sidebar", () => {
     const t2 = applyCommand(b, { op: "addSection", page: "home", type: "author-spotlight", settings: { linkStyle: "icons" } });
     const home = buildTheme(t2).files.get("home.hbs") as string; expect(home).toMatch(/twitter_url\}\}" rel="me noopener" target="_blank"><svg/); expect(home).toContain('<span class="gb-sr">X</span>');
   });
+  it("offers text / icons / both on Team members, the author header and the profile authors list", () => {
+    const b = createTheme("T", "t"); const items = [{ name: "Alex", x: "https://x.com/a", linkedin: "https://linkedin.com/in/a", website: "https://a.example", email: "a@a.example" }];
+    const team = (linkStyle?: string) => buildTheme(applyCommand(b, { op: "addSection", page: "home", type: "team", settings: { items, ...(linkStyle ? { linkStyle } : {}) } })).files.get("home.hbs") as string;
+    const t0 = team(); expect(t0).toContain('<p class="gb-member-links">'); expect(t0).not.toMatch(/gb-member-links[^>]*><a[^>]*><svg/); expect(t0).toContain(">LinkedIn</a>");
+    const t1 = team("icons"); expect(t1).toContain("gb-ml-icons"); for (const n of ["X", "LinkedIn", "Website", "Email"]) expect(t1, n).toContain(`<span class="gb-sr">${n}</span></a>`); expect(t1).toMatch(/gb-member-links[^>]*><a[^>]*><svg/);
+    const t2 = team("both"); expect(t2).toContain("gb-ml-both"); expect(t2).toMatch(/<\/svg>LinkedIn<\/a>/);
+    const ah = (authorLinkStyle?: string) => { const t = createTheme("T", "t"); const h = t.pages.author.find((x) => x.type === "archive-header")!; return buildTheme(applyCommand(t, { op: "updateSection", page: "author", id: h.id, settings: authorLinkStyle ? { authorLinkStyle } : {} } as any)).files.get("author.hbs") as string; };
+    const a0 = ah(); expect(a0).toMatch(/gb-ah-fact"><svg[^>]*>.*?<\/svg><a href="\{\{twitter_url\}\}"[^>]*>\{\{twitter\}\}<\/a>/); // default keeps today's look
+    expect(ah("text")).not.toMatch(/gb-ah-fact"><svg[^>]*>.*?<\/svg><a href="\{\{(twitter|facebook)_url/);
+    const a2 = ah("icons"); expect(a2).toContain('<span class="gb-sr">X</span>'); expect(a2).toContain('<span class="gb-sr">Facebook</span>'); expect(a2).not.toContain(">{{twitter}}</a>");
+    const au = (linkStyle?: string) => buildTheme(applyCommand(b, { op: "addSection", page: "home", type: "authors-grid", settings: { style: "profile", ...(linkStyle ? { linkStyle } : {}) } })).files.get("home.hbs") as string;
+    const u0 = au(); expect(u0).toMatch(/gb-aup-links">.*?<svg/); expect(u0).toContain('<span class="gb-sr">Facebook</span>'); // default: logos only, with an accessible name
+    const u1 = au("text"); expect(u1).not.toMatch(/gb-aup-links">.*?<svg/); expect(u1).toContain(">Facebook</a>");
+    expect(au("both")).toMatch(/<\/svg>Facebook<\/a>/);
+  });
   it("draws real brand logos (filled), not stand-in glyphs, for networks Lucide lacks", () => {
     const icons = buildTheme(withSidebar({ widgets: [{ type: "share", linkStyle: "icons" }] })).files.get("post.hbs") as string;
     const svgFor = (href: string) => icons.match(new RegExp(`<a href="https://${href}[^>]*>(<svg[^>]*>.*?</svg>)`))![1];

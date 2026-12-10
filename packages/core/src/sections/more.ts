@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F, button, IconField, IconPosField, embedFrame } from "./helpers.ts";
+import { wrap, F, button, IconField, IconPosField, embedFrame, iconSvg } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { CardImg, ciClass, head, SecHead, alignOf } from "./kit.ts";
+import { LinkStyle } from "./blog.ts";
 
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
@@ -31,17 +32,17 @@ export const split: SectionDef<typeof SplitSchema> = {
 
 const TeamSchema = Common.extend({
   ...SecHead,
-  title: z.string().default("Meet the team"), titleLevel: lvl.default(2), cardImage: CardImg,
+  title: z.string().default("Meet the team"), titleLevel: lvl.default(2), cardImage: CardImg, linkStyle: LinkStyle.describe("Member links: names only, service logos only, or both."),
   items: z.array(z.object({ name: z.string(), role: z.string().default(""), photo: z.string().default(""), bio: z.string().default(""), x: z.string().default(""), linkedin: z.string().default(""), website: z.string().default(""), email: z.string().default("") })).max(12)
     .default([{ name: "Alex Rivera", role: "Editor", photo: "", bio: "", x: "", linkedin: "", website: "", email: "" }, { name: "Sam Lee", role: "Designer", photo: "", bio: "", x: "", linkedin: "", website: "", email: "" }, { name: "Priya N.", role: "Writer", photo: "", bio: "", x: "", linkedin: "", website: "", email: "" }]),
 });
 export const team: SectionDef<typeof TeamSchema> = {
   type: "team", label: "Team", category: "Community", pages: ["*"], schema: TeamSchema,
   render(s, ctx, id) {
-    const items = s.items.map((i) => `<li class="gb-card gb-member">${i.photo ? `<img src="${ctx.img(i.photo)}" alt="${esc(i.name)}" width="96" height="96" loading="lazy">` : `<span class="gb-initial" aria-hidden="true">${esc(i.name.slice(0, 1))}</span>`}<h3>${esc(i.name)}</h3>${i.role ? `<p class="gb-muted">${esc(i.role)}</p>` : ""}${i.bio ? `<p>${esc(i.bio)}</p>` : ""}${(() => { const l = [i.x && ["X", i.x], i.linkedin && ["LinkedIn", i.linkedin], i.website && ["Website", i.website], i.email && ["Email", /^mailto:/i.test(i.email) ? i.email : `mailto:${i.email}`]].filter(Boolean) as [string, string][]; return l.length ? `<p class="gb-member-links">${l.map(([n, h]) => `<a href="${url(h)}" rel="me noopener">${n}</a>`).join("")}</p>` : ""; })()}</li>`).join("");
+    const items = s.items.map((i) => `<li class="gb-card gb-member">${i.photo ? `<img src="${ctx.img(i.photo)}" alt="${esc(i.name)}" width="96" height="96" loading="lazy">` : `<span class="gb-initial" aria-hidden="true">${esc(i.name.slice(0, 1))}</span>`}<h3>${esc(i.name)}</h3>${i.role ? `<p class="gb-muted">${esc(i.role)}</p>` : ""}${i.bio ? `<p>${esc(i.bio)}</p>` : ""}${(() => { const l = [i.x && ["X", i.x, "twitter"], i.linkedin && ["LinkedIn", i.linkedin, "linkedin"], i.website && ["Website", i.website, "globe"], i.email && ["Email", /^mailto:/i.test(i.email) ? i.email : `mailto:${i.email}`, "mail"]].filter(Boolean) as [string, string, string][]; return l.length ? `<p class="gb-member-links${s.linkStyle === "text" ? "" : ` gb-ml-${s.linkStyle}`}">${l.map(([n, h, ic]) => `<a href="${url(h)}" rel="me noopener">${s.linkStyle === "text" ? "" : iconSvg(ic)}${s.linkStyle === "icons" ? `<span class="gb-sr">${n}</span>` : n}</a>`).join("")}</p>` : ""; })()}</li>`).join("");
     return wrap("team", s, ctx, `${head(s, ctx)}<ul class="gb-grid gb-cols-${Math.min(4, Math.max(2, s.items.length))} ${ciClass(s, ctx)}">${items}</ul>`, id);
   },
-  css: `.gb-member{text-align:center}.gb-member img,.gb-initial{width:96px;height:96px;border-radius:50%;object-fit:cover;display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-size:2rem;font-weight:700}.gb-member-links{display:flex;flex-wrap:wrap;gap:.25rem .75rem;justify-content:center;margin-top:.5rem!important;font-size:.9rem}.gb-member-links a{color:var(--gb-link)}.gb-member h3{margin:.75rem 0 .1rem}.gb-member p{margin:.2rem 0}`,
+  css: `.gb-member{text-align:center}.gb-member img,.gb-initial{width:96px;height:96px;border-radius:50%;object-fit:cover;display:inline-grid;place-items:center;background:var(--gb-brand);color:var(--gb-on-brand);font-size:2rem;font-weight:700}.gb-member-links{display:flex;flex-wrap:wrap;gap:.25rem .75rem;justify-content:center;margin-top:.5rem!important;font-size:.9rem}.gb-member-links a{color:var(--gb-link)}.gb-ml-icons a,.gb-ml-both a{display:inline-flex;align-items:center;gap:.4rem}.gb-ml-icons a{min-inline-size:2.5rem;min-block-size:2.5rem;justify-content:center}.gb-member h3{margin:.75rem 0 .1rem}.gb-member p{margin:.2rem 0}`,
 };
 
 const TimelineSchema = Common.extend({

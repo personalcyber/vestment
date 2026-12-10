@@ -172,16 +172,18 @@ const ArchiveHeaderSchema = Common.extend({
   authorCover: z.boolean().default(true).describe("Author pages: the cover photo above the author."),
   authorLocation: z.boolean().default(true).describe("Author pages: where the author is."),
   authorWebsite: z.boolean().default(true), authorSocial: z.boolean().default(true).describe("Author pages: X and Facebook links."),
+  authorLinkStyle: z.enum(["text", "icons", "both"]).default("both").describe("Author pages, social links: names only, service logos only, or both."),
 });
 export const archiveHeader: SectionDef<typeof ArchiveHeaderSchema> = {
   type: "archive-header", label: "Tag / author header", category: "Blog", pages: ["tag", "author"], schema: ArchiveHeaderSchema,
   render(s, ctx, id) {
     const count = s.showCount ? ` <span class="gb-meta">{{plural pagination.total empty="No posts" singular="% post" plural="% posts"}}</span>` : "";
     const tag = `{{#tag}}<div class="gb-ah-tag gb-aha-${s.tagAccent}"{{#if accent_color}} style="--gb-tag:{{accent_color}}"{{/if}}>${s.tagImage === "cover" ? `{{#if feature_image}}<img class="gb-ah-cover" ${responsiveSrc("feature_image", "100vw", "l")} alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">${s.tagImage === "icon" ? `{{#if feature_image}}<img class="gb-ah-icon" src="{{feature_image}}" alt="" width="64" height="64" loading="lazy">{{/if}}` : ""}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if description}}<p class="gb-lead">{{description}}</p>{{/if}}</div></div></div>{{/tag}}`;
+    const ls = s.authorLinkStyle; const lbl = (text: string, name: string) => (ls === "icons" ? `<span class="gb-sr">${name}</span>` : text);
     const facts = [
       s.authorLocation ? `{{#if location}}<li class="gb-ah-fact">${iconSvg("map-pin")}<span>{{location}}</span></li>{{/if}}` : "",
       s.authorWebsite ? `{{#if website}}<li class="gb-ah-fact">${iconSvg("globe")}<a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}` : "",
-      s.authorSocial ? `{{#if twitter}}<li class="gb-ah-fact">${iconSvg("twitter")}<a href="{{twitter_url}}" rel="me noopener" target="_blank">{{twitter}}</a></li>{{/if}}{{#if facebook}}<li class="gb-ah-fact">${iconSvg("facebook")}<a href="{{facebook_url}}" rel="me noopener" target="_blank">Facebook</a></li>{{/if}}` : "",
+      s.authorSocial ? `{{#if twitter}}<li class="gb-ah-fact">${ls === "text" ? "" : iconSvg("twitter")}<a href="{{twitter_url}}" rel="me noopener" target="_blank">${lbl("{{twitter}}", "X")}</a></li>{{/if}}{{#if facebook}}<li class="gb-ah-fact">${ls === "text" ? "" : iconSvg("facebook")}<a href="{{facebook_url}}" rel="me noopener" target="_blank">${lbl("Facebook", "Facebook")}</a></li>{{/if}}` : "",
     ].join("");
     const author = `{{#author}}${s.authorCover ? `{{#if cover_image}}<img class="gb-ah-cover" src="{{cover_image}}" alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">{{#if profile_image}}<img class="gb-avatar" src="{{profile_image}}" alt="{{name}}" width="96" height="96" loading="lazy">{{/if}}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if bio}}<p class="gb-lead">{{bio}}</p>{{/if}}${facts ? `<ul class="gb-ah-facts">${facts}</ul>` : ""}</div></div>{{/author}}`;
     // {{#author}} is only valid in author.hbs and {{#tag}} in tag.hbs, so emit per-page markup.
