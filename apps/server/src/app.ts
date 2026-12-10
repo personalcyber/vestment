@@ -26,6 +26,8 @@ import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeS
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { mountMigrateRoutes } from "./migrateRoutes.ts";
 import { mountFormsRoutes } from "./formsRoutes.ts";
+import { mountDigestRoutes } from "./digestRoutes.ts";
+import { smtpMailer, type Mailer } from "./mailer.ts";
 import { mountTemplateRoutes } from "./templateRoutes.ts";
 import { mountThemeStoreRoutes } from "./themeStoreRoutes.ts";
 import { mountAuditLogRoutes } from "./auditLogRoutes.ts";
@@ -49,12 +51,12 @@ import { DEFAULT_PROVIDERS, cleanAlt, type ImageProviders } from "./images.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number; /** Sends one email (tests replace it; default: SMTP through nodemailer). */ mailer?: Mailer; /** How often the form-digest timer looks for due digests, in ms (default 60000; 0 switches the timer off, tests call digestTick). */ digestTickMs?: number; /** Pause between digest send attempts (tests pass a no-op). */ digestSleep?: (ms: number) => Promise<void> }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates, autoDeployTickMs }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates, autoDeployTickMs, mailer, digestTickMs, digestSleep }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -631,6 +633,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const undoTheme = (id: string) => { const { row } = loadTheme(id); if (row.head > 0) run("UPDATE themes SET head=head-1, updated=? WHERE id=?", now(), id); const l = loadTheme(id); return themeView(l.row, l.doc); };
   const validateById = async (id: string) => { const { doc, row } = loadTheme(id); const b = build(doc, row.site_id); return { ...(await validateTheme(b.files)), buildWarnings: b.warnings }; };
   const readable = (e: unknown) => { if (e instanceof HttpError) { try { const j = JSON.parse(e.message); if (j?.message) return new Error(j.message); } catch { /* plain */ } } return e as Error; };
+  const callerPrincipal = (): Principal => requestContext.getStore()?.principal ?? fail(401, "Sign in first");
   const svc: Services = {
     listSites: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleSiteIds(p)) : null; return q("SELECT * FROM sites ORDER BY created").filter((r) => !ok || ok.has(r.id)).map(siteView); },
     listThemes: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleThemeIds(p)) : null; return themeList().filter((t: any) => !ok || ok.has(t.id)); },
@@ -669,6 +672,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     importSiteTheme: (sid, name, by) => importSiteTheme(sid, name, by),
     getSiteMenu: async (sid) => ({ navigation: parseMenu(await readMenu(sid, "navigation")), secondary: parseMenu(await readMenu(sid, "secondary_navigation")) }),
     addMenuLink: (sid, link, by) => addMenuLink(sid, MenuLinkIn.parse(link), by),
+    getSmtp: () => digest.svc.smtpGet(),
+    updateSmtp: (input, by) => digest.svc.smtpPut(input, by),
+    sendTestEmail: (to, by) => digest.svc.smtpTest(to, by),
+    getDigest: () => digest.svc.digestGet(callerPrincipal()),
+    updateDigest: (input, by) => digest.svc.digestPut(callerPrincipal(), input, by),
+    sendDigestNow: () => digest.svc.digestSendNow(callerPrincipal()),
     listMissingPages: (sid) => { one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return missingFor(sid); },
     runAudit: async (sid, by) => { const a = startAudit(sid, by); await a.done; const r = loadAudit(a.id).report; if (!r) throw new Error(loadAudit(a.id).error ?? "Audit failed"); return { auditId: a.id, summary: r.summary, notes: r.notes, issues: r.issues.slice(0, 60).map((i) => ({ severity: i.severity, code: i.code, url: i.url, message: i.message })), truncated: r.issues.length > 60 }; },
     createPost: async (sid, p, by) => { const r = await ghost.createDraft(conn(sid), { title: p.title, html: p.html, tags: p.tags }); audit(by, "post.created", { siteId: sid, status: "draft" }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
@@ -678,6 +687,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const spec = TOOL_ACCESS[t.name]; if (!spec) throw new HttpError(403, "This tool is not available");
     if (p.method === "token" && p.tokenScope === "read" && !t.readOnly) throw new HttpError(403, "This API token is read-only");
     if (spec.perm === "authenticated") return;
+    if (spec.perm === "admin.settings") return access.assert(p, "admin.settings");
     let siteId: string | null = null;
     if (spec.arg === "themeId") { const row = one("SELECT site_id, created_by FROM themes WHERE id=?", a.themeId); if (!row || !access.themeVisible(p, row as any)) throw new HttpError(404, "Theme not found"); siteId = row.site_id ?? null; }
     else if (spec.arg === "siteId" && a.siteId) siteId = a.siteId;
@@ -704,7 +714,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools });
 
 
-  const { FORM_TYPES, eachSection, findForm, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn });
+  const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn });
+  const digest = mountDigestRoutes({ app, db, kek, access, principalOf, actor, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), listForms, publicBase, mailer: mailer ?? smtpMailer, sleep: digestSleep });
+  if ((digestTickMs ?? 60_000) > 0) setInterval(() => { void digest.digestTick(); }, digestTickMs ?? 60_000).unref();
 
   // ---------- public API v1 (FR-API-01/03): deploy, create+publish post, fetch deploys ----------
   app.get("/api/v1/openapi.json", (c) => c.json(buildOpenApi(tools)));
@@ -754,7 +766,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return c.json({ type: findForm(f)?.section.type ?? null, items: rows.map((r) => ({ id: r.id, created: r.created, position: r.position ?? null, member: r.member_status ?? null, data: JSON.parse(r.data) })) });
   });
 
-  return Object.assign(app, { autoDeployTick });
+  return Object.assign(app, { autoDeployTick, digestTick: digest.digestTick });
 }
 
 /** One realistic request body per tool, shown in the generated OpenAPI. A test parses every one against the tool's own schema, so they can't go stale. */
@@ -767,6 +779,8 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   run_site_audit: { siteId: "SITE_ID" }, run_speed_test: { siteId: "SITE_ID", strategy: "mobile" }, list_missing_pages: { siteId: "SITE_ID" },
   get_site_menu: { siteId: "SITE_ID" }, list_site_themes: { siteId: "SITE_ID" }, import_site_theme: { siteId: "SITE_ID", name: "my-theme" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
   get_site_settings: { siteId: "SITE_ID" }, update_site_settings: { siteId: "SITE_ID", accent_color: "#4f46e5", announcement: { text: "Spring sale this weekend", visibility: ["visitors"], background: "accent" } },
+  get_smtp_settings: {}, update_smtp_settings: { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", from: "vestment@example.com", password: "…" }, send_test_email: { to: "you@example.com" },
+  get_digest_settings: {}, update_digest_settings: { enabled: true, everyHours: 24, recipient: "you@example.com", detail: "preview" }, send_digest_now: {},
   create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", tags: ["news"] },
 };
 function buildOpenApi(tools: Tool[]) {

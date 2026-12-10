@@ -17,7 +17,7 @@ type Row = Record<string, any>;
 const aadTotp = (id: string) => `user:${id}:totp`;
 const aadSite = (id: string, k: "admin" | "staff") => `site:${id}:${k}`;
 const kvGroup = (key: string): Group | null =>
-  key === "llm" || key === "llm_key" || key === "security_policy" || key.startsWith("integration_") || key.startsWith("research_") ? "settings" : key.startsWith("blog_link:") ? "sites" : null;
+  key === "llm" || key === "llm_key" || key === "smtp" || key === "smtp_pass" || key === "security_policy" || key.startsWith("integration_") || key.startsWith("research_") ? "settings" : key.startsWith("blog_link:") ? "sites" : null;
 
 export interface Ctx { db: DatabaseSync; kek: Buffer; assetDir: string }
 const all = (db: DatabaseSync, sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
@@ -29,6 +29,7 @@ export function collect({ db, kek, assetDir }: Ctx, g: Groups): { data: Record<s
   if (g.users) {
     data.users = all(db, "SELECT * FROM users WHERE status<>'invited'").map(({ totp_secret_enc, totp_last_step, ...u }) => ({ ...u, totp_secret: totp_secret_enc ? decrypt(kek, totp_secret_enc, aadTotp(u.id)) : null }));
     data.recovery_codes = all(db, "SELECT * FROM recovery_codes"); data.api_tokens = all(db, "SELECT * FROM api_tokens WHERE revoked=0");
+    data.digest_subs = all(db, "SELECT * FROM digest_subs");
   }
   if (g.users || g.sites) data.site_members = all(db, "SELECT * FROM site_members");
   if (g.sites) data.sites = all(db, "SELECT * FROM sites").map(({ admin_key_enc, staff_token_enc, ...s }) => ({ ...s, admin_key: decrypt(kek, admin_key_enc, aadSite(s.id, "admin")), staff_token: staff_token_enc ? decrypt(kek, staff_token_enc, aadSite(s.id, "staff")) : null }));
@@ -41,7 +42,7 @@ export function collect({ db, kek, assetDir }: Ctx, g: Groups): { data: Record<s
   const kv: Record<string, string> = {};
   for (const { key, value } of all(db, "SELECT key, value FROM kv")) {
     const grp = kvGroup(key); if (!grp || !g[grp]) continue;
-    kv[key] = key === "llm_key" ? decrypt(kek, value, "llm") : key === "research_firecrawl_key" ? decrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? decrypt(kek, value, `integration:${key.slice(12)}`) : value;
+    kv[key] = key === "llm_key" ? decrypt(kek, value, "llm") : key === "smtp_pass" ? decrypt(kek, value, "smtp") : key === "research_firecrawl_key" ? decrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? decrypt(kek, value, `integration:${key.slice(12)}`) : value;
   }
   data.kv = kv;
   return { data, files };
@@ -123,10 +124,12 @@ export async function importBundle(ctx: Ctx, bytes: Uint8Array, passphrase: stri
     if (want.users) {
       for (const r of rows("recovery_codes")) if (newUsers.has(r.user_id)) add("recovery_codes", put(db, "recovery_codes", r, cache));
       for (const t of rows("api_tokens")) if (newUsers.has(t.user_id)) add("api_tokens", put(db, "api_tokens", t, cache));
+      // Digests arrive switched off, like schedules: the old editor may still be sending them. Switching one on starts from that moment, so no markers travel.
+      for (const r of rows("digest_subs")) if (newUsers.has(r.user_id)) add("digest_subs", put(db, "digest_subs", { ...r, enabled: 0, fails: 0, next_due: null, last_error: null }, cache));
     }
     for (const [key, value] of Object.entries((data.kv ?? {}) as Record<string, string>)) {
       const grp = kvGroup(key); if (!grp || !want[grp] || db.prepare("SELECT 1 FROM kv WHERE key=?").get(key)) { if (grp && want[grp]) add("settings", false); continue; }
-      const stored = key === "llm_key" ? encrypt(kek, value, "llm") : key === "research_firecrawl_key" ? encrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? encrypt(kek, value, `integration:${key.slice(12)}`) : value;
+      const stored = key === "llm_key" ? encrypt(kek, value, "llm") : key === "smtp_pass" ? encrypt(kek, value, "smtp") : key === "research_firecrawl_key" ? encrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? encrypt(kek, value, `integration:${key.slice(12)}`) : value;
       db.prepare("INSERT INTO kv(key,value) VALUES(?,?)").run(key, stored); add("settings", true);
     }
     if (opts.dryRun) db.exec("ROLLBACK"); else db.exec("COMMIT");

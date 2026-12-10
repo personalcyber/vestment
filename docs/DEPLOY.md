@@ -96,6 +96,17 @@ In Docker, only the variables Compose lists reach the editor; the optional ones 
 
 API keys for photo and logo search live in the dashboard (*Integrations*), not in the environment.
 
+## Form submission notifications (email digests)
+
+Admins and editors can get an email digest of new form submissions (contact, waitlist, RSVP) without logging in.
+
+1. **Mail server.** An owner or admin enters it once under **Notifications → Mail server** in the editor: host, port, security (`tls` usually port 465, `starttls` usually 587, `none` only for a trusted local relay), user, password and the from address. The password is stored encrypted under the install key and is never shown again. **Send test** sends one message to an address you choose and shows the server's answer if it is refused. There are no environment variables for this; settings travel with **Move install** (the password is re-encrypted under the new key).
+2. **Digest.** Each person switches their own digest on under **Notifications → Form digest**: hourly, daily or weekly, which sites and forms (default: all they may read), where it goes (any address they type), and how much it shows. *Counts* shows only numbers. *Preview* (default) adds up to 3 entries per form with a few short fields. *Full* adds every field, up to 50 entries per email. Only submissions that arrive after it is switched on are reported, and an empty period sends nothing. A person only ever receives forms of sites where they may read submissions (editors and managers of that site, owners and admins); this is re-checked on every send, so removing someone from a site stops their mail.
+3. **Reliability.** A marker per person and form moves forward only after the mail server accepted the message, so a restart or a failed send never loses or repeats submissions. A failed send is retried three times, then again after 15 minutes, 30 minutes and so on (never later than the digest interval); the last error is shown in the editor and recorded in the audit log (`digest.failed`).
+4. **Privacy.** Email is not an encrypted channel and submissions contain visitors' personal details. Prefer *counts* or *preview*, use a mail server you control or trust, and remember that a mailbox on another provider keeps its own copy. `VESTMENT_PUBLIC_URL` sets the link back to the editor at the bottom of each email.
+
+The assistant, MCP and REST tools `get_smtp_settings`, `update_smtp_settings`, `send_test_email`, `get_digest_settings`, `update_digest_settings` and `send_digest_now` manage the same settings with the same permissions.
+
 ## Keeping calendar pages fresh
 
 Event and calendar sections are baked into the theme when it is deployed. In the editor, **Deploy → Keep this site up to date** redeploys on a schedule inside the running editor (it only uploads when the result changed). To drive it from outside instead, call the deploy endpoint from cron or CI with an API token: `curl -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"confirmReplace":false}' https://editor.example.com/api/v1/themes/<theme-id>/deploy`. That always deploys; it does not compare with the last deploy.

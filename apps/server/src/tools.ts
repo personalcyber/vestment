@@ -24,6 +24,12 @@ export interface Services {
   updateSiteSettings(siteId: string, patch: Record<string, unknown>, by: string): Promise<unknown>;
   addMenuLink(siteId: string, link: { label: string; url: string; secondary?: boolean; dropdown?: boolean }, by: string): Promise<unknown>;
   createPost(siteId: string, p: { title: string; html: string; tags?: string[] }, by: string): Promise<unknown>;
+  getSmtp(): unknown;
+  updateSmtp(input: unknown, by: string): unknown;
+  sendTestEmail(to: string, by: string): Promise<unknown>;
+  getDigest(): unknown;
+  updateDigest(input: unknown, by: string): unknown;
+  sendDigestNow(): Promise<unknown>;
 }
 
 export interface Tool {
@@ -123,6 +129,32 @@ export function buildTools(svc: Services): Tool[] {
       schema: z.object({ siteId, title: z.string().min(1).max(255), html: z.string().max(2_000_000), publish: z.literal(false).optional(), tags: z.array(z.string().max(80)).max(20).optional() }).strict() /* publish:false was always valid and still is (it is the only behaviour); true is refused */, readOnly: false, destructive: true,
       run: (a, by) => svc.createPost(a.siteId, { title: a.title, html: a.html, tags: a.tags }, by),
     }),
+    t({
+      name: "get_smtp_settings", description: "Owner/admin only. The mail server Vestment sends notification email through (host, port, security, user, from address, and whether a password is stored; never the password). Null when mail is not set up.",
+      schema: z.object({}), readOnly: true, destructive: false, run: () => svc.getSmtp(),
+    }),
+    t({
+      name: "update_smtp_settings", description: "Owner/admin only. Set the mail server for notification email. Leave `password` out to keep the stored one; send an empty string to remove it. Use send_test_email afterwards to check it.",
+      schema: z.object({ host: z.string().min(1).max(253), port: z.number().int().min(1).max(65535), security: z.enum(["tls", "starttls", "none"]).describe("tls = encrypted from the start (usually port 465), starttls (usually 587), none = unencrypted"), user: z.string().max(254).default(""), from: z.string().min(3).max(254).describe("Address mail is sent from"), password: z.string().max(500).optional() }).strict(),
+      readOnly: false, destructive: false, run: (a, by) => svc.updateSmtp(a, by),
+    }),
+    t({
+      name: "send_test_email", description: "Owner/admin only. Send a short test message through the configured mail server to one address and report whether it was accepted.",
+      schema: z.object({ to: z.string().min(3).max(254) }), readOnly: false, destructive: false, run: (a, by) => svc.sendTestEmail(a.to, by),
+    }),
+    t({
+      name: "get_digest_settings", description: "The caller's own form-submission digest: on/off, how often (hours: 1, 24 or 168), recipient, which sites and forms (null = all they may see), how much detail (counts, preview, full), last send and last error. Also lists the forms they may include.",
+      schema: z.object({}), readOnly: true, destructive: false, run: () => svc.getDigest(),
+    }),
+    t({
+      name: "update_digest_settings", description: "Change the caller's own form-submission digest email. Only submissions that arrive after it is switched on are reported; empty periods send nothing. Detail \"counts\" and \"preview\" (default) limit what visitors' data appears in the email; \"full\" includes every field.",
+      schema: z.object({ enabled: z.boolean().optional(), everyHours: z.union([z.literal(1), z.literal(24), z.literal(168)]).optional(), recipient: z.string().max(254).optional(), siteIds: z.array(z.string()).nullable().optional(), formIds: z.array(z.string()).nullable().optional(), detail: z.enum(["counts", "preview", "full"]).optional() }).strict(),
+      readOnly: false, destructive: false, run: (a, by) => svc.updateDigest(a, by),
+    }),
+    t({
+      name: "send_digest_now", description: "Send the caller's digest now instead of waiting. Reports whether it was sent, empty (nothing new, nothing sent) or failed.",
+      schema: z.object({}), readOnly: false, destructive: false, run: () => svc.sendDigestNow(),
+    }),
   ];
 }
 
@@ -158,7 +190,7 @@ export function toText(result: unknown, max = 60_000): string {
 }
 
 /** What each tool needs from the caller. `arg` says which argument names the site or theme the tool acts on. */
-export type ToolNeed = { perm: "authenticated" | "site.view" | "theme.edit" | "theme.deploy" | "site.manage" | "library.write"; arg?: "siteId" | "themeId" };
+export type ToolNeed = { perm: "authenticated" | "admin.settings" | "site.view" | "theme.edit" | "theme.deploy" | "site.manage" | "library.write"; arg?: "siteId" | "themeId" };
 export const TOOL_ACCESS: Record<string, ToolNeed> = {
   list_sites: { perm: "authenticated" }, list_themes: { perm: "authenticated" }, list_templates: { perm: "authenticated" }, list_section_types: { perm: "authenticated" },
   create_theme: { perm: "theme.edit", arg: "siteId" },
@@ -169,4 +201,6 @@ export const TOOL_ACCESS: Record<string, ToolNeed> = {
   list_missing_pages: { perm: "site.view", arg: "siteId" }, get_site_menu: { perm: "site.view", arg: "siteId" },
   list_site_themes: { perm: "site.manage", arg: "siteId" }, import_site_theme: { perm: "theme.edit", arg: "siteId" },
   get_site_settings: { perm: "site.manage", arg: "siteId" }, update_site_settings: { perm: "site.manage", arg: "siteId" }, add_menu_link: { perm: "site.manage", arg: "siteId" }, create_post: { perm: "site.manage", arg: "siteId" },
+  get_smtp_settings: { perm: "admin.settings" }, update_smtp_settings: { perm: "admin.settings" }, send_test_email: { perm: "admin.settings" },
+  get_digest_settings: { perm: "authenticated" }, update_digest_settings: { perm: "authenticated" }, send_digest_now: { perm: "authenticated" },
 };

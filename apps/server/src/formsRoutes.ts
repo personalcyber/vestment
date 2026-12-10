@@ -44,6 +44,17 @@ export function mountFormsRoutes(d: Deps) {
     const names = fieldNames(defs);
     return defs.map((f, i) => ({ name: names[i], label: f.label, type: f.type, required: !!f.required, options: f.options ?? [] }));
   };
+  /** Every form in every theme's current version, with the site it belongs to (digests and notifications). */
+  const listForms = (): { formId: string; title: string; type: string; siteId: string | null; siteName: string; labels: Record<string, string> }[] => {
+    const out: ReturnType<typeof listForms> = [];
+    for (const r of q("SELECT t.site_id AS site_id, s.name AS site_name, h.doc AS doc FROM themes t JOIN history h ON h.theme_id=t.id AND h.seq=t.head LEFT JOIN sites s ON s.id=t.site_id ORDER BY t.created, t.id")) {
+      for (const sec of eachSection(JSON.parse(r.doc) as Theme).filter((x) => FORM_TYPES.includes(x.type))) {
+        const formId = sec.settings.formId as string; if (!/^f_[a-f0-9]{20}$/.test(formId ?? "") || out.some((o) => o.formId === formId)) continue;
+        out.push({ formId, title: String((sec.settings as any).title ?? ""), type: sec.type, siteId: r.site_id ?? null, siteName: r.site_name ?? "Not linked to a site", labels: Object.fromEntries(formFields(sec).map((f) => [f.name, f.label])) });
+      }
+    }
+    return out;
+  };
   const ipSalt = () => { let v = kvGet("ip_salt"); if (!v) { v = randomBytes(16).toString("hex"); kvSet("ip_salt", v); } return v; };
   const clientIp = (c: Context): string => (trustProxy ? c.req.header("x-forwarded-for")?.split(",").pop()?.trim() : undefined) ?? (c.env as any)?.incoming?.socket?.remoteAddress ?? "local";
   const hits = new Map<string, number[]>();
@@ -176,5 +187,5 @@ export function mountFormsRoutes(d: Deps) {
   app.delete("/api/forms/:formId/submissions/:sid", (c) => { const f = formParam(c); run("DELETE FROM submissions WHERE form_id=? AND id=?", f, c.req.param("sid")); audit(actor(c), "form.entry.deleted", { formId: f }); return c.json({ ok: true }); });
   app.delete("/api/forms/:formId/submissions", (c) => { const f = formParam(c); const n = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", f)?.n as number) ?? 0; run("DELETE FROM submissions WHERE form_id=?", f); audit(actor(c), "form.cleared", { formId: f, removed: n }); return c.json({ removed: n }); });
 
-  return { FORM_TYPES, eachSection, findForm, ipSalt, formParam, missingFor };
+  return { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor };
 }
