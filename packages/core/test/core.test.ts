@@ -300,6 +300,20 @@ describe("post sidebar", () => {
     const u1 = au("text"); expect(u1).not.toMatch(/gb-aup-links">.*?<svg/); expect(u1).toContain(">Facebook</a>");
     expect(au("both")).toMatch(/<\/svg>Facebook<\/a>/);
   });
+  it("offers shape and size for logo links on share and author links (default unchanged)", () => {
+    const b = createTheme("T", "t"); const pc = b.pages.post.find((x) => x.type === "post-content")!;
+    const post = (settings: object) => buildTheme(applyCommand(b, { op: "updateSection", page: "post", id: pc.id, settings } as any)).files.get("post.hbs") as string;
+    expect(post({ shareStyle: "icons" })).not.toContain("gb-lk"); // defaults: no new classes
+    const circle = post({ shareStyle: "icons", shareShape: "circle", shareSize: "large" });
+    expect(circle).toMatch(/<p class="gb-share gb-share-icons gb-lkh-circle gb-lkz-large">/); expect((circle.match(/<a class="gb-lka"/g) || []).length).toBe(6);
+    expect(post({ shareStyle: "both", shareShape: "square" })).toMatch(/gb-share-both gb-lkh-square gb-lkz-normal gb-lkb"/);
+    expect(post({ shareStyle: "text", shareShape: "circle", shareSize: "large" })).not.toContain("gb-lk"); // names only: nothing to shape
+    const side = buildTheme(withSidebar({ widgets: [{ type: "share", linkStyle: "icons", linkShape: "circle", linkSize: "small" }] })).files.get("post.hbs") as string; expect(side).toContain("gb-lkh-circle gb-lkz-small");
+    const as = (settings: object) => buildTheme(applyCommand(b, { op: "addSection", page: "home", type: "author-spotlight", settings })).files.get("home.hbs") as string;
+    expect(as({ linkStyle: "icons" })).not.toContain("gb-lk");
+    const h = as({ linkStyle: "icons", linkShape: "square", linkSize: "large" }); expect(h).toContain("gb-as-facts gb-lkh-square gb-lkz-large"); expect((h.match(/<a class="gb-lka" href="\{\{(twitter|facebook)_url/g) || []).length).toBe(2);
+    const css = buildTheme(b).files.get("assets/css/screen.css") as string; for (const c of [".gb-lkh-circle .gb-lka", ".gb-lkz-small .gb-ico", ".gb-lkz-large .gb-ico", ".gb-lkh-square .gb-lka", ".gb-lkb"]) expect(css, c).toContain(c);
+  });
   it("draws real brand logos (filled), not stand-in glyphs, for networks Lucide lacks", () => {
     const icons = buildTheme(withSidebar({ widgets: [{ type: "share", linkStyle: "icons" }] })).files.get("post.hbs") as string;
     const svgFor = (href: string) => icons.match(new RegExp(`<a href="https://${href}[^>]*>(<svg[^>]*>.*?</svg>)`))![1];

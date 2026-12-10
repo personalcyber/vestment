@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, button, IconField, IconPosField, portalSignup } from "./helpers.ts";
-import { PROSE_CSS, articleClasses, shareLinks, LinkStyle } from "./blog.ts";
+import { PROSE_CSS, articleClasses, shareLinks, LinkStyle, LinkShape, LinkSize } from "./blog.ts";
 import { esc, url } from "../util.ts";
 import { tagShown } from "./kit.ts";
 
 const Widget = z.object({
   type: z.enum(["about", "recent", "tags", "subscribe", "share", "toc", "note", "button"]).default("note"),
   title: z.string().max(80).default(""), text: z.string().max(400).default(""), label: z.string().max(60).default(""), url: z.string().max(500).default(""), icon: IconField, iconPos: IconPosField,
-  linkStyle: LinkStyle.describe("Share widget: names only, service logos only, or both."),
+  linkStyle: LinkStyle.describe("Share widget: names only, service logos only, or both."), linkShape: LinkShape, linkSize: LinkSize,
 });
 const SidebarSchema = Common.extend({
   side: z.enum(["right", "left"]).default("right"),
@@ -32,7 +32,7 @@ export const postSidebar: SectionDef<typeof SidebarSchema> = {
         case "recent": body = `{{#get "posts" limit="5" filter="id:-{{id}}"}}<ul class="gb-w-list">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></li>{{/foreach}}</ul>{{/get}}`; break;
         case "tags": body = `{{#get "tags" limit="all" include="count.posts" order="count.posts desc"}}<ul class="gb-tagcloud">{{#foreach tags visibility="public" limit="12"}}${tagShown(`<li><a href="{{url}}">{{name}}</a></li>`)}{{/foreach}}</ul>{{/get}}`; break;
         case "subscribe": body = `${w.text ? `<p class="gb-muted">${esc(w.text)}</p>` : ""}${portalSignup("gb-form-stack", w.label || ctx.t("Subscribe"))}`; break;
-        case "share": body = shareLinks(ctx, false, w.linkStyle); break;
+        case "share": body = shareLinks(ctx, false, w.linkStyle, w.linkShape, w.linkSize); break;
         case "toc": body = `<details class="gb-toc-box" open data-gb-toc-box data-phone="${s.tocPhone}"><summary>${esc(w.title || ctx.t("On this page"))}</summary><ol class="gb-toc-list" data-gb-toc-list></ol></details>`; break;
         case "note": body = `<p class="gb-muted">${esc(w.text)}</p>`; break;
         case "button": body = `${button({ label: w.label || "Learn more", url: w.url, icon: w.icon, pos: w.iconPos })}`; break;

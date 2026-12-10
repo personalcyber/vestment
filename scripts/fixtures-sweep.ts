@@ -41,6 +41,12 @@ for (const style of ["icons", "both"]) {
   t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "team", settings: { linkStyle: style, items: [{ name: "Alex Rivera", role: "Editor", x: "https://x.com/a", linkedin: "https://linkedin.com/in/a", website: "https://a.example", email: "a@a.example" }] } }); emit(`team@links-${style}`, t, "home", "main");
   t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "authors-grid", settings: { style: "profile", linkStyle: style } }); emit(`authors-grid@links-${style}`, t, "home", "main");
 }
+// share and author links: shape and size combinations with logos
+for (const style of ["icons", "both"]) for (const shape of ["circle", "square"]) for (const size of ["small", "large"]) {
+  let t = fresh("post"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-content", settings: { shareStyle: style, shareShape: shape, shareSize: size } }); emit(`post-content@share-${style}-${shape}-${size}`, t, "post", "main");
+  t = fresh("post"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-sidebar", settings: { widgets: [{ type: "share", title: "Share", linkStyle: style, linkShape: shape, linkSize: size }] } }); emit(`post-sidebar@share-${style}-${shape}-${size}`, t, "post", "main");
+  t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "author-spotlight", settings: { linkStyle: style, linkShape: shape, linkSize: size } }); emit(`author-spotlight@links-${style}-${shape}-${size}`, t, "home", "main");
+}
 // event list: every layout, date style and card style, with month headings, the next-event highlight, relative dates, buttons
 for (const layout of ["list", "cards", "timeline", "table"]) for (const dateStyle of ["tile", "plain", "none"]) for (const cardStyle of ["bordered", "soft", "flat"]) {
   let t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "event-list", settings: { layout, dateStyle, cardStyle, groupBy: "month", highlightNext: true, showRelative: true, linkStyle: "button", columns: 3, items: [{ date: "2099-03-12", time: "7:00 pm", title: "Community meetup", place: "Town Hall", url: "/a/", tag: "Meetup" }, { date: "2099-03-20", time: "10:00 am", title: "Spring workshop", place: "Online", url: "", tag: "Workshop" }, { date: "2099-05-21", time: "6:30 pm", title: "Annual gathering with a rather long name to test wrapping", place: "The Old Mill", url: "/b/", tag: "" }] } } as any);
