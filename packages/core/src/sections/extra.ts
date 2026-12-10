@@ -93,7 +93,7 @@ const SocialSchema = Common.extend({
   items: z.array(z.object({ network: z.enum(SOCIALS).default("website"), url: z.string().default("") })).max(10).default([{ network: "x", url: "https://x.com/" }, { network: "github", url: "https://github.com/" }]),
 });
 const NETWORK_NAME: Record<string, string> = { x: "X", mastodon: "Mastodon", bluesky: "Bluesky", threads: "Threads", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", youtube: "YouTube", tiktok: "TikTok", github: "GitHub", twitch: "Twitch", pinterest: "Pinterest", email: "Email", website: "Website" };
-const SOCIAL_ICON: Record<string, string> = { x: "twitter", instagram: "instagram", facebook: "facebook", linkedin: "linkedin", youtube: "youtube", github: "github", twitch: "twitch", email: "mail", website: "globe", mastodon: "mastodon", bluesky: "bluesky", threads: "threads", tiktok: "tiktok", pinterest: "pinterest" };
+const SOCIAL_ICON: Record<string, string> = { x: "x-logo", instagram: "instagram", facebook: "facebook", linkedin: "linkedin", youtube: "youtube", github: "github", twitch: "twitch", email: "mail", website: "globe", mastodon: "mastodon", bluesky: "bluesky", threads: "threads", tiktok: "tiktok", pinterest: "pinterest" };
 export const socialLinks: SectionDef<typeof SocialSchema> = {
   type: "social-links", label: "Social links", category: "Community", pages: ["*"], schema: SocialSchema,
   render(s, ctx, id) {

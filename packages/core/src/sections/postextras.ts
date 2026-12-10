@@ -64,7 +64,7 @@ export const shareBar: SectionDef<typeof ShareSchema> = {
   type: "share-bar", label: "Share bar", category: "Post", pages: ["post", "page"], schema: ShareSchema,
   render(s, ctx, id) {
     const u = `{{url absolute="true"}}`; const t = `{{encode title}}`;
-    const nets: [string, string, string][] = [["X", "twitter", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["Facebook", "facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`], ["LinkedIn", "linkedin", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ...(s.email ? [["Email", "mail", `mailto:?subject=${t}&body=${u}`] as [string, string, string]] : [])];
+    const nets: [string, string, string][] = [["X", "x-logo", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["Facebook", "facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`], ["LinkedIn", "linkedin", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ...(s.email ? [["Email", "mail", `mailto:?subject=${t}&body=${u}`] as [string, string, string]] : [])];
     const item = (label: string, icon: string, inner: string) => `<li>${inner.replace("%IC%", s.display === "text" ? "" : iconSvg(icon)).replace("%TX%", s.display === "icons" ? `<span class="gb-sr">${esc(label)}</span>` : esc(label))}</li>`;
     const links = nets.map(([n, ic, h]) => item(n, ic, `<a class="gb-sh-btn" href="${h}" rel="noopener" target="_blank">%IC%%TX%</a>`)).join("");
     const copy = s.copyLink ? item(ctx.t("Copy link"), "link", `<button class="gb-sh-btn" type="button" data-gb-copylink data-done="${esc(ctx.t("Link copied"))}">%IC%%TX%</button>`) : "";
