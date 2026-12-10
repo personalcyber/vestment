@@ -20,6 +20,10 @@ What each non-functional requirement in the spec rests on, what checks it, and w
 
 `apps/server/test/install.test.ts` covers `install.sh` (every mode and DNS provider, validation, token quoting, file mode, re-runs, prompts) and `docker compose config` for each profile. Checked by hand on the development machine: the Caddy image builds with each of the four DNS plugins and `caddy validate` accepts the Caddyfile in each (Cloudflare needs a token of the right shape); `cloudflared` starts from the tunnel profile and rejects a dummy token (an authentication error, not a configuration error). **Not proven:** a real certificate issued by DNS verification for any provider, a real tunnel carrying traffic, the full `install.sh` start-up path (`preflight`, `docker compose up`, health wait) on a clean host, and hidden token entry on a real terminal.
 
+## Weekly release and update channels (issue #186)
+
+`apps/server/test/updater.test.ts` (stand-in git, docker and cosign: release checkout, image pull, signature verified by digest, bad or missing signature and missing cosign fall back to a source build, rollback restores branch or detached commit, unknown and malformed targets refused), `updates.test.ts` (channel setting, target chosen by the server, downgrade flag, malformed release name), `install.test.ts` (`--channel`, default) and `release.test.ts` (changelog entry required, workflow order, `.dockerignore`). **Not proven:** the workflow has never run on GitHub (action versions, GHCR push, keyless signing and attestation are unexercised), `cosign verify` has only run against a stand-in, and the real image has not been pulled or started by the updater. The package visibility step is manual and the "pull needs no credentials" claim depends on it. The first weekly release should be watched end to end.
+
 ## How to re-run the evidence
 
 ```bash

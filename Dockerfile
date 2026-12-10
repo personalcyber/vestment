@@ -16,7 +16,9 @@ COPY --from=build --chown=node:node /app /app
 # Which commit this image was built from, shown in Administration → Updates (docker-compose.yml passes GB_COMMIT; deploy/updater.sh sets it).
 ARG GB_COMMIT=unknown
 ARG GB_BUILT=
-ENV VESTMENT_COMMIT=$GB_COMMIT VESTMENT_BUILT=$GB_BUILT VESTMENT_UPDATE_DIR=/update
+# The weekly release tag (vYYYY.WW) when this image is a release; empty for a source build.
+ARG GB_RELEASE=
+ENV VESTMENT_RELEASE=$GB_RELEASE VESTMENT_COMMIT=$GB_COMMIT VESTMENT_BUILT=$GB_BUILT VESTMENT_UPDATE_DIR=/update
 RUN mkdir -p /data /update && chown node:node /data /update
 USER node
 VOLUME /data

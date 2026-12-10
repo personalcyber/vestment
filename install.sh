@@ -4,6 +4,7 @@
 #   ./install.sh --update        pull, rebuild and restart
 #   ./install.sh --enable-updater   turn on one-click updates in Administration (a cron job runs deploy/updater.sh each minute)
 #   ./install.sh --disable-updater  turn it off again
+#   ./install.sh --channel weekly|source   which updates Administration -> Updates follows (weekly release, or the tip of main); default: weekly for a new install
 #   ./install.sh --yes           no questions: answers come from GB_* environment variables (see docs/DEPLOY.md)
 #   ./install.sh --dry-run       write the env file but do not start anything
 #   ./install.sh --env-file F    use F instead of ./.env
@@ -17,7 +18,7 @@ if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then echo "ER
 set -uo pipefail
 START_DIR="$PWD"; REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$REPO"
 
-YES=0; DRY=0; UPDATE=0; UPDATER=""; ENV_FILE=""
+YES=0; DRY=0; UPDATE=0; UPDATER=""; ENV_FILE=""; CHANNEL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes|-y) YES=1 ;;
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
     --update) UPDATE=1 ;;
     --enable-updater) UPDATER=on ;;
     --disable-updater) UPDATER=off ;;
+    --channel) shift; CHANNEL="${1:-}"; case "$CHANNEL" in weekly|source) ;; *) echo "--channel needs weekly or source" >&2; exit 2 ;; esac ;;
     --env-file) shift; ENV_FILE="${1:-}"; [ -n "$ENV_FILE" ] || { echo "--env-file needs a path" >&2; exit 2; } ;;
     -h|--help) sed -n '2,/^[^#]/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
@@ -287,6 +289,8 @@ EOT
   esac
   echo >&2; echo "Optional (Enter to skip; these can be set later in the editor or the settings file):" >&2
   ask GB_OLLAMA_URL "AI model endpoint (OpenAI-compatible, e.g. http://host.docker.internal:11434/v1)"; ask GB_OLLAMA_MODEL "AI model name"; ask_secret GB_PSI_KEY "Google PageSpeed API key"
+  # Last, and only on a first run or when never chosen: re-runs keep the channel they have.
+  if [ "$CHANNEL_EXPLICIT" != 1 ] && { [ "$FRESH" = 1 ] || [ ! -f "$REPO/update/channel.json" ]; }; then echo >&2; ask_choice CHANNEL "Which update channel should this install follow? weekly = the latest weekly release (more settled); source = the tip of main (newest, least settled)." weekly source; CHANNEL_EXPLICIT=1; fi
 }
 
 # ---- what is about to happen, shown before anything is written ----
@@ -499,6 +503,21 @@ if [ "$UPDATE" = 1 ]; then
   preflight; start; exit 0
 fi
 seed_defaults
+# Update channel (Administration -> Updates). Stored in update/channel.json, which the editor reads and can change. A new install defaults to weekly;
+# an install that already has a settings file and never chose one keeps following source until its owner (or --channel) says otherwise.
+FRESH=1; [ -f "$ENV_FILE" ] && FRESH=0
+CHANNEL_EXPLICIT=0; [ -n "$CHANNEL" ] || CHANNEL="${GB_CHANNEL:-}"
+case "$CHANNEL" in "") ;; weekly|source) CHANNEL_EXPLICIT=1 ;; *) echo "GB_CHANNEL must be weekly or source" >&2; exit 2 ;; esac
+if [ "$CHANNEL_EXPLICIT" != 1 ]; then
+  CHANNEL=$(sed -n 's/.*"channel"[[:space:]]*:[[:space:]]*"\(weekly\|source\)".*/\1/p' "$REPO/update/channel.json" 2>/dev/null | head -1)
+  [ -n "$CHANNEL" ] || { [ "$FRESH" = 1 ] && CHANNEL=weekly || CHANNEL=source; }
+fi
+write_channel() {
+  [ -f "$REPO/update/channel.json" ] && [ "$CHANNEL_EXPLICIT" != 1 ] && return 0
+  [ "$FRESH" = 1 ] || [ "$CHANNEL_EXPLICIT" = 1 ] || return 0
+  mkdir -p "$REPO/update" 2>/dev/null && chmod 777 "$REPO/update" 2>/dev/null
+  printf '{"channel":"%s","at":"%s","by":"install.sh"}\n' "$CHANNEL" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$REPO/update/channel.json" && chmod 666 "$REPO/update/channel.json" && echo "Update channel: $CHANNEL (change it in Administration -> Updates)."
+}
 if [ "$YES" != 1 ]; then interactive; fi
 build_env
 summary
@@ -509,6 +528,7 @@ fi
 write_env "$ENV_FILE" || die "could not write $ENV_FILE" 1
 echo
 echo "Wrote $ENV_FILE (mode 600)."
+write_channel
 if [ "${ENVV[COMPOSE_PROFILES]}" = tunnel ] && [ "$DRY" = 1 ]; then
   echo "In Cloudflare Zero Trust -> Networks -> Tunnels -> your tunnel -> Public hostnames, route ${ENVV[GB_DOMAIN]} to http://ghost-editor:4747."
 fi

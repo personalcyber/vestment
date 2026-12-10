@@ -8,6 +8,7 @@ services:
       args:
         GB_COMMIT: "${GB_COMMIT:-unknown}"
         GB_BUILT: "${GB_BUILT:-}"
+        GB_RELEASE: "${GB_RELEASE:-}"
     image: ghost-editor:latest
     restart: unless-stopped
     # No ports here: Caddy and cloudflared reach the editor as ghost-editor:4747 on the compose network, so it is never published.

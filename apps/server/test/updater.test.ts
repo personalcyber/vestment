@@ -9,15 +9,17 @@ const hasBash = spawnSync("bash", ["--version"]).status === 0 && spawnSync("floc
 const OLD = "1".repeat(40), NEW = "2".repeat(40);
 
 /** A throwaway "repo" with stand-in git and docker that record what they were asked and behave as the test says. */
-function world(o: { pullFails?: boolean; newIsBroken?: boolean; same?: boolean; backupFails?: boolean; noDatabase?: boolean; noContainer?: boolean; keptImageFails?: boolean } = {}) {
+function world(o: { pullFails?: boolean; newIsBroken?: boolean; same?: boolean; backupFails?: boolean; noDatabase?: boolean; noContainer?: boolean; keptImageFails?: boolean; noTag?: boolean; noPull?: boolean; noCosign?: boolean; badSignature?: boolean; detached?: boolean } = {}) {
   const root = mkdtempSync(join(tmpdir(), "gb-updr-")); const bin = join(root, "bin"); const st = join(root, "stub"); const home = join(root, "home");
   mkdirSync(join(root, "deploy"), { recursive: true }); mkdirSync(bin); mkdirSync(st); copyFileSync(SCRIPT, join(root, "deploy", "updater.sh")); copyFileSync(resolve(__dirname, "../../../deploy/backup.cjs"), join(root, "deploy", "backup.cjs")); chmodSync(join(root, "deploy", "updater.sh"), 0o755);
   writeFileSync(join(st, "head"), OLD); writeFileSync(join(st, "new"), o.same ? OLD : NEW); if (o.pullFails) writeFileSync(join(st, "pullfail"), "1"); if (o.newIsBroken) writeFileSync(join(st, "broken"), NEW); writeFileSync(join(st, "latest"), OLD);
-  for (const [flag, on] of Object.entries({ backupfail: o.backupFails, nodb: o.noDatabase, nocontainer: o.noContainer, keptfail: o.keptImageFails })) if (on) writeFileSync(join(st, flag), "1");
+  for (const [flag, on] of Object.entries({ backupfail: o.backupFails, nodb: o.noDatabase, nocontainer: o.noContainer, keptfail: o.keptImageFails, notag: o.noTag, nopull: o.noPull, badsig: o.badSignature, detached: o.detached })) if (on) writeFileSync(join(st, flag), "1");
   writeFileSync(join(bin, "git"), `#!/usr/bin/env bash
 S="${st}"; echo "git $*" >> "$S/calls"
 case "$1" in
-  rev-parse) cat "$S/head" ;;
+  rev-parse) case " $* " in *" --verify "*) [ -f "$S/notag" ] && exit 1; cat "$S/new" ;; *) cat "$S/head" ;; esac ;;
+  symbolic-ref) [ -f "$S/detached" ] && exit 1; echo main ;;
+  checkout) case " $* " in *" --detach refs/tags/"*) cp "$S/new" "$S/head" ;; *" --detach "*) echo "\${@: -1}" > "$S/head" ;; *" main "*) cp "$S/head" "$S/head" ;; esac ;;
   fetch) exit 0 ;;
   pull) [ -f "$S/pullfail" ] && { echo "fatal: Not possible to fast-forward" >&2; exit 1; }; cp "$S/new" "$S/head" ;;
   reset) echo "$3" > "$S/head" ;;
@@ -31,13 +33,16 @@ case "$1 $2" in
     cp "$S/latest" "$S/built"; case " $* " in *" --wait "*) [ -f "$S/broken" ] && [ "$(cat "$S/built")" = "$(cat "$S/broken")" ] && exit 1 ;; esac; exit 0 ;;
   "compose ps") [ -f "$S/nocontainer" ] || echo cid1 ;;
   "compose run") cat > "$S/backup_script"; [ -f "$S/backupfail" ] && { echo "disk full" >&2; exit 1; }; [ -f "$S/nodb" ] && { echo "BACKUP_SKIPPED no database yet"; exit 0; }; echo "BACKUP_OK $(printf '%s\n' "$@" | sed -n 's/^GB_BACKUP_NAME=//p')" ;;
-  "inspect -f") case "$3" in *Labels*) echo vestmentproj ;; *) echo "sha256:$(cat "$S/latest")" ;; esac ;;
+  "inspect -f") case "$3" in *RepoDigests*) echo "ghcr.io/personalcyber/vestment@sha256:abc123" ;; *Labels*) echo vestmentproj ;; *) echo "sha256:$(cat "$S/latest")" ;; esac ;;
   "image inspect") exit 0 ;;
-  tag*) case "$2" in sha256:*) echo "\${2#sha256:}" > "$S/rollback" ;; ghost-editor-rollback:*) cp "$S/rollback" "$S/latest" ;; esac ;;
+  "pull -q") [ -f "$S/nopull" ] && { echo "manifest unknown" >&2; exit 1; }; echo pulled > "$S/pulled"; exit 0 ;;
+  "rmi "*) exit 0 ;;
+  tag*) case "$2" in sha256:*) echo "\${2#sha256:}" > "$S/rollback" ;; ghost-editor-rollback:*) cp "$S/rollback" "$S/latest" ;; ghcr.io/*) cp "$S/new" "$S/latest" ;; esac ;;
 esac
 `); chmodSync(join(bin, "docker"), 0o755);
+  if (!o.noCosign) { writeFileSync(join(bin, "cosign"), `#!/usr/bin/env bash\necho "cosign $*" >> "${st}/calls"\n[ -f "${st}/badsig" ] && { echo "no matching signatures" >&2; exit 1; }\nexit 0\n`); chmodSync(join(bin, "cosign"), 0o755); }
   const shared = join(root, "update"); mkdirSync(shared);
-  const run = (request = true) => { if (request) writeFileSync(join(shared, "request.json"), JSON.stringify({ id: "req123", by: "owner" })); return spawnSync("bash", [join(root, "deploy", "updater.sh")], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, VESTMENT_WAIT_TRIES: "2", VESTMENT_WAIT_SLEEP: "0" } }); };
+  const run = (request: boolean | Record<string, unknown> = true, env: Record<string, string> = {}) => { if (request) writeFileSync(join(shared, "request.json"), JSON.stringify({ id: "req123", by: "owner", ...(typeof request === "object" ? request : {}) })); return spawnSync("bash", [join(root, "deploy", "updater.sh")], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, VESTMENT_WAIT_TRIES: "2", VESTMENT_WAIT_SLEEP: "0", ...env } }); };
   const status = () => JSON.parse(readFileSync(join(shared, "status.json"), "utf8")); const calls = () => readFileSync(join(st, "calls"), "utf8");
   return { root, shared, run, status, calls, head: () => readFileSync(join(st, "head"), "utf8").trim() };
 }
@@ -86,5 +91,38 @@ describe.skipIf(!hasBash)("deploy/updater.sh", () => {
   it("says so when already up to date, and ignores a request without a clean id", () => {
     const w = world({ same: true }); w.run(); expect(w.status()).toMatchObject({ state: "done", message: "Already up to date" }); expect(w.calls()).not.toContain("docker compose up"); expect(w.calls()).not.toContain("compose run"); expect(w.calls()).not.toContain("docker tag");
     const x = world(); writeFileSync(join(x.shared, "request.json"), `{"id":"$(touch /tmp/pwned)"}`); x.run(false); expect(existsSync(join(x.shared, "status.json"))).toBe(false); expect(existsSync(join(x.shared, "request.json"))).toBe(false);
+  });
+
+  describe("release channel", () => {
+    const rel = { target: "v2026.50" };
+    it("pulls the release image, verifies its signature by digest, and starts it without building", () => {
+      const w = world(); w.run(rel); const s = w.status(); const c = w.calls();
+      expect(s).toMatchObject({ state: "done", to: NEW }); expect(c).toContain("docker pull -q ghcr.io/personalcyber/vestment:v2026.50");
+      expect(c).toMatch(/cosign verify ghcr\.io\/personalcyber\/vestment@sha256:abc123 --certificate-identity-regexp .*release.*--certificate-oidc-issuer https:\/\/token\.actions\.githubusercontent\.com/);
+      expect(c).toContain("docker tag ghcr.io/personalcyber/vestment@sha256:abc123 ghost-editor:latest"); expect(c).toMatch(/up -d --no-build --wait/); expect(c).not.toContain("--build");
+      expect(c).toContain("git checkout -q --detach refs/tags/v2026.50"); expect(readFileSync(join(w.shared, "update.log"), "utf8")).toMatch(/Image signature verified/);
+    });
+    it("refuses an image whose signature fails and builds from source instead", () => {
+      const w = world({ badSignature: true }); w.run(rel); const c = w.calls(); expect(w.status().state).toBe("done"); expect(c).toContain("--build"); expect(c).not.toMatch(/docker tag ghcr/);
+      expect(readFileSync(join(w.shared, "update.log"), "utf8")).toMatch(/did NOT verify/);
+    });
+    it("does not run an unverifiable image when cosign is missing, unless verification is switched off", () => {
+      const noPath = (w: ReturnType<typeof world>) => w; const a = noPath(world({ noCosign: true })); a.run(rel, { PATH: `${join(a.root, "bin")}:/usr/bin:/bin` });
+      expect(a.calls()).toContain("--build"); expect(readFileSync(join(a.shared, "update.log"), "utf8")).toMatch(/cosign is not installed/);
+      const b = world({ noCosign: true }); b.run(rel, { PATH: `${join(b.root, "bin")}:/usr/bin:/bin`, VESTMENT_VERIFY: "0" }); expect(b.calls()).toMatch(/up -d --no-build/); expect(b.calls()).not.toContain("--build");
+    });
+    it("builds from source when the image cannot be pulled, and can be told not to pull", () => {
+      const a = world({ noPull: true }); a.run(rel); expect(a.status().state).toBe("done"); expect(a.calls()).toContain("--build");
+      const b = world(); b.run(rel, { VESTMENT_PULL_IMAGE: "0" }); expect(b.calls()).not.toContain("docker pull"); expect(b.calls()).toContain("--build");
+    });
+    it("rolls back to the kept image and restores the detached/branch checkout when the release does not start", () => {
+      const w = world({ newIsBroken: true }); w.run(rel); const s = w.status(); expect(s).toMatchObject({ state: "failed", step: "Rolled back" }); expect(w.head()).toBe(OLD); expect(w.calls()).toContain("git checkout -q main");
+      const d = world({ newIsBroken: true, detached: true }); d.run(rel); expect(d.head()).toBe(OLD); expect(d.calls()).toContain(`git checkout -q --detach ${OLD}`);
+    });
+    it("rejects an unknown release and any malformed target before touching anything", () => {
+      const a = world({ noTag: true }); a.run(rel); expect(a.status()).toMatchObject({ state: "failed" }); expect(a.status().message).toMatch(/does not exist/); expect(a.calls()).not.toContain("docker");
+      for (const t of ["$(touch /tmp/pwned)", "v1", "main; rm -rf /", "../v2026.50", "weekly", "v2026.5", ""]) { const w = world(); w.run({ target: t }); expect(w.status(), t).toMatchObject({ state: "failed", step: "Refused" }); expect(w.calls(), t).not.toContain("git checkout"); expect(w.calls(), t).not.toContain("docker"); }
+    });
+    it("target main follows the branch like before", () => { const w = world(); w.run({ target: "main" }); expect(w.status()).toMatchObject({ state: "done", to: NEW }); expect(w.calls()).toContain("git pull --ff-only"); expect(w.calls()).toMatch(/--build/); expect(w.calls()).not.toContain("docker pull"); });
   });
 });

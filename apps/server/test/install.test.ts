@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, chmodSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, chmodSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -69,6 +69,27 @@ function install(answers: Record<string, string>, extra: string[] = [], file?: s
 const TUN = Buffer.from(JSON.stringify({ a: "0".repeat(32), t: "11111111-2222-3333-4444-555555555555", s: "c2VjcmV0" })).toString("base64");
 const CF = { GB_MODE: "caddy", GB_DOMAIN: "editor.example.com", GB_DNS_PROVIDER: "cloudflare", GB_DNS_TOKEN: "tok123", GB_ACME_EMAIL: "me@example.com" };
 
+describe("install.sh update channel", () => {
+  const chan = join(ROOT, "update", "channel.json"); const clear = () => rmSync(join(ROOT, "update"), { recursive: true, force: true });
+  const read = () => (existsSync(chan) ? JSON.parse(readFileSync(chan, "utf8")).channel : null);
+  it("a new install defaults to weekly; --channel and GB_CHANNEL choose explicitly; a bad value is refused", () => {
+    clear(); try {
+      expect(install(CF).status).toBe(0); expect(read()).toBe("weekly");
+      expect(install(CF, ["--channel", "source"]).status).toBe(0); expect(read()).toBe("source");
+      expect(install({ ...CF, GB_CHANNEL: "weekly" }).status).toBe(0); expect(read()).toBe("weekly");
+      const bad = install(CF, ["--channel", "nightly"]); expect(bad.status).toBe(2); expect(bad.out).toMatch(/weekly or source/);
+      expect(install({ ...CF, GB_CHANNEL: "nightly" }).status).toBe(2);
+    } finally { clear(); }
+  });
+  it("an existing install that never chose keeps following source: nothing is written unless asked", () => {
+    clear(); try {
+      const f = join(tmp(), ".env"); expect(install(CF, [], f).status).toBe(0); clear();
+      expect(install(CF, [], f).status).toBe(0); expect(read()).toBeNull();
+      expect(install(CF, ["--channel", "weekly"], f).status).toBe(0); expect(read()).toBe("weekly");
+    } finally { clear(); }
+  });
+});
+
 describe("install.sh --yes --dry-run", () => {
   it("caddy + cloudflare", () => {
     const r = install(CF); expect(r.status, r.out).toBe(0);
@@ -129,7 +150,7 @@ describe("install.sh --yes --dry-run", () => {
 /** Run the real prompts, feeding `lines` on stdin (no TTY). */
 function walk(lines: string[], file?: string, extra: string[] = [], env: Record<string, string> = {}) {
   const f = file ?? join(tmp(), ".env");
-  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: lines.join("\n") + (lines.length ? "\n" : ""), env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no", ...env } });
+  const r = spawnSync("bash", [join(ROOT, "install.sh"), "--dry-run", "--env-file", f, ...extra], { encoding: "utf8", cwd: ROOT, input: [...lines, ""].join("\n") + "\n" /* the last question is the update channel: Enter takes the default */, env: { PATH: `${QUIET}:${process.env.PATH}`, HOME: process.env.HOME!, GB_VERIFY_TOKEN: "no", ...env } });
   return { ...r, out: `${r.stdout}${r.stderr}`, f, env: existsSync(f) ? parseEnv(f) : {} };
 }
 // answer order: mode, domain, reachable from the internet, then mode specifics, then optional AI endpoint / model / PageSpeed key
@@ -421,7 +442,7 @@ describe("install.sh tests the Cloudflare token", () => {
     expect(m.seen).toEqual([]);
   }));
   it("interactive: a token that is not enough offers retry, continue or stop", async () => {
-    const lines = (tokens: string[], act: string[]) => ["1", "editor.example.com", "y", "1", tokens[0], ...act, ...tokens.slice(1), "me@example.com", "", "", ""].join("\n") + "\n";
+    const lines = (tokens: string[], act: string[]) => ["1", "editor.example.com", "y", "1", tokens[0], ...act, ...tokens.slice(1), "me@example.com", "", "", "", ""].join("\n") + "\n";
     await withCf({ tokens: { badtoken: { edit: false } } }, async (m) => {
       const retry = await run([], { CF_API_BASE: m.base }, lines(["badtoken", "goodtoken"], ["retry"])); expect(retry.status, retry.out).toBe(0);
       expect(retry.out).toMatch(/This token is not enough for Caddy/); expect(readFileSync(retry.file, "utf8")).toContain("DNS_API_TOKEN='goodtoken'"); expect(new Set(m.seen.map((x) => x.auth))).toEqual(new Set(["Bearer badtoken", "Bearer goodtoken"]));
