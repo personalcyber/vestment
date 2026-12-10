@@ -150,7 +150,7 @@ export function linkLook(display: string, shape = "plain", size = "normal") {
 /** Share links for the current post. Must be used inside {{#post}}. */
 export function shareLinks(ctx: { t(k: string): string }, label = true, display: "text" | "icons" | "both" = "text", shape = "plain", size = "normal") {
   const u = `{{url absolute="true"}}`; const t = `{{encode title}}`;
-  const links: [string, string, string][] = [["X", "twitter", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["LinkedIn", "linkedin", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ["Facebook", "facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+  const links: [string, string, string][] = [["X", "x-logo", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["LinkedIn", "linkedin", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ["Facebook", "facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
     ["Threads", "threads", `https://www.threads.net/intent/post?text=${t}%20${u}`], ["Bluesky", "bluesky", `https://bsky.app/intent/compose?text=${t}%20${u}`], ["Reddit", "reddit", `https://www.reddit.com/submit?url=${u}&title=${t}`]];
   const look = linkLook(display, shape, size);
   const item = ([n, ic, h]: [string, string, string]) => `<a${look.a} href="${h}" rel="noopener" target="_blank">${display === "text" ? "" : iconSvg(ic)}${display === "icons" ? `<span class="gb-sr">${n}</span>` : n}</a>`;
@@ -192,7 +192,7 @@ export const archiveHeader: SectionDef<typeof ArchiveHeaderSchema> = {
     const facts = [
       s.authorLocation ? `{{#if location}}<li class="gb-ah-fact">${iconSvg("map-pin")}<span>{{location}}</span></li>{{/if}}` : "",
       s.authorWebsite ? `{{#if website}}<li class="gb-ah-fact">${iconSvg("globe")}<a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}` : "",
-      s.authorSocial ? `{{#if twitter}}<li class="gb-ah-fact">${ls === "text" ? "" : iconSvg("twitter")}<a href="{{twitter_url}}" rel="me noopener" target="_blank">${lbl("{{twitter}}", "X")}</a></li>{{/if}}{{#if facebook}}<li class="gb-ah-fact">${ls === "text" ? "" : iconSvg("facebook")}<a href="{{facebook_url}}" rel="me noopener" target="_blank">${lbl("Facebook", "Facebook")}</a></li>{{/if}}` : "",
+      s.authorSocial ? `{{#if twitter}}<li class="gb-ah-fact">${ls === "text" ? "" : iconSvg("x-logo")}<a href="{{twitter_url}}" rel="me noopener" target="_blank">${lbl("{{twitter}}", "X")}</a></li>{{/if}}{{#if facebook}}<li class="gb-ah-fact">${ls === "text" ? "" : iconSvg("facebook")}<a href="{{facebook_url}}" rel="me noopener" target="_blank">${lbl("Facebook", "Facebook")}</a></li>{{/if}}` : "",
     ].join("");
     const author = `{{#author}}${s.authorCover ? `{{#if cover_image}}<img class="gb-ah-cover" src="{{cover_image}}" alt="" width="1200" height="400" loading="lazy">{{/if}}` : ""}<div class="gb-ah-row">{{#if profile_image}}<img class="gb-avatar" src="{{profile_image}}" alt="{{name}}" width="96" height="96" loading="lazy">{{/if}}<div><h1 class="gb-hero-title">{{name}}</h1>{{#if bio}}<p class="gb-lead">{{bio}}</p>{{/if}}${facts ? `<ul class="gb-ah-facts">${facts}</ul>` : ""}</div></div>{{/author}}`;
     // {{#author}} is only valid in author.hbs and {{#tag}} in tag.hbs, so emit per-page markup.

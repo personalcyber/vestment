@@ -318,7 +318,21 @@ describe("post sidebar", () => {
     const icons = buildTheme(withSidebar({ widgets: [{ type: "share", linkStyle: "icons" }] })).files.get("post.hbs") as string;
     const svgFor = (href: string) => icons.match(new RegExp(`<a href="https://${href}[^>]*>(<svg[^>]*>.*?</svg>)`))![1];
     for (const host of ["www.threads.net", "bsky.app", "www.reddit.com"]) { const svg = svgFor(host.replace(/\./g, "\\.")); expect(svg, host).toContain('fill="currentColor"'); expect(svg, host).not.toContain("stroke"); expect(svg, host).toMatch(/<path d="M[^"]{80,}"\/>/); }
-    expect(svgFor("twitter\\.com")).toContain('stroke="currentColor"'); // networks Lucide covers stay as they were
+    const x = svgFor("twitter\\.com"); expect(x).toContain('fill="currentColor"'); expect(x).not.toContain("stroke"); expect(x).toContain("M14.234 10.162"); // X is the real X logo, not Lucide's Twitter bird
+    expect(icons).not.toContain('<path d="M22 4s-.7 2.1-2 3.4'); // the old bird's path is gone
+    expect(svgFor("www\\.facebook\\.com")).toContain('stroke="currentColor"'); // networks Lucide covers stay as they were
+  });
+  it("shows the X logo for X in every section that has X links", () => {
+    const b = createTheme("T", "t"); const X = "M14.234 10.162"; const BIRD = "M22 4s-.7 2.1-2 3.4";
+    const home = (type: string, settings: object) => buildTheme(applyCommand(b, { op: "addSection", page: "home", type, settings })).files.get("home.hbs") as string;
+    const has = (h: string) => { expect(h).toContain(X); expect(h).not.toContain(BIRD); };
+    has(home("social-links", { display: "icons", items: [{ network: "x", url: "https://x.com/a" }] }));
+    has(home("author-spotlight", { linkStyle: "icons" })); has(home("authors-grid", { style: "profile" }));
+    has(home("team", { linkStyle: "icons", items: [{ name: "A", x: "https://x.com/a" }] }));
+    const ft = applyCommand(b, { op: "updateSection", id: b.footer.id, settings: { twitter: "https://x.com/a", socialStyle: "icons" } } as any);
+    has([...buildTheme(ft).files.values()].filter((v) => typeof v === "string").join("\n")); // footer (global, so in every page's layout)
+    const sb = buildTheme(applyCommand(b, { op: "addSection", page: "post", type: "share-bar", settings: {} })).files.get("post.hbs") as string; has(sb);
+    const ah = buildTheme(b).files.get("author.hbs") as string; has(ah);
   });
   it("uses the same brand logos in the Social links section", () => {
     const b = createTheme("T", "t"); const items = ["mastodon", "bluesky", "threads", "tiktok", "pinterest"].map((network) => ({ network, url: `https://example.com/${network}` }));
