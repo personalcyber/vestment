@@ -33,6 +33,12 @@ for (const def of registry.values()) {
   if (def.global || !("cardImage" in (def.schema as any).shape)) continue; const page = PAGE_TYPES.find((p) => def.pages.includes("*") || def.pages.includes(p as any)); if (!page) continue;
   for (const ci of ["top", "left", "right", "cover"]) { let t = fresh(page); t = applyCommand(t, { op: "addSection", page, type: def.type, settings: { cardImage: ci } }); emit(`${def.type}@card-${ci}`, t, page, "main"); }
 }
+// social/share links: names, service logos, or both (sidebar share widget, Post content, author spotlight)
+for (const style of ["icons", "both"]) {
+  let t = fresh("post"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-sidebar", settings: { widgets: [{ type: "share", title: "Share", linkStyle: style }] } }); emit(`post-sidebar@share-${style}`, t, "post", "main");
+  t = fresh("post"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-content", settings: { shareStyle: style } }); emit(`post-content@share-${style}`, t, "post", "main");
+  t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "author-spotlight", settings: { linkStyle: style } }); emit(`author-spotlight@links-${style}`, t, "home", "main");
+}
 // event list: every layout, date style and card style, with month headings, the next-event highlight, relative dates, buttons
 for (const layout of ["list", "cards", "timeline", "table"]) for (const dateStyle of ["tile", "plain", "none"]) for (const cardStyle of ["bordered", "soft", "flat"]) {
   let t = fresh("home"); t = applyCommand(t, { op: "addSection", page: "home", type: "event-list", settings: { layout, dateStyle, cardStyle, groupBy: "month", highlightNext: true, showRelative: true, linkStyle: "button", columns: 3, items: [{ date: "2099-03-12", time: "7:00 pm", title: "Community meetup", place: "Town Hall", url: "/a/", tag: "Meetup" }, { date: "2099-03-20", time: "10:00 am", title: "Spring workshop", place: "Online", url: "", tag: "Workshop" }, { date: "2099-05-21", time: "6:30 pm", title: "Annual gathering with a rather long name to test wrapping", place: "The Old Mill", url: "/b/", tag: "" }] } } as any);
