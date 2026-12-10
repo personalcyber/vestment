@@ -358,3 +358,5 @@ Importing never overwrites: anything that already exists (matched by id, and for
 **Administration → Updates** (owner only) shows the commit you are running, the newest commit on GitHub and what changed in between. **Update now** asks the server to pull the new code and rebuild; the editor is unavailable for a minute or two, and if the new version does not start the previous one is restored automatically. Your data, themes and settings are not touched. Deployed themes are not changed either: redeploy a theme to give it the newest generator.
 
 Update now needs a small helper on the server, because the editor is not allowed to control Docker. Until it is on, the button is off and the page says so. On the server, in the Vestment folder, run `./install.sh --enable-updater` once (see the deploy guide).
+
+Under **Update channel** choose **Weekly** (the latest weekly release; more settled) or **Latest source** (the newest code on `main`). The panel shows the release notes or commit list, and links to the changelog. Switching from source to weekly may go back to an older version; the panel warns you first.

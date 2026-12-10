@@ -74,6 +74,9 @@ Manifest in every deployed and exported zip; **Themes on this site** panel, REST
 ### Deployment — guided install *(done, FR-DP-07)*
 `install.sh` (prompts or `--yes` variables → `.env` → Docker Compose), compose profiles `caddy` (xcaddy image with the DNS plugin for Cloudflare, Route 53, DigitalOcean or Namecheap) and `tunnel` (cloudflared). Not yet proven with a real certificate, a real tunnel, or on a clean host (see `docs/NFR-AUDIT.md`).
 
+### Weekly release and update channels *(done, issue #186)*
+`.github/workflows/release.yml` (weekly: gate, signed GHCR image, tag, release notes from `CHANGELOG.md`, rolling `weekly` tag), channel setting in Administration → Updates and `install.sh --channel`, ref-validated update requests, `deploy/updater.sh` pulls and cosign-verifies the release image with a source-build fallback. See `docs/DEPLOY.md` "Update channels". Proven with stand-in git/docker/cosign and a mock GitHub only (see NFR-AUDIT).
+
 ### Editor design standard *(done)*
 `docs/DESIGN-STANDARD.md`: tokens, shared UI primitives, accessibility/copy/feedback rules, lint tests (`uistandard.test.ts`, all counts at 0). **Done:** doc, tokens, contrast test; `Button`/`Field`/`Icon`, the layer stack, `Modal`, `confirmDialog`/`promptDialog` (no native dialogs left), `Tabs`, `Banner`, `Toast`, `EmptyState`, `Loading` in `apps/web/src/ui/`; `Editor.tsx` and `App.tsx` split into `editor/` and `dashboard/`; browser checks `e2e-m62`/`e2e-m63`. **Also done:** all 201 plain, primary, danger and link buttons moved to `Button` (lint-enforced). **Not done:** table empty-state rows.
 

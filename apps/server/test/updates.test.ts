@@ -41,7 +41,7 @@ describe("in-app updates: private repository", () => {
 describe("in-app updates", () => {
   it("shows what is running, what GitHub has, and the commits in between", async () => {
     const { b, calls } = mk(); const o = await setupOwner(b); const s = await o.c.json("GET", "/api/update/status");
-    expect(s.current).toEqual({ version: "0.1.0", commit: CUR, built: "2026-11-01T00:00:00Z" });
+    expect(s.current).toEqual({ version: "0.1.0", commit: CUR, built: "2026-11-01T00:00:00Z", release: "" });
     expect(s.available).toBe(true); expect(s.latest.sha).toBe(NEW); expect(s.latest.message).toBe("Newest change"); expect(s.latest.ahead).toBe(2);
     expect(s.latest.commits.map((c: any) => c.message)).toEqual(["Newest change", "First"]); expect(s.state).toBe("idle"); expect(s.watcher.active).toBe(false);
     expect(calls.some((u) => u.includes(`/compare/${CUR}...${NEW}`))).toBe(true);
@@ -90,5 +90,46 @@ describe("release version", () => {
   it("is the root package.json version unless VESTMENT_VERSION overrides it", async () => {
     const { VERSION } = await import("../src/version.ts"); const root = JSON.parse(readFileSync(join(__dirname, "../../../package.json"), "utf8")).version;
     expect(root).toBe("1.0.0"); expect(VERSION).toBe(process.env.VESTMENT_VERSION || root);
+  });
+});
+
+describe("in-app updates: weekly and source channels", () => {
+  const TAGSHA = "c".repeat(40);
+  const ghw = (calls: string[] = [], tag = "v2026.50", cmpStatus = "ahead") => async (url: string) => {
+    calls.push(url);
+    if (url.endsWith("/releases/latest")) return { tag_name: tag, name: `Weekly ${tag}`, body: "### Added\n- Things", html_url: "https://github.com/x/y/releases/tag/" + tag, published_at: "2026-12-07T06:00:00Z" };
+    if (url.endsWith(`/commits/${tag}`)) return { sha: TAGSHA, html_url: "u", commit: { message: "Release", committer: { date: "2026-12-07T06:00:00Z" } } };
+    if (url.endsWith("/commits/main")) return { sha: NEW, html_url: "u", commit: { message: "Newest", committer: { date: "2026-12-09T06:00:00Z" } } };
+    if (url.includes("/compare/")) return { status: cmpStatus, ahead_by: 3, commits: [{ sha: TAGSHA, commit: { message: "Release", author: { date: "2026-12-07T06:00:00Z" } } }] };
+    throw new Error("unexpected " + url);
+  };
+  it("defaults to source for an install that never chose, and the owner can switch; the choice persists and is audited", async () => {
+    const { b, dir } = mk({ fetchJson: ghw() }); const o = await setupOwner(b);
+    expect((await o.c.json("GET", "/api/update/status")).channel).toBe("source");
+    expect((await o.c.req("PUT", "/api/update/channel", { channel: "nightly" })).status).toBe(400); expect((await o.c.req("PUT", "/api/update/channel", {})).status).toBe(400);
+    expect((await o.c.req("PUT", "/api/update/channel", { channel: "weekly" })).status).toBe(200);
+    expect(JSON.parse(readFileSync(join(dir, "channel.json"), "utf8")).channel).toBe("weekly");
+    const s = await o.c.json("GET", "/api/update/status"); expect(s.channel).toBe("weekly"); expect(s.channels).toEqual(["weekly", "source"]); expect(s.changelog).toMatch(/CHANGELOG\.md$/);
+    expect(s.latest.release).toMatchObject({ tag: "v2026.50", notes: expect.stringContaining("Added") }); expect(s.latest.sha).toBe(TAGSHA);
+    expect((b.db.prepare("SELECT action FROM audit WHERE action='update.channel'").get() as any)?.action).toBe("update.channel");
+    const adm = await addUser(b, "adm2", "admin"); expect((await adm.c.req("PUT", "/api/update/channel", { channel: "source" })).status).toBe(403);
+  });
+  it("a fresh install can default to weekly, and a request carries the release tag as its target", async () => {
+    const { b, dir } = mk({ fetchJson: ghw(), defaultChannel: "weekly" }); const o = await setupOwner(b); beat(dir);
+    expect((await o.c.json("GET", "/api/update/status")).available).toBe(true);
+    expect((await o.c.req("POST", "/api/update/request", {})).status).toBe(200);
+    expect(JSON.parse(readFileSync(join(dir, "request.json"), "utf8"))).toMatchObject({ channel: "weekly", target: "v2026.50" });
+  });
+  it("source requests target main; the request body cannot choose a target", async () => {
+    const { b, dir } = mk({ fetchJson: ghw() }); const o = await setupOwner(b); beat(dir);
+    expect((await o.c.req("POST", "/api/update/request", { target: "v1999.01; rm -rf /" })).status).toBe(200);
+    expect(JSON.parse(readFileSync(join(dir, "request.json"), "utf8"))).toMatchObject({ channel: "source", target: "main" });
+  });
+  it("flags a downgrade when weekly is older than the running commit, and refuses a malformed release name", async () => {
+    const d = mk({ fetchJson: ghw([], "v2026.50", "behind"), defaultChannel: "weekly" }); const o = await setupOwner(d.b); beat(d.dir);
+    const s = await o.c.json("GET", "/api/update/status"); expect(s.available).toBe(false); expect(s.downgrade).toBe(true);
+    const bad = mk({ fetchJson: ghw([], "weekly"), defaultChannel: "weekly" }); const o2 = await setupOwner(bad.b); beat(bad.dir);
+    expect((await o2.c.json("GET", "/api/update/status")).latest.error).toMatch(/no weekly release/);
+    const r = await o2.c.req("POST", "/api/update/request", {}); expect(r.status).toBe(409); expect((await r.json()).code).toBe("no_release"); expect(existsSync(join(bad.dir, "request.json"))).toBe(false);
   });
 });

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Banner, Button } from "./ui/index.ts";
 import { api } from "./api.ts";
 
-type Latest = { sha?: string; message?: string; date?: string | null; url?: string; relation?: string; ahead?: number; commits?: { sha: string; message: string; date: string | null }[]; error?: string; disabled?: boolean };
+type Latest = { release?: { tag: string; name: string; notes: string; url: string; publishedAt: string | null }; sha?: string; message?: string; date?: string | null; url?: string; relation?: string; ahead?: number; commits?: { sha: string; message: string; date: string | null }[]; error?: string; disabled?: boolean };
 type Status = {
-  current: { version: string; commit: string; built: string }; repo: string; branch: string; latest: Latest; available: boolean;
+  current: { version: string; commit: string; built: string; release: string }; repo: string; branch: string; channel: "weekly" | "source"; changelog: string; latest: Latest; available: boolean; downgrade: boolean;
   watcher: { active: boolean; lastSeen: string | null }; state: "idle" | "requested" | "running" | "done" | "failed"; requestedAt: string | null;
   last: { state: string; step: string; from: string; to: string; message: string; finishedAt: string } | null; log: string[];
 };
@@ -21,6 +21,10 @@ export function Updates() {
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const active = st?.state === "requested" || st?.state === "running" || restarting;
   useEffect(() => { if (!active) return; timer.current = window.setInterval(() => { void load(); }, 3000); return () => window.clearInterval(timer.current); }, [active, load]);
+  const choose = async (channel: string) => {
+    setBusy(true); setErr("");
+    try { await api.put("/api/update/channel", { channel }); await load(true); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
   const go = async () => {
     setBusy(true); setErr(""); setSure(false);
     try { const r = await api.raw("/api/update/request", {}); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); await load(); }
@@ -29,14 +33,19 @@ export function Updates() {
   if (!st) return <p className="muted">{err || "Checking…"}</p>;
   const l = st.latest; const finished = st.state === "done" || st.state === "failed";
   return (<div className="stack">
-    <p className="muted">Update this install to the newest code on GitHub ({st.repo}, branch {st.branch}). The editor restarts and is unavailable for about a minute; if the new version does not start, the previous one is restored automatically. Your data is not touched.</p>
+    <p className="muted">Update this install from GitHub ({st.repo}). The editor restarts and is unavailable for about a minute; if the new version does not start, the previous one is restored automatically. Your data is not touched. <a href={st.changelog} target="_blank" rel="noreferrer noopener">Changelog</a></p>
+    <label>Update channel<select aria-label="Update channel" value={st.channel} disabled={busy || active} onChange={(e) => void choose(e.target.value)}>
+      <option value="weekly">Weekly (the latest weekly release; more settled)</option><option value="source">Latest source (the tip of {st.branch}; newest, least settled)</option></select></label>
     <h3>Running now</h3>
-    <p>Version {st.current.version || "?"}{st.current.commit ? <> · commit <code>{short(st.current.commit)}</code></> : <> · <span className="muted">commit unknown (this build was not made by the installer or updater)</span></>}{st.current.built && <span className="muted"> · built {when(st.current.built)}</span>}</p>
+    <p>{st.current.release ? <>Weekly <code>{st.current.release}</code></> : <>Source</>} · version {st.current.version || "?"}{st.current.commit ? <> · commit <code>{short(st.current.commit)}</code></> : <> · <span className="muted">commit unknown (this build was not made by the installer or updater)</span></>}{st.current.built && <span className="muted"> · built {when(st.current.built)}</span>}</p>
     <h3>On GitHub</h3>
     {l.disabled && <p className="muted">Update checks are switched off (VESTMENT_UPDATE_CHECK=0).</p>}
     {l.error && <p className="error" role="alert">{l.error}</p>}
+    {l.release && <p>Latest weekly release <b>{l.release.tag}</b>{l.release.publishedAt && <span className="muted"> · {when(l.release.publishedAt)}</span>} {l.release.url && <a href={l.release.url} target="_blank" rel="noreferrer noopener">view</a>}</p>}
+    {l.release?.notes && <details><summary>Release notes</summary><pre className="log">{l.release.notes}</pre></details>}
     {l.sha && <>
-      <p>Newest commit <code>{short(l.sha)}</code>{l.date && <span className="muted"> · {when(l.date)}</span>}: {l.message} {l.url && <a href={l.url} target="_blank" rel="noreferrer noopener">view</a>}</p>
+      <p>{l.release ? "Release commit" : "Newest commit"} <code>{short(l.sha)}</code>{l.date && <span className="muted"> · {when(l.date)}</span>}: {l.message} {l.url && <a href={l.url} target="_blank" rel="noreferrer noopener">view</a>}</p>
+      {st.downgrade && <Banner tone="info" role="status"><b>This is an older version than the one you run now.</b> The weekly release is behind your current code, so switching to it goes back to an older commit. Database changes are only ever additive, so an older version normally still runs, but a feature that stored new data may stop working until you update again. A backup of the database is taken first.</Banner>}
       {st.available && <p><b>An update is available</b>{l.ahead ? ` (${l.ahead} new change${l.ahead === 1 ? "" : "s"})` : ""}.</p>}
       {!st.available && l.relation === "identical" && <p>You are up to date.</p>}
       {l.relation === "behind" && <p className="muted">This install is ahead of GitHub, so there is nothing to update to.</p>}
@@ -44,8 +53,8 @@ export function Updates() {
       {!!l.commits?.length && <details><summary>What is new</summary><ul>{l.commits.map((c) => <li key={c.sha}><code>{c.sha}</code> {c.message}</li>)}</ul></details>}
     </>}
     <div className="row"><Button onClick={() => void load(true)} disabled={active}>Check now</Button>
-      <Button variant="primary" disabled={busy || active || !st.available || !st.watcher.active} onClick={() => setSure(true)}>Update now</Button></div>
-    {sure && <Banner tone="info" role="alertdialog"><p>Update to <code>{short(l.sha)}</code> now? The editor will be unavailable for a minute or two. Themes you have already deployed to Ghost are not changed; redeploy one to give it the new code.</p>
+      <Button variant="primary" disabled={busy || active || !(st.available || st.downgrade) || !st.watcher.active} onClick={() => setSure(true)}>{st.downgrade ? "Switch to this release" : "Update now"}</Button></div>
+    {sure && <Banner tone="info" role="alertdialog"><p>{st.downgrade ? "Switch" : "Update"} to {l.release ? <b>{l.release.tag}</b> : <code>{short(l.sha)}</code>} now? The editor will be unavailable for a minute or two. Themes you have already deployed to Ghost are not changed; redeploy one to give it the new code.</p>
       <div className="row"><Button variant="primary" onClick={() => void go()}>Yes, update</Button><Button onClick={() => setSure(false)}>Cancel</Button></div></Banner>}
     {!st.watcher.active && <Banner tone="info" role="status"><b>The host updater is not running.</b> One-click updates need a small job on the server that does the pull and rebuild, because the editor itself is not allowed to touch Docker. On the server, in the Vestment folder, run <code>./install.sh --enable-updater</code>, then reload this page.{st.watcher.lastSeen && <span className="muted"> Last seen {when(st.watcher.lastSeen)}.</span>}</Banner>}
     {err && <p className="error" role="alert">{err}</p>}

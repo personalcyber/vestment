@@ -36,6 +36,7 @@ POST /api/migrate/export
 POST /api/migrate/import
 POST /api/auth/setup-import
 GET /api/update/status
+PUT /api/update/channel
 POST /api/update/request
 GET /api/health
 GET /api/auth/status
