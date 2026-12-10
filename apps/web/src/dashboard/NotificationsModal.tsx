@@ -54,8 +54,8 @@ export function NotificationsModal({ canConfigureMail, onClose }: { canConfigure
         <label className="span2">Host<input value={f.host} autoComplete="off" placeholder="smtp.example.com" onChange={(e) => setF({ ...f, host: e.target.value })} /></label>
         <label>Port<input inputMode="numeric" value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} /></label>
           <label>Security<select aria-label="Security" value={f.security} onChange={(e) => setF({ ...f, security: e.target.value as Smtp["security"] })}><option value="starttls">STARTTLS (587)</option><option value="tls">TLS (465)</option><option value="none">None (local relay)</option></select></label>
-        <label>User name<input value={f.user} autoComplete="off" onChange={(e) => setF({ ...f, user: e.target.value })} /></label>
-        <label>Password {smtp?.hasPassword && <span className="okmsg small">● saved</span>}<input type="password" autoComplete="new-password" value={f.password} placeholder={smtp?.hasPassword ? "Saved — type to replace" : ""} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
+        <label className="span2">User name<input value={f.user} autoComplete="off" onChange={(e) => setF({ ...f, user: e.target.value })} /></label>
+        <label className="span2"><span>Password {smtp?.hasPassword && <span className="okmsg small">● saved</span>}</span><input type="password" autoComplete="new-password" value={f.password} placeholder={smtp?.hasPassword ? "Saved — type to replace" : ""} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
         <label className="span2">Send from<input type="email" value={f.from} placeholder="vestment@example.com" onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
         </div>
         <div className="row"><Button variant="primary" type="submit" disabled={!!busy || !f.host.trim() || !f.from.trim()}>{busy === "smtp" ? "Saving…" : "Save mail server"}</Button>
