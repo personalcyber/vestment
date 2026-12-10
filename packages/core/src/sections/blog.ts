@@ -139,25 +139,34 @@ export const PROSE_CSS = `/* Ghost's members paywall box (gh-post-upgrade-cta), 
 
 /** How a list of social/share links is drawn: names only, the service's logo only, or both. */
 export const LinkStyle = z.enum(["text", "icons", "both"]).default("text").describe("text: names only. icons: logos only. both: logo and name.");
+/** Optional background and size for icon links, matching the Footer's social icons. Only used when logos are shown. */
+export const LinkShape = z.enum(["plain", "circle", "square"]).default("plain").describe("Logos only or logo and name: a background behind each link. Has no effect on names only.");
+export const LinkSize = z.enum(["small", "normal", "large"]).default("normal").describe("Logo size. Has no effect on names only.");
+/** Classes for a container of social/share links ("" for today's look) and for each link in it; the CSS is in SHARED_CSS (css.ts). */
+export function linkLook(display: string, shape = "plain", size = "normal") {
+  if (display === "text" || (shape === "plain" && size === "normal")) return { box: "", a: "" };
+  return { box: ` gb-lkh-${shape} gb-lkz-${size}${display === "both" ? " gb-lkb" : ""}`, a: ' class="gb-lka"' };
+}
 /** Share links for the current post. Must be used inside {{#post}}. */
-export function shareLinks(ctx: { t(k: string): string }, label = true, display: "text" | "icons" | "both" = "text") {
+export function shareLinks(ctx: { t(k: string): string }, label = true, display: "text" | "icons" | "both" = "text", shape = "plain", size = "normal") {
   const u = `{{url absolute="true"}}`; const t = `{{encode title}}`;
   const links: [string, string, string][] = [["X", "twitter", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["LinkedIn", "linkedin", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ["Facebook", "facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
     ["Threads", "threads", `https://www.threads.net/intent/post?text=${t}%20${u}`], ["Bluesky", "bluesky", `https://bsky.app/intent/compose?text=${t}%20${u}`], ["Reddit", "reddit", `https://www.reddit.com/submit?url=${u}&title=${t}`]];
-  const item = ([n, ic, h]: [string, string, string]) => `<a href="${h}" rel="noopener" target="_blank">${display === "text" ? "" : iconSvg(ic)}${display === "icons" ? `<span class="gb-sr">${n}</span>` : n}</a>`;
-  return `<p class="gb-share${display === "text" ? "" : ` gb-share-${display}`}">${label ? `${esc(ctx.t("Share"))}: ` : ""}${links.map(item).join(display === "icons" ? "" : " · ")}</p>`;
+  const look = linkLook(display, shape, size);
+  const item = ([n, ic, h]: [string, string, string]) => `<a${look.a} href="${h}" rel="noopener" target="_blank">${display === "text" ? "" : iconSvg(ic)}${display === "icons" ? `<span class="gb-sr">${n}</span>` : n}</a>`;
+  return `<p class="gb-share${display === "text" ? "" : ` gb-share-${display}`}${look.box}">${label ? `${esc(ctx.t("Share"))}: ` : ""}${links.map(item).join(display === "icons" ? "" : " · ")}</p>`;
 }
 /** Classes for the <article> that holds a post body. */
 export const articleClasses = (s: { codeTheme: string; codeLineNumbers: boolean; codeWrap: boolean }, extra = "") => `gb-prose gb-code-${s.codeTheme}${s.codeLineNumbers ? " gb-code-ln" : ""}${s.codeWrap ? " gb-code-wrap" : ""}${extra}`;
 
 const PostContentSchema = Common.extend({
-  showShare: z.boolean().default(true), shareStyle: LinkStyle, progressBar: z.boolean().default(true), toc: z.boolean().default(false),
+  showShare: z.boolean().default(true), shareStyle: LinkStyle, shareShape: LinkShape, shareSize: LinkSize, progressBar: z.boolean().default(true), toc: z.boolean().default(false),
   codeTheme: z.enum(["auto", "dark", "light"]).default("auto"), codeLineNumbers: z.boolean().default(false), codeWrap: z.boolean().default(false),
 });
 export const postContent: SectionDef<typeof PostContentSchema> = {
   type: "post-content", label: "Post content", category: "Post", pages: ["post", "page"], schema: PostContentSchema,
   render(s, ctx, id) {
-    const share = s.showShare ? shareLinks(ctx, true, s.shareStyle) : "";
+    const share = s.showShare ? shareLinks(ctx, true, s.shareStyle, s.shareShape, s.shareSize) : "";
     return wrap("post-content", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<article class="${articleClasses(s, s.toc ? " gb-has-toc" : "")}" ${s.toc ? "data-gb-toc" : ""}>{{content}}</article>${share}{{/post}}`, id);
   },
   css: PROSE_CSS,

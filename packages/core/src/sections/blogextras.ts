@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, iconSvg } from "./helpers.ts";
-import { LinkStyle } from "./blog.ts";
+import { LinkStyle, LinkShape, LinkSize, linkLook } from "./blog.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, tagPill, HeadAlign, tagShown } from "./kit.ts";
 
@@ -76,14 +76,14 @@ export const editorialGrid: SectionDef<typeof EditorialSchema> = {
 // ---- Author spotlight ----
 const AuthorSpotSchema = Common.extend({
   author: z.string().regex(/^[a-z0-9-]*$/, "the author's slug").default("").describe("The author's slug (the last part of their address). Empty shows the author with the most posts."),
-  eyebrow: z.string().default("Meet the author"), posts: z.number().int().min(0).max(6).default(3).describe("How many of their latest posts to list (0 for none)."), linkStyle: LinkStyle.describe("Social links: names only, service logos only, or both."), showLinks: z.boolean().default(true).describe("Website, location and social links set in Ghost."),
+  eyebrow: z.string().default("Meet the author"), posts: z.number().int().min(0).max(6).default(3).describe("How many of their latest posts to list (0 for none)."), linkStyle: LinkStyle.describe("Social links: names only, service logos only, or both."), linkShape: LinkShape, linkSize: LinkSize, showLinks: z.boolean().default(true).describe("Website, location and social links set in Ghost."),
   buttonLabel: z.string().default("All posts"),
 });
 export const authorSpotlight: SectionDef<typeof AuthorSpotSchema> = {
   type: "author-spotlight", label: "Author spotlight", category: "Blog", pages: ["*"], schema: AuthorSpotSchema,
   render(s, ctx, id) {
-    const ic = (n: string) => (s.linkStyle === "text" ? "" : iconSvg(n)); const lbl = (text: string, name: string) => (s.linkStyle === "icons" ? `<span class="gb-sr">${name}</span>` : text);
-    const facts = s.showLinks ? `<ul class="gb-as-facts">{{#if location}}<li>{{location}}</li>{{/if}}{{#if website}}<li><a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}{{#if twitter}}<li><a href="{{twitter_url}}" rel="me noopener" target="_blank">${ic("twitter")}${lbl("{{twitter}}", "X")}</a></li>{{/if}}{{#if facebook}}<li><a href="{{facebook_url}}" rel="me noopener" target="_blank">${ic("facebook")}${lbl("Facebook", "Facebook")}</a></li>{{/if}}</ul>` : "";
+    const look = linkLook(s.linkStyle, s.linkShape, s.linkSize); const ic = (n: string) => (s.linkStyle === "text" ? "" : iconSvg(n)); const lbl = (text: string, name: string) => (s.linkStyle === "icons" ? `<span class="gb-sr">${name}</span>` : text);
+    const facts = s.showLinks ? `<ul class="gb-as-facts${look.box}">{{#if location}}<li>{{location}}</li>{{/if}}{{#if website}}<li><a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}{{#if twitter}}<li><a${look.a} href="{{twitter_url}}" rel="me noopener" target="_blank">${ic("twitter")}${lbl("{{twitter}}", "X")}</a></li>{{/if}}{{#if facebook}}<li><a${look.a} href="{{facebook_url}}" rel="me noopener" target="_blank">${ic("facebook")}${lbl("Facebook", "Facebook")}</a></li>{{/if}}</ul>` : "";
     const posts = s.posts ? `{{#get "posts" limit="${s.posts}" filter="authors:{{slug}}"}}<ul class="gb-as-posts">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></li>{{/foreach}}</ul>{{/get}}` : "";
     const body = `<div class="gb-as">{{#if profile_image}}<img class="gb-as-img" src="{{img_url profile_image size="m"}}" alt="" width="160" height="160" loading="lazy">{{else}}<span class="gb-as-img gb-as-ph" aria-hidden="true"></span>{{/if}}<div class="gb-as-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h2 class="gb-as-name">{{name}}</h2>{{#if bio}}<p class="gb-as-bio">{{bio}}</p>{{/if}}${facts}${posts}<p><a class="gb-btn" href="{{url}}">${esc(s.buttonLabel)}</a></p></div></div>`;
     const q = s.author ? `filter="slug:${s.author}" limit="1"` : `order="count.posts desc" limit="1"`;
