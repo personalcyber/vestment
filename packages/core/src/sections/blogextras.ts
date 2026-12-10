@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Common, type SectionDef } from "./types.ts";
-import { wrap, F } from "./helpers.ts";
+import { wrap, F, iconSvg } from "./helpers.ts";
+import { LinkStyle } from "./blog.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, tagPill, HeadAlign, tagShown } from "./kit.ts";
 
@@ -75,20 +76,21 @@ export const editorialGrid: SectionDef<typeof EditorialSchema> = {
 // ---- Author spotlight ----
 const AuthorSpotSchema = Common.extend({
   author: z.string().regex(/^[a-z0-9-]*$/, "the author's slug").default("").describe("The author's slug (the last part of their address). Empty shows the author with the most posts."),
-  eyebrow: z.string().default("Meet the author"), posts: z.number().int().min(0).max(6).default(3).describe("How many of their latest posts to list (0 for none)."), showLinks: z.boolean().default(true).describe("Website, location and social links set in Ghost."),
+  eyebrow: z.string().default("Meet the author"), posts: z.number().int().min(0).max(6).default(3).describe("How many of their latest posts to list (0 for none)."), linkStyle: LinkStyle.describe("Social links: names only, service logos only, or both."), showLinks: z.boolean().default(true).describe("Website, location and social links set in Ghost."),
   buttonLabel: z.string().default("All posts"),
 });
 export const authorSpotlight: SectionDef<typeof AuthorSpotSchema> = {
   type: "author-spotlight", label: "Author spotlight", category: "Blog", pages: ["*"], schema: AuthorSpotSchema,
   render(s, ctx, id) {
-    const facts = s.showLinks ? `<ul class="gb-as-facts">{{#if location}}<li>{{location}}</li>{{/if}}{{#if website}}<li><a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}{{#if twitter}}<li><a href="{{twitter_url}}" rel="me noopener" target="_blank">{{twitter}}</a></li>{{/if}}{{#if facebook}}<li><a href="{{facebook_url}}" rel="me noopener" target="_blank">Facebook</a></li>{{/if}}</ul>` : "";
+    const ic = (n: string) => (s.linkStyle === "text" ? "" : iconSvg(n)); const lbl = (text: string, name: string) => (s.linkStyle === "icons" ? `<span class="gb-sr">${name}</span>` : text);
+    const facts = s.showLinks ? `<ul class="gb-as-facts">{{#if location}}<li>{{location}}</li>{{/if}}{{#if website}}<li><a href="{{website}}" rel="me noopener" target="_blank">{{website}}</a></li>{{/if}}{{#if twitter}}<li><a href="{{twitter_url}}" rel="me noopener" target="_blank">${ic("twitter")}${lbl("{{twitter}}", "X")}</a></li>{{/if}}{{#if facebook}}<li><a href="{{facebook_url}}" rel="me noopener" target="_blank">${ic("facebook")}${lbl("Facebook", "Facebook")}</a></li>{{/if}}</ul>` : "";
     const posts = s.posts ? `{{#get "posts" limit="${s.posts}" filter="authors:{{slug}}"}}<ul class="gb-as-posts">{{#foreach posts}}<li><a href="{{url}}">{{title}}</a><time class="gb-meta" datetime="{{date format="YYYY-MM-DD"}}">{{date format="MMM D, YYYY"}}</time></li>{{/foreach}}</ul>{{/get}}` : "";
     const body = `<div class="gb-as">{{#if profile_image}}<img class="gb-as-img" src="{{img_url profile_image size="m"}}" alt="" width="160" height="160" loading="lazy">{{else}}<span class="gb-as-img gb-as-ph" aria-hidden="true"></span>{{/if}}<div class="gb-as-copy">${s.eyebrow ? `<p class="gb-eyebrow"${F(ctx, "eyebrow")}>${esc(s.eyebrow)}</p>` : ""}<h2 class="gb-as-name">{{name}}</h2>{{#if bio}}<p class="gb-as-bio">{{bio}}</p>{{/if}}${facts}${posts}<p><a class="gb-btn" href="{{url}}">${esc(s.buttonLabel)}</a></p></div></div>`;
     const q = s.author ? `filter="slug:${s.author}" limit="1"` : `order="count.posts desc" limit="1"`;
     return wrap("author-spotlight", s, ctx, `{{#get "authors" ${q}}}{{#foreach authors}}${body}{{/foreach}}{{/get}}`, id);
   },
   css: `.gb-as{display:grid;grid-template-columns:auto 1fr;gap:2rem;align-items:start;max-width:52rem;margin-inline:auto}.gb-as-img{width:160px;height:160px;border-radius:50%;object-fit:cover;background:var(--gb-surface)}.gb-as-copy{min-width:0}.gb-as-ph{display:block}.gb-as-name{margin:.1rem 0 .5rem}.gb-as-bio{margin:0 0 .75rem;color:var(--gb-muted)}
-.gb-as-facts{list-style:none;margin:0 0 .75rem;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.9rem;color:var(--gb-muted)}.gb-as-facts a{color:var(--gb-link)}.gb-as-posts{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.35rem}.gb-as-posts li{display:flex;gap:.75rem;justify-content:space-between;align-items:baseline;padding-block:.3rem;border-bottom:1px solid var(--gb-line)}.gb-as-posts a{color:var(--gb-text);text-decoration:none;font-weight:600}.gb-as-posts a:hover{color:var(--gb-link)}.gb-as-posts .gb-meta{margin:0;flex:none}
+.gb-as-facts{list-style:none;margin:0 0 .75rem;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.9rem;color:var(--gb-muted)}.gb-as-facts a{color:var(--gb-link);display:inline-flex;align-items:center;gap:.4rem}.gb-as-posts{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.35rem}.gb-as-posts li{display:flex;gap:.75rem;justify-content:space-between;align-items:baseline;padding-block:.3rem;border-bottom:1px solid var(--gb-line)}.gb-as-posts a{color:var(--gb-text);text-decoration:none;font-weight:600}.gb-as-posts a:hover{color:var(--gb-link)}.gb-as-posts .gb-meta{margin:0;flex:none}
 @media(max-width:640px){.gb-as{grid-template-columns:1fr;text-align:center}.gb-as-img{margin-inline:auto}.gb-as-facts,.gb-as-posts li{justify-content:center}}`,
 };
 
