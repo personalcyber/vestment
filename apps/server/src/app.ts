@@ -672,9 +672,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     importSiteTheme: (sid, name, by) => importSiteTheme(sid, name, by),
     getSiteMenu: async (sid) => ({ navigation: parseMenu(await readMenu(sid, "navigation")), secondary: parseMenu(await readMenu(sid, "secondary_navigation")) }),
     addMenuLink: (sid, link, by) => addMenuLink(sid, MenuLinkIn.parse(link), by),
-    getSmtp: () => digest.svc.smtpGet(),
-    updateSmtp: (input, by) => digest.svc.smtpPut(input, by),
-    sendTestEmail: (to, by) => digest.svc.smtpTest(to, by),
+    getSmtp: (sid) => digest.svc.smtpGet(sid),
+    updateSmtp: (input, by, sid) => digest.svc.smtpPut(input, by, sid),
+    sendTestEmail: (to, by, sid) => digest.svc.smtpTest(to, by, sid),
     getDigest: () => digest.svc.digestGet(callerPrincipal()),
     updateDigest: (input, by) => digest.svc.digestPut(callerPrincipal(), input, by),
     sendDigestNow: () => digest.svc.digestSendNow(callerPrincipal()),
@@ -687,7 +687,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const spec = TOOL_ACCESS[t.name]; if (!spec) throw new HttpError(403, "This tool is not available");
     if (p.method === "token" && p.tokenScope === "read" && !t.readOnly) throw new HttpError(403, "This API token is read-only");
     if (spec.perm === "authenticated") return;
-    if (spec.perm === "admin.settings") return access.assert(p, "admin.settings");
+    if (spec.perm === "admin.settings") return a.siteId ? access.assert(p, "site.manage", a.siteId) : access.assert(p, "admin.settings"); // the mail tools act on one site when they name it
     let siteId: string | null = null;
     if (spec.arg === "themeId") { const row = one("SELECT site_id, created_by FROM themes WHERE id=?", a.themeId); if (!row || !access.themeVisible(p, row as any)) throw new HttpError(404, "Theme not found"); siteId = row.site_id ?? null; }
     else if (spec.arg === "siteId" && a.siteId) siteId = a.siteId;

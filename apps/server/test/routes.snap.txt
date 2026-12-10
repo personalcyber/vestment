@@ -182,6 +182,10 @@ GET /api/settings/smtp
 PUT /api/settings/smtp
 DELETE /api/settings/smtp
 POST /api/settings/smtp/test
+GET /api/sites/:id/smtp
+PUT /api/sites/:id/smtp
+DELETE /api/sites/:id/smtp
+POST /api/sites/:id/smtp/test
 GET /api/digest
 PUT /api/digest
 POST /api/digest/send-now

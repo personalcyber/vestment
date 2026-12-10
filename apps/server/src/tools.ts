@@ -24,9 +24,9 @@ export interface Services {
   updateSiteSettings(siteId: string, patch: Record<string, unknown>, by: string): Promise<unknown>;
   addMenuLink(siteId: string, link: { label: string; url: string; secondary?: boolean; dropdown?: boolean }, by: string): Promise<unknown>;
   createPost(siteId: string, p: { title: string; html: string; tags?: string[] }, by: string): Promise<unknown>;
-  getSmtp(): unknown;
-  updateSmtp(input: unknown, by: string): unknown;
-  sendTestEmail(to: string, by: string): Promise<unknown>;
+  getSmtp(siteId?: string): unknown;
+  updateSmtp(input: unknown, by: string, siteId?: string): unknown;
+  sendTestEmail(to: string, by: string, siteId?: string): Promise<unknown>;
   getDigest(): unknown;
   updateDigest(input: unknown, by: string): unknown;
   sendDigestNow(): Promise<unknown>;
@@ -130,17 +130,17 @@ export function buildTools(svc: Services): Tool[] {
       run: (a, by) => svc.createPost(a.siteId, { title: a.title, html: a.html, tags: a.tags }, by),
     }),
     t({
-      name: "get_smtp_settings", description: "Owner/admin only. The mail server Vestment sends notification email through (host, port, security, user, from address, and whether a password is stored; never the password). Null when mail is not set up.",
-      schema: z.object({}), readOnly: true, destructive: false, run: () => svc.getSmtp(),
+      name: "get_smtp_settings", description: "The mail server notification email is sent through (host, port, security, user, from address, and whether a password is stored; never the password). Without siteId: the install-wide server (owner/admin only), or null when mail is not set up. With siteId: that site's choice (manager of the site, owner or admin): mode inherit (uses the install-wide server), own (settings shown) or off.",
+      schema: z.object({ siteId: siteId.optional() }), readOnly: true, destructive: false, run: (a) => svc.getSmtp(a.siteId),
     }),
     t({
-      name: "update_smtp_settings", description: "Owner/admin only. Set the mail server for notification email. Leave `password` out to keep the stored one; send an empty string to remove it. Use send_test_email afterwards to check it.",
-      schema: z.object({ host: z.string().min(1).max(253), port: z.number().int().min(1).max(65535), security: z.enum(["tls", "starttls", "none"]).describe("tls = encrypted from the start (usually port 465), starttls (usually 587), none = unencrypted"), user: z.string().max(254).default(""), from: z.string().min(3).max(254).describe("Address mail is sent from"), password: z.string().max(500).optional() }).strict(),
-      readOnly: false, destructive: false, run: (a, by) => svc.updateSmtp(a, by),
+      name: "update_smtp_settings", description: "Set the mail server for notification email. Without siteId: the install-wide server (owner/admin only). With siteId: that site's own server (site manager, owner or admin), or mode \"off\" to send no notification email for the site. Leave `password` out to keep the stored one; send an empty string to remove it. Remove a site's own server (back to the install-wide one) in the editor or with DELETE /api/sites/:id/smtp. Use send_test_email afterwards to check it.",
+      schema: z.object({ siteId: siteId.optional(), mode: z.enum(["own", "off"]).optional().describe("Only with siteId. \"off\" ignores the other fields"), host: z.string().max(253).optional(), port: z.number().int().min(1).max(65535).optional(), security: z.enum(["tls", "starttls", "none"]).optional().describe("tls = encrypted from the start (usually port 465), starttls (usually 587), none = unencrypted"), user: z.string().max(254).default(""), from: z.string().max(254).optional().describe("Address mail is sent from"), password: z.string().max(500).optional() }).strict(),
+      readOnly: false, destructive: false, run: (a, by) => { const { siteId: sid, ...rest } = a; return svc.updateSmtp(rest, by, sid); },
     }),
     t({
-      name: "send_test_email", description: "Owner/admin only. Send a short test message through the configured mail server to one address and report whether it was accepted.",
-      schema: z.object({ to: z.string().min(3).max(254) }), readOnly: false, destructive: false, run: (a, by) => svc.sendTestEmail(a.to, by),
+      name: "send_test_email", description: "Send a short test message through the configured mail server to one address and report whether it was accepted. Without siteId: the install-wide server (owner/admin only). With siteId: the server that site's mail would use (its own, else the install-wide one).",
+      schema: z.object({ to: z.string().min(3).max(254), siteId: siteId.optional() }), readOnly: false, destructive: false, run: (a, by) => svc.sendTestEmail(a.to, by, a.siteId),
     }),
     t({
       name: "get_digest_settings", description: "The caller's own form-submission digest: on/off, how often (hours: 1, 24 or 168), recipient, which sites and forms (null = all they may see), how much detail (counts, preview, full), last send and last error. Also lists the forms they may include.",

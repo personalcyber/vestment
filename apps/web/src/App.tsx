@@ -120,7 +120,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
       {accessSite && <SiteAccess site={accessSite} onClose={() => setAccessSite(null)} />}
       {integOpen && <IntegrationsModal onClose={() => setIntegOpen(false)} />}
-      {notifOpen && <NotificationsModal canConfigureMail={me.perms.includes("admin.settings")} onClose={() => setNotifOpen(false)} />}
+      {notifOpen && <NotificationsModal admin={me.perms.includes("admin.settings")} manageSites={sites.filter((x) => me.sites.some((m) => m.siteId === x.id && m.role === "manager")).map((x) => ({ id: x.id, name: x.name }))} onClose={() => setNotifOpen(false)} />}
       {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
       {themesSite && <SiteThemesModal site={themesSite} onOpen={(id, msg) => { setThemesSite(null); toast.ok(msg); onOpen(id); }} onClose={() => setThemesSite(null)} />}

@@ -15,7 +15,8 @@ export interface FormInfo { formId: string; title: string; type: string; siteId:
 export interface DigestDeps {
   /** The forms this user may read right now (checked at send time, so removed access stops mail). */
   eligibleForms(userId: string): FormInfo[];
-  send(to: string, subject: string, text: string): Promise<void>;
+  /** Sends through the mail server of `siteId` (its own, else the install-wide one); null for forms of themes that are not linked to a site. */
+  send(to: string, subject: string, text: string, siteId: string | null): Promise<void>;
   audit(action: string, detail: Record<string, unknown>, outcome: "ok" | "failed"): void;
   /** Link back to the editor, or null when VESTMENT_PUBLIC_URL is not set. */
   editorUrl(): string | null;
@@ -101,23 +102,30 @@ export async function runDigest(db: DatabaseSync, userId: string, deps: DigestDe
   const setState = (v: { lastSent?: number; lastError: string | null; fails: number; nextDue: number }) =>
     db.prepare("UPDATE digest_subs SET last_sent=COALESCE(?,last_sent), last_error=?, fails=?, next_due=? WHERE user_id=?").run(v.lastSent ?? null, v.lastError, v.fails, v.nextDue, userId);
   if (!parts.length) { setState({ lastError: sub.lastError, fails: sub.fails, nextDue: at + interval }); return "empty"; }
-  const { subject, text } = composeDigest(parts, sub.detail, deps.editorUrl());
+  // One email per site, so each leaves through that site's own mail server and says which site it is about. A failing server never blocks or repeats another.
+  const groups = new Map<string, Fresh[]>(); for (const p of parts) { const k = p.form.siteId ?? ""; groups.set(k, [...(groups.get(k) ?? []), p]); }
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  let err = "";
-  for (const wait of RETRY_WAITS) {
-    if (wait) await sleep(wait);
-    try { await deps.send(sub.recipient, subject, text); err = ""; break; } catch (e) { err = clip((e as Error).message || "The mail server refused the message", 300); }
+  const multiSite = new Set(allowed.map((f) => f.siteId)).size > 1; const errors: string[] = []; let sentAny = false;
+  for (const [siteKey, group] of groups) {
+    const composed = composeDigest(group, sub.detail, deps.editorUrl()); const siteName = group[0].form.siteName;
+    const subject = multiSite ? `${composed.subject} (${siteName})` : composed.subject; // named whenever the digest can cover several sites, so a retry reads like the original
+    let err = "";
+    for (const wait of RETRY_WAITS) {
+      if (wait) await sleep(wait);
+      try { await deps.send(sub.recipient, subject, composed.text, siteKey || null); err = ""; break; } catch (e) { err = clip((e as Error).message || "The mail server refused the message", 300); }
+    }
+    if (err) {
+      errors.push(multiSite ? `${siteName}: ${err}` : err);
+      deps.audit("digest.failed", { userId, siteId: siteKey || null, error: err, attempts: RETRY_WAITS.length, fails: sub.fails + 1 }, "failed"); continue; // retried with the same entries: these markers did not move
+    }
+    db.exec("BEGIN");
+    try { for (const p of group) db.prepare("INSERT INTO digest_marks(user_id,form_id,last_created,last_id) VALUES(?,?,?,?) ON CONFLICT(user_id,form_id) DO UPDATE SET last_created=excluded.last_created, last_id=excluded.last_id").run(userId, p.form.formId, p.lastCreated, p.lastId); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+    sentAny = true; deps.audit("digest.sent", { userId, siteId: siteKey || null, forms: group.length, submissions: group.reduce((n, p) => n + p.count, 0), detail: sub.detail }, "ok"); // never the recipient or the content
   }
-  if (err) {
-    const fails = sub.fails + 1; const backoff = Math.min(interval, 15 * 60_000 * 2 ** Math.min(fails - 1, 6)); // retried with the same entries: the markers did not move
-    setState({ lastError: err, fails, nextDue: at + backoff });
-    deps.audit("digest.failed", { userId, error: err, attempts: RETRY_WAITS.length, fails }, "failed"); return "failed";
+  if (errors.length) {
+    const fails = sub.fails + 1; const backoff = Math.min(interval, 15 * 60_000 * 2 ** Math.min(fails - 1, 6));
+    setState({ lastSent: sentAny ? at : undefined, lastError: errors.join("; "), fails, nextDue: at + backoff }); return "failed";
   }
-  db.exec("BEGIN");
-  try {
-    for (const p of parts) db.prepare("INSERT INTO digest_marks(user_id,form_id,last_created,last_id) VALUES(?,?,?,?) ON CONFLICT(user_id,form_id) DO UPDATE SET last_created=excluded.last_created, last_id=excluded.last_id").run(userId, p.form.formId, p.lastCreated, p.lastId);
-    setState({ lastSent: at, lastError: null, fails: 0, nextDue: at + interval }); db.exec("COMMIT");
-  } catch (e) { db.exec("ROLLBACK"); throw e; }
-  deps.audit("digest.sent", { userId, forms: parts.length, submissions: parts.reduce((n, p) => n + p.count, 0), detail: sub.detail }, "ok"); // never the recipient or the content
+  setState({ lastSent: at, lastError: null, fails: 0, nextDue: at + interval });
   return "sent";
 }
