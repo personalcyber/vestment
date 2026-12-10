@@ -269,7 +269,7 @@ export const TEMPLATES: TemplateDef[] = [
     id: "dandelion", name: "Literary", description: "A warm serif publication: a dark title band, a raised white sheet holding alternating story entries, dark author cards and a typed newsletter line. Add EB Garamond under Design \u2192 Fonts for the full look.", tags: ["Writing", "Magazine", "Blog"],
     build: (n, s) => {
       const hero = (title: string, subtitle: string) => mk("hero-minimal", { title, subtitle, background: "gradient-custom", bgFrom: "#16264a", bgTo: "#0a1426", align: "center", spaceAbove: 2.5, spaceBelow: 2.5 });
-      const t = theme(n, s, { brand: "#a08a52", bg: "#f9f8f4", text: "#1c1c1c", muted: "#5d5d5d", surface: "#ffffff", fontHeading: '"EB Garamond", Garamond, Georgia, serif', fontBody: 'system-ui, -apple-system, "Segoe UI", sans-serif', radius: 6, shadow: "soft", spacing: "normal", darkMode: "toggle", titleAlign: "center", button: { size: "md", weight: 600, uppercase: false, hover: "lift", corners: "theme" } },
+      const t = theme(n, s, { brand: "#86713d", bg: "#f9f8f4", text: "#1c1c1c", muted: "#5d5d5d", surface: "#ffffff", fontHeading: '"EB Garamond", Garamond, Georgia, serif', fontBody: 'system-ui, -apple-system, "Segoe UI", sans-serif', radius: 6, shadow: "soft", spacing: "normal", darkMode: "toggle", titleAlign: "center", button: { size: "md", weight: 600, uppercase: false, hover: "lift", corners: "theme" } },
         standardPages({ postAlign: "center", postHeader: { layout: "cover-center", dek: true, titleSize: "large", coverHeight: "medium" }, feed: { layout: "zigzag", showExcerpt: true, pagination: "infinite" },
           home: [
             hero("Welcome to Dandelion", "A quiet home for essays, poems and stories, written slowly and read the same way."),
@@ -283,7 +283,15 @@ export const TEMPLATES: TemplateDef[] = [
       const membership = [hero("Membership", "Unlock full access and see the entire library of subscribers-only content. Choose your plan below."), price];
       const authors = [hero("Authors", ""), mk("authors-grid", { title: "", style: "profile", columns: 2, limit: 12, overlap: "medium" })];
       const post = [mk("post-header", { layout: "cover-center", dek: true, titleSize: "large", coverHeight: "medium", showAuthor: true, width: "full", spaceAbove: 0, spaceBelow: 2.5 }), mk("post-content", { progressBar: true, width: "narrow", frame: "paper", overlap: "medium" }), mk("related-posts", { style: "tiles", limit: 2, relatedBy: "tag" })];
-      return Theme.parse({ ...t, pages: { ...t.pages, post, "custom-membership": membership, "custom-authors": authors }, customTemplates: { membership: { name: "Membership", brand: "" }, authors: { name: "Authors", brand: "" } } });
+      // The header lies over the top of every page with light text, so every page opens on the same dark band (not only home and post).
+      const band = { background: "gradient-custom", bgFrom: "#16264a", bgTo: "#0a1426", spaceAbove: 2.5, spaceBelow: 2.5 };
+      const page = [mk("post-header", { layout: "cover-center", titleSize: "large", coverHeight: "medium", showTags: false, showAuthor: false, width: "full", spaceAbove: 0, spaceBelow: 2.5 }), mk("post-content", { showShare: false, progressBar: false, width: "narrow", frame: "paper", overlap: "medium" })];
+      const feedOf = (title: string) => mk("post-feed", { title, layout: "zigzag", showExcerpt: true, pagination: "infinite", width: "narrow", frame: "paper", overlap: "medium" });
+      const posts = [hero("All posts", ""), feedOf("")];
+      const tag = [mk("archive-header", band), feedOf("")];
+      const author = [mk("archive-header", band), feedOf("")];
+      const error = [mk("not-found", band)];
+      return Theme.parse({ ...t, pages: { ...t.pages, post, page, posts, tag, author, error, "custom-membership": membership, "custom-authors": authors }, customTemplates: { membership: { name: "Membership", brand: "" }, authors: { name: "Authors", brand: "" } } });
     },
   },
   {
