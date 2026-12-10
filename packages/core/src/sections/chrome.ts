@@ -127,7 +127,7 @@ export const header: SectionDef<typeof HeaderSchema> = {
 const SOCIALS = ["twitter", "facebook", "instagram", "youtube", "linkedin", "github", "mastodon", "tiktok", "twitch", "dribbble", "email", "website"] as const;
 const SOCIAL_LABEL: Record<string, string> = { twitter: "X", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", github: "GitHub", mastodon: "Mastodon", tiktok: "TikTok", twitch: "Twitch", dribbble: "Dribbble", email: "Email", website: "Website", rss: "RSS" };
 /** Icon-set names for each network (the set has no Mastodon or TikTok marks, so those use a close stand-in). */
-const SOCIAL_ICON: Record<string, string> = { twitter: "twitter", facebook: "facebook", instagram: "instagram", youtube: "youtube", linkedin: "linkedin", github: "github", mastodon: "at-sign", tiktok: "music-2", twitch: "twitch", dribbble: "dribbble", email: "mail", website: "globe", rss: "rss" };
+const SOCIAL_ICON: Record<string, string> = { twitter: "twitter", facebook: "facebook", instagram: "instagram", youtube: "youtube", linkedin: "linkedin", github: "github", mastodon: "mastodon", tiktok: "tiktok", twitch: "twitch", dribbble: "dribbble", email: "mail", website: "globe", rss: "rss" };
 const FooterSchema = z.object({
   text: z.string().default(""),
   showMenu: z.boolean().default(true),

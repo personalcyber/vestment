@@ -2,6 +2,7 @@ import type { RenderCtx } from "./types.ts";
 import { z } from "zod";
 import { esc, url } from "../util.ts";
 import { ICONS } from "../icons.ts";
+import { BRAND_ICONS } from "../brandIcons.ts";
 import { ratio } from "../contrast.ts";
 
 const hexMix = (a: string, b: string) => "#" + [1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2).toString(16).padStart(2, "0")).join("");
@@ -59,7 +60,8 @@ export const IconField = z.enum(["", ...Object.keys(ICONS)] as [string, ...strin
 export const IconPosField = z.enum(["before", "after", "only"]).default("before");
 /** Icons that point somewhere; mirrored in right-to-left themes. */
 const DIRECTIONAL = new Set(["arrow-right", "arrow-left", "chevron-right", "chevron-left", "arrow-up-right", "external-link", "log-in", "send"]);
-export const iconSvg = (name: string) => (ICONS[name] ? `<svg class="gb-ico${DIRECTIONAL.has(name) ? " gb-ico-dir" : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>` : "");
+const BRAND_SVG = (name: string) => `<svg class="gb-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="${BRAND_ICONS[name]}"/></svg>`;
+export const iconSvg = (name: string) => (BRAND_ICONS[name] ? BRAND_SVG(name) : ICONS[name] ? `<svg class="gb-ico${DIRECTIONAL.has(name) ? " gb-ico-dir" : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>` : "");
 /** The class additions and inner markup for a button with an optional icon (shared by links, <button>s and form submits). */
 export function btnParts(label: string, icon?: string, pos?: string): { cls: string; inner: string } {
   const ic = icon ? iconSvg(icon) : ""; const only = !!ic && pos === "only";

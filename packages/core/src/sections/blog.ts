@@ -143,7 +143,7 @@ export const LinkStyle = z.enum(["text", "icons", "both"]).default("text").descr
 export function shareLinks(ctx: { t(k: string): string }, label = true, display: "text" | "icons" | "both" = "text") {
   const u = `{{url absolute="true"}}`; const t = `{{encode title}}`;
   const links: [string, string, string][] = [["X", "twitter", `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ["LinkedIn", "linkedin", `https://www.linkedin.com/shareArticle?mini=true&url=${u}`], ["Facebook", "facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
-    ["Threads", "message-circle", `https://www.threads.net/intent/post?text=${t}%20${u}`], ["Bluesky", "cloud", `https://bsky.app/intent/compose?text=${t}%20${u}`], ["Reddit", "message-square", `https://www.reddit.com/submit?url=${u}&title=${t}`]];
+    ["Threads", "threads", `https://www.threads.net/intent/post?text=${t}%20${u}`], ["Bluesky", "bluesky", `https://bsky.app/intent/compose?text=${t}%20${u}`], ["Reddit", "reddit", `https://www.reddit.com/submit?url=${u}&title=${t}`]];
   const item = ([n, ic, h]: [string, string, string]) => `<a href="${h}" rel="noopener" target="_blank">${display === "text" ? "" : iconSvg(ic)}${display === "icons" ? `<span class="gb-sr">${n}</span>` : n}</a>`;
   return `<p class="gb-share${display === "text" ? "" : ` gb-share-${display}`}">${label ? `${esc(ctx.t("Share"))}: ` : ""}${links.map(item).join(display === "icons" ? "" : " · ")}</p>`;
 }
