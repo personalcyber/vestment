@@ -28,6 +28,8 @@ beforeAll(async () => {
     received.push(rec);
     res.setHeader("content-type", "application/json");
     if (req.url?.includes("/themes/upload")) { if (uploadDelay) await new Promise((r) => setTimeout(r, uploadDelay)); if (failUpload) { res.statusCode = 500; return res.end(JSON.stringify({ errors: [{ message: "upload broke" }] })); } }
+    // like real Ghost: a PUT must carry a JSON body with a JSON Content-Type (this is what broke theme activation)
+    if (req.method === "PUT" && !/^application\/json/i.test(String(req.headers["content-type"] ?? ""))) { res.statusCode = 400; return res.end(JSON.stringify({ errors: [{ message: "Request body must be JSON, sent with a Content-Type of application/json" }] })); }
     if (!req.headers.authorization?.startsWith("Ghost ")) { res.statusCode = 401; return res.end(JSON.stringify({ errors: [{ message: "Unauthorized" }] })); }
     if (req.method === "GET" && req.url?.includes("/posts/")) return res.end(JSON.stringify({ posts: [{ title: "Live Post From Ghost", slug: "live", url: "http://x/live/", excerpt: "Real excerpt", published_at: "2026-10-01T00:00:00.000Z", feature_image: null,
       html: `<p>Hello</p><script>alert(1)</script><img src=x onerror="alert(2)"><a href="javascript:alert(3)">x</a>`, primary_author: { name: "Real Author", slug: "ra", url: "http://x/author/ra/" }, primary_tag: { name: "Real Tag", slug: "rt", url: "http://x/tag/rt/", accent_color: "#112233" } }] }));

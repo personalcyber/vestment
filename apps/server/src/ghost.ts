@@ -192,7 +192,7 @@ export const ghost = {
   },
   createEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", e: Record<string, unknown>) => call(c, `/${kind}/`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [e] }) }),
   replaceEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", id: string, e: Record<string, unknown>) => call(c, `/${kind}/${id}/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [e] }) }),
-  activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT" }),
+  activateTheme: (c: GhostConn, name: string) => call(c, `/themes/${encodeURIComponent(name)}/activate/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" }), // Ghost refuses a body-less PUT: "Request body must be JSON, sent with a Content-Type of application/json"
   /** Create a DRAFT post from HTML. There is deliberately no status, publish date or newsletter here: a draft can only be published, scheduled or emailed from the Ghost site itself. */
   createDraft: (c: GhostConn, p: { title: string; html: string; custom_excerpt?: string; tags?: string[] }) =>
     call(c, "/posts/?source=html", {
