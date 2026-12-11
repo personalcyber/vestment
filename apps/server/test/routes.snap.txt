@@ -186,6 +186,10 @@ GET /api/sites/:id/smtp
 PUT /api/sites/:id/smtp
 DELETE /api/sites/:id/smtp
 POST /api/sites/:id/smtp/test
+GET /api/sites/:id/slack
+PUT /api/sites/:id/slack
+DELETE /api/sites/:id/slack
+POST /api/sites/:id/slack/test
 GET /api/digest
 PUT /api/digest
 POST /api/digest/send-now

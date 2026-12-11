@@ -62,7 +62,7 @@ export function mountSiteRoutes(d: Deps) {
     audit(actor(c), "site.updated", { id, keyChanged: !!b.adminKey || b.staffToken !== undefined });
     return c.json(siteView(one("SELECT * FROM sites WHERE id=?", id)!));
   });
-  app.delete("/api/sites/:id", (c) => { run("DELETE FROM sites WHERE id=?", c.req.param("id")); run("DELETE FROM kv WHERE key IN (?,?)", `smtp:site:${c.req.param("id")}`, `smtp_pass:site:${c.req.param("id")}`); // the site's own mail server goes with it
+  app.delete("/api/sites/:id", (c) => { run("DELETE FROM sites WHERE id=?", c.req.param("id")); run("DELETE FROM kv WHERE key IN (?,?,?)", `smtp:site:${c.req.param("id")}`, `smtp_pass:site:${c.req.param("id")}`, `slack:site:${c.req.param("id")}`); // the site's own mail server goes with it
     audit(actor(c), "site.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
   app.post("/api/sites/:id/test", async (c) => {
     const gc = conn(c.req.param("id")); const s = await ghost.site(gc);
