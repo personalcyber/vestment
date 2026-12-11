@@ -2,19 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, confirmDialog, promptDialog, Toast, useToast, Tabs, Banner, Button, EmptyState, Loading, MenuList } from "./ui/index.ts";
 import { Logo, LegalFooter, ThemePicker } from "./Logo.tsx";
 import { api, setReauthHandler, type Me, type Site } from "./api.ts";
-import { Admin, SiteAccess } from "./Admin.tsx";
+import { SiteAccess } from "./Admin.tsx";
 import { Auth, ReauthDialog } from "./Login.tsx";
 import { Security } from "./Security.tsx";
 import { Editor } from "./Editor.tsx";
 import { ContentEditor } from "./Content.tsx";
-import { AiModal } from "./dashboard/AiModal.tsx";
-import { IntegrationsModal } from "./dashboard/IntegrationsModal.tsx";
-import { NotificationsModal } from "./dashboard/NotificationsModal.tsx";
 import { AccountModal } from "./dashboard/AccountModal.tsx";
 import { AuditModal } from "./dashboard/AuditModal.tsx";
 import { SiteThemesModal, SiteEditModal } from "./dashboard/SiteModals.tsx";
 import { CopyContentModal } from "./dashboard/CopyContentModal.tsx";
 import { SpeedModal } from "./dashboard/SpeedModal.tsx";
+import { WorkspacePage, readWorkspace, goWorkspace, type WorkspaceId } from "./dashboard/WorkspacePage.tsx";
 import { PostCreatorModal } from "./dashboard/PostCreatorModal.tsx";
 import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 
@@ -61,9 +59,9 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [notice, setNotice] = useState(false); // shown once to a lone owner: accounts now exist
   useEffect(() => { if (me.role !== "owner") return; try { if (localStorage.getItem("gb-accounts-notice")) return; } catch { /* storage unavailable */ } api.get<unknown[]>("/api/users").then((u) => setNotice(u.length === 1)).catch(() => {}); }, [me.role]);
   const dismissNotice = () => { setNotice(false); try { localStorage.setItem("gb-accounts-notice", "1"); } catch { /* storage unavailable */ } };
-  const [secOpen, setSecOpen] = useState(false); const [adminOpen, setAdminOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
+  const [secOpen, setSecOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [aiOpen, setAiOpen] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [integOpen, setIntegOpen] = useState(false); const [notifOpen, setNotifOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null); const [postSite, setPostSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null); const [postSite, setPostSite] = useState<Site | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -89,7 +87,11 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [filter, setFilter] = useState<"all" | "live" | "drafts" | "favs">("all");
   const [nav, setNav] = useState<"themes" | "sites">("themes");
   const [connectOpen, setConnectOpen] = useState(false);
-  const goTo = (id: "themes" | "sites") => { setNav(id); document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }); };
+  // The workspace settings (AI, notifications, integrations, admin) are pages on the same hash scheme as an open theme: #/workspace/<id>.
+  const [ws, setWs] = useState<WorkspaceId | null>(readWorkspace);
+  useEffect(() => { const h = () => setWs(readWorkspace()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
+  const goTo = (id: "themes" | "sites") => { setNav(id); if (ws) { location.hash = ""; setWs(null); setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }), 0); return; } document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }); };
+  const manageSites = sites.filter((x) => me.sites.some((m) => m.siteId === x.id && m.role === "manager")).map((x) => ({ id: x.id, name: x.name }));
 
   const shown = themes.filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .filter((t) => filter === "all" || (filter === "live" ? t.liveOn.length > 0 : filter === "drafts" ? t.liveOn.length === 0 : t.favorite))
@@ -100,27 +102,23 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       <aside className="rail" aria-label="Dashboard navigation">
         <h1 className="railbrand"><Logo size={30} />Vestment</h1>
         <nav aria-label="Main" className="railnav">
-          <Button variant="ghost" aria-current={nav === "themes" ? "true" : undefined} onClick={() => goTo("themes")}>Themes</Button>
-          <Button variant="ghost" aria-current={nav === "sites" ? "true" : undefined} onClick={() => goTo("sites")}>Sites</Button>
+          <Button variant="ghost" aria-current={!ws && nav === "themes" ? "true" : undefined} onClick={() => goTo("themes")}>Themes</Button>
+          <Button variant="ghost" aria-current={!ws && nav === "sites" ? "true" : undefined} onClick={() => goTo("sites")}>Sites</Button>
         </nav>
         <nav aria-labelledby="rail-ws" className="railnav">
           <span id="rail-ws" className="railhead small muted">Workspace</span>
-          <Button variant="ghost" onClick={() => setAiOpen(true)}>AI &amp; agents</Button>
-          <Button variant="ghost" onClick={() => setNotifOpen(true)}>Notifications</Button>
-          {me.perms.includes("admin.settings") && <Button variant="ghost" onClick={() => setIntegOpen(true)}>Integrations</Button>}
-          {isAdmin && <Button variant="ghost" onClick={() => setAdminOpen(true)}>Admin</Button>}
+          <Button variant="ghost" aria-current={ws === "ai" ? "page" : undefined} onClick={() => goWorkspace("ai")}>AI &amp; agents</Button>
+          <Button variant="ghost" aria-current={ws === "notifications" ? "page" : undefined} onClick={() => goWorkspace("notifications")}>Notifications</Button>
+          {me.perms.includes("admin.settings") && <Button variant="ghost" aria-current={ws === "integrations" ? "page" : undefined} onClick={() => goWorkspace("integrations")}>Integrations</Button>}
+          {isAdmin && <Button variant="ghost" aria-current={ws === "admin" ? "page" : undefined} onClick={() => goWorkspace("admin")}>Admin</Button>}
         </nav>
         <div className="railfoot"><ThemePicker /><MoreMenu label={`Account menu for ${me.username}`} trigger={<>{me.username === me.role ? me.role : `${me.username} · ${me.role}`} ▾</>} items={[
           { label: "Account", run: () => setAcctOpen(true) }, { label: "Security", run: () => setSecOpen(true) }, { label: "Sign out", run: onLogout },
         ]} /></div>
       </aside>
       <div className="dmain">
-      {aiOpen && <AiModal canConfigure={me.perms.includes("admin.settings")} onClose={() => setAiOpen(false)} />}
       {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
-      {adminOpen && <Admin me={me} onClose={() => setAdminOpen(false)} />}
       {accessSite && <SiteAccess site={accessSite} onClose={() => setAccessSite(null)} />}
-      {integOpen && <IntegrationsModal onClose={() => setIntegOpen(false)} />}
-      {notifOpen && <NotificationsModal admin={me.perms.includes("admin.settings")} manageSites={sites.filter((x) => me.sites.some((m) => m.siteId === x.id && m.role === "manager")).map((x) => ({ id: x.id, name: x.name }))} onClose={() => setNotifOpen(false)} />}
       {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
       {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
       {themesSite && <SiteThemesModal site={themesSite} onOpen={(id, msg) => { setThemesSite(null); toast.ok(msg); onOpen(id); }} onClose={() => setThemesSite(null)} />}
@@ -132,6 +130,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       <Toast msg={toast.msg} />
       {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> in the sidebar and <b>Security</b> in the account menu.</Banner>}
 
+      {ws ? <WorkspacePage id={ws} me={me} manageSites={manageSites} /> : <>
       <section id="dash-sites" className="dsec" aria-labelledby="sites-h">
         <div className="dsechead"><h2 id="sites-h" className="siteshead">Your sites{sites.length > 0 && <span className="count" aria-label={`${sites.length} connected`}>{sites.length}</span>}</h2>
           {canCreateSite && sites.length > 0 && <Button aria-expanded={connectOpen} onClick={() => setConnectOpen(!connectOpen)}>+ Connect a site</Button>}</div>
@@ -200,6 +199,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
         </ul>
         {!shown.length && <EmptyState>{themes.length ? "No themes match." : "No themes yet."}</EmptyState>}
       </section>
+      </>}
       </div>
       {gallery && <TemplateGallery templates={templates} sites={sites} onClose={() => setGallery(false)} onCreate={createTheme} />}
     </div>

@@ -78,8 +78,8 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     for (const path2 of ["/e/missing"]) { for (const pth of ["/old-page/", "/old-page/", "/typo/"]) await fetch(`${app}${path2}`, { method: "POST", headers: { origin: base, "content-type": "text/plain" }, body: JSON.stringify({ path: pth, ref: "https://news.example/a" }) }); }
     await p.click("button:has-text('SEO audit')"); await p.waitForSelector("[aria-label^='SEO audit']"); await p.click("button:has-text('Run audit')"); await p.waitForSelector(".issue", { timeout: 60000 }); await p.waitForTimeout(600); await shot("23-seo-audit");
     await closeModal();
-    await p.click("button:has-text('AI & agents')"); await p.waitForTimeout(500); await shot("24-ai-agents"); await closeModal();
-    await p.click("button:has-text('Integrations')"); await p.waitForTimeout(500); await shot("25-integrations"); await closeModal();
+    await p.click("button:has-text('AI & agents')"); await p.waitForTimeout(500); await shot("24-ai-agents"); await p.click("button:has-text('Themes')");
+    await p.click("button:has-text('Integrations')"); await p.waitForTimeout(500); await shot("25-integrations"); await p.click("button:has-text('Themes')");
     // bulk editor for live content
     try { await p.click("button:has-text('Bulk edit content')"); await p.waitForSelector("[role=dialog] tbody tr", { timeout: 8000 }); await p.locator("[role=dialog] tbody tr input[type=checkbox]").nth(1).check(); await p.locator("[role=dialog] tbody tr input[type=checkbox]").nth(2).check(); await shot("26-bulk-editor"); await closeModal(); } catch (e) { console.log("bulk editor shot skipped:", e.message.split("\n")[0]); }
     // starters (rendered previews)

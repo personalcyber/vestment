@@ -39,11 +39,11 @@ const COLORS = [[220, 60, 50], [50, 160, 90], [60, 100, 220], [230, 170, 40], [1
 
     // keys
     await p.click("button:has-text('Integrations')"); await p.waitForSelector("text=API keys for the image library");
-    assert((await p.locator(".modal label .okmsg").count()) === 0, "no key is saved at first");
-    for (const [label, v] of [["Unsplash access key", "unsplash-key-123"], ["Pexels API key", "pexels-key-123"], ["Logo.dev publishable key", "pk_public_key"], ["Logo.dev secret key", "sk_secret_key"]]) await p.locator(`.modal label:has-text("${label}") input`).fill(v);
-    await p.click("button:has-text('Save keys')"); await p.waitForSelector("text=Saved."); assert((await p.locator(".modal label .okmsg").count()) === 4, "all four keys show as saved");
-    assert(!(await p.content()).includes("sk_secret_key") && (await p.locator('.modal input[type=password]').first().inputValue()) === "", "a saved key is never shown again");
-    await p.locator('.modal label:has-text("Unsplash access key") button:has-text("Test")').click(); await p.waitForSelector("text=Unsplash key works"); await p.click(".modal button:has-text('Close')");
+    assert((await p.locator(".wspage label .okmsg").count()) === 0, "no key is saved at first");
+    for (const [label, v] of [["Unsplash access key", "unsplash-key-123"], ["Pexels API key", "pexels-key-123"], ["Logo.dev publishable key", "pk_public_key"], ["Logo.dev secret key", "sk_secret_key"]]) await p.locator(`.wspage label:has-text("${label}") input`).fill(v);
+    await p.click("button:has-text('Save keys')"); await p.waitForSelector("text=Saved."); assert((await p.locator(".wspage label .okmsg").count()) === 4, "all four keys show as saved");
+    assert(!(await p.content()).includes("sk_secret_key") && (await p.locator('.wspage input[type=password]').first().inputValue()) === "", "a saved key is never shown again");
+    await p.locator('.wspage label:has-text("Unsplash access key") button:has-text("Test")').click(); await p.waitForSelector("text=Unsplash key works"); await p.click("button:has-text('Themes')");
 
     // theme + pick a photo for the hero
     await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Pics"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)");

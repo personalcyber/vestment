@@ -25,14 +25,14 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
 
   // AI settings
   await p.click("button:has-text('AI & agents')"); await p.waitForSelector("text=Assistant model");
-  assert((await p.locator('.modal select').first().inputValue()) === "ollama" && (await p.locator('.modal input[placeholder^="http://127"]').inputValue()).includes("11434"), "defaults to local Ollama");
-  assert((await p.locator(".modal code").first().innerText()).includes("/mcp"), "shows how to connect an MCP agent");
-  await p.selectOption(".modal select", "custom"); await p.fill('.modal input[placeholder^="http://127"]', llmUrl);
-  await p.locator('.modal label:has-text("Model") input').fill("mock-model"); await p.locator('.modal input[type=password]').fill("sk-ui-key");
-  await p.click(".modal button:is(.primary,.ui-btn--primary):has-text('Save')"); await p.waitForSelector("text=Saved.");
+  assert((await p.locator('.wspage select').first().inputValue()) === "ollama" && (await p.locator('.wspage input[placeholder^="http://127"]').inputValue()).includes("11434"), "defaults to local Ollama");
+  assert((await p.locator(".wspage code").first().innerText()).includes("/mcp"), "shows how to connect an MCP agent");
+  await p.selectOption(".wspage select", "custom"); await p.fill('.wspage input[placeholder^="http://127"]', llmUrl);
+  await p.locator('.wspage label:has-text("Model") input').fill("mock-model"); await p.locator('.wspage input[type=password]').fill("sk-ui-key");
+  await p.click(".wspage button:is(.primary,.ui-btn--primary):has-text('Save')"); await p.waitForSelector("text=Saved.");
   await p.click("button:has-text('Test connection')"); await p.waitForSelector("text=Connected"); assert(true, "test connection reaches the model endpoint");
   assert(!(await p.content()).includes("sk-ui-key"), "the saved API key is never shown again");
-  await p.click(".modal button:has-text('Close')");
+  await p.click("button:has-text('Themes')");
 
   // assistant edits a theme
   await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "AI Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
