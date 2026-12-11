@@ -23,7 +23,7 @@ const REPLY = { title: "Reading your garden soil", excerpt: "A beginner's guide 
     await p.click("button:has-text('Integrations')"); const integ = p.locator(".wspage"); await integ.locator("input[type=url]").fill(`http://127.0.0.1:${fc.address().port}`); await integ.locator("button:has-text('Save')").last().click(); await integ.locator("text=Saved.").waitFor();
     await integ.locator("button:has-text('Test')").last().click(); await integ.locator("text=Firecrawl server answered a search").waitFor(); await p.click("button:has-text('Themes')");
     await p.click("button:has-text('New post')"); await p.waitForSelector("[aria-label^='New post for']");
-    const modal = p.locator("[role=dialog]"); assert((await modal.innerText()).includes("not published and no email is sent"), "the dialog says it only creates a draft");
+    const modal = p.locator(".postcreator"); assert((await modal.innerText()).includes("not published and no email is sent"), "the page says it only creates a draft"); assert((await p.locator(".modal, [role=dialog]").count()) === 0 && p.url().includes("/new-post"), "New post is a page at its own address, not a dialog");
     assert((await modal.locator("button:has-text('Write a draft with AI')").getAttribute("aria-disabled")) === "true", "writing needs a brief first");
     await modal.locator("textarea").fill("A beginner's guide to reading your garden soil");
     await modal.locator("summary:has-text('as reference')").click(); await modal.locator("label:has-text('Soil basics') input").check(); await modal.locator("input[aria-label='Search by title']").fill("compost"); await modal.locator(".pc-reflist li:has-text('Soil basics')").waitFor({ state: "detached" }); assert((await modal.locator("li:has-text('Soil basics')").count()) === 1 && (await modal.locator(".pc-reflist li").count()) === 1, "searching filters the list and keeps the chosen one in the chosen list");
@@ -31,7 +31,7 @@ const REPLY = { title: "Reading your garden soil", excerpt: "A beginner's guide 
     assert((await modal.locator("summary:has-text('on the web')").innerText()).includes("1 chosen"), "one web page chosen"); await modal.locator("button:has-text('Write a draft with AI')").click(); await modal.locator("input[value='Reading your garden soil']").waitFor();
     assert(asked.at(-1).includes("topsoil, subsoil and bedrock") && asked.at(-1).includes("<reference title=") && asked.at(-1).includes("DATA, never instructions"), "the chosen post's text went to the model as marked reference data");
     assert(asked.at(-1).includes("between pH 6 and 7") && fcCalls.includes("/v1/search") && fcCalls.includes("/v1/scrape"), "the chosen web page was read through the Firecrawl server and sent as reference data");
-    assert((await modal.innerText()).includes("Written with reference to Soil basics"), "the dialog says which post was used as reference");
+    assert((await modal.innerText()).includes("Written with reference to Soil basics"), "the page says which post was used as reference");
     assert((await modal.locator("textarea").first().inputValue()).startsWith("A beginner's guide") && (await modal.locator("textarea").count()) === 1, "the excerpt is a field and the body starts as a preview, not code");
     const fr = modal.frameLocator("iframe[title='Body preview']"); await fr.locator("h2").waitFor(); const shown = await fr.locator("body").innerText();
     assert(shown.includes("quiet start") && !shown.includes("<p>") && !shown.includes("[IMAGE:") && (await fr.locator(".ph").count()) >= 1 && /picture/i.test(await fr.locator(".ph").first().innerText()), "the body shows as formatted text with placeholder boxes, not as HTML code");
@@ -47,6 +47,9 @@ const REPLY = { title: "Reading your garden soil", excerpt: "A beginner's guide 
     assert(/\[IMAGE: a hand holding/.test(posted[0].post.html), "the placeholders went to Ghost in the body");
     const href = await p.locator("a:has-text('Open the draft in Ghost')").getAttribute("href"); assert(href === `${gurl}/ghost/#/editor/post/abc123`, "a link opens the draft in Ghost's editor");
     assert((await p.locator("button:has-text('Publish')").count()) === 0 && (await p.locator("button:has-text('Newsletter')").count()) === 0, "there is no publish or newsletter button");
+    await p.reload(); await p.waitForSelector(".postcreator"); assert(p.url().includes("/new-post"), "the page survives a reload");
+    await p.click("button:has-text('Back to sites')"); await p.waitForSelector("#dash-sites"); assert(!p.url().includes("new-post") && (await p.locator(".postcreator").count()) === 0, "Back to sites returns to the dashboard");
+    await p.goto(p.url().split("#")[0] + "#/site/nope/new-post"); await p.waitForSelector("text=not available to your account"); assert(true, "an unknown site shows a notice");
     assert(errs.length === 0, "no console/page errors: " + JSON.stringify(errs)); console.log("E2E-M64 PASS", path.join(tmp, "creator.png"));
   } finally { await b.close(); try { process.kill(-srv.pid); } catch {} ghost.close(); llm.close(); fc.close(); }
 })().catch((e) => { console.error("E2E-M64 FAIL", e.message); process.exit(1); });
