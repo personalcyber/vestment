@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { api } from "../api.ts";
-import { Modal, confirmDialog, Button } from "../ui/index.ts";
+import { confirmDialog, Button } from "../ui/index.ts";
 
 type AiCfg = { provider: string; baseUrl: string; model: string; hasKey: boolean; providers: Record<string, { label: string; baseUrl: string; model: string; needsKey: boolean }> };
-export function AiModal({ onClose, canConfigure }: { onClose: () => void; canConfigure: boolean }) {
+export function AiPage({ canConfigure }: { canConfigure: boolean }) {
   const [cfg, setCfg] = useState<AiCfg | null>(null); const [form, setForm] = useState({ provider: "ollama", baseUrl: "", model: "", apiKey: "" }); const [clearKey, setClearKey] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [token, setToken] = useState("");
   useEffect(() => { api.get<AiCfg>("/api/ai/config").then((c) => { setCfg(c); setForm({ provider: c.provider, baseUrl: c.baseUrl, model: c.model, apiKey: "" }); }).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
@@ -25,8 +25,8 @@ export function AiModal({ onClose, canConfigure }: { onClose: () => void; canCon
   };
   const test = async () => { setMsg(null); try { const r = await api.post<{ models: string[]; modelFound: boolean | null }>("/api/ai/test"); setMsg({ ok: r.modelFound !== false, text: r.modelFound === false ? `Connected, but model “${form.model}” was not listed (${r.models.slice(0, 5).join(", ")}…).` : `Connected${r.models.length ? ` — ${r.models.length} model(s) available` : ""}.` }); } catch (x) { setMsg({ ok: false, text: (x as Error).message }); } };
   return (
-    <Modal label="AI &amp; agents" onClose={onClose}>
-      <h2>AI &amp; agents</h2>
+    <section className="wspage" aria-labelledby="ai-h">
+      <h2 id="ai-h">AI &amp; agents</h2>
       <h3>Assistant model</h3>
       <p className="muted small">The in-editor assistant uses any OpenAI-compatible model. Ollama (local) is the default, so nothing leaves your machine.</p>
       {cfg && !canConfigure && <p className="muted small">Currently using <b>{cfg.providers[cfg.provider]?.label ?? cfg.provider}</b>{cfg.model ? <> ({cfg.model})</> : null}. Only an owner or admin can change the assistant model.</p>}
@@ -52,7 +52,6 @@ export function AiModal({ onClose, canConfigure }: { onClose: () => void; canCon
       <code className="token">claude mcp add --transport http ghost-editor {mcpUrl} --header "Authorization: Bearer &lt;your API token&gt;"</code>
       <Button onClick={async () => { if (await confirmDialog({ message: "Rotate the API token? Anything using the old one stops working.", confirmLabel: "Rotate token", danger: true })) { const r = await api.post<{ apiToken: string }>("/api/token/rotate"); setToken(r.apiToken); } }}>Rotate API token</Button>
       {token && <><p className="small">New token (shown once):</p><code className="token">{token}</code></>}
-      <div className="row mt-4"><Button onClick={onClose}>Close</Button></div>
-    </Modal>
+    </section>
   );
 }

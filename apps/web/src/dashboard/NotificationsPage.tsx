@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
-import { Modal, Button } from "../ui/index.ts";
+import { Button } from "../ui/index.ts";
 import { MailServerPanel } from "./MailServerPanel.tsx";
 import { SlackPanel } from "./SlackPanel.tsx";
 
@@ -13,20 +13,20 @@ const CHANNEL: [Sub["channel"], string][] = [["email", "Email"], ["slack", "Slac
 const DETAIL: [Sub["detail"], string][] = [["counts", "Counts only (no visitor details in the email)"], ["preview", "Counts and a short preview of the first few entries"], ["full", "Every field of each entry (up to 50 per email)"]];
 
 /** Digests of new form submissions (email, Slack or both): the signed-in person's own digest, and the mail server (install-wide for owners and admins, a site's own for its managers). */
-export function NotificationsModal({ admin, manageSites, onClose }: { admin: boolean; manageSites: { id: string; name: string }[]; onClose: () => void }) {
+export function NotificationsPage({ admin, manageSites }: { admin: boolean; manageSites: { id: string; name: string }[] }) {
   const canConfigureMail = admin || manageSites.length > 0;
   const [st, setSt] = useState<State | null>(null); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [busy, setBusy] = useState("");
   const load = () => api.get<State>("/api/digest").then(setSt).catch((e) => setMsg({ ok: false, text: e.message }));
   useEffect(() => { void load(); }, []);
   const run = async (name: string, fn: () => Promise<string | void>) => { setBusy(name); setMsg(null); try { const ok = await fn(); if (ok) setMsg({ ok: true, text: ok }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); await load(); } finally { setBusy(""); } };
   const saveSub = (patch: Partial<Sub>, ok?: string) => run("sub", async () => { const s = await api.put<Sub>("/api/digest", patch); setSt((x) => (x ? { ...x, subscription: s } : x)); return ok; });
-  if (!st) return <Modal label="Notifications" onClose={onClose}><h2>Notifications</h2>{msg ? <p className="error" role="status">{msg.text}</p> : <p className="muted">Loading…</p>}</Modal>;
+  if (!st) return <section className="wspage" aria-labelledby="notif-h"><h2 id="notif-h">Notifications</h2>{msg ? <p className="error" role="status">{msg.text}</p> : <p className="muted">Loading…</p>}</section>;
   const s = st.subscription; const sites = [...new Map(st.forms.filter((x) => x.siteId).map((x) => [x.siteId!, x.siteName])).entries()];
   const chosen = (id: string) => !s.formIds || s.formIds.includes(id);
   const toggleForm = (id: string) => { const all = st.forms.map((x) => x.formId); const cur = s.formIds ?? all; const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; void saveSub({ formIds: next.length === all.length ? null : next }); };
   return (
-    <Modal label="Notifications" size="auto" className={`notif${canConfigureMail ? "" : " solo"}`} onClose={onClose}>
-      <h2>Notifications</h2>
+    <section className={`wspage notif${canConfigureMail ? "" : " solo"}`} aria-labelledby="notif-h">
+      <h2 id="notif-h">Notifications</h2>
       <div className="notif-cols">
       <section aria-labelledby="notif-digest">
       <h3 id="notif-digest">Form submission digest</h3>
@@ -53,7 +53,6 @@ export function NotificationsModal({ admin, manageSites, onClose }: { admin: boo
       {canConfigureMail && <div><MailServerPanel admin={admin} sites={manageSites} onChanged={() => void load()} /><SlackPanel sites={manageSites} onChanged={() => void load()} /></div>}
       </div>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
-      <div className="row"><Button type="button" onClick={onClose}>Close</Button></div>
-    </Modal>
+    </section>
   );
 }

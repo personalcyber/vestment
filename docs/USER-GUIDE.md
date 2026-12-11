@@ -325,7 +325,7 @@ On the dashboard, each connected site has **SEO audit** and **Speed test**.
 
 - **API token and REST:** the owner's *Account* shows an API token once. Every tool the editor and assistant use is also `POST /api/v1/tools/<name>` with `Authorization: Bearer <token>`; `GET /api/v1/openapi.json` documents them with examples. There are also endpoints to deploy, create and publish posts, add menu links, and fetch form entries and missing pages.
 - **MCP:** point an MCP client at `POST /mcp` with the same token to let an external assistant build and edit themes.
-- **Integrations:** keys for photo and logo search, and the address of your Firecrawl server for web research, are saved per install.
+- **Integrations** (a page under *Workspace* in the dashboard sidebar, like *AI & agents*, *Notifications* and *Admin*; each has its own address such as `#/workspace/integrations`): keys for photo and logo search, and the address of your Firecrawl server for web research, are saved per install.
 
 ![Integrations](img/25-integrations.png)
 

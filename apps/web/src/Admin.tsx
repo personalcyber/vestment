@@ -10,14 +10,14 @@ type Policy = { requireMfa: "none" | "admins" | "everyone"; allowPassword: boole
 const ROLES = ["viewer", "editor", "manager"] as const;
 const when = (t: number | null) => (t ? new Date(t).toLocaleString() : "never");
 
-export function Admin({ me, onClose }: { me: Me; onClose: () => void }) {
+export function Admin({ me }: { me: Me }) {
   const [tab, setTab] = useState<"users" | "access" | "security" | "audit" | "migrate" | "updates">("users"); const [users, setUsers] = useState<User[]>([]); const [sites, setSites] = useState<Site[]>([]); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => { setUsers(await api.get<User[]>("/api/users")); setSites(await api.get<Site[]>("/api/sites")); }, []);
   useEffect(() => { void load(); }, [load]);
   const run = async (fn: () => Promise<unknown>, ok?: string) => { setMsg(null); try { await fn(); if (ok) setMsg({ ok: true, text: ok }); await load(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } };
   return (
-    <Modal label="Administration" onClose={onClose} size="lg" className="admin">
-      <div className="adminhead"><h2>Administration</h2><Button onClick={onClose}>Close</Button></div>
+    <section className="wspage admin" aria-labelledby="admin-h">
+      <div className="adminhead"><h2 id="admin-h">Administration</h2></div>
       <Tabs value={tab} onChange={setTab} items={(["users", "access", "security", "audit", ...(me.role === "owner" ? ["migrate" as const, "updates" as const] : [])] as const).map((t) => ({ id: t, label: { users: "Users", access: "Site access", security: "Security policy", audit: "Audit log", migrate: "Move install", updates: "Updates" }[t] }))} />
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       {tab === "users" && <Users me={me} users={users} sites={sites} run={run} />}
@@ -26,7 +26,7 @@ export function Admin({ me, onClose }: { me: Me; onClose: () => void }) {
       {tab === "migrate" && me.role === "owner" && <Migrate />}
       {tab === "updates" && me.role === "owner" && <Updates />}
       {tab === "audit" && <AuditView endpoint="/api/audit" admin users={users} />}
-    </Modal>
+    </section>
   );
 }
 
