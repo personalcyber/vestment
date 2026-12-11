@@ -1,6 +1,6 @@
 import { type Site, api } from "../api.ts";
 import { useEffect, useState } from "react";
-import { Modal, Banner, Button, Field, Tabs } from "../ui/index.ts";
+import { Banner, Button, Field, Tabs } from "../ui/index.ts";
 
 type Draft = { title: string; excerpt: string; html: string; placeholders: { kind: string; note: string }[] };
 type Saved = { id: string; status: "draft"; title: string; editUrl: string; placeholders: number; removed?: string[] };
@@ -21,7 +21,7 @@ const previewDoc = (html: string) => {
 
 /** The post creator: describe a post, let the AI write a first draft (title, excerpt, body with marked placeholders), edit it, and save it to Ghost as a draft.
  *  It cannot publish or send anything: that is done on the Ghost site, where the draft is finished. */
-export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () => void }) {
+export function PostCreatorPage({ site, onClose }: { site: Site; onClose: () => void }) {
   const [brief, setBrief] = useState(""); const [audience, setAudience] = useState(""); const [tone, setTone] = useState(""); const [length, setLength] = useState<"short" | "medium" | "long">("medium");
   const [draft, setDraft] = useState<{ title: string; excerpt: string; html: string } | null>(null);
   const [refsOpen, setRefsOpen] = useState(false); const [refKind, setRefKind] = useState<"posts" | "pages">("posts"); const [refQ, setRefQ] = useState(""); const [refList, setRefList] = useState<RefItem[] | null>(null); const [refErr, setRefErr] = useState(""); const [picked, setPicked] = useState<Ref[]>([]);
@@ -55,12 +55,13 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
   const ph = draft ? placeholdersIn(draft.html) : [];
 
   return (
-    <Modal label={`New post for ${site.name}`} onClose={onClose} size="lg" className="postcreator">
+    <section className="postcreator" aria-label={`New post for ${site.name}`}>
+      <div><Button variant="ghost" onClick={onClose}>← Back to sites</Button></div>
       <h2>New post — {site.name}</h2>
       <p className="muted small">Creates a <b>draft</b> on {site.name}. It is not published and no email is sent. Publish it, or send it as a newsletter, from Ghost when it is ready.</p>
       {saved ? <>
         <Banner tone="warn" role="status"><span><b>Draft saved to Ghost.</b> “{saved.title}” is a draft{saved.placeholders ? ` with ${saved.placeholders} placeholder${saved.placeholders === 1 ? "" : "s"} to fill in` : ""}.{saved.removed?.length ? ` Unsupported markup was removed: ${saved.removed.join(", ")}.` : ""} Open it in Ghost to add pictures and other elements, edit the text, and publish.</span></Banner>
-        <div className="row"><a className="ui-btn ui-btn--primary ui-btn--md" href={saved.editUrl} target="_blank" rel="noreferrer noopener">Open the draft in Ghost ↗</a><Button onClick={reset}>Write another</Button><Button onClick={onClose}>Close</Button></div>
+        <div className="row"><a className="ui-btn ui-btn--primary ui-btn--md" href={saved.editUrl} target="_blank" rel="noreferrer noopener">Open the draft in Ghost ↗</a><Button onClick={reset}>Write another</Button><Button onClick={onClose}>Back to sites</Button></div>
       </> : <>
         {!draft && <>
           <Field label="What is the post about?" hint="A sentence or two is enough: the topic, the point you want to make, anything it must mention." required>
@@ -117,6 +118,6 @@ export function PostCreatorModal({ site, onClose }: { site: Site; onClose: () =>
         </div>
         {busy === "write" && <p className="muted small" role="status">The model can take up to a minute for a long post.</p>}
       </>}
-    </Modal>
+    </section>
   );
 }
