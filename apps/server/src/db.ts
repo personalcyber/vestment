@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS api_tokens(id TEXT PRIMARY KEY, user_id TEXT NOT NULL
   const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
   for (const [col, ddl] of [["alt", "TEXT"], ["credit", "TEXT"], ["source", "TEXT"], ["width", "INTEGER"], ["height", "INTEGER"]] as const) if (!cols("assets").includes(col)) db.exec(`ALTER TABLE assets ADD COLUMN ${col} ${ddl}`);
   for (const [col, ddl] of [["kind", "TEXT NOT NULL DEFAULT 'page'"], ["page", "TEXT NOT NULL DEFAULT ''"]] as const) if (!cols("missing").includes(col)) db.exec(`ALTER TABLE missing ADD COLUMN ${col} ${ddl}`);
+  if (!cols("digest_subs").includes("channel")) db.exec("ALTER TABLE digest_subs ADD COLUMN channel TEXT NOT NULL DEFAULT 'email'");
   if (!cols("themes").includes("favorite")) db.exec("ALTER TABLE themes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0");
   for (const [t, col, ddl] of [["sessions", "id", "TEXT"], ["sessions", "user_id", "TEXT"], ["sessions", "created", "INTEGER"], ["sessions", "last_seen", "INTEGER"], ["sessions", "ua", "TEXT"], ["sessions", "ip_hash", "TEXT"], ["sessions", "method", "TEXT"], ["themes", "created_by", "TEXT"],
     ["audit", "actor_user_id", "TEXT"], ["audit", "site_id", "TEXT"], ["audit", "theme_id", "TEXT"], ["audit", "ip_hash", "TEXT"], ["audit", "ua", "TEXT"], ["audit", "outcome", "TEXT"], ["audit", "prev_hash", "TEXT"], ["audit", "hash", "TEXT"]] as const)

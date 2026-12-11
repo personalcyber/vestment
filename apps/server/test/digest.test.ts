@@ -16,9 +16,10 @@ type Sent = { to: string; subject: string; text: string; via: string; from: stri
 
 /** An app whose mail goes to an in-memory list (or fails on demand), with one site, one theme and a contact form on it. */
 async function setup(opts: { sites?: number } = {}) {
-  const sent: Sent[] = []; const ctl = { fail: false, failHosts: new Set<string>() };
+  const sent: Sent[] = []; const slacks: { url: string; text: string }[] = []; const ctl = { fail: false, failHosts: new Set<string>(), slackFail: false };
   const mailer: Mailer = async (cfg, m) => { if (ctl.fail || ctl.failHosts.has(cfg.host)) throw new Error("550 mailbox unavailable"); sent.push({ ...m, via: cfg.host, from: cfg.from }); };
-  const b = boot({ app: { mailer, digestTickMs: 0, digestSleep: async () => {} } }); const o = await setupOwner(b);
+  const slackPoster = async (url: string, text: string) => { if (ctl.slackFail) throw new Error("Slack answered 404 (no_service)"); slacks.push({ url, text }); };
+  const b = boot({ app: { mailer, slackPoster, digestTickMs: 0, digestSleep: async () => {} } }); const o = await setupOwner(b);
   const forms: { siteId: string; formId: string }[] = [];
   for (let i = 0; i < (opts.sites ?? 1); i++) {
     const site = await o.c.json("POST", "/api/sites", { name: `Blog ${i + 1}`, ghostUrl: "http://127.0.0.1:1", adminKey: KEY });
@@ -30,7 +31,7 @@ async function setup(opts: { sites?: number } = {}) {
   const submit = (formId: string, data: Record<string, unknown>, created = Date.now() + 1000 + n) => { const theme = (b.db.prepare("SELECT id FROM themes LIMIT 1").get() as any).id; b.db.prepare("INSERT INTO submissions(id,form_id,theme_id,data,created) VALUES(?,?,?,?,?)").run(`s${String(++n).padStart(5, "0")}`, formId, theme, JSON.stringify(data), created); };
   const tick = (at: number) => (b.app as any).digestTick(at) as Promise<void>;
   const enable = (c: Booted extends never ? never : any, body: object = {}) => c.json("PUT", "/api/digest", { enabled: true, recipient: "admin@example.com", ...body });
-  return { b, o, sent, ctl, forms, submit, tick, enable };
+  return { b, o, sent, slacks, ctl, forms, submit, tick, enable };
 }
 
 describe("mail server settings", () => {
@@ -273,5 +274,69 @@ describe("per-site mail servers", () => {
     const r = await importBundle({ db: only.db, kek: only.kek, assetDir: join(only.dir, "assets") }, bytes, "a long shared passphrase", { groups: { ...groups, sites: false } });
     expect(only.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'smtp%:site:%'").get()).toEqual({ n: 0 }); void r;
     expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}`)).status).toBe(200); expect(s.b.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'smtp%:site:%'").get()).toEqual({ n: 1 });   // only the other site's (off) setting remains
+  });
+});
+
+describe("Slack channel", () => {
+  const HOOK = "https://hooks.slack.com/services/T0001/B0002/abcdEFGH1234";
+  const mgrOf = async (s: Awaited<ReturnType<typeof setup>>, siteId: string, role: "manager" | "editor" = "manager", name = "smgr") => { const u = await addUser(s.b, name, "user"); grant(s.b, u.id, siteId, role); return u; };
+
+  it("keeps the webhook encrypted and out of every answer, accepts only Slack's own URLs, and is for site managers", async () => {
+    const s = await setup(); const A = s.forms[0];
+    for (const bad of ["", "not a url", "http://hooks.slack.com/services/T1/B2/c", "https://evil.example.com/services/T1/B2/c", "https://hooks.slack.com@evil.example.com/services/T1/B2/c", "https://hooks.slack.com/services/T1/B2/c?x=1", "https://127.0.0.1/services/T1/B2/c"])
+      expect((await s.o.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: bad })).status).toBe(400);
+    const put = await s.o.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: HOOK }); expect(put.status).toBe(200);
+    expect(await put.json()).toEqual({ configured: true, hint: "…1234" });
+    expect(JSON.stringify(await s.o.c.json("GET", `/api/sites/${A.siteId}/slack`))).not.toContain("abcdEFGH"); expect(JSON.stringify(s.b.db.prepare("SELECT * FROM kv").all())).not.toContain("abcdEFGH");
+    const ed = await mgrOf(s, A.siteId, "editor", "sed"); expect((await ed.c.req("GET", `/api/sites/${A.siteId}/slack`)).status).toBe(403); expect((await ed.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: HOOK })).status).toBe(403);
+    expect((await s.o.c.req("GET", "/api/sites/nope/slack")).status).toBe(404);
+    expect((await s.o.c.json("POST", `/api/sites/${A.siteId}/slack/test`, {})).ok).toBe(true); expect(s.slacks).toHaveLength(1); expect(s.slacks[0].url).toBe(HOOK);
+    s.ctl.slackFail = true; const bad = await s.o.c.req("POST", `/api/sites/${A.siteId}/slack/test`, {}); expect(bad.status).toBe(502); expect((await bad.json()).error).toContain("404");
+    expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}/slack`)).status).toBe(200); expect((await s.o.c.json("GET", `/api/sites/${A.siteId}/slack`)).configured).toBe(false);
+  });
+
+  it("a Slack-only digest posts to the site's channel, needs no mail server or address, escapes visitor text and reports nothing twice", async () => {
+    const s = await setup(); const A = s.forms[0]; const t0 = Date.now();
+    expect((await s.o.c.req("PUT", "/api/digest", { enabled: true, channel: "slack" })).status).toBe(400);            // no webhook anywhere yet
+    await s.o.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: HOOK });
+    expect((await s.o.c.req("PUT", "/api/digest", { enabled: true, channel: "slack", detail: "full" })).status).toBe(200);    // no SMTP, no recipient
+    s.submit(A.formId, { name: "<!channel> & <@U123|x>" }); await s.tick(t0 + 2 * DAY);
+    expect(s.sent).toHaveLength(0); expect(s.slacks).toHaveLength(1);
+    expect(s.slacks[0].text).toContain("&lt;!channel&gt; &amp; &lt;@U123|x&gt;"); expect(s.slacks[0].text).not.toContain("<!channel>"); expect(s.slacks[0].text).toContain("Slack channel");
+    await s.tick(t0 + 4 * DAY); expect(s.slacks).toHaveLength(1);                                                       // nothing new, nothing posted
+    const audit = JSON.stringify(s.b.db.prepare("SELECT * FROM audit").all()); expect(audit).toContain("digest.sent"); expect(audit).not.toContain("abcdEFGH");
+  });
+
+  it("with both channels, a failing Slack post holds the markers, is retried, and email is not sent a second time within the run", async () => {
+    const s = await setup(); const A = s.forms[0]; const t0 = Date.now();
+    await s.o.c.req("PUT", "/api/settings/smtp", SMTP); await s.o.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: HOOK });
+    await s.enable(s.o.c, { channel: "both" }); s.ctl.slackFail = true;
+    s.submit(A.formId, { n: 1 }); await s.tick(t0 + 2 * DAY);
+    expect(s.sent).toHaveLength(1); expect(s.slacks).toHaveLength(0); expect((await s.o.c.json("GET", "/api/digest")).subscription.lastError).toContain("Slack:");
+    s.ctl.slackFail = false; await s.tick(t0 + 3 * DAY); expect(s.slacks).toHaveLength(1); expect(s.slacks[0].text).toContain("1 new form submission");
+    await s.tick(t0 + 5 * DAY); expect(s.slacks).toHaveLength(1);
+  });
+
+  it("a site with mail switched off still gets its Slack digest; a site without a webhook is skipped for a Slack-only digest", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; const t0 = Date.now();
+    await s.o.c.req("PUT", `/api/sites/${A.siteId}/smtp`, { mode: "off" }); await s.o.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: HOOK });
+    await s.o.c.req("PUT", "/api/settings/smtp", SMTP); await s.enable(s.o.c, { channel: "both" });
+    s.submit(A.formId, { n: "a" }); s.submit(B.formId, { n: "b" }); await s.tick(t0 + 2 * DAY);
+    expect(s.slacks).toHaveLength(1); expect(s.sent).toHaveLength(1); expect(s.sent[0].text).toContain("Blog 2");
+    await s.o.c.req("PUT", "/api/digest", { channel: "slack" }); s.submit(B.formId, { n: "b2" }); await s.tick(t0 + 4 * DAY);
+    expect(s.slacks).toHaveLength(1); expect(s.sent).toHaveLength(1);
+  });
+
+  it("the tools follow the same rules and the webhook survives export/import and is removed with its site", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; const mgr = await mgrOf(s, A.siteId); const call = (c: any, n: string, a: object = {}) => c.req("POST", `/api/v1/tools/${n}`, a);
+    expect((await call(mgr.c, "update_slack_settings", { siteId: B.siteId, webhookUrl: HOOK })).status).toBeGreaterThanOrEqual(403);
+    expect((await call(mgr.c, "update_slack_settings", { siteId: A.siteId, webhookUrl: HOOK })).status).toBe(200);
+    expect(JSON.stringify(await (await call(mgr.c, "get_slack_settings", { siteId: A.siteId })).json())).not.toContain("abcdEFGH");
+    expect((await call(mgr.c, "send_test_slack", { siteId: A.siteId })).status).toBe(200); expect(s.slacks).toHaveLength(1);
+    const groups = { users: true, sites: true, themes: true, library: false, submissions: false, settings: true };
+    const bytes = await exportBundle({ db: s.b.db, kek: s.b.kek, assetDir: join(s.b.dir, "assets") }, groups, "a long shared passphrase");
+    const t = boot(); mkdirSync(join(t.dir, "assets"), { recursive: true }); await importBundle({ db: t.db, kek: t.kek, assetDir: join(t.dir, "assets") }, bytes, "a long shared passphrase", { groups });
+    const raw = (t.db.prepare("SELECT value FROM kv WHERE key=?").get(`slack:site:${A.siteId}`) as any).value; expect(raw).not.toContain("abcdEFGH"); expect(decrypt(t.kek, raw, `slack:site:${A.siteId}`)).toBe(HOOK);
+    expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}`)).status).toBe(200); expect(s.b.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'slack:site:%'").get()).toEqual({ n: 0 });
   });
 });

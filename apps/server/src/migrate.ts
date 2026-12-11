@@ -17,7 +17,7 @@ type Row = Record<string, any>;
 const aadTotp = (id: string) => `user:${id}:totp`;
 const aadSite = (id: string, k: "admin" | "staff") => `site:${id}:${k}`;
 const kvGroup = (key: string): Group | null =>
-  key === "llm" || key === "llm_key" || key === "smtp" || key === "smtp_pass" || key === "security_policy" || key.startsWith("integration_") || key.startsWith("research_") ? "settings" : key.startsWith("blog_link:") || key.startsWith("smtp:site:") || key.startsWith("smtp_pass:site:") ? "sites" : null;
+  key === "llm" || key === "llm_key" || key === "smtp" || key === "smtp_pass" || key === "security_policy" || key.startsWith("integration_") || key.startsWith("research_") ? "settings" : key.startsWith("blog_link:") || key.startsWith("smtp:site:") || key.startsWith("smtp_pass:site:") || key.startsWith("slack:site:") ? "sites" : null;
 
 export interface Ctx { db: DatabaseSync; kek: Buffer; assetDir: string }
 const all = (db: DatabaseSync, sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];
@@ -42,7 +42,7 @@ export function collect({ db, kek, assetDir }: Ctx, g: Groups): { data: Record<s
   const kv: Record<string, string> = {};
   for (const { key, value } of all(db, "SELECT key, value FROM kv")) {
     const grp = kvGroup(key); if (!grp || !g[grp]) continue;
-    kv[key] = key === "llm_key" ? decrypt(kek, value, "llm") : key === "smtp_pass" ? decrypt(kek, value, "smtp") : key.startsWith("smtp_pass:site:") ? decrypt(kek, value, `smtp:site:${key.slice(15)}`) : key === "research_firecrawl_key" ? decrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? decrypt(kek, value, `integration:${key.slice(12)}`) : value;
+    kv[key] = key === "llm_key" ? decrypt(kek, value, "llm") : key === "smtp_pass" ? decrypt(kek, value, "smtp") : key.startsWith("smtp_pass:site:") ? decrypt(kek, value, `smtp:site:${key.slice(15)}`) : key.startsWith("slack:site:") ? decrypt(kek, value, key) : key === "research_firecrawl_key" ? decrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? decrypt(kek, value, `integration:${key.slice(12)}`) : value;
   }
   data.kv = kv;
   return { data, files };
@@ -129,8 +129,8 @@ export async function importBundle(ctx: Ctx, bytes: Uint8Array, passphrase: stri
     }
     for (const [key, value] of Object.entries((data.kv ?? {}) as Record<string, string>)) {
       const grp = kvGroup(key); if (!grp || !want[grp] || db.prepare("SELECT 1 FROM kv WHERE key=?").get(key)) { if (grp && want[grp]) add("settings", false); continue; }
-      if (/^smtp(_pass)?:site:/.test(key) && !db.prepare("SELECT 1 FROM sites WHERE id=?").get(key.split(":")[2])) { const w = "A site's own mail server was skipped because its site is not in this install."; if (!warnings.includes(w)) warnings.push(w); continue; }
-      const stored = key === "llm_key" ? encrypt(kek, value, "llm") : key === "smtp_pass" ? encrypt(kek, value, "smtp") : key.startsWith("smtp_pass:site:") ? encrypt(kek, value, `smtp:site:${key.slice(15)}`) : key === "research_firecrawl_key" ? encrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? encrypt(kek, value, `integration:${key.slice(12)}`) : value;
+      if (/^(smtp(_pass)?|slack):site:/.test(key) && !db.prepare("SELECT 1 FROM sites WHERE id=?").get(key.split(":")[2])) { const w = "A site's own mail server or Slack webhook was skipped because its site is not in this install."; if (!warnings.includes(w)) warnings.push(w); continue; }
+      const stored = key === "llm_key" ? encrypt(kek, value, "llm") : key === "smtp_pass" ? encrypt(kek, value, "smtp") : key.startsWith("smtp_pass:site:") ? encrypt(kek, value, `smtp:site:${key.slice(15)}`) : key.startsWith("slack:site:") ? encrypt(kek, value, key) : key === "research_firecrawl_key" ? encrypt(kek, value, "research:firecrawl") : key.startsWith("integration_") ? encrypt(kek, value, `integration:${key.slice(12)}`) : value;
       db.prepare("INSERT INTO kv(key,value) VALUES(?,?)").run(key, stored); add("settings", true);
     }
     if (opts.dryRun) db.exec("ROLLBACK"); else db.exec("COMMIT");

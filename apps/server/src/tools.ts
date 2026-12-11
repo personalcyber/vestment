@@ -27,6 +27,9 @@ export interface Services {
   getSmtp(siteId?: string): unknown;
   updateSmtp(input: unknown, by: string, siteId?: string): unknown;
   sendTestEmail(to: string, by: string, siteId?: string): Promise<unknown>;
+  getSlack(siteId: string): unknown;
+  updateSlack(input: unknown, by: string, siteId: string): unknown;
+  sendTestSlack(by: string, siteId: string): Promise<unknown>;
   getDigest(): unknown;
   updateDigest(input: unknown, by: string): unknown;
   sendDigestNow(): Promise<unknown>;
@@ -143,12 +146,24 @@ export function buildTools(svc: Services): Tool[] {
       schema: z.object({ to: z.string().min(3).max(254), siteId: siteId.optional() }), readOnly: false, destructive: false, run: (a, by) => svc.sendTestEmail(a.to, by, a.siteId),
     }),
     t({
+      name: "get_slack_settings", description: "Whether a site has a Slack incoming webhook for form digests (site manager, owner or admin). Never returns the URL, only whether one is set and its last four characters.",
+      schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.getSlack(a.siteId),
+    }),
+    t({
+      name: "update_slack_settings", description: "Set the Slack incoming webhook URL a site's form digests are posted to (https://hooks.slack.com/services/T…/B…/…). Everyone in that Slack channel can read the digests, so keep the detail low. Remove the webhook in the editor or with DELETE /api/sites/:id/slack. Use send_test_slack afterwards to check it.",
+      schema: z.object({ siteId, webhookUrl: z.string().min(10).max(300) }).strict(), readOnly: false, destructive: false, run: (a, by) => svc.updateSlack({ webhookUrl: a.webhookUrl }, by, a.siteId),
+    }),
+    t({
+      name: "send_test_slack", description: "Post a short test message to a site's Slack webhook and report whether Slack accepted it.",
+      schema: z.object({ siteId }), readOnly: false, destructive: false, run: (a, by) => svc.sendTestSlack(by, a.siteId),
+    }),
+    t({
       name: "get_digest_settings", description: "The caller's own form-submission digest: on/off, how often (hours: 1, 24 or 168), recipient, which sites and forms (null = all they may see), how much detail (counts, preview, full), last send and last error. Also lists the forms they may include.",
       schema: z.object({}), readOnly: true, destructive: false, run: () => svc.getDigest(),
     }),
     t({
       name: "update_digest_settings", description: "Change the caller's own form-submission digest email. Only submissions that arrive after it is switched on are reported; empty periods send nothing. Detail \"counts\" and \"preview\" (default) limit what visitors' data appears in the email; \"full\" includes every field.",
-      schema: z.object({ enabled: z.boolean().optional(), everyHours: z.union([z.literal(1), z.literal(24), z.literal(168)]).optional(), recipient: z.string().max(254).optional(), siteIds: z.array(z.string()).nullable().optional(), formIds: z.array(z.string()).nullable().optional(), detail: z.enum(["counts", "preview", "full"]).optional() }).strict(),
+      schema: z.object({ enabled: z.boolean().optional(), everyHours: z.union([z.literal(1), z.literal(24), z.literal(168)]).optional(), recipient: z.string().max(254).optional(), siteIds: z.array(z.string()).nullable().optional(), formIds: z.array(z.string()).nullable().optional(), detail: z.enum(["counts", "preview", "full"]).optional(), channel: z.enum(["email", "slack", "both"]).optional().describe("Where the digest goes: the recipient's email, the Slack channel of each site that has a webhook, or both") }).strict(),
       readOnly: false, destructive: false, run: (a, by) => svc.updateDigest(a, by),
     }),
     t({
@@ -202,5 +217,6 @@ export const TOOL_ACCESS: Record<string, ToolNeed> = {
   list_site_themes: { perm: "site.manage", arg: "siteId" }, import_site_theme: { perm: "theme.edit", arg: "siteId" },
   get_site_settings: { perm: "site.manage", arg: "siteId" }, update_site_settings: { perm: "site.manage", arg: "siteId" }, add_menu_link: { perm: "site.manage", arg: "siteId" }, create_post: { perm: "site.manage", arg: "siteId" },
   get_smtp_settings: { perm: "admin.settings" }, update_smtp_settings: { perm: "admin.settings" }, send_test_email: { perm: "admin.settings" },
+  get_slack_settings: { perm: "site.manage", arg: "siteId" }, update_slack_settings: { perm: "site.manage", arg: "siteId" }, send_test_slack: { perm: "site.manage", arg: "siteId" },
   get_digest_settings: { perm: "authenticated" }, update_digest_settings: { perm: "authenticated" }, send_digest_now: { perm: "authenticated" },
 };
