@@ -9,6 +9,7 @@ import { form, contact, waitlist } from "./sections/forms.ts";
 import { postSidebar } from "./sections/postlayout.ts";
 import { EXTRA_SECTIONS } from "./sections/extra.ts";
 import { EXTRA2_SECTIONS } from "./sections/extra2.ts";
+import { BOOKING_SECTIONS } from "./sections/bookings.ts";
 import { EVENT_SECTIONS } from "./sections/events.ts";
 import { COMMUNITY_SECTIONS } from "./sections/community.ts";
 import { INFO_SECTIONS } from "./sections/info.ts";
@@ -32,7 +33,7 @@ import { TOOLS2_SECTIONS } from "./sections/tools2.ts";
 import { postFeed, postHeader, postContent, archiveHeader, notFound } from "./sections/blog.ts";
 
 /** The section registry: adding a section = adding a definition here. */
-const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, testimonials, stats, logos, steps, newsletter, gallery, split, team, timeline, video, comparison, text, spacer, banner, form, contact, waitlist, postFeed, postHeader, postContent, postSidebar, archiveHeader, notFound, ...EXTRA_SECTIONS, ...EXTRA2_SECTIONS, ...EVENT_SECTIONS, ...COMMUNITY_SECTIONS, ...INFO_SECTIONS, ...EXTRA3_SECTIONS, ...COMMERCE_SECTIONS, ...PORTFOLIO_SECTIONS, ...DOCS_SECTIONS, ...MORE2_SECTIONS, ...INTERACTIVE_SECTIONS, ...POST_EXTRA_SECTIONS, ...BLOG_EXTRA_SECTIONS, ...MORE_EXTRA_SECTIONS, ...MORE_EXTRA2_SECTIONS, ...HOME_FX_SECTIONS, ...WILD_SECTIONS, ...POST_ASIDE_SECTIONS, ...EVENT_FEED_SECTIONS, ...MEDIA_SECTIONS, ...TOOLS_SECTIONS, ...TOOLS2_SECTIONS];
+const ALL: SectionDef<any>[] = [header, footer, hero, features, pricing, faq, cta, testimonials, stats, logos, steps, newsletter, gallery, split, team, timeline, video, comparison, text, spacer, banner, form, contact, waitlist, postFeed, postHeader, postContent, postSidebar, archiveHeader, notFound, ...EXTRA_SECTIONS, ...EXTRA2_SECTIONS, ...EVENT_SECTIONS, ...COMMUNITY_SECTIONS, ...INFO_SECTIONS, ...EXTRA3_SECTIONS, ...COMMERCE_SECTIONS, ...PORTFOLIO_SECTIONS, ...DOCS_SECTIONS, ...MORE2_SECTIONS, ...INTERACTIVE_SECTIONS, ...POST_EXTRA_SECTIONS, ...BLOG_EXTRA_SECTIONS, ...MORE_EXTRA_SECTIONS, ...MORE_EXTRA2_SECTIONS, ...HOME_FX_SECTIONS, ...WILD_SECTIONS, ...POST_ASIDE_SECTIONS, ...EVENT_FEED_SECTIONS, ...MEDIA_SECTIONS, ...TOOLS_SECTIONS, ...TOOLS2_SECTIONS, ...BOOKING_SECTIONS];
 for (const d of ALL) d.description = DESCRIPTIONS[d.type];
 export const registry = new Map<string, SectionDef<any>>(ALL.map((d) => [d.type, d]));
 export function getDef(type: string): SectionDef<any> {

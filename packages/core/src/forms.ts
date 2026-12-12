@@ -1,5 +1,5 @@
 /** Shared by the theme engine (markup) and the server (validation) so the two can never disagree about field names. */
-export interface FormField { label: string; type: "text" | "email" | "tel" | "textarea" | "select" | "checkbox"; required?: boolean; placeholder?: string; options?: string[] }
+export interface FormField { label: string; type: "text" | "email" | "tel" | "date" | "time" | "number" | "textarea" | "select" | "checkbox"; required?: boolean; placeholder?: string; options?: string[] }
 
 const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30);
 /** Stable, unique, URL-safe field names derived from labels ("Your name" -> "your_name"). */

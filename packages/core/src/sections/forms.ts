@@ -8,7 +8,7 @@ import { fieldNames } from "../forms.ts";
 const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export const Field = z.object({
   label: z.string().min(1).max(80),
-  type: z.enum(["text", "email", "tel", "textarea", "select", "checkbox"]).default("text"),
+  type: z.enum(["text", "email", "tel", "date", "time", "number", "textarea", "select", "checkbox"]).default("text"),
   required: z.boolean().default(false),
   placeholder: z.string().max(120).default(""),
   options: z.array(z.string().max(80)).max(20).default([]),
@@ -26,7 +26,7 @@ function renderFields(fields: z.infer<typeof Field>[], formId: string) {
     const label = `<label for="${id}">${esc(f.label)}${star}</label>`;
     if (f.type === "textarea") return `<div class="gb-field">${label}<textarea id="${id}" name="${names[i]}" rows="5" maxlength="2000"${req}${ph}></textarea></div>`;
     if (f.type === "select") return `<div class="gb-field">${label}<select id="${id}" name="${names[i]}"${req}><option value="">Choose…</option>${f.options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select></div>`;
-    return `<div class="gb-field">${label}<input id="${id}" type="${f.type}" name="${names[i]}" maxlength="${f.type === "email" ? 254 : 500}" autocomplete="${f.type === "email" ? "email" : f.type === "tel" ? "tel" : "off"}"${req}${ph}></div>`;
+    return `<div class="gb-field">${label}<input id="${id}" type="${f.type}" name="${names[i]}" ${f.type === "date" || f.type === "time" || f.type === "number" ? "" : `maxlength="${f.type === "email" ? 254 : 500}"`} autocomplete="${f.type === "email" ? "email" : f.type === "tel" ? "tel" : "off"}"${f.type === "number" ? " min=\"1\" max=\"1000\" step=\"1\" inputmode=\"numeric\"" : ""}${req}${f.type === "date" || f.type === "time" || f.type === "number" ? "" : ph}></div>`;
   }).join("");
 }
 

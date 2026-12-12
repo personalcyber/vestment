@@ -25,7 +25,7 @@ export function mountFormsRoutes(d: Deps) {
   // ---------- forms & waitlists (FR-FORM, FR-WL) ----------
   // A deployed Ghost theme is static, so forms post here. This is the ONLY public write endpoint: it is origin-checked,
   // size-capped, rate-limited, honeypot-guarded, and validates against the form's own definition.
-  const FORM_TYPES = ["form", "contact", "waitlist", "rsvp"];
+  const FORM_TYPES = ["form", "contact", "waitlist", "rsvp", "reservation", "appointment", "quote-request", "callback-request"];
   const MAX_FORM_BODY = 20 * 1024; const MAX_SUBMISSIONS = 10_000;
   type FormDef = { themeId: string; siteId: string | null; section: Section };
   const eachSection = (doc: Theme): Section[] => [doc.header, doc.footer, ...Object.values(doc.pages).flat()];
@@ -114,6 +114,9 @@ export function mountFormsRoutes(d: Deps) {
       if (!v) { if (f.required) errors[f.name] = `${f.label} is required`; clean[f.name] = ""; continue; }
       if (f.type === "email" && (v.length > 254 || !EMAIL.test(v))) errors[f.name] = "Enter a valid email address";
       else if (f.type === "tel" && !/^[0-9+()\-.\s]{5,30}$/.test(v)) errors[f.name] = "Enter a valid phone number";
+      else if (f.type === "date" && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)))) errors[f.name] = "Enter a valid date";
+      else if (f.type === "time" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) errors[f.name] = "Enter a valid time";
+      else if (f.type === "number" && !(/^\d{1,6}$/.test(v) && Number(v) >= 1)) errors[f.name] = "Enter a whole number";
       else if (f.type === "select" && !f.options.includes(v)) errors[f.name] = "Choose one of the options";
       clean[f.name] = v;
     }
