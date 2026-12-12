@@ -22,10 +22,10 @@ const a = (score, v, extra = {}) => ({ score, numericValue: v, displayValue: v =
     assert((await p.locator(".speed-metrics li").count()) === 4 && (await p.locator(".speed-metrics li.s-poor").first().innerText()).includes("5.1 s"), "four vitals, LCP marked poor");
     const fixes = await p.locator(".speed-fixes li").allInnerTexts(); assert(fixes.length === 2 && fixes[0].includes("Images could be much smaller") && fixes[0].includes("WebP"), "fixes in plain words, biggest saving first");
     assert((await p.locator(".speed").innerText()).includes("LCP poor"), "real-visitor data shown");
-    await p.selectOption(".modal select", "desktop"); assert((await p.locator(".speed-score").count()) === 0, "switching device clears the old result"); await p.click("button:has-text('Run speed test')"); await p.waitForFunction(() => document.querySelector(".speed-score b")?.textContent === "95");
+    await p.selectOption("select", "desktop"); assert((await p.locator(".speed-score").count()) === 0, "switching device clears the old result"); await p.click("button:has-text('Run speed test')"); await p.waitForFunction(() => document.querySelector(".speed-score b")?.textContent === "95");
     assert((await p.locator(".speed-score").getAttribute("class")).includes("s-good"), "desktop 95 is good");
-    await p.click(".modal button:has-text('Close')"); await p.click("button:has-text('Speed test')"); await p.waitForSelector(".speed-score"); assert(true, "the last result is remembered after closing");
-    fail = true; await p.selectOption(".modal select", "mobile"); await p.click("button:has-text('Test again')"); await p.waitForSelector(".err"); assert((await p.locator(".err").innerText()).includes("rate-limited"), "Google's rate limit is explained");
+    await p.click("button:has-text('Back to sites')"); await p.click("button:has-text('Speed test')"); await p.waitForSelector(".speed-score"); assert(true, "the last result is remembered after closing");
+    fail = true; await p.selectOption("select", "mobile"); await p.click("button:has-text('Test again')"); await p.waitForSelector(".err"); assert((await p.locator(".err").innerText()).includes("rate-limited"), "Google's rate limit is explained");
     assert(errs.length === 0, "no console/page errors: " + JSON.stringify(errs)); console.log("E2E-M19 PASS");
   } finally { await b.close(); try { process.kill(-srv.pid); } catch {} mock.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 })().catch((e) => { console.error("E2E-M19 FAIL", e.message); process.exit(1); });

@@ -6,14 +6,11 @@ import { SiteAccess } from "./Admin.tsx";
 import { Auth, ReauthDialog } from "./Login.tsx";
 import { Security } from "./Security.tsx";
 import { Editor } from "./Editor.tsx";
-import { ContentEditor } from "./Content.tsx";
-import { AccountModal } from "./dashboard/AccountModal.tsx";
-import { AuditModal } from "./dashboard/AuditModal.tsx";
+import { AccountPage, readAccount, goAccount, type AccountSection } from "./dashboard/AccountPage.tsx";
 import { SiteThemesModal, SiteEditModal } from "./dashboard/SiteModals.tsx";
 import { CopyContentModal } from "./dashboard/CopyContentModal.tsx";
-import { SpeedModal } from "./dashboard/SpeedModal.tsx";
 import { WorkspacePage, readWorkspace, goWorkspace, type WorkspaceId } from "./dashboard/WorkspacePage.tsx";
-import { PostCreatorPage } from "./dashboard/PostCreatorPage.tsx";
+import { SitePage, readSitePage, goSite, type SitePageRoute } from "./dashboard/SitePage.tsx";
 import { ApplyTemplateModal } from "./dashboard/ApplyTemplateModal.tsx";
 import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 
@@ -48,7 +45,7 @@ export function App() {
   if (state === "loading") view = <div className="center"><Loading /></div>;
   else if (state === "setup" || state === "login") view = <Auth mode={state} onDone={check} invite={invite} />;
   else if (me?.needsEnrolment) view = <div className="center"><div className="card wide"><h2>Set up two-step verification</h2><p>Your administrator requires an authenticator app or a passkey before you can continue. Set one up below, then continue.</p>
-      <div className="row"><Button variant="primary" onClick={check}>I have set one up — continue</Button><Button onClick={logout}>Sign out</Button></div></div><Security me={me} onClose={check} /></div>;
+      <div className="row"><Button variant="primary" onClick={check}>I have set one up — continue</Button><Button onClick={logout}>Sign out</Button></div></div><Security me={me} /></div>;
   else if (openTheme) { inEditor = true; view = <Editor themeId={openTheme} focus={focus} onBack={() => setOpenTheme(null)} />; }
   else view = <Dashboard me={me!} onOpen={setOpenTheme} onLogout={logout} />;
   return <>{!inEditor && !me && <ThemePicker className="floating" />}{view}{!inEditor && state !== "loading" && <LegalFooter />}{reauth && <ReauthDialog onResult={reauth} />}</>;
@@ -60,9 +57,9 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [notice, setNotice] = useState(false); // shown once to a lone owner: accounts now exist
   useEffect(() => { if (me.role !== "owner") return; try { if (localStorage.getItem("gb-accounts-notice")) return; } catch { /* storage unavailable */ } api.get<unknown[]>("/api/users").then((u) => setNotice(u.length === 1)).catch(() => {}); }, [me.role]);
   const dismissNotice = () => { setNotice(false); try { localStorage.setItem("gb-accounts-notice", "1"); } catch { /* storage unavailable */ } };
-  const [secOpen, setSecOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
+  const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null);
   const [applyFor, setApplyFor] = useState<{ site?: Site; pick?: string } | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
@@ -88,11 +85,14 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [ws, setWs] = useState<WorkspaceId | null>(readWorkspace);
   useEffect(() => { const h = () => setWs(readWorkspace()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
   // Writing a new post is a page too: #/site/<id>/new-post.
-  const readPost = () => /^#\/site\/([\w-]+)\/new-post$/.exec(location.hash)?.[1] ?? null;
-  const [postId, setPostId] = useState<string | null>(readPost);
-  useEffect(() => { const h = () => setPostId(readPost()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
-  const backToSites = () => { location.hash = ""; setPostId(null); setNav("sites"); setTimeout(() => document.getElementById("dash-sites")?.scrollIntoView({ block: "start" }), 0); };
-  const goTo = (id: "themes" | "sites") => { setNav(id); if (ws || postId) { location.hash = ""; setWs(null); setPostId(null); setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }), 0); return; } document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }); };
+  // Site tools are pages as well: #/site/<id>/new-post, /audit, /speed and /content. The account pages are #/account/profile and #/account/security.
+  const [sp, setSp] = useState<SitePageRoute | null>(readSitePage);
+  useEffect(() => { const h = () => setSp(readSitePage()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
+  const [acct, setAcct] = useState<AccountSection | null>(readAccount);
+  useEffect(() => { const h = () => setAcct(readAccount()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
+  const postId = sp?.id ?? null;
+  const backToSites = () => { location.hash = ""; setSp(null); setNav("sites"); setTimeout(() => document.getElementById("dash-sites")?.scrollIntoView({ block: "start" }), 0); };
+  const goTo = (id: "themes" | "sites") => { setNav(id); if (ws || postId || acct) { location.hash = ""; setWs(null); setSp(null); setAcct(null); setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }), 0); return; } document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }); };
   const manageSites = sites.filter((x) => me.sites.some((m) => m.siteId === x.id && m.role === "manager")).map((x) => ({ id: x.id, name: x.name }));
 
   const shown = themes.filter((t) => !t.siteId).filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
@@ -104,8 +104,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       <aside className="rail" aria-label="Dashboard navigation">
         <h1 className="railbrand"><Logo size={30} />Vestment</h1>
         <nav aria-label="Main" className="railnav">
-          <Button variant="ghost" aria-current={!ws && !postId && nav === "themes" ? "true" : undefined} onClick={() => goTo("themes")}>Themes</Button>
-          <Button variant="ghost" aria-current={!ws && (postId || nav === "sites") ? "true" : undefined} onClick={() => goTo("sites")}>Sites</Button>
+          <Button variant="ghost" aria-current={!ws && !postId && !acct && nav === "themes" ? "true" : undefined} onClick={() => goTo("themes")}>Themes</Button>
+          <Button variant="ghost" aria-current={!ws && !acct && (postId || nav === "sites") ? "true" : undefined} onClick={() => goTo("sites")}>Sites</Button>
         </nav>
         <nav aria-labelledby="rail-ws" className="railnav">
           <span id="rail-ws" className="railhead small muted">Workspace</span>
@@ -115,23 +115,20 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
           {isAdmin && <Button variant="ghost" aria-current={ws === "admin" ? "page" : undefined} onClick={() => goWorkspace("admin")}>Admin</Button>}
         </nav>
         <div className="railfoot"><ThemePicker /><MoreMenu label={`Account menu for ${me.username}`} trigger={<>{me.username === me.role ? me.role : `${me.username} · ${me.role}`} ▾</>} items={[
-          { label: "Account", run: () => setAcctOpen(true) }, { label: "Security", run: () => setSecOpen(true) }, { label: "Sign out", run: onLogout },
+          { label: "Account", run: () => goAccount("profile") }, { label: "Security", run: () => goAccount("security") }, { label: "Sign out", run: onLogout },
         ]} /></div>
       </aside>
       <div className="dmain">
-      {secOpen && <Security me={me} onClose={() => setSecOpen(false)} />}
       {accessSite && <SiteAccess site={accessSite} onClose={() => setAccessSite(null)} />}
-      {acctOpen && <AccountModal me={me} onClose={() => setAcctOpen(false)} onDeleted={() => location.replace(location.pathname)} />}
-      {auditSite && <AuditModal site={auditSite} themes={themes} onOpen={onOpen} onClose={() => setAuditSite(null)} />}
       {themesSite && <SiteThemesModal site={themesSite} onOpen={(id, msg) => { setThemesSite(null); toast.ok(msg); onOpen(id); }} onClose={() => setThemesSite(null)} />}
       {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
-      {bulkSite && <ContentEditor site={bulkSite} onClose={() => setBulkSite(null)} />}
       {copySite && <CopyContentModal site={copySite} sites={sites} onClose={() => setCopySite(null)} />}
-      {speedSite && <SpeedModal site={speedSite} onClose={() => setSpeedSite(null)} />}
       <Toast msg={toast.msg} />
       {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> in the sidebar and <b>Security</b> in the account menu.</Banner>}
 
-      {ws ? <WorkspacePage id={ws} me={me} manageSites={manageSites} /> : postId ? (() => { const ps = sites.find((x) => x.id === postId); return !ps ? (loaded ? <Banner tone="warn" role="status">This site is not available to your account. <Button onClick={backToSites}>Back to sites</Button></Banner> : <Loading />) : siteRole(ps.id) !== "manager" ? <Banner tone="warn" role="status">Only a manager of {ps.name} can write a post for it. <Button onClick={backToSites}>Back to sites</Button></Banner> : <PostCreatorPage site={ps} onClose={backToSites} />; })() : <>
+      {ws ? <WorkspacePage id={ws} me={me} manageSites={manageSites} /> : acct ? <div className="stack">
+        <Tabs variant="segmented" label="Account" value={acct} onChange={(v) => goAccount(v as AccountSection)} items={[{ id: "profile", label: "Account" }, { id: "security", label: "Security" }]} />
+        {acct === "profile" ? <AccountPage me={me} onDeleted={() => location.replace(location.pathname)} /> : <Security me={me} />}</div> : sp ? <SitePage route={sp} site={sites.find((x) => x.id === sp.id)} loaded={loaded} role={siteRole(sp.id)} themes={themes} onOpen={onOpen} onBack={backToSites} /> : <>
       <section id="dash-sites" className="dsec" aria-labelledby="sites-h">
         <div className="dsechead"><h2 id="sites-h" className="siteshead">Your sites{sites.length > 0 && <span className="count" aria-label={`${sites.length} connected`}>{sites.length}</span>}</h2>
           {canCreateSite && sites.length > 0 && <Button aria-expanded={connectOpen} onClick={() => setConnectOpen(!connectOpen)}>+ Connect a site</Button>}</div>
@@ -164,8 +161,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 {cur && <Button variant="primary" onClick={() => onOpen(cur.id)} title="Open this site’s theme in the editor">Open theme</Button>}
                 <Button onClick={() => setApplyFor({ site: s })} title="Give this site its own copy of a template">Apply template…</Button></div>}
               <div className="siteacts" role="group" aria-label={`Actions for ${s.name}`}>
-                {role === "manager" && <div className="actgrp"><span className="small muted">Edit</span><span className="row"><Button onClick={() => { location.hash = `/site/${s.id}/new-post`; }}>New post</Button><Button onClick={() => setBulkSite(s)}>Bulk edit content</Button></span></div>}
-                {role !== "viewer" && <div className="actgrp"><span className="small muted">Check</span><span className="row"><Button onClick={() => setAuditSite(s)}>SEO audit</Button><Button onClick={() => setSpeedSite(s)}>Speed test</Button></span></div>}
+                {role === "manager" && <div className="actgrp"><span className="small muted">Edit</span><span className="row"><Button onClick={() => goSite(s.id, "new-post")}>New post</Button><Button onClick={() => goSite(s.id, "content")}>Bulk edit content</Button></span></div>}
+                {role !== "viewer" && <div className="actgrp"><span className="small muted">Check</span><span className="row"><Button onClick={() => goSite(s.id, "audit")}>SEO audit</Button><Button onClick={() => goSite(s.id, "speed")}>Speed test</Button></span></div>}
                 {role === "manager" && <div className="actgrp"><span className="small muted">Manage</span><MoreMenu label={`More actions for ${s.name}`} items={[
                   { label: "Edit connection…", run: () => setEditSite(s) },
                   { label: "Themes on this site…", run: () => setThemesSite(s) },

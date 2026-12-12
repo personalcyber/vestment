@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, useLayer, confirmDialog, Tabs, Banner, Button, EmptyRow } from "./ui/index.ts";
+import { useLayer, confirmDialog, Tabs, Banner, Button, EmptyRow } from "./ui/index.ts";
 import { api, type Site } from "./api.ts";
 
 type Item = { id: string; title: string; slug: string; excerpt: string; metaTitle: string; metaDescription: string; ogImage: string; featureImage: string; imageAlt: string; seo: string[]; status: string; visibility: string; featured: boolean; tags: { name: string; slug: string }[]; tiers: string[]; updated_at: string | null; published_at?: string | null; url: string };
@@ -101,10 +101,10 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
   const exCount = (id: string) => (excerpts[id] ?? "").length;
   const editedRows = preview?.rows.filter((r) => r.changes.some((c) => c.field === "excerpt")) ?? [];
   return (
-    <Modal label={`Bulk edit content on ${site.name}`} onClose={onClose} size="auto" className="ce">
-      <div className="ce-head"><h2>Content on {site.name}</h2>
+    <section className="card ce cepage" aria-label={`Bulk edit content on ${site.name}`}>
+      <div className="ce-head"><Button variant="ghost" onClick={onClose}>← Back to sites</Button><h2>Content on {site.name}</h2>
         <Tabs variant="segmented" label="Kind" value={kind} onChange={setKind} items={[{ id: "posts", label: "Posts" }, { id: "pages", label: "Pages" }]} />
-        <Button onClick={onClose}>Close</Button></div>
+      </div>
       <p className="muted small">Click a title to edit one {kind === "posts" ? "post" : "page"}, or tick several and change them together. You review the list before anything is written to your live site, and the last 20 changes can be undone. No emails are sent.</p>
       {err && <p className="error" role="alert">{err}</p>}
       {report && <Banner tone="warn" role="status"><span><b>Done.</b> {report.changed.length} changed{report.unchanged ? `, ${report.unchanged} already right` : ""}{report.missing.length ? `, ${report.missing.length} no longer exist` : ""}{report.failed.length ? `, ${report.failed.length} failed` : ""}. <span className="muted small">({report.summary})</span>
@@ -158,7 +158,7 @@ export function ContentEditor({ site, onClose }: { site: Site; onClose: () => vo
         {history.length > 0 && <details className="ce-hist"><summary>Recent bulk changes ({history.length})</summary><ul>{history.map((h) => <li key={h.id}><span>{new Date(h.created).toLocaleString()} · {h.count} {h.kind} · {h.summary} <span className="muted small">by {h.actor}</span></span> {h.undone ? <span className="muted small">undone</span> : <Button disabled={busy} onClick={() => undo(h.id)}>Undo</Button>}</li>)}</ul></details>}
       </>)}
       {editing && data && <ItemEditor site={site} kind={kind} item={editing} data={data} onClose={() => setEditing(null)} onSaved={async (r) => { setEditing(null); setReport(r); setUndone(null); await load(); await loadHistory(); }} />}
-    </Modal>
+    </section>
   );
 }
 

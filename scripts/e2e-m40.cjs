@@ -22,7 +22,7 @@ const stepNow = () => Math.floor(Date.now() / 30000);
   assert((await p.locator("[data-testid=passkey-note]").count()) === 0, "passkeys are offered on localhost");
   await p.fill('input[aria-label="Passkey name"]', "Test key"); await p.click("button:has-text('Add a passkey')"); await p.waitForSelector("li:has-text('Test key')"); assert(true, "a passkey can be added");
   assert((await p.locator("text=this device").count()) >= 1, "the session list marks this device");
-  await p.click("button:has-text('Close')"); await p.click("[aria-label^='Account menu']"); await p.click("[role=menuitem]:has-text('Sign out')"); await p.waitForSelector("text=Sign in");
+  await p.click("[aria-label^='Account menu']"); await p.click("[role=menuitem]:has-text('Sign out')"); await p.waitForSelector("text=Sign in");
   // ---- sign in with a recovery code (no waiting for the next 30 s step) ----
   await signIn(); await p.waitForSelector("text=Two-step verification"); assert(true, "the password alone does not sign in when two-step is on");
   await p.fill('input[autocomplete="one-time-code"]', "000000"); await p.click("button:has-text('Verify')"); await p.waitForSelector("text=That code is not right"); assert(true, "a wrong code is refused at sign-in");
@@ -37,7 +37,7 @@ const stepNow = () => Math.floor(Date.now() / 30000);
   await p.click("button:has-text('Sign in with a passkey')"); await p.waitForSelector("text=Themes"); assert(true, "a passkey signs in without a username or code");
   await p.click("[aria-label^='Account menu']"); await p.click("[role=menuitem]:has-text('Security')"); await p.waitForSelector("li:has-text('passkey')"); assert((await p.locator("li:has-text('passkey')").count()) >= 1, "the session list shows how each session signed in");
   // ---- the unavailable notice ----
-  await p.click("button:has-text('Close')"); await p.click("[aria-label^='Account menu']"); await p.click("[role=menuitem]:has-text('Sign out')"); await p.waitForSelector("text=Sign in");
+  await p.click("[aria-label^='Account menu']"); await p.click("[role=menuitem]:has-text('Sign out')"); await p.waitForSelector("text=Sign in");
   await p.route("**/api/auth/passkeys/status", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ available: false, reason: "Passkeys need a secure address (https, or localhost)." }) }));
   await p.reload(); await p.waitForSelector("[data-testid=passkey-note]"); assert((await p.locator("button:has-text('Sign in with a passkey')").count()) === 0, "without passkey support the button is replaced by the reason");
   assert(errs.length === 0, "no page errors: " + JSON.stringify(errs)); await b.close(); console.log("E2E-M40 PASS");

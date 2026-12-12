@@ -1,7 +1,7 @@
 import { type Site, api } from "../api.ts";
 import type { Theme, Focus } from "../App.tsx";
 import { useState, useEffect } from "react";
-import { promptDialog, Modal, Tabs, Button } from "../ui/index.ts";
+import { promptDialog, Tabs, Button } from "../ui/index.ts";
 
 type AIssue = { id: string; severity: "fix" | "improve"; code: string; url: string; type: string; slug?: string; message: string; detail?: string; fixable?: "title" | "meta_description" | "site_description" | "og_image" | "redirect" | "post_alt" | "post_heading"; items?: string[]; resolved?: boolean };
 type AReport = { summary: { pages: number; fix: number; improve: number }; issues: AIssue[]; notes: string[] };
@@ -14,7 +14,7 @@ const CODE_LABEL: Record<string, string> = {
   robots_missing: "No robots.txt", robots_no_sitemap: "robots.txt lacks sitemap", site_description_short: "Site description", www_variant: "www / non-www", http_no_redirect: "http not redirected",
 };
 
-export function AuditModal({ site, themes, onOpen, onClose }: { site: Site; themes: Theme[]; onOpen: (id: string, focus?: Focus) => void; onClose: () => void }) {
+export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; themes: Theme[]; onOpen: (id: string, focus?: Focus) => void; onClose: () => void }) {
   // The theme this site runs (or, failing that, any theme linked to it) is the one the issue belongs to.
   const themeFor = themes.find((t) => t.liveOn.some((x) => x.id === site.id)) ?? themes.find((t) => t.siteId === site.id);
   const EDITOR_PAGES = ["home", "posts", "post", "page", "tag", "author", "error"];
@@ -65,7 +65,8 @@ export function AuditModal({ site, themes, onOpen, onClose }: { site: Site; them
   };
   const link = (u: string) => (/^https?:\/\//.test(u) ? u : "#");
   return (
-    <Modal label={`SEO audit for ${site.name}`} onClose={onClose} size="lg">
+    <section className="wspage" aria-label={`SEO audit for ${site.name}`}>
+      <div><Button variant="ghost" onClick={onClose}>← Back to sites</Button></div>
       <h2>SEO audit — {site.name}</h2>
       <p className="muted small">Reads every public page of the site and lists what keeps it out of search. Nothing is changed until you apply fixes.</p>
       <div className="row wrap"><Button variant="primary" onClick={run} disabled={busy === "run" || audit?.status === "running"}>{audit?.status === "running" ? `Checking… ${audit.progress.done}/${audit.progress.total || "?"}` : audit ? "Run again" : "Run audit"}</Button>
@@ -103,8 +104,7 @@ export function AuditModal({ site, themes, onOpen, onClose }: { site: Site; them
           {themeFor && <Button variant="link" size="sm" onClick={() => redirectMissing(m.path)}>Redirect…</Button>}
           <Button variant="link" size="sm" onClick={async () => { await api.del(`/api/sites/${site.id}/missing?path=${encodeURIComponent(m.path)}`); setMissing((l) => l.filter((x) => x.path !== m.path)); }}>Dismiss</Button></li>)}</ul>
         {mmsg && <p className="small" role="status">{mmsg}</p>}</>}
-      <div className="row mt-3"><Button onClick={onClose}>Close</Button></div>
-    </Modal>
+    </section>
   );
 }
 
