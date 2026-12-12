@@ -18,11 +18,12 @@ node scripts/sweep.cjs [type-or-prefix…]   # ~10 min: every section × 3 width
 node scripts/alignment-audit.cjs [type…]   # off-centre content inside centred containers (needs the sweep fixtures: GB_SWEEP_DIR=<dir>, see sweep below); exit 1 on any finding
 npx tsx scripts/missing-classes.ts      # gb- classes used in markup with no CSS rule
 npx tsx scripts/css-collisions.ts       # CSS classes defined by more than one section
+node scripts/docs-screenshots-pages.cjs   # regenerates docs/img 22, 23, 26 (speed test, SEO audit, bulk editor pages); the full docs-screenshots.cjs is stale past step 15
 node scripts/install-screenshots.cjs    # regenerates docs/img/27-30 (runs the real install.sh in a pty with stand-in docker/git/curl)
 ```
 
 Browser scripts (`scripts/e2e-*.cjs`) need Playwright, which is **not** a repo dependency: run with `NODE_PATH=/opt/node-tools/node_modules node scripts/<name>.cjs`. Two kinds:
-- **Fresh-server** scripts (`e2e`, `m1`, `m1b`, `m2`, `m2b`, `m3`, `m4`, `m9`, `m16`, `m18`, `m25`, `m26`, `m28`, `m29`, `m30`, `m33`, `m34`, `m41`, `m62`, `m63`, `m66`, `m67`) expect an empty server already running on :4747 and create the owner account themselves. Start one per script: `rm -rf /tmp/x; VESTMENT_DATA=/tmp/x PORT=4747 npx tsx apps/server/src/main.ts &`, run the script, kill it.
+- **Fresh-server** scripts (`e2e`, `m1`, `m1b`, `m2`, `m2b`, `m3`, `m4`, `m9`, `m16`, `m18`, `m25`, `m26`, `m28`, `m29`, `m30`, `m33`, `m34`, `m41`, `m62`, `m63`, `m66`, `m67`, `m68`) expect an empty server already running on :4747 and create the owner account themselves. Start one per script: `rm -rf /tmp/x; VESTMENT_DATA=/tmp/x PORT=4747 npx tsx apps/server/src/main.ts &`, run the script, kill it.
 - **Self-contained** scripts (`m5`–`m8`, `m10`–`m15`, `m17`, `m19`–`m24`, `m27`, `m31`, `m32`, `m35`, `m36`, `m37`, `m38`, `m39`, `m40`, `m42`, `m43`, `m44`, `m45`, `m46`, `m47`, `m48`, `m49`, `m50`, `m51`, `m52`, `m53`, `m54`, `m55`, `m56`, `m57`, `m58`, `m59`, `m60`, `m61`, `m64`, `m65`) spawn their own server/mocks or render generated theme output directly.
 The editor has no native `confirm`/`prompt`: drive its dialogs with `answer`/`autoAccept` from `scripts/ui-dialogs.cjs`. Run them from the repo root. Rebuild the web app (`npm run build:web`) before UI scripts. To run a script in another engine: `GB_BROWSER=webkit|firefox NODE_OPTIONS="-r ./scripts/pw-browser.cjs" NODE_PATH=… node scripts/<name>.cjs` (`sweep.cjs` takes `GB_SWEEP_DIR` for its fixtures: `npx tsx scripts/fixtures-sweep.ts <dir>`).
 

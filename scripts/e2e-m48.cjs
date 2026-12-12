@@ -23,7 +23,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.fill('input[placeholder="Name"]', "Live"); await p.fill('input[placeholder^="https://your"]', ghostUrl); await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
     await p.request.put(`${app}/api/ai/config`, { headers: { "x-gb-csrf": "1", "content-type": "application/json" }, data: { provider: "custom", baseUrl: `http://127.0.0.1:${llm.address().port}/v1`, model: "m" } });
-    await p.click("button:has-text('Bulk edit content')"); const dlg = p.locator('[role=dialog][aria-label^="Bulk edit content"]'); await dlg.locator("tbody tr").first().waitFor();
+    await p.click("button:has-text('Bulk edit content')"); const dlg = p.locator('section[aria-label^="Bulk edit content"]'); await dlg.locator("tbody tr").first().waitFor();
     assert((await dlg.locator("tbody tr").count()) === 3, "the posts are listed"); await p.screenshot({ path: path.join(tmp, "list.png") });
     const titles = async () => (await dlg.locator("tbody tr .ce-title").allTextContents());
     await dlg.locator("th button:has-text('Published')").click(); assert((await titles()).join("|") === "Beta post|Alpha post|Gamma draft", "published sort: newest first, drafts last: " + (await titles()).join("|"));

@@ -309,3 +309,5 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .toolpanel .tablewrap{max-height:none;overflow:visible}.toolpanel .gb-sub th{position:sticky;inset-block-start:3.1rem;background:var(--panel)}
 .tp-cols{display:grid;grid-template-columns:minmax(14rem,20rem) minmax(0,1fr);gap:var(--space-4);align-items:start}.tp-side{min-inline-size:0}.phonecheck .tp-side{position:sticky;inset-block-start:4rem}
 @media(max-width:900px){.body.tool{grid-template-columns:minmax(0,1fr)}.body.tool>.left{display:none}.tp-cols{grid-template-columns:minmax(0,1fr)}.phonecheck .tp-side{position:static}}
+/* Bulk edit content as a page: fills the main column; the table keeps its own scroller, the page does not nest another. */
+.card.ce.cepage{inline-size:auto;max-inline-size:none;block-size:calc(100dvh - 3rem);max-block-size:none;min-block-size:32rem}
