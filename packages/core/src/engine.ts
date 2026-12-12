@@ -15,6 +15,8 @@ export interface BuildOptions {
   /** Resolve an asset:<hash>.<ext> reference. Return undefined if missing. */
   assets?: (file: string) => AssetInfo | undefined;
   preview?: boolean;
+  /** The routes file will be applied to the site: its custom routes (/site.webmanifest/) exist and the feed moves to /blog/rss/. Default false (export, preview): no link to a route that may not exist. */
+  routesApplied?: boolean;
   /** Public base URL of this editor, used by forms/waitlists on the deployed site. "" = same origin (preview). */
   formEndpoint?: string;
   /** Author email for package.json (required by Ghost's validator). */
@@ -64,7 +66,7 @@ function renderSections(theme: Theme, list: Section[], ctx: RenderCtx): { html: 
   for (const s of list) {
     const def = getDef(s.type);
     const settings = def.schema.parse(s.settings);
-    const out = def.render(settings, ctx, s.id);
+    const out = def.render(settings, ctx, s.id).replaceAll('href="/rss/"', `href="${ctx.feedPath ?? "/rss/"}"`);
     if (out.includes("{{#post}}")) usesPost = true;
     html += out + "\n"; if (def.css) css.add(def.css);
   }
@@ -76,7 +78,7 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   const usedAssets = new Set<string>();
   const strings = { ...DEFAULT_STRINGS, ...theme.strings };
   const ctx: RenderCtx = {
-    design: theme.design, preview: !!opts.preview, page: "home", formEndpoint: opts.formEndpoint ?? (opts.preview ? "" : undefined),
+    design: theme.design, preview: !!opts.preview, feedPath: opts.routesApplied ? "/blog/rss/" : "/rss/", page: "home", formEndpoint: opts.formEndpoint ?? (opts.preview ? "" : undefined),
     t: (k) => strings[k] || k,
     credit(ref) {
       if (!theme.design.showCredits) return "";
@@ -201,7 +203,7 @@ ${design.footCode}
   const def = files.get("default.hbs") as string;
   // Ghost's {{ghost_head}} already adds the favicon <link>; add the Apple touch icon and the browser UI colour from the brand.
   const ic = design.icons;
-  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
+  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest && opts.routesApplied ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
   const missingMeta = !opts.preview && ctx.formEndpoint ? `<meta name="gb-missing" content="${ctx.formEndpoint.replace(/[^\w:/.\-]/g, "")}/e/missing">\n` : "";
   files.set("default.hbs", def.replace("{{ghost_head}}", `${design.consent.enabled && !opts.preview ? CONSENT_DEFAULT + "\n" : ""}<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n${missingMeta}{{ghost_head}}`));
 

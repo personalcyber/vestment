@@ -394,7 +394,7 @@ describe("routes.yaml deploy step", () => {
     const up = received.find((r) => r.method === "POST" && r.path?.includes("/settings/routes/yaml"))!; expect(up.raw).toContain("/blog/"); expect(up.raw).toContain("template: home");
     const backup = await (await req("GET", `/api/sites/${site.id}/routes-backup`)).json(); expect(backup.yaml).toBe("routes:\n  /legacy/: home\n"); expect(typeof backup.at).toBe("number");
     received.length = 0; const again = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
-    expect(again.steps.find((s: any) => s.name === "routes").status).toBe("skipped"); expect(received.some((r) => r.path?.includes("/settings/routes"))).toBe(false);
+    expect(again.steps.find((s: any) => s.name === "routes").status).toBe("skipped"); expect(received.some((r) => r.path?.includes("/settings/routes") && r.method !== "GET")).toBe(false);
     routesOnSite = undefined;
   });
   it("works when the site has no routes file, and a refusal only warns", async () => {
@@ -467,7 +467,7 @@ describe("assets + export + deploy", () => {
     received.length = 0;
     const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
     expect(d.status).toBe("done"); expect(d.steps.map((s: any) => s.status)).toEqual(["done", "done", "done", "done", "done", "skipped", "skipped", "skipped", "skipped", "done"]);
-    expect(received.some((r) => r.path?.includes("/settings/routes"))).toBe(false); // routes are never touched unless asked
+    expect(received.some((r) => r.path?.includes("/settings/routes") && r.method !== "GET")).toBe(false); // routes are never touched unless asked
     expect(received.find((r) => r.method === "PUT" && r.path?.includes("/settings/"))?.body.settings[0]).toMatchObject({ key: "accent_color", value: "#4f46e5" });
     // typography goes to Ghost's Design → Typography settings (Inter is in Ghost's list)
     expect(received.filter((r) => r.method === "PUT" && r.path?.includes("/settings/")).map((r) => r.body.settings).flat()).toEqual(expect.arrayContaining([{ key: "heading_font", value: "Inter" }, { key: "body_font", value: "Inter" }]));

@@ -659,7 +659,7 @@ describe("custom page templates (Ghost custom-*.hbs, FR-DS-04)", () => {
 });
 
 describe("site icons: web manifest and SVG monogram (FR-GH-08)", () => {
-  const files = (icons: object) => buildTheme(applyCommand(createTheme("Garden Notes", "g"), { op: "updateDesign", patch: { icons } })).files;
+  const files = (icons: object) => buildTheme(applyCommand(createTheme("Garden Notes", "g"), { op: "updateDesign", patch: { icons } }), { routesApplied: true }).files;
   it("adds nothing by default", () => {
     const f = files({}); expect(f.has("manifest.hbs") || f.has("assets/icon.svg")).toBe(false); expect(f.get("default.hbs") as string).not.toMatch(/rel="manifest"|image\/svg\+xml/); expect(f.get("routes.yaml") as string).not.toContain("webmanifest");
   });
