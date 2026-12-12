@@ -9,7 +9,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   try {
     const p = await (await b.newContext({ viewport: { width: 1900, height: 800 } })).newPage(); p.on("pageerror", (e) => errs.push(e.message));
     const H = { "x-gb-csrf": "1", "content-type": "application/json" };
-    await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it"); await p.waitForSelector("button:has-text('New theme')", { timeout: 15000 });
+    await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it"); await p.waitForSelector("button:has-text('New template')", { timeout: 15000 });
     const t = await (await p.request.post(`${app}/api/themes`, { headers: H, data: { name: "Ribbon", template: "blank" } })).json(); await p.goto(`${app}/#/theme/${t.id}`); await p.reload(); await p.waitForSelector(".ribbon", { timeout: 15000 });
     const read = () => p.evaluate(() => { const r = document.querySelector(".ribbon"); const g = [...document.querySelectorAll(".ribbon-group")]; return { fits: r.scrollWidth <= r.clientWidth + 1, tops: [...new Set(g.map((e) => Math.round(e.getBoundingClientRect().top)))], collapsed: g.filter((e) => e.classList.contains("is-collapsed")).map((e) => e.dataset.group), labels: [...document.querySelectorAll(".ribbon .tool .lbl")].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 4).length, tools: document.querySelectorAll(".ribbon .tool").length }; });
     await p.waitForTimeout(300); let r = await read();

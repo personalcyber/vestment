@@ -14,11 +14,12 @@ import { CopyContentModal } from "./dashboard/CopyContentModal.tsx";
 import { SpeedModal } from "./dashboard/SpeedModal.tsx";
 import { WorkspacePage, readWorkspace, goWorkspace, type WorkspaceId } from "./dashboard/WorkspacePage.tsx";
 import { PostCreatorPage } from "./dashboard/PostCreatorPage.tsx";
+import { ApplyTemplateModal } from "./dashboard/ApplyTemplateModal.tsx";
 import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
-export type Theme = { id: string; siteId: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
+export type Theme = { id: string; siteId: string | null; originTemplateId?: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
 export type Template = { id: string; name: string; description: string; tags: string[] };
 
 export function App() {
@@ -62,6 +63,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [secOpen, setSecOpen] = useState(false); const [accessSite, setAccessSite] = useState<Site | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]); const [sites, setSites] = useState<Site[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]); const [gallery, setGallery] = useState(false); const [acctOpen, setAcctOpen] = useState(false); const [copySite, setCopySite] = useState<Site | null>(null); const [bulkSite, setBulkSite] = useState<Site | null>(null); const [speedSite, setSpeedSite] = useState<Site | null>(null); const [editSite, setEditSite] = useState<Site | null>(null); const [themesSite, setThemesSite] = useState<Site | null>(null); const [auditSite, setAuditSite] = useState<Site | null>(null);
+  const [applyFor, setApplyFor] = useState<{ site?: Site; pick?: string } | null>(null);
   const [q, setQ] = useState(""); const [sort, setSort] = useState<"updated" | "name">("updated");
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
@@ -74,18 +76,12 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     e.preventDefault();
     try { await api.post("/api/sites", { ...site, staffToken: site.staffToken || undefined }); setSite({ name: "", ghostUrl: "", adminKey: "", staffToken: "" }); toast.ok("Site connected"); await load(); } catch (x) { toast.err(x); }
   };
-  const switchTheme = async (s: Site, themeId: string) => {
-    const t = themes.find((x) => x.id === themeId); if (!t || t.siteId === s.id) { if (t) { try { await api.patch(`/api/themes/${t.id}`, { siteId: s.id }); await load(); } catch (e) { toast.err(e); } } return; }
-    const from = t.siteId ? sites.find((x) => x.id === t.siteId)?.name : "";
-    if (from && !(await confirmDialog({ message: `Move “${t.name}” from ${from} to ${s.name}? It will deploy to ${s.name} from now on. Nothing on either Ghost site changes until you deploy.`, confirmLabel: "Move theme" }))) return;
-    try { await api.patch(`/api/themes/${t.id}`, { siteId: s.id }); toast.ok(`“${t.name}” is now linked to ${s.name}`); await load(); } catch (e) { toast.err(e); }
-  };
   const [siteState, setSiteState] = useState<Record<string, { ok: boolean; text: string; at: number } | "busy">>({});
   const test = async (id: string) => { setSiteState((m) => ({ ...m, [id]: "busy" })); try { const r = await api.post<{ title: string; staff: { ok: boolean; message: string } | null }>(`/api/sites/${id}/test`); if (r.staff && !r.staff.ok) { toast.err(new Error(`Connected to “${r.title}”, but ${r.staff.message}`)); setSiteState((m) => ({ ...m, [id]: { ok: false, text: r.staff!.message, at: Date.now() } })); } else { toast.ok(`Connected to “${r.title}”${r.staff ? `. ${r.staff.message}` : ""}`); setSiteState((m) => ({ ...m, [id]: { ok: true, text: "Connected", at: Date.now() } })); } } catch (x) { toast.err(x); setSiteState((m) => ({ ...m, [id]: { ok: false, text: (x as Error).message, at: Date.now() } })); } };
 
   const renameTheme = async (t: Theme) => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } };
   const deleteTheme = async (t: Theme) => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } };
-  const [filter, setFilter] = useState<"all" | "live" | "drafts" | "favs">("all");
+  const [filter, setFilter] = useState<"all" | "favs">("all");
   const [nav, setNav] = useState<"themes" | "sites">("themes");
   const [connectOpen, setConnectOpen] = useState(false);
   // The workspace settings (AI, notifications, integrations, admin) are pages on the same hash scheme as an open theme: #/workspace/<id>.
@@ -99,8 +95,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const goTo = (id: "themes" | "sites") => { setNav(id); if (ws || postId) { location.hash = ""; setWs(null); setPostId(null); setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }), 0); return; } document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }); };
   const manageSites = sites.filter((x) => me.sites.some((m) => m.siteId === x.id && m.role === "manager")).map((x) => ({ id: x.id, name: x.name }));
 
-  const shown = themes.filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
-    .filter((t) => filter === "all" || (filter === "live" ? t.liveOn.length > 0 : filter === "drafts" ? t.liveOn.length === 0 : t.favorite))
+  const shown = themes.filter((t) => !t.siteId).filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
+    .filter((t) => filter === "all" || t.favorite)
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
   const thumb = (t: Theme, cls: string) => <span className={cls} aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span>;
   return (
@@ -158,18 +154,15 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
               <dl className="sitestats">
                 <div><dt className="small muted">Live theme</dt><dd className={live ? "live" : "muted"}>{live ? live.name : "Nothing deployed from here"}</dd></div>
                 <div><dt className="small muted">Last deploy</dt><dd title={live?.lastDeploy ? new Date(live.lastDeploy.at).toLocaleString() : undefined}>{live?.lastDeploy ? new Date(live.lastDeploy.at).toLocaleDateString() : "Never"}</dd></div>
-                <div><dt className="small muted">Themes linked</dt><dd>{mine.length}</dd></div>
+                <div><dt className="small muted">Themes</dt><dd>{mine.length}</dd></div>
                 <div><dt className="small muted">Connection</dt><dd>{st === "busy" ? <span className="sitechip" role="status">Testing…</span> : st ? <span className={`sitechip ${st.ok ? "on" : "bad"}`} role="status" title={st.text}>{st.ok ? "✓ Connected" : "✕ " + st.text.slice(0, 60)} · {new Date(st.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : <span className="muted">Not tested yet</span>}</dd></div>
               </dl>
-              {role !== "viewer" && themes.length > 0 && (() => { const ok = themes.filter((t) => siteRole(t.siteId) !== "viewer"); const otherSites = ok.filter((t) => t.siteId && t.siteId !== s.id), free = ok.filter((t) => !t.siteId);
-                const opt = (t: Theme) => <option key={t.id} value={t.id}>{t.name}{t.liveOn.some((x) => x.id === s.id) ? " (live)" : ""}</option>;
-                return <div className="siteswitch"><label className="small muted" htmlFor={`sw-${s.id}`}>Theme</label>
-                  <select id={`sw-${s.id}`} value={cur?.id ?? ""} onChange={(e) => switchTheme(s, e.target.value)} aria-label={`Theme linked to ${s.name}`}>
-                    {!cur && <option value="" disabled>Choose a theme…</option>}
-                    {mine.length > 0 && <optgroup label="Linked to this site">{mine.map(opt)}</optgroup>}
-                    {free.length > 0 && <optgroup label="Not linked to a site">{free.map(opt)}</optgroup>}
-                    {otherSites.length > 0 && <optgroup label="Linked to another site (moves it here)">{otherSites.map((t) => <option key={t.id} value={t.id}>{t.name} — {sites.find((x) => x.id === t.siteId)?.name ?? "other site"}</option>)}</optgroup>}
-                  </select>{cur && <Button variant="primary" onClick={() => onOpen(cur.id)} title="Open this theme in the editor">Open theme</Button>}</div>; })()}
+              {role !== "viewer" && <div className="siteswitch">
+                {mine.length > 1 && <><label className="small muted" htmlFor={`sw-${s.id}`}>Theme</label>
+                  <select id={`sw-${s.id}`} value={cur?.id ?? ""} onChange={(e) => onOpen(e.target.value)} aria-label={`Open a theme of ${s.name}`}>
+                    <option value="" disabled>Open another theme of this site…</option>{mine.map((t) => <option key={t.id} value={t.id}>{t.name}{t.liveOn.some((x) => x.id === s.id) ? " (live)" : ""}</option>)}</select></>}
+                {cur && <Button variant="primary" onClick={() => onOpen(cur.id)} title="Open this site’s theme in the editor">Open theme</Button>}
+                <Button onClick={() => setApplyFor({ site: s })} title="Give this site its own copy of a template">Apply template…</Button></div>}
               <div className="siteacts" role="group" aria-label={`Actions for ${s.name}`}>
                 {role === "manager" && <div className="actgrp"><span className="small muted">Edit</span><span className="row"><Button onClick={() => { location.hash = `/site/${s.id}/new-post`; }}>New post</Button><Button onClick={() => setBulkSite(s)}>Bulk edit content</Button></span></div>}
                 {role !== "viewer" && <div className="actgrp"><span className="small muted">Check</span><span className="row"><Button onClick={() => setAuditSite(s)}>SEO audit</Button><Button onClick={() => setSpeedSite(s)}>Speed test</Button></span></div>}
@@ -186,10 +179,10 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
         </ul>
       </section>
 
-      <section id="dash-themes" className="dsec" aria-labelledby="themes-h">
-        <div className="dsechead"><h2 id="themes-h" className="siteshead">Themes{themes.length > 0 && <span className="count" aria-label={`${themes.length} themes`}>{themes.length}</span>}</h2>
-          <span className="row"><input placeholder="Search themes" aria-label="Search themes" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select></span></div>
-        <Tabs variant="segmented" label="Filter themes" value={filter} onChange={setFilter} items={[{ id: "all", label: "All" }, { id: "live", label: "Live" }, { id: "drafts", label: "Drafts" }, { id: "favs", label: "★ Favourites" }]} />
+      <section id="dash-templates" className="dsec" aria-labelledby="themes-h">
+        <div className="dsechead"><h2 id="themes-h" className="siteshead">Templates{shown.length > 0 && <span className="count" aria-label={`${shown.length} templates`}>{shown.length}</span>}</h2>
+          <span className="row"><input placeholder="Search templates" aria-label="Search templates" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select></span></div>
+        <Tabs variant="segmented" label="Filter templates" value={filter} onChange={setFilter} items={[{ id: "all", label: "All" }, { id: "favs", label: "★ Favourites" }]} />
         <ul className="themegrid">
           {shown.map((t) => { const canEdit = siteRole(t.siteId) !== "viewer"; const site = sites.find((s) => s.id === t.siteId);
             return (
@@ -198,14 +191,15 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 {t.liveOn.length > 0 && <span className="livebadge">Live</span>}
                 <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "★" : "☆"}</button></div>
               <div className="gbody"><span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
-                <span className="muted themeta">{t.liveOn.length ? <b className="live">● live on {t.liveOn.map((x) => x.name).join(", ")}</b> : site?.name ?? "no site"}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
-                {canEdit && <MoreMenu label={`Actions for ${t.name}`} trigger="⋯" items={[{ label: "Rename", run: () => renameTheme(t) }, { label: "Delete", danger: true, run: () => deleteTheme(t) }]} />}</div></li>); })}
-          <li className="themerow gc gnew"><Button variant="primary" onClick={() => setGallery(true)}>+ New theme</Button></li>
+                <span className="muted themeta">{(() => { const n = themes.filter((x) => x.originTemplateId === t.id).length; return n ? `Used on ${n} site${n === 1 ? "" : "s"}` : "Not applied yet"; })()}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
+                {canEdit && <MoreMenu label={`Actions for ${t.name}`} trigger="⋯" items={[{ label: "Apply to site…", run: () => setApplyFor({ pick: t.id }), disabled: !sites.length }, { label: "Rename", run: () => renameTheme(t) }, { label: "Delete", danger: true, run: () => deleteTheme(t) }]} />}</div></li>); })}
+          <li className="themerow gc gnew"><Button variant="primary" onClick={() => setGallery(true)}>+ New template</Button></li>
         </ul>
-        {!shown.length && <EmptyState>{themes.length ? "No themes match." : "No themes yet."}</EmptyState>}
+        {!shown.length && <EmptyState>{shown.length || q ? "No templates match." : "No templates yet. Create one, or open a site’s theme and use Save as template."}</EmptyState>}
       </section>
       </>}
       </div>
+      {applyFor && <ApplyTemplateModal site={applyFor.site} sites={sites} templates={themes.filter((t) => !t.siteId)} starters={templates} pick={applyFor.pick} onClose={() => setApplyFor(null)} onDone={(id) => { setApplyFor(null); onOpen(id); }} />}
       {gallery && <TemplateGallery templates={templates} sites={sites} onClose={() => setGallery(false)} onCreate={createTheme} />}
     </div>
   );

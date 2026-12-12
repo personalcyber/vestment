@@ -98,6 +98,8 @@ POST /api/themes/:id/alt-text
 POST /api/themes/:id/focus
 GET /api/themes/:id
 DELETE /api/themes/:id
+POST /api/themes/:id/apply
+POST /api/themes/:id/save-as-template
 PATCH /api/themes/:id
 POST /api/themes/:id/commands
 POST /api/themes/:id/undo

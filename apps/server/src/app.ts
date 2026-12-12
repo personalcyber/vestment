@@ -19,6 +19,7 @@ import { ghostFont } from "./ghostfonts.ts";
 import { ghostCardCss } from "./livedata.ts";
 import { applyCalendars, withManifest, readManifest, newFormKey, googleIcsUrl, parseIcs, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, ICONS, ICON_GROUPS, pinViewportUnits } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
+import { insertForkOf, insertTemplateFrom } from "./splitThemes.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
 import { mountTokenRoutes } from "./tokenRoutes.ts";
@@ -213,7 +214,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return { row, doc: Theme.parse(JSON.parse(h.doc)) };
   };
   const themeAccess = (row: Row): string => { const p = requestContext.getStore()?.principal; if (!p) return "manager"; if (row.site_id) return access.siteRole(p, row.site_id) ?? "viewer"; return access.isAdmin(p) ? "manager" : "editor"; };
-  const themeView = (row: Row, doc: Theme) => ({ access: themeAccess(row), id: row.id, siteId: row.site_id, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
+  const themeView = (row: Row, doc: Theme) => ({ access: themeAccess(row), id: row.id, siteId: row.site_id, originTemplateId: row.origin_template_id || null, originHead: row.origin_head ?? null, originName: row.origin_template_id ? (one("SELECT name FROM themes WHERE id=?", row.origin_template_id)?.name ?? null) : null, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
   const pushDoc = (id: string, doc: Theme) => {
     const row = one("SELECT head FROM themes WHERE id=?", id)!;
     const seq = row.head + 1;
@@ -237,9 +238,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   };
   app.get("/api/themes", (c) => {
     const live = liveMap(); const p = principalOf(c); const okSites = new Set(access.visibleSiteIds(p)); const siteNames = new Map(q("SELECT id,name FROM sites").filter((r) => okSites.has(r.id)).map((r) => [r.id, r.name]));
-    return c.json(q("SELECT id,site_id,name,updated,favorite,created_by FROM themes ORDER BY updated DESC").filter((r) => access.themeVisible(p, { site_id: r.site_id, created_by: r.created_by })).map((r) => {
+    return c.json(q("SELECT id,site_id,name,updated,favorite,created_by,origin_template_id FROM themes ORDER BY updated DESC").filter((r) => access.themeVisible(p, { site_id: r.site_id, created_by: r.created_by })).map((r) => {
       const last = one("SELECT status,created FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 1", r.id);
-      return { id: r.id, siteId: r.site_id, name: r.name, updated: r.updated, favorite: !!r.favorite,
+      return { id: r.id, siteId: r.site_id, originTemplateId: r.origin_template_id || null, name: r.name, updated: r.updated, favorite: !!r.favorite,
         lastDeploy: last ? { status: last.status, at: last.created } : null,
         liveOn: [...live.entries()].filter(([sid, v]) => v.themeId === r.id && okSites.has(sid)).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     }));
@@ -249,7 +250,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (siteId) one("SELECT 1 FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "theme";
     const id = uid(); const doc = createFromTemplate(template, name, slug);
-    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by) VALUES(?,?,?,0,?,?,?)", id, siteId ?? null, name, now(), now(), requestContext.getStore()?.principal?.userId ?? null);
+    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by,origin_template_id) VALUES(?,?,?,0,?,?,?,?)", id, siteId ?? null, name, now(), now(), requestContext.getStore()?.principal?.userId ?? null, siteId ? "" : null); // "" = a site theme with no template (never split)
     run("INSERT INTO history(theme_id,seq,doc) VALUES(?,0,?)", id, JSON.stringify(doc));
     audit(by, "theme.created", { id });
     const l = loadTheme(id); return themeView(l.row, l.doc);
@@ -292,7 +293,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const taken = new Set((q("SELECT name FROM themes") as Row[]).map((r) => String(r.name)));
     let themeName = m.theme.name; for (let n = 2; taken.has(themeName); n++) themeName = `${m.theme.name} ${n}`;
     const id = uid();
-    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by) VALUES(?,?,?,0,?,?,?)", id, siteId, themeName, now(), now(), requestContext.getStore()?.principal?.userId ?? null);
+    run("INSERT INTO themes(id,site_id,name,head,created,updated,created_by,origin_template_id) VALUES(?,?,?,0,?,?,?,'')", id, siteId, themeName, now(), now(), requestContext.getStore()?.principal?.userId ?? null);
     run("INSERT INTO history(theme_id,seq,doc) VALUES(?,0,?)", id, JSON.stringify(m.theme));
     audit(by, "theme.imported", { id, site: siteId, from: name });
     const l = loadTheme(id); return { theme: themeView(l.row, l.doc), warnings };
@@ -327,11 +328,29 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
   app.get("/api/themes/:id", (c) => { const l = loadTheme(c.req.param("id")); return c.json(themeView(l.row, l.doc)); });
   app.delete("/api/themes/:id", (c) => { run("DELETE FROM deploys WHERE theme_id=?", c.req.param("id")); run("DELETE FROM themes WHERE id=?", c.req.param("id")); audit(actor(c), "theme.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
+  // ---------- templates (issue 215): a template is a theme with no site; a site's theme is a copy ----------
+  const applyTemplate = (tplId: string, siteId: string, name: string | undefined, by: string) => {
+    const { doc, row } = loadTheme(tplId); if (row.site_id) return fail(400, "Only a template can be applied to a site. Save this theme as a template first.");
+    one("SELECT 1 FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");
+    const id = insertForkOf(db, { id: tplId, head: row.head, name: row.name }, doc, siteId, (name ?? doc.name ?? row.name).slice(0, 80), requestContext.getStore()?.principal?.userId ?? null);
+    audit(by, "theme.template.applied", { id, templateId: tplId, siteId }); const l = loadTheme(id); return themeView(l.row, l.doc);
+  };
+  const saveAsTemplate = (themeId: string, name: string, by: string) => {
+    const { doc, row } = loadTheme(themeId); if (!row.site_id) return fail(400, "This theme is already a template");
+    const id = insertTemplateFrom(db, doc, name.slice(0, 80), requestContext.getStore()?.principal?.userId ?? null);
+    audit(by, "theme.template.saved", { id, fromThemeId: themeId }); const l = loadTheme(id); return themeView(l.row, l.doc);
+  };
+  app.post("/api/themes/:id/apply", async (c) => {
+    const b = z.object({ siteId: z.string(), name: z.string().min(1).max(80).optional() }).parse(await c.req.json());
+    access.assert(principalOf(c), "theme.edit", b.siteId); return c.json(applyTemplate(c.req.param("id"), b.siteId, b.name, actor(c)), 201);
+  });
+  app.post("/api/themes/:id/save-as-template", async (c) => {
+    const b = z.object({ name: z.string().min(1).max(80) }).parse(await c.req.json());
+    access.assert(principalOf(c), "library.write"); return c.json(saveAsTemplate(c.req.param("id"), b.name, actor(c)), 201);
+  });
   app.patch("/api/themes/:id", async (c) => {
     const id = c.req.param("id"); loadTheme(id);
-    const b = z.object({ siteId: z.string().nullable().optional(), favorite: z.boolean().optional() }).parse(await c.req.json());
-    if (b.siteId) { one("SELECT 1 FROM sites WHERE id=?", b.siteId) ?? fail(404, "Site not found"); access.assert(principalOf(c), "theme.edit", b.siteId); } // moving a theme needs edit rights on the site it goes to as well
-    if (b.siteId !== undefined) { const before = one("SELECT site_id FROM themes WHERE id=?", id)?.site_id ?? null; run("UPDATE themes SET site_id=?, updated=? WHERE id=?", b.siteId, Date.now(), id); if (before !== b.siteId) { run("UPDATE auto_deploys SET enabled=0, last_hash=NULL, pin_version=NULL, next_due=NULL WHERE theme_id=?", id); /* a schedule was set up for the old site */ audit(actor(c), "theme.relinked", { id, from: before, to: b.siteId }); } } // touching it makes it the site's current theme
+    const b = z.object({ favorite: z.boolean().optional() }).strict().parse(await c.req.json()); // a linked theme cannot be moved between sites: apply a template or save it as one
     if (b.favorite !== undefined) run("UPDATE themes SET favorite=? WHERE id=?", b.favorite ? 1 : 0, id);
     const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
   });
@@ -472,7 +491,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   /** Validates preconditions synchronously (so the caller gets a clear error), then runs the pipeline in the background. */
   const startDeploy = async (themeId: string, siteId: string | undefined, activate: boolean, confirmReplace: boolean, by: string, applyRoutes = false, createPages = false, opts: { doc?: Theme; auto?: boolean } = {}) => {
     const { row, doc: working } = loadTheme(themeId); const doc = opts.doc ?? working; const slug = doc.slug;
-    const sid = siteId ?? row.site_id ?? fail(400, "Theme has no linked site; pass siteId");
+    if (!row.site_id) return fail(400, "A template cannot be deployed. Apply it to a site first."); if (siteId && siteId !== row.site_id) return fail(400, "This theme belongs to another site. Apply its template to that site instead."); const sid = row.site_id;
     const c = conn(sid);
     if (running.has(themeId)) return fail(409, "A deploy of this theme is already running");
     running.add(themeId); // taken before the first await, so two deploys starting together cannot both pass
@@ -625,9 +644,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const kvSet = (k: string, v: string | null) => (v === null ? run("DELETE FROM kv WHERE key=?", k) : run("INSERT OR REPLACE INTO kv(key,value) VALUES(?,?)", k, v));
   const themeList = () => {
     const live = liveMap(); const siteNames = new Map(q("SELECT id,name FROM sites").map((r) => [r.id, r.name]));
-    return q("SELECT id,site_id,name,updated,favorite FROM themes ORDER BY updated DESC").map((r) => {
+    return q("SELECT id,site_id,name,updated,favorite,origin_template_id FROM themes ORDER BY updated DESC").map((r) => {
       const last = one("SELECT status,created FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 1", r.id);
-      return { id: r.id, siteId: r.site_id, name: r.name, updated: r.updated, favorite: !!r.favorite, lastDeploy: last ? { status: last.status, at: last.created } : null,
+      return { id: r.id, siteId: r.site_id, originTemplateId: r.origin_template_id || null, name: r.name, updated: r.updated, favorite: !!r.favorite, lastDeploy: last ? { status: last.status, at: last.created } : null,
         liveOn: [...live.entries()].filter(([, v]) => v.themeId === r.id).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     });
   };
@@ -647,6 +666,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       const common = new Set(keys(pageDefs[0]).filter((k) => pageDefs.every((d) => keys(d).includes(k)))); // settings every section shares (width, background, padding, …) are described once, not per section
       return [...registry.values()].map((d) => ({ type: d.type, label: d.label, category: d.category, pages: d.pages, global: !!d.global, settings: Object.keys((d.schema as any).shape ?? {}).filter((k) => !common.has(k) || !!d.global) }));
     },
+    applyTemplate: (tid, sid, name, by) => { const p = requestContext.getStore()?.principal; if (p) access.assert(p, "theme.edit", sid); return applyTemplate(tid, sid, name, by); },
+    saveAsTemplate: (tid, name, by) => saveAsTemplate(tid, name, by),
     createTheme: (name, siteId, template, by) => { const v = createThemeRecord(name, siteId, template, by); return { id: v.id, theme: v.theme }; },
     getTheme: (id) => { const l = loadTheme(id); return themeView(l.row, l.doc); },
     applyCommands: (id, cmds, by) => applyCommands(id, cmds, by),
@@ -780,6 +801,7 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   edit_theme: { themeId: "THEME_ID", commands: [{ op: "addSection", page: "home", type: "hero", settings: { title: "Hello", primaryLabel: "Join", primaryUrl: "/join/" } }] },
   undo_theme: { themeId: "THEME_ID" }, validate_theme: { themeId: "THEME_ID" },
   deploy_theme: { themeId: "THEME_ID", activate: true, confirmReplace: false },
+  apply_template: { themeId: "TEMPLATE_ID", siteId: "SITE_ID" }, save_as_template: { themeId: "THEME_ID", name: "My template" },
   run_site_audit: { siteId: "SITE_ID" }, run_speed_test: { siteId: "SITE_ID", strategy: "mobile" }, list_missing_pages: { siteId: "SITE_ID" },
   get_site_menu: { siteId: "SITE_ID" }, list_site_themes: { siteId: "SITE_ID" }, import_site_theme: { siteId: "SITE_ID", name: "my-theme" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
   get_site_settings: { siteId: "SITE_ID" }, update_site_settings: { siteId: "SITE_ID", accent_color: "#4f46e5", announcement: { text: "Spring sale this weekend", visibility: ["visitors"], background: "accent" } },

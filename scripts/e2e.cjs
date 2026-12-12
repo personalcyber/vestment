@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
   await p.click("text=Create account");
   await p.waitForSelector("text=Save your API token"); await p.click("text=I've saved it");
   await p.waitForSelector("text=Themes");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "E2E Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
+  await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "E2E Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   await p.waitForSelector('iframe[title="Preview"]');
   const fr = p.frameLocator('iframe[title="Preview"]');
   await fr.locator(".gb-hero-title").waitFor();

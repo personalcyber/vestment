@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { migrateLegacyOwner } from "./users.ts";
+import { splitLinkedThemes } from "./splitThemes.ts";
 
 /** New installs use vestment.db; a data folder that already has the pre-rename ghostbuilder.db keeps using it. */
 export function dbPath(dataDir: string): string {
@@ -54,6 +55,8 @@ CREATE TABLE IF NOT EXISTS api_tokens(id TEXT PRIMARY KEY, user_id TEXT NOT NULL
     ["audit", "actor_user_id", "TEXT"], ["audit", "site_id", "TEXT"], ["audit", "theme_id", "TEXT"], ["audit", "ip_hash", "TEXT"], ["audit", "ua", "TEXT"], ["audit", "outcome", "TEXT"], ["audit", "prev_hash", "TEXT"], ["audit", "hash", "TEXT"]] as const)
     if (!cols(t).includes(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${ddl}`);
   db.exec("CREATE INDEX IF NOT EXISTS audit_site ON audit(site_id, id); CREATE INDEX IF NOT EXISTS audit_user ON audit(actor_user_id, id); CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);");
+  for (const col of ["origin_template_id TEXT", "origin_head INTEGER"]) if (!cols("themes").includes(col.split(" ")[0])) db.exec(`ALTER TABLE themes ADD COLUMN ${col}`);
   migrateLegacyOwner(db);
+  splitLinkedThemes(db); // issue 215: linked themes become site copies, each with a clean template
   return db;
 }

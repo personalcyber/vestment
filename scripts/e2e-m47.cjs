@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   try {
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
-    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Pickers"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.waitForSelector(".panel");
+    await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "Pickers"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.waitForSelector(".panel");
     const addSection = async (type) => { await p.click("button:has-text('Browse sections')"); await p.waitForSelector(".pk[role=dialog]"); await p.fill(".pk-search", type); await p.click(`.pk-card[data-type=${type}]`); await p.keyboard.press("Escape"); await p.waitForTimeout(500); };
     await addSection("countdown"); await p.locator(".sections li", { hasText: "Countdown" }).first().click(); await p.waitForTimeout(300);
     const date = p.locator(".panel label:has-text('Date') input[type=date]").first(); const time = p.locator(".panel label:has-text('Time') input[type=time]").first();

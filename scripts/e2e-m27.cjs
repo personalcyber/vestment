@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     for (let i = 0; i < 60; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
     const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true })).newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errs.push(m.text()));
     try { await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
-      await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Shot Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor();
+      await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "Shot Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor();
       await p.click("button:has-text('Phone check')"); await p.waitForSelector("[aria-label='Phone check']"); await p.waitForFunction(() => [...document.querySelectorAll(".pcheck > li")].every((li) => /done|error/.test(li.className)), null, { timeout: 90000 });
       await fn(p); assert(errs.length === 0, "no console errors " + errs.join(" | ")); } finally { await b.close(); try { process.kill(-srv.pid); } catch {} } };
   try {

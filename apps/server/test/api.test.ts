@@ -486,7 +486,9 @@ describe("assets + export + deploy", () => {
     expect((await (await req("GET", `/api/themes/${t.id}/versions`)).json()).some((v: any) => v.kind === "deploy")).toBe(true);
     // refusal: bad URL => failed deploy with a readable error
     const bad = await (await req("POST", "/api/sites", { name: "Dead", ghostUrl: "http://127.0.0.1:1", adminKey: ADMIN_KEY })).json();
-    const f = await req("POST", `/api/themes/${t.id}/deploy`, { siteId: bad.id, confirmReplace: true });
+    const t2 = await (await req("POST", "/api/themes", { name: "Unreachable", siteId: bad.id })).json();
+    const f = await req("POST", `/api/themes/${t2.id}/deploy`, { confirmReplace: true });
+    expect((await req("POST", `/api/themes/${t.id}/deploy`, { siteId: bad.id, confirmReplace: true })).status).toBe(400); // a site's theme cannot be pushed to another site
     expect(f.status).toBe(502); expect((await f.json()).steps.find((s: any) => s.name === "uploading").status).toBe("failed");
   });
   it("public API v1: create a draft post (never published) and list deploys with the API token", async () => {
@@ -717,12 +719,6 @@ describe("scheduled deploy", () => {
     expect(received.some((x) => x.path?.includes("/themes/upload"))).toBe(true);
     expect(received.filter((x) => x.method === "PUT" && x.path?.includes("/settings/")).length).toBe(0);
     expect(received.some((x) => x.path?.includes("/redirects/upload"))).toBe(false);
-  });
-  it("moving a theme to another site switches its schedule off", async () => {
-    const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { enabled: true });
-    const site2 = await (await b.req("POST", "/api/sites", { name: "Staging", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
-    await b.req("PATCH", `/api/themes/${b.t.id}`, { siteId: site2.id });
-    expect(await (await b.req("GET", b.auto)).json()).toMatchObject({ enabled: false, lastHash: null });
   });
   it("two runs at once upload once", async () => {
     const b = await boot(); await b.manual(); await b.req("PUT", b.auto, { mode: "current" });

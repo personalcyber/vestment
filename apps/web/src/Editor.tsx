@@ -46,6 +46,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   const dlg = useDialogs();
   const { session, view, meta, sites, mine, report, versions } = useThemeSession(themeId, toast.err);
   const send = session.send; const hist = session.hist;
+  const [applyTo, setApplyTo] = useState<{ siteId: string; name: string; busy: boolean } | null>(null);
   const [page, setPage] = useState<string>("home");
   const [sel, setSel] = useState<Selection>({ kind: "design" });
   const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; createPages?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
@@ -223,11 +224,14 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
         <div className="bar-title">
         <Button onClick={onBack}>← Themes</Button>
         <b className="name">{t.name}</b>
+        <span className="muted small">{view.siteId ? (view.originName ? `Site copy of template “${view.originName}”` : view.originTemplateId ? "Its template was deleted" : "Site theme") : "Template"}</span>
         {canEdit && <Button variant="link" size="sm" title="Rename theme" aria-label="Rename theme" onClick={async () => { const n = await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }); if (n?.trim() && n.trim() !== t.name) await send([{ op: "rename", name: n.trim().slice(0, 80) }]); }}>Rename</Button>}
         <span className="sp" />
         <Button disabled={!canEdit || !view.canUndo} onClick={() => hist("undo")} title="Undo (Ctrl+Z)">↶</Button>
         <Button disabled={!canEdit || !view.canRedo} onClick={() => hist("redo")} title="Redo (Ctrl+Shift+Z)">↷</Button>
-        <Button variant="primary" disabled={!canDeploy} title={canDeploy ? undefined : "Ask a site manager to deploy"} onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</Button>
+        {view.siteId
+          ? <Button variant="primary" disabled={!canDeploy} title={canDeploy ? undefined : "Ask a site manager to deploy"} onClick={() => setDeploy((d) => ({ ...d, open: true }))}>Deploy</Button>
+          : <Button variant="primary" disabled={!canEdit || !sites.length} title="Make a copy of this template for a site" onClick={() => setApplyTo({ siteId: sites[0]?.id ?? "", name: t.name, busy: false })}>Apply to site…</Button>}
         </div>
         <div className="ribbon" ref={ribbon.ref} role="toolbar" aria-label="Editor tools">
         <RibbonGroup id="preview" label="Preview" collapsed={ribbon.collapsed.has("preview")}>
@@ -255,6 +259,7 @@ setDataMode(m);
           <button className="tool" title="Menu & redirects" onClick={() => dlg.open("site")}>{T(LI.menu, "Menu")}</button>
         </RibbonGroup>}
         <RibbonGroup id="site" label="Site" collapsed={ribbon.collapsed.has("site")}>
+          {view.siteId && canEdit && <button className="tool" title="Save a copy of this design as a template (no site data)" onClick={async () => { const n = (await promptDialog({ message: "Name for the new template", defaultValue: `${t.name} (template)`, confirmLabel: "Save as template" }))?.trim().slice(0, 80); if (!n) return; try { await api.post(`/api/themes/${themeId}/save-as-template`, { name: n }); toast.ok(`Saved “${n}” in Templates`); } catch (x) { toast.err(x); } }}>{T(LI.clock, "Save as template")}</button>}
           {view.siteId && canDeploy && <button className="tool" title="Ghost settings" onClick={() => dlg.open("settings")}>{T(LI.gear, "Ghost settings")}</button>}
           {canEdit && <button className="tool" title="History" onClick={openVersions}>{T(LI.clock, "History")}</button>}
           <button className="tool" onClick={() => dlg.open("help")} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">{T(LI.help, "Help")}</button>
@@ -407,10 +412,18 @@ setDataMode(m);
             {!versions.length && <EmptyState as="li">No saved versions yet. One is saved on every deploy.</EmptyState>}</ul>
           <Button onClick={() => session.closeVersions()}>Close</Button></Modal>
       )}
+      {applyTo && (
+        <Modal label="Apply template to a site" onClose={() => setApplyTo(null)} size="sm">
+          <h2>Apply to a site</h2>
+          <p className="muted small">The site gets its own copy of this template’s current design. Later changes to either one do not change the other.</p>
+          <label>Site<select value={applyTo.siteId} onChange={(e) => setApplyTo({ ...applyTo, siteId: e.target.value })}>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label>Name of the site’s theme<input value={applyTo.name} onChange={(e) => setApplyTo({ ...applyTo, name: e.target.value })} /></label>
+          <div className="row"><Button variant="primary" disabled={applyTo.busy || !applyTo.siteId || !applyTo.name.trim()} onClick={async () => { setApplyTo({ ...applyTo, busy: true }); try { const r = await api.post<{ id: string }>(`/api/themes/${themeId}/apply`, { siteId: applyTo.siteId, name: applyTo.name.trim() }); location.hash = `/theme/${r.id}`; } catch (x) { toast.err(x); setApplyTo({ ...applyTo, busy: false }); } }}>{applyTo.busy ? "Applying…" : "Apply"}</Button><Button onClick={() => setApplyTo(null)}>Cancel</Button></div>
+        </Modal>)}
       {deploy.open && (
         <Modal label="Deploy to Ghost" onClose={() => setDeploy((d) => ({ ...d, open: false }))} size="sm" className="deploy">
             <h2>Deploy to Ghost</h2>
-            <label>Site<select value={deploy.siteId} onChange={(e) => setDeploy((d) => ({ ...d, siteId: e.target.value }))}><option value="">—</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.ghostUrl})</option>)}</select></label>
+            <label>Site<select value={deploy.siteId} disabled onChange={(e) => setDeploy((d) => ({ ...d, siteId: e.target.value }))}><option value="">—</option>{sites.filter((s) => s.id === view.siteId).map((s) => <option key={s.id} value={s.id}>{s.name} ({s.ghostUrl})</option>)}</select></label>
             <label className="check"><input type="checkbox" checked={deploy.activate} onChange={(e) => setDeploy((d) => ({ ...d, activate: e.target.checked }))} /> Activate after upload (replaces the live theme)</label>
             {customs.length > 0 && <label className="check"><input type="checkbox" checked={!!deploy.createPages} onChange={(e) => setDeploy((d) => ({ ...d, createPages: e.target.checked }))} /> Create a published Ghost page for each custom template ({customs.map(([, m]) => m.name).join(", ")}). An existing page with the same address (like Ghost's sample About page) keeps its content and takes the template if it has none.</label>}
             <label className="check"><input type="checkbox" checked={!!deploy.applyRoutes} onChange={(e) => setDeploy((d) => ({ ...d, applyRoutes: e.target.checked }))} /> Also apply this theme's routes (adds /blog/). Replaces the site's routing settings; the old file is backed up.</label>

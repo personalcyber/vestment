@@ -22,7 +22,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
 
   // gallery
-  await p.click("button:has-text('New theme')"); await p.waitForSelector(".tpl");
+  await p.click("button:has-text('New template')"); await p.waitForSelector(".tpl");
   const names = await p.locator(".tpl b").allInnerTexts();
   assert(names[0] === "Blank" && names.length >= 7, "gallery lists Blank first and the designed starters: " + names.join(", "));
   assert((await p.locator(".tpl.on b").innerText()) === "Simple site", "a sensible starter is preselected");
@@ -44,7 +44,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const bg = await fr.locator("body").evaluate((el) => getComputedStyle(el.ownerDocument.documentElement).getPropertyValue("--gb-brand").trim()); assert(bg === "#4f46e5", "starter's own brand colour is applied");
 
   // Blank
-  await p.click("button:has-text('← Themes')"); await p.click("button:has-text('New theme')");
+  await p.click("button:has-text('← Themes')"); await p.click("button:has-text('New template')");
   await p.locator(".tpl", { hasText: "Blank" }).click(); await p.fill('input[placeholder="Theme name"]', "From Scratch"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   await p.waitForSelector('iframe[title="Preview"]'); await p.waitForTimeout(500);
   assert((await p.locator(".sections").nth(1).locator("> li:not(.layers-wrap):not(.muted)").count()) === 0 && (await p.locator("text=Empty page.").count()) === 1, "Blank home page starts with no sections");

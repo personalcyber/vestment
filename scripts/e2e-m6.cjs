@@ -31,7 +31,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
   try {
     await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.fill('input[placeholder="Name"]', "Mock"); await p.fill('input[placeholder^="https://your"]', ghostUrl); await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
-    await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Showcase"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)");
+    await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "Showcase"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)");
     const fr = p.frameLocator(prev); await fr.locator(".gb-hero-title").waitFor();
 
     // shared archive layout

@@ -40,7 +40,11 @@ Naming: the product is **Vestment**. Internal names stay as they were on purpose
 
 **Site** — a Ghost site connected to Vestment, with its address and encrypted keys (`sites`). Always means the connection. Say "live site" or "public site" for what visitors see.
 
-**Linked site** — the site a theme belongs to. A theme links to at most one site; one site can have several themes.
+**Template** — a theme with no site: a reusable design that never holds site data (no deploy schedule, deploys, form entries or connection details). It cannot be deployed. Applying it to a site makes a *site theme*, a copy; the two never change each other. The copy records its template and the template's version at that moment (`origin_template_id`, `origin_head`) plus a `fork-base` snapshot, so a later sync can merge. Deleting the template does not affect the copy.
+
+**Site theme** — a theme linked to a site, made by applying a template or a starter, by importing the site's theme, or by the one-time split of older linked themes. It cannot be moved to another site; to reuse a design, save it as a template.
+
+**Linked site** — the site a site theme belongs to. A theme links to at most one site; one site can have several themes.
 
 **Deploy** — build the theme, validate it, upload it to its linked site and activate it, then update menu, redirects and accent colour. A background pipeline of steps, some of which may fail without stopping the rest.
 

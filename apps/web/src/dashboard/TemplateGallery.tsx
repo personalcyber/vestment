@@ -17,8 +17,8 @@ export function TemplateGallery({ templates, sites, onClose, onCreate }: { templ
         </button>))}</div>
       <form className="row create" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onCreate(name, siteId, pick); setBusy(false); }}>
         <input placeholder="Theme name" aria-label="Theme name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
-        <select aria-label="Site" value={siteId} onChange={(e) => setSiteId(e.target.value)}><option value="">No site yet</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? "Creating…" : `Create theme from ${chosen?.name ?? "template"}`}</Button>
+        <select aria-label="Site" value={siteId} onChange={(e) => setSiteId(e.target.value)}><option value="">No site: a reusable template</option>{sites.map((s) => <option key={s.id} value={s.id}>For {s.name}</option>)}</select>
+        <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? "Creating…" : `Create ${siteId ? "theme" : "template"} from ${chosen?.name ?? "starter"}`}</Button>
         <Button type="button" onClick={onClose}>Cancel</Button>
       </form>
     </Modal>
