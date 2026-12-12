@@ -27,7 +27,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.keyboard.press("Delete"); assert(await fr.locator(".gb-hero-title").count() === 1, `${label}: Delete does nothing behind the panel`);
     // close by every route
     await p.keyboard.press("Escape"); await panel.waitFor({ state: "detached" });
-    assert(await fr.locator(".gb-hero-title").isVisible(), `${label}: Escape returns to the preview`);
+    await fr.locator(".gb-hero-title").waitFor(); assert(await p.locator("main.center-pane").isVisible(), `${label}: Escape returns to the preview`);
     await p.click(`.ribbon button.tool:has-text('${btn}')`); await panel.waitFor(); await p.click(`.ribbon button.tool:has-text('${btn}')`); await panel.waitFor({ state: "detached" });
     await p.click(`.ribbon button.tool:has-text('${btn}')`); await panel.waitFor(); await p.click("button:has-text('Back to editing')"); await panel.waitFor({ state: "detached" });
     await p.click(`.ribbon button.tool:has-text('${btn}')`); await panel.waitFor(); await p.click(`button[aria-label='Close ${label}']`); await panel.waitFor({ state: "detached" });
