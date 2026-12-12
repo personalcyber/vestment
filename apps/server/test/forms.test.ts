@@ -190,3 +190,21 @@ describe("public URL and deploys", () => {
     const v = await (await none.api("POST", `/api/themes/${none.theme.id}/validate`, {})).json(); expect(v.ok).toBe(true); expect(v.buildWarnings.join()).toMatch(/public URL/);
   });
 });
+
+describe("reservation, appointment, quote and callback sections", () => {
+  it("each is a form: its own key, and submissions are stored", async () => {
+    const { add, post, rows } = await boot();
+    const r = await add("reservation"); const ids = [r.settings.formId]; expect(ids[0]).toMatch(/^f_[a-f0-9]{20}$/);
+    const ok = await post(ids[0], { name: "Ada", email: "ada@example.com", phone: "+1 555 0100", date: "2027-03-14", time: "19:30", party_size: "4" }); expect(ok.status).toBe(200);
+    expect(JSON.parse(rows(ids[0])[0].data)).toMatchObject({ date: "2027-03-14", time: "19:30", party_size: "4" });
+    for (const t of ["appointment", "quote-request", "callback-request"]) { const f = await add(t); expect(f.settings.formId).toMatch(/^f_[a-f0-9]{20}$/); expect(ids).not.toContain(f.settings.formId); ids.push(f.settings.formId); }
+    expect((await post(ids[3], { name: "Ada", phone: "+1 555 0100" })).status).toBe(200);
+  });
+  it("validates date, time and number fields on the server", async () => {
+    const { add, post } = await boot(); const f = await add("form", { fields: [{ label: "Day", type: "date", required: true }, { label: "At", type: "time", required: true }, { label: "Guests", type: "number", required: true }] }); const id = f.settings.formId;
+    expect((await post(id, { day: "2027-03-14", at: "19:30", guests: "4" })).status).toBe(200);
+    for (const bad of [{ day: "14/03/2027", at: "19:30", guests: "4" }, { day: "2027-02-31x", at: "19:30", guests: "4" }, { day: "2027-03-14", at: "25:00", guests: "4" }, { day: "2027-03-14", at: "19:30", guests: "0" }, { day: "2027-03-14", at: "19:30", guests: "two" }]) {
+      const r = await post(id, bad); expect(r.status).toBe(400);
+    }
+  });
+});
