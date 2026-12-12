@@ -62,6 +62,16 @@ describe("form ingest", () => {
     expect(by["/old-page/"]).toMatchObject({ kind: "page", page: "" }); expect(by["/x.png"]).toMatchObject({ kind: "asset", page: "" }); expect(by["/y.png"].kind).toBe("page"); expect(by["/z.png"]).toBeUndefined();
     expect(((await (await api("GET", `/api/v1/missing-pages?siteId=${site.id}`)).json()) as any).items.find((i: any) => i.kind === "asset").page).toBeTruthy();
   });
+  it("labels a missing file that is not the theme's, and drops rows whose address answers again", async () => {
+    const { app, api, site } = await boot(); const origin = new URL(siteUrl).origin;
+    const beacon = (body: unknown) => app.request("/e/missing", { method: "POST", headers: { "content-type": "text/plain", origin, "x-forwarded-for": "10.6.6.6" }, body: JSON.stringify(body) });
+    for (const path of ["/assets/css/emoji-mart.css", "/assets/css/screen.css", "/site.webmanifest/"]) await beacon({ path, kind: "asset", page: "/post/" });
+    const by = Object.fromEntries(((await (await api("GET", `/api/sites/${site.id}/missing`)).json()) as any[]).map((r) => [r.path, r.source]));
+    expect(by).toEqual({ "/assets/css/emoji-mart.css": "other", "/assets/css/screen.css": "theme", "/site.webmanifest/": "theme" });
+    const real = globalThis.fetch; globalThis.fetch = (async (u: any) => new Response(null, { status: String(u).endsWith("/site.webmanifest/") ? 200 : 404 })) as typeof fetch;
+    try { const r = await (await api("POST", `/api/sites/${site.id}/missing/recheck`, {})).json() as any; expect(r.cleared).toBe(1); } finally { globalThis.fetch = real; }
+    expect(((await (await api("GET", `/api/sites/${site.id}/missing`)).json()) as any[]).map((r) => r.path).sort()).toEqual(["/assets/css/emoji-mart.css", "/assets/css/screen.css"]);
+  });
   it("records missing pages beaconed from a connected site's 404 page, privately and with caps, and serves them over the API", async () => {
     const { app, api, site, db } = await boot(); const origin = new URL(siteUrl).origin;
     const beacon = (body: unknown, h: Record<string, string> = { origin }, raw = false) => app.request("/e/missing", { method: "POST", headers: { "content-type": "text/plain", "x-forwarded-for": "10.9.9.9", ...h }, body: raw ? (body as string) : JSON.stringify(body) });

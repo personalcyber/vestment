@@ -15,6 +15,8 @@ export interface RenderCtx {
   preview: boolean;
   /** Base URL of the editor's public form endpoint ("" in preview = same origin). Undefined when not configured. */
   formEndpoint?: string;
+  /** Where the site's RSS feed lives: /rss/ by default, /blog/rss/ once the generated routes move the posts collection. */
+  feedPath?: string;
   /** The page type currently being rendered (header/footer render with "home"). */
   page: "home" | "posts" | "post" | "page" | "tag" | "author" | "error";
 }

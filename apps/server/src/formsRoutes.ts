@@ -86,7 +86,22 @@ export function mountFormsRoutes(d: Deps) {
     else if (((one("SELECT COUNT(*) AS n FROM missing WHERE site_id=?", site.id)?.n as number) ?? 0) < MAX_MISSING) run("INSERT INTO missing(site_id,path,count,first,last,referrer,kind,page) VALUES(?,?,?,?,?,?,?,?)", site.id, path, 1, t, t, ref, kind, page);
     return c.body(null, 204);
   });
-  const missingFor = (sid: string, since = 0, limit = 100) => q("SELECT path,count,first,last,referrer,kind,page FROM missing WHERE site_id=? AND last>? ORDER BY count DESC, last DESC LIMIT ?", sid, since, Math.min(Math.max(limit, 1), 500));
+  /** Who ships this address: the theme (its own files and the routes it creates) or somebody else (Ghost, code injection, a plugin, the post itself). */
+  const THEME_PATHS = new Set(["/assets/css/screen.css", "/assets/js/main.js", "/assets/icon.svg", "/site.webmanifest/", "/site.webmanifest", "/llms.txt/", "/llms.txt", "/rss/", "/blog/rss/"]);
+  const sourceOf = (path: string, kind: string) => kind === "asset" && path.startsWith("/assets/") && !THEME_PATHS.has(path) ? "other" : "theme";
+  const missingFor = (sid: string, since = 0, limit = 100) => q("SELECT path,count,first,last,referrer,kind,page FROM missing WHERE site_id=? AND last>? ORDER BY count DESC, last DESC LIMIT ?", sid, since, Math.min(Math.max(limit, 1), 500)).map((r) => ({ ...r, source: sourceOf(String(r.path), String(r.kind)) }));
+  // Drop the rows that no longer 404 (the cause was fixed): ask the site itself, one HEAD request per path, never following redirects off-site.
+  app.post("/api/sites/:id/missing/recheck", async (c) => {
+    const sid = c.req.param("id")!; const site = one("SELECT ghost_url FROM sites WHERE id=?", sid) ?? fail(404, "Site not found");
+    let origin: string; try { origin = new URL(String(site.ghost_url)).origin; } catch { return c.json({ cleared: 0 }); }
+    const rows = q("SELECT path FROM missing WHERE site_id=? ORDER BY count DESC, last DESC LIMIT 50", sid); let cleared = 0;
+    await Promise.all(rows.map(async (r) => {
+      try { const res = await fetch(origin + String(r.path), { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(5000) }); if (res.status >= 200 && res.status < 400) { run("DELETE FROM missing WHERE site_id=? AND path=?", sid, r.path); cleared++; } }
+      catch { /* unreachable: keep the row */ }
+    }));
+    if (cleared) audit(actor(c), "missing.rechecked", { siteId: sid, cleared });
+    return c.json({ cleared });
+  });
   app.get("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json(missingFor(sid, 0, Number(c.req.query("limit") ?? 50) || 50)); });
   app.delete("/api/sites/:id/missing", (c) => { const sid = c.req.param("id"); const path = c.req.query("path"); if (path) run("DELETE FROM missing WHERE site_id=? AND path=?", sid, path); else run("DELETE FROM missing WHERE site_id=?", sid); audit(actor(c), "missing.cleared", { siteId: sid, one: !!path }); return c.json({ ok: true }); });
   app.get("/api/v1/missing-pages", (c) => { const sid = c.req.query("siteId") ?? ""; access.assert(principalOf(c), "site.view", sid); one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return c.json({ items: missingFor(sid, Number(c.req.query("since") ?? 0) || 0, Number(c.req.query("limit") ?? 100) || 100) }); });

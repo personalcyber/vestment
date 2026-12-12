@@ -390,7 +390,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const warmAll = async (doc: Theme, _siteId: string | null | undefined, force = false): Promise<string[]> => gcal.warm(doc, force).catch(() => []);
   /** Make a built theme importable again: the stored model and its pictures' alt text and credits, in a root-level manifest. */
   const addManifest = (files: Files, doc: Theme) => withManifest(files, doc, (f) => { const r = one("SELECT alt, credit FROM assets WHERE file=?", f); return r ? { alt: String(r.alt ?? ""), credit: String(r.credit ?? "") } : undefined; });
-  const build = (doc: Theme, siteId?: string | null) => buildTheme(withCal(doc, siteId), { assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
+  const build = (doc: Theme, siteId?: string | null, routesApplied = false) => buildTheme(withCal(doc, siteId), { routesApplied, assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));
@@ -520,7 +520,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       };
       try {
         if (opts.auto) skip("saving", "Automatic run: saved versions are left as they are"); else await stepRun("saving", () => { snapId = snapshot(themeId, "deploy", "Deploy"); });
-        await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); built = build(doc, sid); addManifest(built.files, doc); builtHash = hashFiles(built.files); built.warnings.push(...cw); if (doc.design.icons.webManifest && !applyRoutes) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so /site.webmanifest/ will not exist on the site (browsers log a 404). Tick the routes option when deploying, or switch the manifest off."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
+        await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); // the generated routes are in force if they are being applied now, or were applied by an earlier deploy (an automatic run keeps them)
+          let routesIn = applyRoutes; if (!routesIn) { try { const live = await ghost.getRoutes(c); routesIn = !!live && live.includes("template: home") && live.includes("/blog/:"); } catch { /* unreadable: assume not applied */ } }
+          built = build(doc, sid, routesIn); addManifest(built.files, doc); builtHash = hashFiles(built.files); built.warnings.push(...cw); if (doc.design.icons.webManifest && !routesIn) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so the manifest link was left out of the theme (it would 404). Tick the routes option when deploying to include it."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
         await stepRun("validating", async () => {
           const files = built!.files;
           const r = await validateTheme(files);

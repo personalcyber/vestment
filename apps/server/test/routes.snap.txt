@@ -168,6 +168,7 @@ POST /api/themes/:id/ai/chat
 OPTIONS /f/:formId
 OPTIONS /e/missing
 POST /e/missing
+POST /api/sites/:id/missing/recheck
 GET /api/sites/:id/missing
 DELETE /api/sites/:id/missing
 GET /api/v1/missing-pages

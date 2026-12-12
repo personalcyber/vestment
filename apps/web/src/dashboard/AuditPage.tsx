@@ -19,8 +19,8 @@ export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; theme
   const themeFor = themes.find((t) => t.liveOn.some((x) => x.id === site.id)) ?? themes.find((t) => t.siteId === site.id);
   const EDITOR_PAGES = ["home", "posts", "post", "page", "tag", "author", "error"];
   // Addresses visitors asked for that don't exist (reported by the 404 page of a theme deployed from here).
-  const [missing, setMissing] = useState<{ path: string; count: number; last: number; referrer: string; kind?: string; page?: string }[]>([]); const [mmsg, setMmsg] = useState("");
-  useEffect(() => { api.get<typeof missing>(`/api/sites/${site.id}/missing`).then(setMissing).catch(() => {}); }, [site.id]);
+  const [missing, setMissing] = useState<{ path: string; count: number; last: number; referrer: string; kind?: string; page?: string; source?: string }[]>([]); const [mmsg, setMmsg] = useState("");
+  useEffect(() => { const load = () => api.get<typeof missing>(`/api/sites/${site.id}/missing`).then(setMissing).catch(() => {}); load(); /* rows whose address now answers are dropped, then the list is read again */ api.post<{ cleared: number }>(`/api/sites/${site.id}/missing/recheck`, {}).then((r) => { if (r.cleared) load(); }).catch(() => {}); }, [site.id]);
   const redirectMissing = async (path: string) => {
     if (!themeFor) return; const to = await promptDialog({ message: `Send visitors who ask for ${path} to which address? (for example /new-page/)`, confirmLabel: "Add redirect" }); if (!to) return;
     try {
@@ -100,7 +100,7 @@ export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; theme
             </li>); })}
         </ul></>}
       {missing.length > 0 && <><h3>Pages and files visitors couldn't find</h3><p className="muted small">Reported by your theme's 404 page, and by pages whose pictures or files are missing. Most-requested first.</p>
-        <ul className="missing">{missing.slice(0, 15).map((m) => <li key={m.path}><code>{m.path}</code><span className="muted small">{m.count}× {m.kind === "asset" ? `· missing picture or file${m.page ? ` used on ${m.page}` : ""}` : m.referrer ? `· from ${m.referrer}` : ""}</span>
+        <ul className="missing">{missing.slice(0, 15).map((m) => <li key={m.path}><code>{m.path}</code><span className="muted small">{m.count}× {m.kind === "asset" ? `· missing picture or file${m.page ? ` used on ${m.page}` : ""}${m.source === "other" ? " · not a file of your theme (Ghost, code injection or a plugin adds it)" : ""}` : m.referrer ? `· from ${m.referrer}` : ""}</span>
           {themeFor && <Button variant="link" size="sm" onClick={() => redirectMissing(m.path)}>Redirect…</Button>}
           <Button variant="link" size="sm" onClick={async () => { await api.del(`/api/sites/${site.id}/missing?path=${encodeURIComponent(m.path)}`); setMissing((l) => l.filter((x) => x.path !== m.path)); }}>Dismiss</Button></li>)}</ul>
         {mmsg && <p className="small" role="status">{mmsg}</p>}</>}
