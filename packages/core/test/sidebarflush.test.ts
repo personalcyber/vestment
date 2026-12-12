@@ -14,3 +14,12 @@ describe("post with sidebar starts flush at the top", () => {
     expect(c).toContain("align-items:start");
   });
 });
+
+describe("contained frame keeps a sticky sidebar working", () => {
+  it("clips with overflow:clip (hidden is only the fallback), so the section is not a scroll container", () => {
+    let t: any = createFromTemplate("blank", "T", "t");
+    t = applyCommand(t, { op: "addSection", page: "post", type: "post-sidebar", settings: { frame: "contained" } } as any);
+    const c = String(buildTheme(t).files.get("assets/css/screen.css"));
+    expect(c).toMatch(/\.gb-fr-contained\{[^}]*overflow:hidden;overflow:clip/);
+  });
+});
