@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, confirmDialog, Tabs, EmptyState, Loading, Button } from "./ui/index.ts";
+import { Modal, ToolPanel, confirmDialog, Tabs, EmptyState, Loading, Button } from "./ui/index.ts";
 import { api, ApiError } from "./api.ts";
 
 type Picked = { ref: string; alt: string };
@@ -14,20 +14,30 @@ const assetFile = (ref: string) => (ref.startsWith("asset:") ? ref.slice(6) : ""
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const imageSrc = (v: string) => (assetFile(v) ? `/api/assets/${assetFile(v)}` : /^https?:\/\//.test(v) ? v : "");
 
-/** The Images panel: Your images / Photos / Logos / Ghost. In `pick` mode, "Use" hands the chosen image back to the caller. */
-export function ImagesModal({ siteId, pick, onPick, onClose, initialTab = "mine" }: { siteId: string | null; pick?: boolean; onPick?: (p: Picked) => void; onClose: () => void; initialTab?: Tab }) {
+/** The Images browser: Your images / Photos / Logos / Ghost. `ImagesPanel` is the editor's full-height panel; `ImagesModal` is the chooser in `pick` mode ("Use" hands the image back). */
+function ImagesBody({ siteId, pick, onPick, onClose, initialTab = "mine" }: { siteId: string | null; pick?: boolean; onPick?: (p: Picked) => void; onClose: () => void; initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const done = (img: { ref: string; alt: string }, saved: string) => { if (pick && onPick) { onPick({ ref: img.ref, alt: img.alt }); onClose(); } else setNote({ ok: true, text: saved }); };
-  return (
-    <Modal label="Images" onClose={onClose} size="lg" className="imgs">
-      <div className="row between"><h2>{pick ? "Choose an image" : "Images"}</h2><Button onClick={onClose} aria-label="Close">✕</Button></div>
+  return (<>
       <Tabs className="row wrap" label="Image sources" value={tab} onChange={(t) => { setTab(t); setNote(null); }} items={([["mine", "Your images"], ["photos", "Photos"], ["logos", "Logos"], ["ghost", "Ghost"]] as [Tab, string][]).map(([id, label]) => ({ id, label }))} />
       {note && <p className={note.ok ? "okmsg" : "error"} role="status">{note.text}</p>}
       {tab === "mine" && <MyImages pick={!!pick} onUse={(a) => done(a, "")} setNote={setNote} />}
       {tab === "photos" && <Photos pick={!!pick} onDone={done} setNote={setNote} />}
       {tab === "logos" && <Logos pick={!!pick} onDone={done} setNote={setNote} />}
       {tab === "ghost" && <GhostImages siteId={siteId} pick={!!pick} onDone={done} setNote={setNote} />}
+  </>);
+}
+
+export function ImagesPanel({ siteId, onClose }: { siteId: string | null; onClose: () => void }) {
+  return <ToolPanel label="Images" className="imgs" onClose={onClose}><ImagesBody siteId={siteId} onClose={onClose} /></ToolPanel>;
+}
+
+export function ImagesModal(props: { siteId: string | null; pick?: boolean; onPick?: (p: Picked) => void; onClose: () => void; initialTab?: Tab }) {
+  return (
+    <Modal label="Images" onClose={props.onClose} size="lg" className="imgs">
+      <div className="row between"><h2>{props.pick ? "Choose an image" : "Images"}</h2><Button onClick={props.onClose} aria-label="Close">✕</Button></div>
+      <ImagesBody {...props} />
     </Modal>
   );
 }

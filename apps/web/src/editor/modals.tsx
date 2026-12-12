@@ -1,6 +1,6 @@
 import { type FieldInfo, type ThemeView, api } from "../api.ts";
 import { useState, useEffect } from "react";
-import { Modal, Loading, confirmDialog, Banner, EmptyState, Button, EmptyRow } from "../ui/index.ts";
+import { Modal, ToolPanel, Loading, confirmDialog, Banner, EmptyState, Button, EmptyRow } from "../ui/index.ts";
 import { ArrayEditor } from "./SettingsPanel.tsx";
 
 const LINK_FIELD = (key: string): FieldInfo => ({ key, kind: "json", value: [], item: { fields: [{ key: "label", kind: "string", value: "" }, { key: "url", kind: "string", value: "" }, { key: "dropdown", kind: "boolean", value: false }], blank: { label: "", url: "", dropdown: false }, max: 30 } });
@@ -112,36 +112,40 @@ function SampleContent({ siteId, onDone }: { siteId: string; onDone: (m: string)
 type FormRow = { formId: string; sectionId: string; type: string; title: string; count: number };
 type Sub = { id: string; data: Record<string, string>; position: number | null; memberStatus: string | null; created: number };
 const MEMBER_LABEL: Record<string, string> = { created: "Added to Ghost", exists: "Already a member", failed: "Ghost failed", no_site: "No site linked", pending: "Pending" };
-export function FormsModal({ themeId, onClose }: { themeId: string; onClose: () => void }) {
+export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () => void }) {
   const [forms, setForms] = useState<FormRow[] | null>(null); const [cfg, setCfg] = useState<{ publicUrl: string | null } | null>(null);
   const [open, setOpen] = useState<string>(""); const [subs, setSubs] = useState<{ total: number; items: Sub[]; fields: { name: string; label: string }[] } | null>(null); const [err, setErr] = useState("");
-  const load = async () => { try { setForms(await api.get(`/api/themes/${themeId}/forms`)); setCfg(await api.get("/api/config")); } catch (e) { setErr((e as Error).message); } };
-  useEffect(() => { void load(); }, [themeId]);
   const show = async (id: string) => { setOpen(id); setSubs(null); try { setSubs(await api.get(`/api/forms/${id}/submissions?limit=200`)); } catch (e) { setErr((e as Error).message); } };
+  const load = async () => { try { const f = await api.get<FormRow[]>(`/api/themes/${themeId}/forms`); setForms(f); setCfg(await api.get("/api/config")); return f; } catch (e) { setErr((e as Error).message); return null; } };
+  useEffect(() => { void load().then((f) => { if (f?.length === 1) void show(f[0].formId); }); }, [themeId]);
   const isWl = forms?.find((f) => f.formId === open)?.type === "waitlist";
   return (
-    <Modal label="Forms and signups" onClose={onClose} size="lg">
-      <h2>Forms &amp; signups</h2>
-      {cfg && !cfg.publicUrl && <Banner tone="warn" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</Banner>}
+    <ToolPanel label="Forms & signups" className="forms" onClose={onClose}
+      intro={<>{cfg && !cfg.publicUrl && <Banner tone="warn" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</Banner>}
+        <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear here; delete them before you launch.</p></>}>
       {err && <p className="error">{err}</p>}
-      <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear below; delete them before you launch.</p>
       {forms && !forms.length && <EmptyState>This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</EmptyState>}
-      <ul className="list">{(forms ?? []).map((f) => (
-        <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}</span>
-          <Button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</Button>
-          <a className="btn" href={`/api/forms/${f.formId}/export.csv`} download>CSV</a></li>))}</ul>
-      {open && subs && (
-        <div className="subs"><p className="muted small">{subs.total} total{subs.total > subs.items.length ? ` (showing latest ${subs.items.length}; download the CSV for everything)` : ""}</p>
-          <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th>{isWl && <><th>#</th><th>Ghost</th></>}{subs.fields.map((f) => <th key={f.name}>{f.label}</th>)}<th /></tr></thead>
-            <tbody>{subs.items.map((r) => (
-              <tr key={r.id}><td>{new Date(r.created).toLocaleString()}</td>{isWl && <><td>{r.position}</td><td>{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
-                {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
-                <td><Button variant="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</Button></td></tr>))}
-              {!subs.items.length && <EmptyRow colSpan={9}>Nothing yet.</EmptyRow>}</tbody></table></div>
-          {subs.total > 0 && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</Button>}
-        </div>)}
-      <div className="row mt-3"><Button onClick={onClose}>Close</Button></div>
-    </Modal>
+      {!!forms?.length && <div className="tp-cols">
+        <ul className="list tp-side">{forms.map((f) => (
+          <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}</span>
+            <Button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</Button>
+            <a className="btn" href={`/api/forms/${f.formId}/export.csv`} download>CSV</a></li>))}</ul>
+        <div className="subs">
+          {!open && <p className="muted">Choose a form to see its entries.</p>}
+          {open && !subs && <Loading>Loading entries…</Loading>}
+          {open && subs && <>
+            <p className="muted small">{subs.total} total{subs.total > subs.items.length ? ` (showing latest ${subs.items.length}; download the CSV for everything)` : ""}</p>
+            <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th>{isWl && <><th>#</th><th>Ghost</th></>}{subs.fields.map((f) => <th key={f.name}>{f.label}</th>)}<th /></tr></thead>
+              <tbody>{subs.items.map((r) => (
+                <tr key={r.id}><td>{new Date(r.created).toLocaleString()}</td>{isWl && <><td>{r.position}</td><td>{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
+                  {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
+                  <td><Button variant="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</Button></td></tr>))}
+                {!subs.items.length && <EmptyRow colSpan={9}>Nothing yet.</EmptyRow>}</tbody></table></div>
+            {subs.total > 0 && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</Button>}
+          </>}
+        </div>
+      </div>}
+    </ToolPanel>
   );
 }
 

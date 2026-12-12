@@ -229,7 +229,7 @@ A few things worth knowing:
 
 ## 7. Images
 
-*Images* is your library. Uploads are copied into the theme itself, so the live site never depends on this editor to show them.
+*Images* is your library. It opens as a panel across the editor (the sections list stays on the left); **Back to editing**, ✕, **Esc** or the toolbar button closes it and you're exactly where you were. Uploads are copied into the theme itself, so the live site never depends on this editor to show them.
 
 ![The image library](img/11-images.png)
 
@@ -249,7 +249,7 @@ The tabs search free photos (Unsplash, Pexels) and logos (Logo.dev) once you've 
 
 ## 9. Forms and sign-ups
 
-Contact forms, waitlists and RSVP forms post to this editor, which stores the entries (a deployed Ghost theme can't receive posts itself). Set `VESTMENT_PUBLIC_URL` to the editor's public address or they won't work on the live site. *Forms* lists each form with its entries, CSV export and delete.
+Contact forms, waitlists and RSVP forms post to this editor, which stores the entries (a deployed Ghost theme can't receive posts itself). Set `VESTMENT_PUBLIC_URL` to the editor's public address or they won't work on the live site. *Forms* opens a panel that lists each form with its entries, CSV export and delete.
 
 ![Forms and signups](img/14-forms.png)
 
@@ -273,7 +273,7 @@ Dark mode is a design setting (*off / follows the visitor's device / toggle*); t
 
 ## 12. Phone check and screenshots
 
-*📱 Phone check* loads every page at 390 px wide and reports, with the section named, anything that runs off the edge, text that's hard to read, tiny text and buttons too small to tap. *Show* jumps to the problem.
+*📱 Phone check* loads every page at 390 px wide and reports, with the section named, anything that runs off the edge, text that's hard to read, tiny text and buttons too small to tap. *Show* jumps to the problem. It opens as a panel and keeps its last results until you change the theme, so you can fix something and come back without a full re-check.
 
 ![Phone check](img/17-phone-check.png)
 

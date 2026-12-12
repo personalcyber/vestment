@@ -6,7 +6,7 @@ import { MonthPicker, PickerInput } from "./Pickers.tsx";
 import { SYSTEM_FONTS, ghostFonts, uploadedStack } from "./fonts.ts";
 import { api, ApiError, PAGES, type FieldInfo, type Section, type SectionMeta, type Step, type ThemeView } from "./api.ts";
 import type { Focus } from "./App.tsx";
-import { ImageInput, ImagesModal } from "./Images.tsx";
+import { ImageInput, ImagesPanel } from "./Images.tsx";
 import { AutoDeploy } from "./AutoDeploy.tsx";
 import { useViewPrefs } from "./editor/useViewPrefs.ts";
 import { DESKTOP_VIEWPORT_H, scaledFrameHeight } from "./editor/viewPrefs.ts";
@@ -19,8 +19,8 @@ import { RibbonGroup, useRibbonFit } from "./editor/Ribbon.tsx";
 import { T, LI, PAGE_ICON, CAT_ICON } from "./editor/glyphs.tsx";
 import { DesignPanel } from "./editor/DesignPanel.tsx";
 import { SettingsPanel } from "./editor/SettingsPanel.tsx";
-import { StringsModal, FormsModal, GhostSettingsModal, SiteModal } from "./editor/modals.tsx";
-import { PhoneCheck } from "./editor/PhoneCheck.tsx";
+import { StringsModal, FormsPanel, GhostSettingsModal, SiteModal } from "./editor/modals.tsx";
+import { PhoneCheckPanel } from "./editor/PhoneCheck.tsx";
 import { AssistantPanel } from "./editor/AssistantPanel.tsx";
 import { SecClip, loadClip, saveClip } from "./editor/clipboard.ts";
 
@@ -44,11 +44,15 @@ type Selection = { kind: "section"; id: string } | { kind: "design" } | null;
 export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: () => void; focus?: Focus | null }) {
   const toast = useToast();
   const dlg = useDialogs();
+  // The tools that fill the middle of the editor (not dialogs): one at a time, and the editor stays mounted behind them.
+  const [tool, setTool] = useState<"images" | "forms" | "phone" | null>(null);
+  const toggleTool = (t: "images" | "forms" | "phone") => setTool((c) => (c === t ? null : t));
   const { session, view, meta, sites, mine, report, versions } = useThemeSession(themeId, toast.err);
   const send = session.send; const hist = session.hist;
   const [applyTo, setApplyTo] = useState<{ siteId: string; name: string; busy: boolean } | null>(null);
   const [page, setPage] = useState<string>("home");
   const [sel, setSel] = useState<Selection>({ kind: "design" });
+  useEffect(() => { setTool(null); }, [page, sel]); // choosing a page or section in the lists goes back to editing
   const [deploy, setDeploy] = useState<{ open: boolean; running: boolean; steps: Step[]; error?: string; siteId: string; activate: boolean; applyRoutes?: boolean; createPages?: boolean; liveTheme?: string; warn?: boolean; done?: boolean }>({ open: false, running: false, steps: [], siteId: "", activate: true });
   const [dataMode, setDataMode] = useState<"sample" | "site">("sample");
   const styleClip = useRef<Record<string, unknown> | null>(null);
@@ -175,6 +179,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
   };
   keyRef.current = (e: KeyboardEvent) => {
     const tgt = e.target as HTMLElement;
+    if (tool) return; // the preview is hidden behind a tool panel: keys must not change what cannot be seen
     if (tgt?.matches?.("input,textarea,select") || tgt?.isContentEditable) return;
     const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
     if (k === "?") { dlg.toggle("help"); return; }
@@ -253,8 +258,8 @@ setDataMode(m);
         </RibbonGroup>
         {canEdit && <RibbonGroup id="add" label="Add content" collapsed={ribbon.collapsed.has("add")}>
           {canEdit && <button className="tool" title="Assistant" onClick={() => dlg.toggle("assistant")} aria-pressed={dlg.isOpen("assistant")}>{T(LI.spark, "Assistant")}</button>}
-          <button className="tool" title="Images" onClick={() => dlg.open("images")}>{T(LI.media, "Images")}</button>
-          <button className="tool" title="Forms" onClick={() => dlg.open("forms")}>{T(LI.form, "Forms")}</button>
+          <button className="tool" title="Images" aria-pressed={tool === "images"} onClick={() => toggleTool("images")}>{T(LI.media, "Images")}</button>
+          <button className="tool" title="Forms" aria-pressed={tool === "forms"} onClick={() => toggleTool("forms")}>{T(LI.form, "Forms")}</button>
           <button className="tool" title="Words" onClick={() => dlg.open("words")}>{T(LI.words, "Words")}</button>
           <button className="tool" title="Menu & redirects" onClick={() => dlg.open("site")}>{T(LI.menu, "Menu")}</button>
         </RibbonGroup>}
@@ -267,7 +272,7 @@ setDataMode(m);
         </RibbonGroup>
         <RibbonGroup id="check" label="Check" collapsed={ribbon.collapsed.has("check")}>
           <button className="tool" title="Validate against Ghost's theme checker" onClick={validate}>{T(LI.check, "Validate")}</button>
-          <button className="tool" onClick={() => dlg.open("phoneCheck")} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
+          <button className="tool" aria-pressed={tool === "phone"} onClick={() => toggleTool("phone")} title="Check every page at phone size">{T(LI.phone, "Phone check")}</button>
         </RibbonGroup>
         <RibbonGroup id="publish" label="Publish" collapsed={ribbon.collapsed.has("publish")}>
           <a className="btn tool" title="Download ZIP" href={`/api/themes/${themeId}/export.zip`} download>{T(LI.dl, "Download ZIP")}</a>
@@ -283,7 +288,7 @@ setDataMode(m);
           {report.buildWarnings.map((w) => <div key={w} className="muted small">{w}</div>)}
         </Banner>
       )}
-      <div className={"body" + (panels.left ? "" : " no-left") + (panels.right ? "" : " no-right")}>
+      <div className={"body" + (tool ? " tool" : "") + (panels.left ? "" : " no-left") + (panels.right ? "" : " no-right")}>
         <aside className={"left" + (canEdit ? "" : " ro")}>
           <div className="lscroll">
           <h3>Pages</h3>
@@ -356,18 +361,22 @@ setDataMode(m);
             <button /* ui-raw: sidebar row, styled by the list */ className={sel?.kind === "design" ? "on" : ""} onClick={() => setSel({ kind: "design" })}>{LI.palette} Design system…</button>
           </div>
         </aside>
-        <main className="center-pane" ref={paneRef}>
+        <main className="center-pane" ref={paneRef} hidden={!!tool}>
           <div className="scaled" style={{ width: device === "phone" ? 390 : fit < 1 ? DESKTOP_W * fit : "100%" }} /* ui-dynamic: follows the zoom */>
             <iframe ref={frame} onLoad={onFrameLoad} title="Preview" className={device} sandbox="allow-scripts allow-same-origin allow-forms"
               style={fit < 1 ? { width: DESKTOP_W, height: scaledFrameHeight(fit), transform: `scale(${fit})`, transformOrigin: "0 0" } : undefined}
               src={`/api/themes/${themeId}/preview/${page}?v=${view.head}${device === "desktop" && fit < 1 ? `&vh=${DESKTOP_VIEWPORT_H}` : ""}${dataMode === "site" ? "&data=site" : ""}`} />
           </div>
         </main>
-        <aside className="right"><fieldset disabled={!canEdit} className="ro-set">
+        <aside className="right" hidden={!!tool}><fieldset disabled={!canEdit} className="ro-set">
           {sel?.kind === "design" && <DesignPanel design={t.design} themeId={themeId} onRefresh={() => session.refresh()} onChange={(patch) => send([{ op: "updateDesign", patch }])} />}
           {selected && <SettingsPanel key={selected.id + ":" + panelGen.current} siteId={view.siteId} crumb={pageOf(selected.id) ?? "Global"} section={selected} onCopyStyle={() => copyStyle(selected)} onPasteStyle={styleClip.current ? () => pasteStyle(selected) : undefined} onSave={selected.type !== "header" && selected.type !== "footer" ? () => saveMine(selected) : undefined} meta={meta.find((m) => m.type === selected.type)} onChange={async (settings) => { panelEdit.current = true; const ok = await send([{ op: "updateSection", id: selected.id, settings }]); if (!ok) panelEdit.current = false; return ok; }} />}
           {!sel && <p className="muted pad">Click a section in the preview or the list to {canEdit ? "edit" : "look at"} it.</p>}
         </fieldset></aside>
+        {tool === "images" && <ImagesPanel siteId={view.siteId} onClose={() => setTool(null)} />}
+        {tool === "forms" && <FormsPanel themeId={themeId} onClose={() => setTool(null)} />}
+        {tool === "phone" && (<PhoneCheckPanel themeId={themeId} version={view.head} pages={[...PAGES.map((p) => [p, PAGE_INFO[p].label] as [string, string]), ...customs.map(([slug, m]) => [`custom-${slug}`, m.name] as [string, string])]}
+        onShow={(pg, id) => { setTool(null); setPage(pg); setSel(id ? { kind: "section", id } : null); }} onClose={() => setTool(null)} />)}
       </div>
       {menu && (() => {
         const sec = allSections.find((x) => x.id === menu.id); const pg = pageOf(menu.id); const isPage = !!pg && sec;
@@ -388,11 +397,7 @@ setDataMode(m);
           </MenuList>);
       })()}
       {dlg.isOpen("picker") && !sharedHere && <SectionPicker themeId={themeId} page={page} rev={view.head} sections={addable} groups={libraryGroups(addable)} mine={mine} where={addAt.label} onAdd={(type, settings) => void insertAt(type, settings, addAt.index)} onClose={() => dlg.close("picker")} />}
-      {dlg.isOpen("images") && <ImagesModal siteId={view.siteId} onClose={() => dlg.close("images")} />}
       {dlg.isOpen("words") && <StringsModal strings={t.strings} onClose={() => dlg.close("words")} onSave={async (cmds) => { if (await send(cmds)) { dlg.close("words"); toast.ok("Words updated"); } }} />}
-      {dlg.isOpen("forms") && <FormsModal themeId={themeId} onClose={() => dlg.close("forms")} />}
-      {dlg.isOpen("phoneCheck") && <PhoneCheck themeId={themeId} version={view.head} pages={[...PAGES.map((p) => [p, PAGE_INFO[p].label] as [string, string]), ...customs.map(([slug, m]) => [`custom-${slug}`, m.name] as [string, string])]}
-        onShow={(pg, id) => { dlg.close("phoneCheck"); setPage(pg); setSel(id ? { kind: "section", id } : null); }} onClose={() => dlg.close("phoneCheck")} />}
       {dlg.isOpen("assistant") && <AssistantPanel themeId={themeId} onTheme={(v) => session.replace(v)} onClose={() => dlg.close("assistant")} />}
       {dlg.isOpen("settings") && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => dlg.close("settings")} onDone={(m) => toast.ok(m)} />}
       {dlg.isOpen("site") && <SiteModal theme={t} siteId={view.siteId} onClose={() => dlg.close("site")} onSave={async (cmds) => { if (await send(cmds)) { dlg.close("site"); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}

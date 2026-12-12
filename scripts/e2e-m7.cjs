@@ -36,12 +36,12 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await fr.locator('form[data-waitlist] button[type=submit]').click(); await fr.locator(".gb-form-msg", { hasText: "on the list" }).waitFor();
 
     // the owner's panel
-    await p.click("button:has-text('Forms')"); await p.waitForSelector(".modal li:has-text('waitlist')");
-    assert((await p.locator(".modal").getByText("1 signups").count()) === 1 && (await p.locator(".modal").getByText("1 submissions").count()) === 1, "the panel counts real signups and messages only (the bot's was dropped)");
+    await p.click("button:has-text('Forms')"); await p.waitForSelector(".toolpanel li:has-text('waitlist')");
+    assert((await p.locator(".toolpanel").getByText("1 signups").count()) === 1 && (await p.locator(".toolpanel").getByText("1 submissions").count()) === 1, "the panel counts real signups and messages only (the bot's was dropped)");
     assert(await p.locator('[role=alert]:has-text("VESTMENT_PUBLIC_URL")').count() === 1, "it warns that deployed forms need a public URL");
-    await p.locator(".modal li", { hasText: "waitlist" }).locator("button:has-text('View')").click(); await p.waitForSelector(".gb-sub");
+    await p.locator(".toolpanel li", { hasText: "waitlist" }).locator("button:has-text('View')").click(); await p.waitForSelector(".gb-sub");
     const row = await p.locator(".gb-sub tbody tr").first().innerText(); assert(/visitor@example\.com/i.test(row) && /Added to Ghost/.test(row) && /\b1\b/.test(row), "the signup row shows email, place and Ghost status: " + row.replace(/\s+/g, " "));
-    const [dl] = await Promise.all([p.waitForEvent("download"), p.locator(".modal li", { hasText: "waitlist" }).locator("a:has-text('CSV')").click()]);
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.locator(".toolpanel li", { hasText: "waitlist" }).locator("a:has-text('CSV')").click()]);
     const csv = fs.readFileSync(await dl.path(), "utf8"); assert(/visitor@example\.com/i.test(csv) && /Position/.test(csv), "the CSV downloads with the signup");
     await p.locator("button[aria-label='Delete entry']").click(); await p.waitForSelector("text=Nothing yet."); await p.waitForSelector(".modal li:has-text('0 signups')"); assert(true, "deleting an entry updates the counts");
     assert(errs.length === 0, "no console/page errors: " + JSON.stringify(errs));

@@ -12,7 +12,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.waitForFunction(() => [...document.querySelectorAll(".pcheck > li")].every((li) => /done|error/.test(li.className)), null, { timeout: 90000 });
   const rows = await p.locator(".pcheck > li").count(); assert(rows === 7, `every page is checked (${rows})`);
   assert((await p.locator("[role=status]").innerText()).includes("looks fine"), "a clean starter theme passes on a phone");
-  await p.click("[aria-label='Phone check'] button:has-text('Close')");
+  await p.click("button[aria-label='Close Phone check']");
   // break it on purpose: a heading that cannot wrap, and tiny buttons
   const t = (await api("GET", "/api/themes"))[0]; const th = (await api("GET", `/api/themes/${t.id}`)).theme; const hero = th.pages.home.find((s) => s.type === "hero");
   await api("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateSection", id: hero.id, settings: { title: "Unbreakable heading that is far too wide for any phone screen at all" } }, { op: "updateDesign", patch: { customCss: ".gb-hero-title{white-space:nowrap}.gb-hero .gb-btn{padding:0;font-size:9px;min-height:0}" } }] });
