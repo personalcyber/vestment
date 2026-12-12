@@ -1,13 +1,18 @@
 import { type Me, api } from "../api.ts";
 import { useState } from "react";
-import { Modal, Button } from "../ui/index.ts";
+import { Button } from "../ui/index.ts";
 
-export function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () => void; onDeleted: () => void }) {
+export type AccountSection = "profile" | "security";
+export const readAccount = (): AccountSection | null => { const m = /^#\/account\/(profile|security)$/.exec(location.hash)?.[1]; return (m as AccountSection | undefined) ?? null; };
+export const goAccount = (s: AccountSection) => { location.hash = `/account/${s}`; };
+
+/** Password and deleting the account. Security (two-step verification, passkeys, tokens) is the sibling page at #/account/security. */
+export function AccountPage({ me, onDeleted }: { me: Me; onDeleted: () => void }) {
   const [pw, setPw] = useState({ current: "", next: "" }); const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [del, setDel] = useState({ password: "", confirm: "" }); const [delErr, setDelErr] = useState("");
   return (
-    <Modal label="Account" onClose={onClose}>
-      <h2>Account</h2>
+    <section className="wspage" aria-labelledby="acct-h">
+      <h2 id="acct-h">Account</h2>
       <h3>Change password</h3>
       <form onSubmit={async (e) => { e.preventDefault(); setPwMsg(null); try { await api.post("/api/auth/password", pw); setPw({ current: "", next: "" }); setPwMsg({ ok: true, text: "Password changed. Other sessions were signed out." }); } catch (x) { setPwMsg({ ok: false, text: (x as Error).message }); } }}>
         <label>Current password<input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required /></label>
@@ -23,7 +28,6 @@ export function AccountModal({ me, onClose, onDeleted }: { me: Me; onClose: () =
         <Button variant="danger" type="submit" disabled={del.confirm !== "DELETE" || !del.password}>{me.role === "owner" ? "Erase my account and all data" : "Delete my account"}</Button>
       </form>
       {delErr && <p className="error" role="status">{delErr}</p>}
-      <div className="row mt-4"><Button onClick={onClose}>Close</Button></div>
-    </Modal>
+    </section>
   );
 }

@@ -21,7 +21,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.fill('input[placeholder="Name"]', "Live"); await p.fill('input[placeholder^="https://your"]', ghostUrl); await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
     await p.request.put(`${app}/api/ai/config`, { headers: { "x-gb-csrf": "1", "content-type": "application/json" }, data: { provider: "custom", baseUrl: `http://127.0.0.1:${llm.address().port}/v1`, model: "m" } });
-    await p.click("button:has-text('Bulk edit content')"); const dlg = p.locator('[role=dialog][aria-label^="Bulk edit content"]'); await dlg.locator("tbody tr").first().waitFor();
+    await p.click("button:has-text('Bulk edit content')"); const dlg = p.locator('section[aria-label^="Bulk edit content"]'); await dlg.locator("tbody tr").first().waitFor();
     const row = (t) => dlg.locator("tbody tr", { hasText: t });
     assert((await row("A perfectly fine").locator(".ce-badge", { hasText: "OK" }).count()) === 1 && (await row("Gardening").locator(".ce-badge", { hasText: "to fix" }).count()) === 1, "the SEO column shows OK and the number of problems");
     await dlg.locator('select[aria-label="SEO"]').selectOption("problems"); assert((await dlg.locator("tbody tr").count()) === 2, "the filter keeps only items with SEO problems");

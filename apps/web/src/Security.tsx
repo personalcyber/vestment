@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Modal, confirmDialog, promptDialog, Banner, EmptyState, Button } from "./ui/index.ts";
+import { confirmDialog, promptDialog, Banner, EmptyState, Button } from "./ui/index.ts";
 import { api, type Me } from "./api.ts";
 import { addPasskey, usePasskeys } from "./Login.tsx";
 
@@ -9,7 +9,8 @@ type Act = { id: number; ts: number; action: string; outcome: string; detail: an
 const when = (t: number | null) => (t ? new Date(t).toLocaleString() : "never");
 const device = (ua: string | null) => { const u = ua ?? ""; const b = /Edg\//.test(u) ? "Edge" : /Chrome\//.test(u) ? "Chrome" : /Firefox\//.test(u) ? "Firefox" : /Safari\//.test(u) ? "Safari" : "Browser"; const o = /Windows/.test(u) ? "Windows" : /Mac OS/.test(u) ? "macOS" : /Android/.test(u) ? "Android" : /iPhone|iPad/.test(u) ? "iOS" : /Linux/.test(u) ? "Linux" : ""; return o ? `${b} on ${o}` : b; };
 
-export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
+/** Passwords, two-step verification, passkeys, sessions, API tokens and recent activity. Rendered as the account Security page, and inline on the screen that requires two-step setup. */
+export function Security({ me }: { me: Me }) {
   const [sec, setSec] = useState<Sec | null>(null); const [tokens, setTokens] = useState<Tok[]>([]); const [act, setAct] = useState<Act[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const passkeys = usePasskeys();
   const load = useCallback(async () => { setSec(await api.get<Sec>("/api/auth/security")); setTokens(await api.get<Tok[]>("/api/tokens")); setAct((await api.get<{ items: Act[] }>("/api/auth/activity?limit=15")).items); }, []);
@@ -26,8 +27,8 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
   const [tk, setTk] = useState({ name: "", scope: "full", days: "" }); const [newTok, setNewTok] = useState<string | null>(null);
 
   return (
-    <Modal label="Account security" onClose={onClose} className="sec">
-      <h2>Account security</h2><p className="muted small">Signed in as <b>{me.username}</b> ({me.role}).</p>
+    <section className="wspage sec" aria-labelledby="sec-h">
+      <h2 id="sec-h">Security</h2><p className="muted small">Signed in as <b>{me.username}</b> ({me.role}).</p>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
       {codes && <Banner tone="warn" role="alert"><b>Save your recovery codes</b><p className="small">Each works once if you lose your authenticator app. They are shown only now.</p><pre className="token">{codes.join("\n")}</pre>
         <div className="row"><Button onClick={() => void navigator.clipboard?.writeText(codes.join("\n"))}>Copy</Button><Button variant="primary" onClick={() => setCodes(null)}>I have saved them</Button></div></Banner>}
@@ -72,7 +73,6 @@ export function Security({ me, onClose }: { me: Me; onClose: () => void }) {
 
       <h3>Recent activity</h3>
       <ul className="list small">{act.map((a) => <li key={a.id}><span>{a.action}{a.outcome !== "ok" ? ` (${a.outcome})` : ""}</span><span className="muted">{when(a.ts)}</span></li>)}</ul>
-      <div className="row mt-4"><Button onClick={onClose}>Close</Button></div>
-    </Modal>
+    </section>
   );
 }
