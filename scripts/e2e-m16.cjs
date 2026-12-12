@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery");
   await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Icon Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
+  await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "Icon Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
   assert((await fr.locator(".gb-hero .gb-btn svg").count()) === 0, "no icon by default");
   await p.locator("aside li", { hasText: "Hero" }).first().click(); await p.waitForSelector(".iconpick-btn");

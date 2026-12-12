@@ -25,7 +25,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
     await p.click("button.themebtn"); await p.waitForTimeout(100); assert(lum(await bg(p)) > 0.6 && !(await p.evaluate(() => document.documentElement.dataset.theme)), "Auto goes back to following the system");
     // inside the editor: the picker is in the bar, and a theme stays readable
     const H = { "x-gb-csrf": "1", "content-type": "application/json" };
-    await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it"); await p.waitForSelector("button:has-text('New theme')", { timeout: 15000 });
+    await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it"); await p.waitForSelector("button:has-text('New template')", { timeout: 15000 });
     const t = await (await p.request.post(`${app}/api/themes`, { headers: H, data: { name: "T", template: "blank" } })).json(); await p.goto(`${app}/#/theme/${t.id}`); await p.reload();
     await p.waitForSelector(".bar", { timeout: 15000 }); assert(await p.locator(".bar button.themebtn").count() === 1, "the editor bar has the colour picker");
     await p.click(".bar button.themebtn"); await p.waitForTimeout(150);

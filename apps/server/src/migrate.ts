@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { splitLinkedThemes } from "./splitThemes.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { unzipSync, zipSync, strToU8, strFromU8 } from "fflate";
@@ -108,6 +109,7 @@ export async function importBundle(ctx: Ctx, bytes: Uint8Array, passphrase: stri
       for (const v of rows("versions")) if (themeIds.has(v.theme_id)) add("versions", put(db, "versions", v, cache));
       // Schedules arrive switched off: the old editor may still be running, and two editors must not push to one site.
       for (const a of rows("auto_deploys")) if (themeIds.has(a.theme_id)) add("auto_deploys", put(db, "auto_deploys", { ...a, enabled: 0, fails: 0, next_due: null }, cache));
+      splitLinkedThemes(db); // a bundle from before templates existed: split its linked themes the same way the upgrade does
     }
     if (want.library) {
       for (const m of rows("my_sections")) add("my_sections", put(db, "my_sections", m, cache));

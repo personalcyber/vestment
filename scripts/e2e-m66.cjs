@@ -21,8 +21,8 @@ const PAGES = [["AI & agents", "ai"], ["Notifications", "notifications"], ["Inte
       await p.reload(); await p.waitForSelector(".wspage"); assert(p.url().endsWith(`#/workspace/${id}`), `${label} survives a reload`);
     }
     await p.goBack(); await p.waitForSelector(".wspage"); assert(p.url().endsWith("#/workspace/integrations"), "back goes to the previous page");
-    await p.click(".rail button:has-text('Themes')"); await p.waitForSelector("#dash-themes"); assert(!p.url().includes("workspace") && (await p.locator(".wspage").count()) === 0, "Themes returns to the dashboard");
-    await p.goto(base + "#/workspace/nonsense"); await p.waitForSelector("#dash-themes"); assert(true, "an unknown workspace address shows the dashboard");
+    await p.click(".rail button:has-text('Themes')"); await p.waitForSelector("#dash-templates"); assert(!p.url().includes("workspace") && (await p.locator(".wspage").count()) === 0, "Themes returns to the dashboard");
+    await p.goto(base + "#/workspace/nonsense"); await p.waitForSelector("#dash-templates"); assert(true, "an unknown workspace address shows the dashboard");
   }
   assert(errs.length === 0, "no page errors: " + JSON.stringify(errs)); await b.close(); console.log("E2E-M66 PASS");
 })().catch((e) => { console.log("E2E-M66 FAIL", e.message); process.exit(1); });

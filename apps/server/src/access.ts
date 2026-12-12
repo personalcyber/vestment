@@ -34,6 +34,7 @@ export const ROUTE_RULES: Rule[] = [
   R("GET", /^\/api\/themes\/([^/]+)\/auto-deploy$/, "theme", "theme.deploy"),
   R("GET", /^\/api\/themes\/([^/]+)(\/.*)?$/, "theme", "site.view"),
   R("WRITE", /^\/api\/themes\/([^/]+)\/(validate|screenshot|focus)$/, "theme", "site.view"),
+  R("WRITE", /^\/api\/themes\/([^/]+)\/(apply|save-as-template)$/, "theme", "site.view"), // the handler checks the rest: edit rights on the target site (apply) or library.write (save as template)
   R("WRITE", /^\/api\/themes\/([^/]+)\/deploy$/, "theme", "theme.deploy"),
   R("WRITE", /^\/api\/themes\/([^/]+)\/auto-deploy(\/run)?$/, "theme", "theme.deploy"),
   R("WRITE", /^\/api\/themes\/([^/]+)(\/.*)?$/, "theme", "theme.edit"),

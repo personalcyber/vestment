@@ -35,7 +35,7 @@ const PAGES = { "/": html("Garden Notes Home Page", "A description that is long 
     const site = (await api("GET", "/api/sites"))[0];
     await api("PUT", "/api/ai/config", { provider: "custom", baseUrl: llmUrl, model: "demo" });
     // ---- starter gallery
-    await p.waitForSelector(".toast", { state: "detached", timeout: 15000 }).catch(() => {}); await p.click("button:has-text('New theme')"); await p.waitForSelector(".tpl"); await p.waitForTimeout(1500); await shot("04-starter-gallery");
+    await p.waitForSelector(".toast", { state: "detached", timeout: 15000 }).catch(() => {}); await p.click("button:has-text('New template')"); await p.waitForSelector(".tpl"); await p.waitForTimeout(1500); await shot("04-starter-gallery");
     await p.fill('input[placeholder="Theme name"]', "Garden Notes"); await p.selectOption(".modal select", { label: /Garden Notes/.test("") ? "" : (await p.locator(".modal select option").allInnerTexts()).find((t) => /Garden Notes/.test(t)) }); await p.locator(".tpl", { has: p.locator("b", { hasText: /^Simple site$/ }) }).click(); await p.waitForTimeout(200);
     await p.click(".modal button:is(.primary,.ui-btn--primary)"); await fr().locator(".gb-hero-title").waitFor();
     // a second and third theme for the dashboard

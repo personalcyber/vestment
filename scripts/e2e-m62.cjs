@@ -9,7 +9,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   p.on("dialog", (d) => { errs.push("native " + d.type() + " dialog: " + d.message()); d.dismiss(); });
   await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "Dialog Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor();
+  await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "Dialog Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)"); await p.frameLocator('iframe[title="Preview"]').locator(".gb-hero-title").waitFor();
   const inDialog = () => p.evaluate(() => !!document.activeElement && !!document.activeElement.closest("[role=dialog],[role=alertdialog]"));
   const open = () => p.locator(".modal").count();
 

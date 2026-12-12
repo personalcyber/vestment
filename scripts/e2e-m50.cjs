@@ -10,7 +10,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1300, height: 1000 } })).newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   try {
     await p.goto(app); await p.fill('input[autocomplete="username"]', "owner"); await p.fill("input[type=password]", "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
-    await p.waitForSelector("button:has-text('New theme')"); await p.click("button:has-text('AI')");
+    await p.waitForSelector("button:has-text('New template')"); await p.click("button:has-text('AI')");
     await p.waitForSelector("text=Assistant model");
     await p.selectOption("label:has-text('Provider') select", "custom"); await p.fill("input[placeholder='http://127.0.0.1:11434/v1']", llmUrl);
     const sel = p.locator("select[aria-label='Model']"); await sel.waitFor({ timeout: 8000 });

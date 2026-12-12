@@ -23,7 +23,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
     // the editor panel
     for (let i = 0; i < 80; i++) { try { if ((await fetch(app + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
     const ui = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage(); ui.on("pageerror", (e) => errs.push(e.message)); const H = { "x-gb-csrf": "1", "content-type": "application/json" };
-    await ui.goto(app); await ui.fill('input[autocomplete="username"]', "owner"); await ui.fill("input[type=password]", "correct horse battery"); await ui.click("text=Create account"); await ui.click("text=I've saved it"); await ui.waitForSelector("button:has-text('New theme')");
+    await ui.goto(app); await ui.fill('input[autocomplete="username"]', "owner"); await ui.fill("input[type=password]", "correct horse battery"); await ui.click("text=Create account"); await ui.click("text=I've saved it"); await ui.waitForSelector("button:has-text('New template')");
     const t = await (await ui.request.post(`${app}/api/themes`, { headers: H, data: { name: "Bg", template: "starter" } })).json(); await ui.goto(`${app}/#/theme/${t.id}`); await ui.waitForSelector("summary:has-text('Page background')");
     await ui.click("summary:has-text('Page background')"); await ui.fill("input[aria-label='Picture behind this page URL']", imgUrl); await ui.locator("input[aria-label='Picture behind this page URL']").blur(); await ui.waitForSelector("label:has-text('Behaviour') select");
     const get = async () => (await (await ui.request.get(`${app}/api/themes/${t.id}`)).json()).theme.pageBackgrounds.home;

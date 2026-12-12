@@ -8,6 +8,8 @@ export interface Services {
   listThemes(): unknown[];
   listTemplates(): unknown[];
   listSectionTypes(type?: string): unknown;
+  applyTemplate(templateId: string, siteId: string, name: string | undefined, by: string): unknown;
+  saveAsTemplate(themeId: string, name: string, by: string): unknown;
   createTheme(name: string, siteId: string | undefined, template: string, by: string): { id: string; theme: unknown };
   getTheme(id: string): unknown;
   applyCommands(id: string, commands: unknown[], by: string): unknown;
@@ -57,9 +59,19 @@ export function buildTools(svc: Services): Tool[] {
     t({ name: "list_templates", description: "List starter templates usable with create_theme (id, name, description).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listTemplates() }),
     t({ name: "list_section_types", description: "Without arguments: list every section type (type, label, category, pages, and the names of its own settings). With `type`: the full definition of that one section — every setting with its kind, allowed options and list-item fields, including the layout settings shared by all page sections. Call it with `type` before adding or editing a section.", schema: z.object({ type: z.string().max(40).optional().describe("A section type, e.g. \"hero\"") }), readOnly: true, destructive: false, run: (a) => svc.listSectionTypes(a.type) }),
     t({
-      name: "create_theme", description: "Create a new theme from a starter template (use template \"blank\" to start from scratch).",
+      name: "create_theme", description: "Create a new theme from a starter (use \"blank\" to start from scratch). Without siteId it is a template; with siteId it is that site's own theme.",
       schema: z.object({ name: z.string().min(1).max(80), template: z.string().default("starter"), siteId: siteId.optional() }), readOnly: false, destructive: false,
       run: (a, by) => { const r = svc.createTheme(a.name, a.siteId, a.template, by); return { id: r.id, theme: r.theme }; },
+    }),
+    t({
+      name: "apply_template", description: "Apply a template (a theme with no site) to a site: makes the site its own copy of the template's current design. The template is never changed. Use list_themes to find templates (siteId null).",
+      schema: z.object({ themeId, siteId, name: z.string().min(1).max(80).optional() }), readOnly: false, destructive: false,
+      run: (a, by) => svc.applyTemplate(a.themeId, a.siteId, a.name, by),
+    }),
+    t({
+      name: "save_as_template", description: "Save a site's theme as a new template: a copy of its current design with no site data. The site theme is not changed.",
+      schema: z.object({ themeId, name: z.string().min(1).max(80) }), readOnly: false, destructive: false,
+      run: (a, by) => svc.saveAsTemplate(a.themeId, a.name, by),
     }),
     t({ name: "get_theme", description: "Get a theme: design system, header, footer and the ordered sections of each page (id, type, settings).", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.getTheme(a.themeId) }),
     t({
@@ -209,6 +221,7 @@ export type ToolNeed = { perm: "authenticated" | "admin.settings" | "site.view" 
 export const TOOL_ACCESS: Record<string, ToolNeed> = {
   list_sites: { perm: "authenticated" }, list_themes: { perm: "authenticated" }, list_templates: { perm: "authenticated" }, list_section_types: { perm: "authenticated" },
   create_theme: { perm: "theme.edit", arg: "siteId" },
+  apply_template: { perm: "site.view", arg: "themeId" }, save_as_template: { perm: "library.write" }, // the service checks edit rights on the target site
   get_theme: { perm: "site.view", arg: "themeId" }, validate_theme: { perm: "site.view", arg: "themeId" },
   edit_theme: { perm: "theme.edit", arg: "themeId" }, undo_theme: { perm: "theme.edit", arg: "themeId" },
   deploy_theme: { perm: "theme.deploy", arg: "themeId" },

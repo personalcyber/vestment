@@ -35,7 +35,7 @@ const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); console.log(
   await p.click("button:has-text('Themes')");
 
   // assistant edits a theme
-  await p.click("button:has-text('New theme')"); await p.fill('input[placeholder="Theme name"]', "AI Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
+  await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "AI Theme"); await p.click(".modal button:is(.primary,.ui-btn--primary)");
   const fr = p.frameLocator('iframe[title="Preview"]'); await fr.locator(".gb-hero-title").waitFor();
   await p.click("button[title=Assistant]"); await p.waitForSelector(".assistant");
   await p.fill('.assistant textarea', "Change the headline to Hello from the AI and make it warmer"); await p.keyboard.press("Enter");
