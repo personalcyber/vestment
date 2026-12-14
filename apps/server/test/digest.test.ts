@@ -4,6 +4,7 @@ import { smtpMock } from "./smtpMock.ts";
 import { createApp } from "../src/app.ts";
 import { readSmtp, siteMailMode, type Mailer } from "../src/mailer.ts";
 import { decrypt } from "../src/crypto.ts";
+import { checkWebhook, isInternalAddress, mattermostEscape, mattermostWebhookPoster } from "../src/mattermost.ts";
 import { exportBundle, importBundle } from "../src/migrate.ts";
 import { mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,10 +17,11 @@ type Sent = { to: string; subject: string; text: string; via: string; from: stri
 
 /** An app whose mail goes to an in-memory list (or fails on demand), with one site, one theme and a contact form on it. */
 async function setup(opts: { sites?: number } = {}) {
-  const sent: Sent[] = []; const slacks: { url: string; text: string }[] = []; const ctl = { fail: false, failHosts: new Set<string>(), slackFail: false };
+  const sent: Sent[] = []; const slacks: { url: string; text: string }[] = []; const mms: { url: string; text: string }[] = []; const ctl = { fail: false, failHosts: new Set<string>(), slackFail: false, mmFail: false };
   const mailer: Mailer = async (cfg, m) => { if (ctl.fail || ctl.failHosts.has(cfg.host)) throw new Error("550 mailbox unavailable"); sent.push({ ...m, via: cfg.host, from: cfg.from }); };
   const slackPoster = async (url: string, text: string) => { if (ctl.slackFail) throw new Error("Slack answered 404 (no_service)"); slacks.push({ url, text }); };
-  const b = boot({ app: { mailer, slackPoster, digestTickMs: 0, digestSleep: async () => {} } }); const o = await setupOwner(b);
+  const mattermostPoster = async (url: string, text: string) => { if (ctl.mmFail) throw new Error("Mattermost answered 403 (forbidden)"); mms.push({ url, text }); };
+  const b = boot({ app: { mailer, slackPoster, mattermostPoster, digestTickMs: 0, digestSleep: async () => {} } }); const o = await setupOwner(b);
   const forms: { siteId: string; formId: string }[] = [];
   for (let i = 0; i < (opts.sites ?? 1); i++) {
     const site = await o.c.json("POST", "/api/sites", { name: `Blog ${i + 1}`, ghostUrl: "http://127.0.0.1:1", adminKey: KEY });
@@ -31,7 +33,7 @@ async function setup(opts: { sites?: number } = {}) {
   const submit = (formId: string, data: Record<string, unknown>, created = Date.now() + 1000 + n) => { const theme = (b.db.prepare("SELECT id FROM themes LIMIT 1").get() as any).id; b.db.prepare("INSERT INTO submissions(id,form_id,theme_id,data,created) VALUES(?,?,?,?,?)").run(`s${String(++n).padStart(5, "0")}`, formId, theme, JSON.stringify(data), created); };
   const tick = (at: number) => (b.app as any).digestTick(at) as Promise<void>;
   const enable = (c: Booted extends never ? never : any, body: object = {}) => c.json("PUT", "/api/digest", { enabled: true, recipient: "admin@example.com", ...body });
-  return { b, o, sent, slacks, ctl, forms, submit, tick, enable };
+  return { b, o, sent, slacks, mms, ctl, forms, submit, tick, enable };
 }
 
 describe("mail server settings", () => {
@@ -338,5 +340,80 @@ describe("Slack channel", () => {
     const t = boot(); mkdirSync(join(t.dir, "assets"), { recursive: true }); await importBundle({ db: t.db, kek: t.kek, assetDir: join(t.dir, "assets") }, bytes, "a long shared passphrase", { groups });
     const raw = (t.db.prepare("SELECT value FROM kv WHERE key=?").get(`slack:site:${A.siteId}`) as any).value; expect(raw).not.toContain("abcdEFGH"); expect(decrypt(t.kek, raw, `slack:site:${A.siteId}`)).toBe(HOOK);
     expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}`)).status).toBe(200); expect(s.b.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'slack:site:%'").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("Mattermost channel", () => {
+  const HOOK = "https://chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz";
+  const mgrOf = async (s: Awaited<ReturnType<typeof setup>>, siteId: string, role: "manager" | "editor" = "manager", name = "mmgr") => { const u = await addUser(s.b, name, "user"); grant(s.b, u.id, siteId, role); return u; };
+  afterEach(() => { delete process.env.VESTMENT_MATTERMOST_ALLOW_PRIVATE; });
+
+  it("accepts only https webhook URLs of the right shape on public hosts, unless private hosts are allowed", () => {
+    for (const bad of ["", "not a url", "http://chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz", "https://chat.example.com/hooks/short", "https://chat.example.com/api/v4/posts", "https://u:p@chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz",
+      "https://chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz?x=1", "https://127.0.0.1/hooks/abcdefghijklmnopqrstuvwxyz", "https://localhost/hooks/abcdefghijklmnopqrstuvwxyz", "https://10.0.0.5/hooks/abcdefghijklmnopqrstuvwxyz",
+      "https://192.168.1.2/hooks/abcdefghijklmnopqrstuvwxyz", "https://169.254.169.254/hooks/abcdefghijklmnopqrstuvwxyz", "https://[::1]/hooks/abcdefghijklmnopqrstuvwxyz", "https://[::ffff:127.0.0.1]/hooks/abcdefghijklmnopqrstuvwxyz",
+      "https://mattermost/hooks/abcdefghijklmnopqrstuvwxyz", "https://chat.internal/hooks/abcdefghijklmnopqrstuvwxyz"])
+      expect(() => checkWebhook(bad), bad).toThrow();
+    expect(checkWebhook(HOOK)).toBe(HOOK); expect(checkWebhook("https://example.com/chat/hooks/abcdefghijklmnopqrstuvwxyz")).toContain("/chat/hooks/");
+    process.env.VESTMENT_MATTERMOST_ALLOW_PRIVATE = "1";
+    expect(checkWebhook("http://mattermost:8065/hooks/abcdefghijklmnopqrstuvwxyz")).toContain("mattermost:8065"); expect(checkWebhook("https://10.0.0.5/hooks/abcdefghijklmnopqrstuvwxyz")).toContain("10.0.0.5");
+  });
+
+  it("knows which addresses are internal, and the default poster refuses them before connecting", async () => {
+    for (const a of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:7f00:1", "::ffff:10.0.0.1"]) expect(isInternalAddress(a), a).toBe(true);
+    for (const a of ["8.8.8.8", "172.32.0.1", "1.1.1.1", "2606:4700::1111"]) expect(isInternalAddress(a), a).toBe(false);
+    await expect(mattermostWebhookPoster("https://127.0.0.1/hooks/abcdefghijklmnopqrstuvwxyz", "x")).rejects.toThrow(/private or internal/);
+  });
+
+  it("escapes mentions, Markdown and links", () => {
+    const e = mattermostEscape("@channel @here @all @bob [x](http://evil) **b** `c` # h\n- item :smile:");
+    expect(e).not.toMatch(/@(?!\u200b)/); expect(e).not.toContain("[x](http"); expect(e).toContain("\\*\\*b\\*\\*"); expect(e).toContain("\\- item"); expect(e).not.toContain(":smile:");
+  });
+
+  it("keeps the webhook encrypted and out of every answer, and is for site managers", async () => {
+    const s = await setup(); const A = s.forms[0];
+    expect((await s.o.c.req("PUT", `/api/sites/${A.siteId}/mattermost`, { webhookUrl: "https://127.0.0.1/hooks/abcdefghijklmnopqrstuvwxyz" })).status).toBe(400);
+    const put = await s.o.c.req("PUT", `/api/sites/${A.siteId}/mattermost`, { webhookUrl: HOOK }); expect(put.status).toBe(200); expect(await put.json()).toEqual({ configured: true, hint: "…wxyz" });
+    expect(JSON.stringify(await s.o.c.json("GET", `/api/sites/${A.siteId}/mattermost`))).not.toContain("abcdefghij"); expect(JSON.stringify(s.b.db.prepare("SELECT * FROM kv").all())).not.toContain("abcdefghij");
+    const ed = await mgrOf(s, A.siteId, "editor", "med"); expect((await ed.c.req("GET", `/api/sites/${A.siteId}/mattermost`)).status).toBe(403); expect((await ed.c.req("PUT", `/api/sites/${A.siteId}/mattermost`, { webhookUrl: HOOK })).status).toBe(403);
+    expect((await s.o.c.req("GET", "/api/sites/nope/mattermost")).status).toBe(404);
+    expect((await s.o.c.json("POST", `/api/sites/${A.siteId}/mattermost/test`, {})).ok).toBe(true); expect(s.mms).toHaveLength(1); expect(s.mms[0].url).toBe(HOOK);
+    s.ctl.mmFail = true; const bad = await s.o.c.req("POST", `/api/sites/${A.siteId}/mattermost/test`, {}); expect(bad.status).toBe(502); expect((await bad.json()).error).toContain("403");
+    expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}/mattermost`)).status).toBe(200); expect((await s.o.c.json("GET", `/api/sites/${A.siteId}/mattermost`)).configured).toBe(false);
+  });
+
+  it("a Mattermost-only digest needs no mail server or address, escapes visitor text and reports nothing twice", async () => {
+    const s = await setup(); const A = s.forms[0]; const t0 = Date.now();
+    expect((await s.o.c.req("PUT", "/api/digest", { enabled: true, channel: "mattermost" })).status).toBe(400);
+    await s.o.c.req("PUT", `/api/sites/${A.siteId}/mattermost`, { webhookUrl: HOOK });
+    expect((await s.o.c.req("PUT", "/api/digest", { enabled: true, channel: "mattermost", detail: "full" })).status).toBe(200);
+    s.submit(A.formId, { name: "@channel [click](http://evil.example) **x**" }); await s.tick(t0 + 2 * DAY);
+    expect(s.sent).toHaveLength(0); expect(s.slacks).toHaveLength(0); expect(s.mms).toHaveLength(1);
+    const text = s.mms[0].text; expect(text).not.toContain("@channel"); expect(text).not.toContain("[click](http"); expect(text).toContain("Mattermost channel"); expect(text).toMatch(/^\*\*Vestment: 1 new form submission/);
+    await s.tick(t0 + 4 * DAY); expect(s.mms).toHaveLength(1);
+    expect(JSON.stringify(s.b.db.prepare("SELECT * FROM audit").all())).not.toContain("abcdefghij");
+  });
+
+  it("with all channels, a failing Mattermost post holds the markers and is retried without re-sending email", async () => {
+    const s = await setup(); const A = s.forms[0]; const t0 = Date.now();
+    await s.o.c.req("PUT", "/api/settings/smtp", SMTP); await s.o.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: "https://hooks.slack.com/services/T0001/B0002/abcdEFGH1234" }); await s.o.c.req("PUT", `/api/sites/${A.siteId}/mattermost`, { webhookUrl: HOOK });
+    await s.enable(s.o.c, { channel: "all" }); s.ctl.mmFail = true;
+    s.submit(A.formId, { n: 1 }); await s.tick(t0 + 2 * DAY);
+    expect(s.sent).toHaveLength(1); expect(s.slacks).toHaveLength(1); expect(s.mms).toHaveLength(0); expect((await s.o.c.json("GET", "/api/digest")).subscription.lastError).toContain("Mattermost:");
+    s.ctl.mmFail = false; await s.tick(t0 + 3 * DAY); expect(s.mms).toHaveLength(1); expect(s.mms[0].text).toContain("1 new form submission");
+    await s.tick(t0 + 5 * DAY); expect(s.mms).toHaveLength(1);
+  });
+
+  it("the tools follow the same rules and the webhook survives export/import and is removed with its site", async () => {
+    const s = await setup({ sites: 2 }); const [A, B] = s.forms; const mgr = await mgrOf(s, A.siteId); const call = (c: any, n: string, a: object = {}) => c.req("POST", `/api/v1/tools/${n}`, a);
+    expect((await call(mgr.c, "update_mattermost_settings", { siteId: B.siteId, webhookUrl: HOOK })).status).toBeGreaterThanOrEqual(403);
+    expect((await call(mgr.c, "update_mattermost_settings", { siteId: A.siteId, webhookUrl: HOOK })).status).toBe(200);
+    expect(JSON.stringify(await (await call(mgr.c, "get_mattermost_settings", { siteId: A.siteId })).json())).not.toContain("abcdefghij");
+    expect((await call(mgr.c, "send_test_mattermost", { siteId: A.siteId })).status).toBe(200); expect(s.mms).toHaveLength(1);
+    const groups = { users: true, sites: true, themes: true, library: false, submissions: false, settings: true };
+    const bytes = await exportBundle({ db: s.b.db, kek: s.b.kek, assetDir: join(s.b.dir, "assets") }, groups, "a long shared passphrase");
+    const t = boot(); mkdirSync(join(t.dir, "assets"), { recursive: true }); await importBundle({ db: t.db, kek: t.kek, assetDir: join(t.dir, "assets") }, bytes, "a long shared passphrase", { groups });
+    const raw = (t.db.prepare("SELECT value FROM kv WHERE key=?").get(`mattermost:site:${A.siteId}`) as any).value; expect(raw).not.toContain("abcdefghij"); expect(decrypt(t.kek, raw, `mattermost:site:${A.siteId}`)).toBe(HOOK);
+    expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}`)).status).toBe(200); expect(s.b.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'mattermost:site:%'").get()).toEqual({ n: 0 });
   });
 });

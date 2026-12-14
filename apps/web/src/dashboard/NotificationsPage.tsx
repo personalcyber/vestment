@@ -2,17 +2,20 @@ import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { Button } from "../ui/index.ts";
 import { MailServerPanel } from "./MailServerPanel.tsx";
-import { SlackPanel } from "./SlackPanel.tsx";
+import { WebhookPanel } from "./WebhookPanel.tsx";
 
-type Sub = { enabled: boolean; everyHours: number; recipient: string; siteIds: string[] | null; formIds: string[] | null; detail: "counts" | "preview" | "full"; channel: "email" | "slack" | "both"; lastSent: number | null; nextDue: number | null; lastError: string | null; fails: number };
-type Form = { formId: string; title: string; type: string; siteId: string | null; siteName: string; slack?: boolean };
-type State = { subscription: Sub; forms: Form[]; mailReady: boolean; slackReady: boolean; editorUrl: string | null };
+type Sub = { enabled: boolean; everyHours: number; recipient: string; siteIds: string[] | null; formIds: string[] | null; detail: "counts" | "preview" | "full"; channel: "email" | "slack" | "mattermost" | "both" | "all"; lastSent: number | null; nextDue: number | null; lastError: string | null; fails: number };
+type Form = { formId: string; title: string; type: string; siteId: string | null; siteName: string; slack?: boolean; mattermost?: boolean };
+type State = { subscription: Sub; forms: Form[]; mailReady: boolean; slackReady: boolean; mattermostReady: boolean; editorUrl: string | null };
 type Smtp = { host: string; port: number; security: "tls" | "starttls" | "none"; user: string; from: string; hasPassword: boolean };
 const EVERY: [number, string][] = [[1, "Every hour"], [24, "Every day"], [168, "Every week"]];
-const CHANNEL: [Sub["channel"], string][] = [["email", "Email"], ["slack", "Slack (each site's channel)"], ["both", "Email and Slack"]];
+const CHANNEL: [Sub["channel"], string][] = [["email", "Email"], ["slack", "Slack (each site's channel)"], ["mattermost", "Mattermost (each site's channel)"], ["both", "Email and Slack"], ["all", "Email, Slack and Mattermost"]];
+const usesEmail = (c: Sub["channel"]) => c === "email" || c === "both" || c === "all";
+const usesSlack = (c: Sub["channel"]) => c === "slack" || c === "both" || c === "all";
+const usesMattermost = (c: Sub["channel"]) => c === "mattermost" || c === "all";
 const DETAIL: [Sub["detail"], string][] = [["counts", "Counts only (no visitor details in the email)"], ["preview", "Counts and a short preview of the first few entries"], ["full", "Every field of each entry (up to 50 per email)"]];
 
-/** Digests of new form submissions (email, Slack or both): the signed-in person's own digest, and the mail server (install-wide for owners and admins, a site's own for its managers). */
+/** Digests of new form submissions (email, Slack, Mattermost or several): the signed-in person's own digest, and the mail server (install-wide for owners and admins, a site's own for its managers). */
 export function NotificationsPage({ admin, manageSites }: { admin: boolean; manageSites: { id: string; name: string }[] }) {
   const canConfigureMail = admin || manageSites.length > 0;
   const [st, setSt] = useState<State | null>(null); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [busy, setBusy] = useState("");
@@ -30,13 +33,14 @@ export function NotificationsPage({ admin, manageSites }: { admin: boolean; mana
       <div className="notif-cols">
       <section aria-labelledby="notif-digest">
       <h3 id="notif-digest">Form submission digest</h3>
-      <p className="muted small">Get a summary of new contact, waitlist and RSVP submissions, so you don't have to log in to find out. Nothing is sent when nothing is new. Email is not an encrypted channel, and a Slack channel can be read by everyone in it: submissions can contain visitors' personal details, so the default shows only a short preview.</p>
-      {s.channel !== "slack" && !st.mailReady && <p className="error" role="status">{canConfigureMail ? "Set up the mail server below first." : "An owner or admin needs to set up the mail server before digests can be sent."}</p>}
-      {s.channel !== "email" && !st.slackReady && <p className="error" role="status">{canConfigureMail ? "Add a Slack webhook for a site below first." : "A site manager needs to add a Slack webhook before digests can be posted to Slack."}</p>}
-      <label className="check"><input type="checkbox" checked={s.enabled} disabled={!!busy || (!s.enabled && ((s.channel !== "slack" && !st.mailReady) || (s.channel !== "email" && !st.slackReady)))} onChange={(e) => void saveSub({ enabled: e.target.checked, })} /> Send me a digest of new submissions</label>
+      <p className="muted small">Get a summary of new contact, waitlist and RSVP submissions, so you don't have to log in to find out. Nothing is sent when nothing is new. Email is not an encrypted channel, and a Slack or Mattermost channel can be read by everyone in it: submissions can contain visitors' personal details, so the default shows only a short preview.</p>
+      {usesEmail(s.channel) && !st.mailReady && <p className="error" role="status">{canConfigureMail ? "Set up the mail server below first." : "An owner or admin needs to set up the mail server before digests can be sent."}</p>}
+      {usesSlack(s.channel) && !st.slackReady && <p className="error" role="status">{canConfigureMail ? "Add a Slack webhook for a site below first." : "A site manager needs to add a Slack webhook before digests can be posted to Slack."}</p>}
+      {usesMattermost(s.channel) && !st.mattermostReady && <p className="error" role="status">{canConfigureMail ? "Add a Mattermost webhook for a site below first." : "A site manager needs to add a Mattermost webhook before digests can be posted to Mattermost."}</p>}
+      <label className="check"><input type="checkbox" checked={s.enabled} disabled={!!busy || (!s.enabled && ((usesEmail(s.channel) && !st.mailReady) || (usesSlack(s.channel) && !st.slackReady) || (usesMattermost(s.channel) && !st.mattermostReady)))} onChange={(e) => void saveSub({ enabled: e.target.checked, })} /> Send me a digest of new submissions</label>
       <form onSubmit={(e) => { e.preventDefault(); void saveSub({ recipient: s.recipient }, "Saved."); }}>
         <label>Send it by<select aria-label="Send it by" value={s.channel} disabled={!!busy} onChange={(e) => void saveSub({ channel: e.target.value as Sub["channel"] })}>{CHANNEL.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select></label>
-        {s.channel !== "slack" && <label>Send it to<input type="email" autoComplete="email" value={s.recipient} placeholder="you@example.com" onChange={(e) => setSt({ ...st, subscription: { ...s, recipient: e.target.value } })} onBlur={() => { if (s.enabled || s.recipient) void saveSub({ recipient: s.recipient }); }} /></label>}
+        {usesEmail(s.channel) && <label>Send it to<input type="email" autoComplete="email" value={s.recipient} placeholder="you@example.com" onChange={(e) => setSt({ ...st, subscription: { ...s, recipient: e.target.value } })} onBlur={() => { if (s.enabled || s.recipient) void saveSub({ recipient: s.recipient }); }} /></label>}
         <label>How often<select aria-label="How often" value={s.everyHours} disabled={!!busy} onChange={(e) => void saveSub({ everyHours: Number(e.target.value) })}>{EVERY.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select></label>
         <label>What it shows<select aria-label="What it shows" value={s.detail} disabled={!!busy} onChange={(e) => void saveSub({ detail: e.target.value as Sub["detail"] })}>{DETAIL.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select></label>
         <fieldset><legend>Which forms</legend>
@@ -50,7 +54,7 @@ export function NotificationsPage({ admin, manageSites }: { admin: boolean; mana
       <div className="row"><Button type="button" disabled={!s.enabled || !!busy} onClick={() => void run("send", async () => { const r = await api.post<{ result: string; subscription: Sub }>("/api/digest/send-now", {}); setSt((x) => (x ? { ...x, subscription: r.subscription } : x)); if (r.result === "failed") throw new Error(r.subscription.lastError ?? "The mail server refused the message"); return r.result === "sent" ? "Digest sent." : "Nothing new to send."; })}>{busy === "send" ? "Sending…" : "Send now"}</Button></div>
       </section>
 
-      {canConfigureMail && <div><MailServerPanel admin={admin} sites={manageSites} onChanged={() => void load()} /><SlackPanel sites={manageSites} onChanged={() => void load()} /></div>}
+      {canConfigureMail && <div><MailServerPanel admin={admin} sites={manageSites} onChanged={() => void load()} /><WebhookPanel provider="slack" sites={manageSites} onChanged={() => void load()} /><WebhookPanel provider="mattermost" sites={manageSites} onChanged={() => void load()} /></div>}
       </div>
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}
     </section>

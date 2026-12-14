@@ -193,6 +193,10 @@ GET /api/sites/:id/slack
 PUT /api/sites/:id/slack
 DELETE /api/sites/:id/slack
 POST /api/sites/:id/slack/test
+GET /api/sites/:id/mattermost
+PUT /api/sites/:id/mattermost
+DELETE /api/sites/:id/mattermost
+POST /api/sites/:id/mattermost/test
 GET /api/digest
 PUT /api/digest
 POST /api/digest/send-now
