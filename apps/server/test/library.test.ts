@@ -20,6 +20,14 @@ describe("section library gate", () => {
     expect(r.errors, JSON.stringify(r.errors)).toEqual([]);
     for (const p of PAGE_TYPES) expect(renderPage(t, p), p).not.toMatch(/\{\{/);
   });
+  it("styles tables in post content with theme tokens", () => {
+    let t = createTheme("T", "t"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-content" });
+    const css = buildTheme(t).files.get("assets/css/theme.css") as string ?? [...buildTheme(t).files.entries()].filter(([k]) => k.endsWith(".css")).map(([, v]) => String(v)).join("\n");
+    expect(css).toMatch(/\.gb-prose table\{[^}]*overflow-x:auto/);
+    expect(css).toMatch(/\.gb-prose thead th\{[^}]*var\(--gb-surface\)/);
+    expect(css).toMatch(/\.gb-prose th,\.gb-prose td\{[^}]*var\(--gb-line\)/);
+    expect(css).toContain(".gb-prose caption");
+  });
   it("only advertises section types that exist and have unique ids", () => {
     const types = [...registry.keys()]; expect(new Set(types).size).toBe(types.length);
     expect(types.length).toBeGreaterThanOrEqual(18);
