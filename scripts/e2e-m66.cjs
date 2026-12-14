@@ -15,7 +15,7 @@ const PAGES = [["AI & agents", "ai"], ["Notifications", "notifications"], ["Inte
       await p.click(`.rail button:has-text('${label}')`); await p.waitForSelector(".wspage");
       assert(p.url().endsWith(`#/workspace/${id}`), `${label} has its own address at ${w}px`);
       assert((await p.locator(".modal, [role=dialog]").count()) === 0, `${label} is not a dialog at ${w}px`);
-      assert((await p.locator(`.rail button[aria-current=page]:has-text('${label}')`).count()) === 1, `${label} is marked current in the sidebar`);
+      await p.locator(`.rail button[aria-current=page]:has-text('${label}')`).waitFor({ timeout: 5000 }).catch(() => {}); assert((await p.locator(`.rail button[aria-current=page]:has-text('${label}')`).count()) === 1, `${label} is marked current in the sidebar`);
       const inner = await p.evaluate(() => { let e = document.querySelector(".wspage"); const bad = []; for (; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight + 1) bad.push(e.className); } return bad; });
       assert(inner.length === 0, `${label} does not scroll inside a container at ${w}px (${inner.join(",")})`);
       await p.reload(); await p.waitForSelector(".wspage"); assert(p.url().endsWith(`#/workspace/${id}`), `${label} survives a reload`);
