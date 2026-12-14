@@ -206,6 +206,8 @@ Buttons in most sections can carry an icon, before the label, after it, or on it
 
 **Post and page content only where you add it.** A post or page shows its text only through a **Post content** section (or the Post sidebar layout, which includes it). If a post, page or custom template has no such section, the body is no longer added behind your back: the page shows just the sections you placed, and a warning says the body is not shown. Add a Post content section wherever you want the article to appear.
 
+**Tables in post and page content** (Markdown tables, the HTML card, imported content) are styled by default with your theme's colours, radius and light/dark settings: a shaded header row, row separators, a bold first column when it uses row headers, and rounded corners. A table wider than the column scrolls sideways inside itself instead of widening the page. There is nothing to set.
+
 **Related posts shows the number you set.** *Related posts* now always fills the number you choose (2 to 6). If the post's tag or author has fewer matches, the list is topped up with the latest posts from other tags or authors (never the same post twice, never the current post), and the grid never shows more than the number set.
 
 **Publication cover image as a section background.** Every section's *Background* now has a **cover** choice: the publication cover image from Ghost (Settings → Design) sits behind the section, darkened by *Overlay* and positioned by *Picture position*, the same as a picture background. It is read when the page is served, so changing the cover in Ghost changes every section using it with no redeploy. A site with no cover image shows a plain section. (The footer's own background choices are separate.)
