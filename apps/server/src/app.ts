@@ -30,6 +30,7 @@ import { mountFormsRoutes } from "./formsRoutes.ts";
 import { mountDigestRoutes } from "./digestRoutes.ts";
 import { smtpMailer, type Mailer } from "./mailer.ts";
 import type { SlackPoster } from "./slack.ts";
+import type { MattermostPoster } from "./mattermost.ts";
 import { mountTemplateRoutes } from "./templateRoutes.ts";
 import { mountThemeStoreRoutes } from "./themeStoreRoutes.ts";
 import { mountAuditLogRoutes } from "./auditLogRoutes.ts";
@@ -53,12 +54,12 @@ import { DEFAULT_PROVIDERS, cleanAlt, type ImageProviders } from "./images.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
 import { DEFAULT_SPEED, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number; /** Sends one email (tests replace it; default: SMTP through nodemailer). */ mailer?: Mailer; /** Posts to Slack webhooks (tests; default: HTTPS POST). */ slackPoster?: SlackPoster; /** How often the form-digest timer looks for due digests, in ms (default 60000; 0 switches the timer off, tests call digestTick). */ digestTickMs?: number; /** Pause between digest send attempts (tests pass a no-op). */ digestSleep?: (ms: number) => Promise<void> }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: boolean; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number; /** Sends one email (tests replace it; default: SMTP through nodemailer). */ mailer?: Mailer; /** Posts to Slack webhooks (tests; default: HTTPS POST). */ slackPoster?: SlackPoster; /** Posts to Mattermost webhooks (tests; default: HTTPS POST that refuses internal addresses). */ mattermostPoster?: MattermostPoster; /** How often the form-digest timer looks for due digests, in ms (default 60000; 0 switches the timer off, tests call digestTick). */ digestTickMs?: number; /** Pause between digest send attempts (tests pass a no-op). */ digestSleep?: (ms: number) => Promise<void> }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates, autoDeployTickMs, mailer, slackPoster, digestTickMs, digestSleep }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates, autoDeployTickMs, mailer, slackPoster, mattermostPoster, digestTickMs, digestSleep }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -702,6 +703,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     getSlack: (sid) => digest.svc.slackGet(sid),
     updateSlack: (input, by, sid) => digest.svc.slackPut(input, by, sid),
     sendTestSlack: (by, sid) => digest.svc.slackTest(by, sid),
+    getMattermost: (sid) => digest.svc.mattermostGet(sid),
+    updateMattermost: (input, by, sid) => digest.svc.mattermostPut(input, by, sid),
+    sendTestMattermost: (by, sid) => digest.svc.mattermostTest(by, sid),
     getDigest: () => digest.svc.digestGet(callerPrincipal()),
     updateDigest: (input, by) => digest.svc.digestPut(callerPrincipal(), input, by),
     sendDigestNow: () => digest.svc.digestSendNow(callerPrincipal()),
@@ -742,7 +746,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
 
   const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn });
-  const digest = mountDigestRoutes({ app, db, kek, access, principalOf, actor, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), listForms, publicBase, mailer: mailer ?? smtpMailer, slackPoster, sleep: digestSleep });
+  const digest = mountDigestRoutes({ app, db, kek, access, principalOf, actor, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), listForms, publicBase, mailer: mailer ?? smtpMailer, slackPoster, mattermostPoster, sleep: digestSleep });
   if ((digestTickMs ?? 60_000) > 0) setInterval(() => { void digest.digestTick(); }, digestTickMs ?? 60_000).unref();
 
   // ---------- public API v1 (FR-API-01/03): deploy, create+publish post, fetch deploys ----------
@@ -809,6 +813,7 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   get_site_settings: { siteId: "SITE_ID" }, update_site_settings: { siteId: "SITE_ID", accent_color: "#4f46e5", announcement: { text: "Spring sale this weekend", visibility: ["visitors"], background: "accent" } },
   get_smtp_settings: {}, update_smtp_settings: { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", from: "vestment@example.com", password: "…" }, send_test_email: { to: "you@example.com" },
   get_slack_settings: { siteId: "<site id>" }, update_slack_settings: { siteId: "<site id>", webhookUrl: "https://hooks.slack.com/services/T000/B000/XXXX" }, send_test_slack: { siteId: "<site id>" },
+  get_mattermost_settings: { siteId: "<site id>" }, update_mattermost_settings: { siteId: "<site id>", webhookUrl: "https://chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz" }, send_test_mattermost: { siteId: "<site id>" },
   get_digest_settings: {}, update_digest_settings: { enabled: true, everyHours: 24, recipient: "you@example.com", detail: "preview", channel: "email" }, send_digest_now: {},
   create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", tags: ["news"] },
 };

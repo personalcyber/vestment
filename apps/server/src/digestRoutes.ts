@@ -3,8 +3,9 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Access } from "./access.ts";
 import type { Principal } from "./auth.ts";
-import { DIGEST_CHANNELS, DIGEST_DETAIL, DIGEST_INTERVALS, dueDigestUsers, getDigest, putDigest, runDigest, type DigestDeps, type DigestResult, type FormInfo } from "./digest.ts";
+import { DIGEST_CHANNELS, DIGEST_DETAIL, DIGEST_INTERVALS, dueDigestUsers, getDigest, putDigest, runDigest, usesEmail, usesMattermost, usesSlack, type DigestDeps, type DigestResult, type FormInfo } from "./digest.ts";
 import { fail } from "./errors.ts";
+import { clearMattermost, hasMattermost, mattermostEscape, mattermostView, mattermostWebhookPoster, readMattermost, writeMattermost, type MattermostPoster } from "./mattermost.ts";
 import { clearSlack, hasSlack, readSlack, slackEscape, slackView, writeSlack, webhookPoster, type SlackPoster } from "./slack.ts";
 import { clearSmtp, readSmtp, resolveSmtp, siteMailMode, smtpView, SMTP_SECURITY, switchSiteMailOff, writeSmtp, EMAIL_RE, type Mailer } from "./mailer.ts";
 
@@ -12,7 +13,7 @@ type Deps = {
   app: Hono; db: DatabaseSync; kek: Buffer; access: Access; principalOf: (c: Context) => Principal; actor: (c: Context) => string;
   audit: (actor: string, action: string, detail?: unknown, outcome?: "ok" | "denied" | "failed") => void; now: () => number;
   kvGet: (k: string) => string | undefined; kvSet: (k: string, v: string | null) => unknown;
-  listForms: () => FormInfo[]; publicBase?: string; mailer: Mailer; slackPoster?: SlackPoster; sleep?: (ms: number) => Promise<void>;
+  listForms: () => FormInfo[]; publicBase?: string; mailer: Mailer; slackPoster?: SlackPoster; mattermostPoster?: MattermostPoster; sleep?: (ms: number) => Promise<void>;
 };
 
 const SmtpIn = z.object({ mode: z.literal("own").optional(), host: z.string().max(253), port: z.number().int(), security: z.enum(SMTP_SECURITY), user: z.string().max(254).default(""), from: z.string().max(254), password: z.string().max(500).optional() }).strict();
@@ -24,7 +25,7 @@ const bad = <T,>(fn: () => T): T => { try { return fn(); } catch (e) { if (e ins
  * returned as `svc`, which the tool registry (assistant, MCP, REST tools) calls, so every surface obeys the same rules.
  */
 export function mountDigestRoutes(d: Deps) {
-  const { app, db, kek, access, principalOf, actor, audit, now, kvGet, kvSet, listForms, publicBase, mailer } = d; const poster = d.slackPoster ?? webhookPoster;
+  const { app, db, kek, access, principalOf, actor, audit, now, kvGet, kvSet, listForms, publicBase, mailer } = d; const poster = d.slackPoster ?? webhookPoster, mmPoster = d.mattermostPoster ?? mattermostWebhookPoster;
   const kv = { get: kvGet, set: kvSet };
   const asPrincipal = (userId: string): Principal | null => {
     const u = db.prepare("SELECT id, username, role, status FROM users WHERE id=?").get(userId) as { id: string; username: string; role: "owner" | "admin" | "user"; status: string } | undefined;
@@ -48,13 +49,18 @@ export function mountDigestRoutes(d: Deps) {
     const url = readSlack(kv, kek, siteId); if (!url) throw new Error(`Slack is not set up for ${siteName(siteId)}.`);
     await poster(url, text);
   };
-  /** What a site can deliver through right now: email unless the site switched mail off, Slack when it has a webhook. */
-  const channels = (siteId: string | null) => ({ email: !siteId || siteMailMode(kv, siteId) !== "off", slack: !!siteId && hasSlack(kv, siteId) });
+  const sendMattermost = async (siteId: string, text: string) => {
+    const url = readMattermost(kv, kek, siteId); if (!url) throw new Error(`Mattermost is not set up for ${siteName(siteId)}.`);
+    await mmPoster(url, text);
+  };
+  /** What a site can deliver through right now: email unless the site switched mail off, Slack or Mattermost when it has a webhook. */
+  const channels = (siteId: string | null) => ({ email: !siteId || siteMailMode(kv, siteId) !== "off", slack: !!siteId && hasSlack(kv, siteId), mattermost: !!siteId && hasMattermost(kv, siteId) });
   /** Digests skip forms of sites that have none of the channels the subscription asked for. */
-  const digestForms = (userId: string) => { const ch = getDigest(db, userId).channel; return eligibleForms(userId).filter((f) => { const a = channels(f.siteId); return (ch !== "slack" && a.email) || (ch !== "email" && a.slack); }); };
+  const digestForms = (userId: string) => { const ch = getDigest(db, userId).channel; return eligibleForms(userId).filter((f) => { const a = channels(f.siteId); return (usesEmail(ch) && a.email) || (usesSlack(ch) && a.slack) || (usesMattermost(ch) && a.mattermost); }); };
   const mailReady = () => !!readSmtp(kv, kek) || db.prepare("SELECT id FROM sites").all().some((r) => siteMailMode(kv, (r as { id: string }).id) === "own");
   const slackReady = () => (db.prepare("SELECT id FROM sites").all() as { id: string }[]).some((r) => hasSlack(kv, r.id));
-  const deps: DigestDeps = { eligibleForms: digestForms, send, channels, sendSlack, audit: (action, detail, outcome) => audit("system", action, detail, outcome), editorUrl: () => publicBase ?? null, sleep: d.sleep };
+  const mattermostReady = () => (db.prepare("SELECT id FROM sites").all() as { id: string }[]).some((r) => hasMattermost(kv, r.id));
+  const deps: DigestDeps = { eligibleForms: digestForms, send, channels, sendSlack, sendMattermost, audit: (action, detail, outcome) => audit("system", action, detail, outcome), editorUrl: () => publicBase ?? null, sleep: d.sleep };
   const running = new Set<string>();
   const guarded = async (userId: string, at: number): Promise<DigestResult | "busy"> => {
     if (running.has(userId)) return "busy"; running.add(userId);
@@ -94,8 +100,21 @@ export function mountDigestRoutes(d: Deps) {
       catch (e) { audit(by, "slack.test", { ok: false, siteId }, "failed"); return fail(502, `The test message could not be posted: ${(e as Error).message}`); }
       audit(by, "slack.test", { ok: true, siteId }); return { ok: true };
     },
+    mattermostGet: (siteId: string) => { if (!siteKnown(siteId)) fail(404, "Site not found"); return mattermostView(kv, kek, siteId); },
+    mattermostPut: (input: unknown, by: string, siteId: string) => bad(() => {
+      if (!siteKnown(siteId)) fail(404, "Site not found");
+      const url = (input as { webhookUrl?: unknown } | null)?.webhookUrl; writeMattermost(kv, kek, siteId, url);
+      audit(by, "mattermost.site.configured", { siteId }); return mattermostView(kv, kek, siteId); // never the URL
+    }),
+    mattermostClear: (by: string, siteId: string) => { if (!siteKnown(siteId)) fail(404, "Site not found"); clearMattermost(kv, siteId); audit(by, "mattermost.site.cleared", { siteId }); return { ok: true }; },
+    mattermostTest: async (by: string, siteId: string) => {
+      if (!siteKnown(siteId)) fail(404, "Site not found");
+      try { await sendMattermost(siteId, `**Vestment test message**\nThis is a test from Vestment. If you can read it, form digests for ${mattermostEscape(siteName(siteId))} can be posted to this channel.`); }
+      catch (e) { audit(by, "mattermost.test", { ok: false, siteId }, "failed"); return fail(502, `The test message could not be posted: ${(e as Error).message}`); }
+      audit(by, "mattermost.test", { ok: true, siteId }); return { ok: true };
+    },
     digestGet: (p: Principal) => ({
-      subscription: getDigest(db, p.userId), forms: eligibleForms(p.userId).map(({ labels, ...f }) => ({ ...f, slack: !!f.siteId && hasSlack(kv, f.siteId) })), mailReady: mailReady(), slackReady: slackReady(), channels: DIGEST_CHANNELS,
+      subscription: getDigest(db, p.userId), forms: eligibleForms(p.userId).map(({ labels, ...f }) => ({ ...f, slack: !!f.siteId && hasSlack(kv, f.siteId), mattermost: !!f.siteId && hasMattermost(kv, f.siteId) })), mailReady: mailReady(), slackReady: slackReady(), mattermostReady: mattermostReady(), channels: DIGEST_CHANNELS,
       intervals: DIGEST_INTERVALS, detailLevels: DIGEST_DETAIL, editorUrl: publicBase ?? null,
     }),
     digestPut: (p: Principal, input: unknown, by: string) => bad(() => {
@@ -103,8 +122,9 @@ export function mountDigestRoutes(d: Deps) {
       if (b.formIds) for (const id of b.formIds) if (!ok.some((f) => f.formId === id)) fail(400, "One of the chosen forms is not available to you");
       if (b.siteIds) for (const id of b.siteIds) if (!ok.some((f) => f.siteId === id)) fail(400, "One of the chosen sites is not available to you");
       const ch = b.channel ?? getDigest(db, p.userId).channel;
-      if (b.enabled && ch !== "slack" && !mailReady()) fail(400, "Mail is not set up yet. An owner or admin must add the mail server first.");
-      if (b.enabled && ch !== "email" && !slackReady()) fail(400, "Slack is not set up yet. A site's manager must add a Slack webhook for the site first.");
+      if (b.enabled && usesEmail(ch) && !mailReady()) fail(400, "Mail is not set up yet. An owner or admin must add the mail server first.");
+      if (b.enabled && usesSlack(ch) && !slackReady()) fail(400, "Slack is not set up yet. A site's manager must add a Slack webhook for the site first.");
+      if (b.enabled && usesMattermost(ch) && !mattermostReady()) fail(400, "Mattermost is not set up yet. A site's manager must add a Mattermost webhook for the site first.");
       const r = putDigest(db, p.userId, b as any, now());
       audit(by, "digest.configured", { enabled: r.enabled, channel: r.channel, everyHours: r.everyHours, detail: r.detail, sites: r.siteIds?.length ?? "all", forms: r.formIds?.length ?? "all" }); return r;
     }),
@@ -126,6 +146,10 @@ export function mountDigestRoutes(d: Deps) {
   app.put("/api/sites/:id/slack", async (c) => c.json(svc.slackPut(await c.req.json().catch(() => ({})), actor(c), c.req.param("id"))));
   app.delete("/api/sites/:id/slack", (c) => c.json(svc.slackClear(actor(c), c.req.param("id"))));
   app.post("/api/sites/:id/slack/test", async (c) => c.json(await svc.slackTest(actor(c), c.req.param("id"))));
+  app.get("/api/sites/:id/mattermost", (c) => c.json(svc.mattermostGet(c.req.param("id"))));
+  app.put("/api/sites/:id/mattermost", async (c) => c.json(svc.mattermostPut(await c.req.json().catch(() => ({})), actor(c), c.req.param("id"))));
+  app.delete("/api/sites/:id/mattermost", (c) => c.json(svc.mattermostClear(actor(c), c.req.param("id"))));
+  app.post("/api/sites/:id/mattermost/test", async (c) => c.json(await svc.mattermostTest(actor(c), c.req.param("id"))));
   app.get("/api/digest", (c) => c.json(svc.digestGet(principalOf(c))));
   app.put("/api/digest", async (c) => c.json(svc.digestPut(principalOf(c), await c.req.json().catch(() => ({})), actor(c))));
   app.post("/api/digest/send-now", async (c) => c.json(await svc.digestSendNow(principalOf(c))));

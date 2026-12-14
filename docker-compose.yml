@@ -24,6 +24,7 @@ services:
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.1}"
       VESTMENT_UPDATE_TOKEN: "${VESTMENT_UPDATE_TOKEN:-}"                    # only for a private repository: a read-only GitHub token (Contents: read) so Administration → Updates can look for new code
       VESTMENT_PSI_KEY: "${VESTMENT_PSI_KEY:-}"                              # optional Google PageSpeed key (higher quota)
+      VESTMENT_MATTERMOST_ALLOW_PRIVATE: "${VESTMENT_MATTERMOST_ALLOW_PRIVATE:-}"  # set to 1 to let a Mattermost webhook on a private network or this Docker host be used
       # Optional install settings, forwarded only when set in .env (no "=": unset stays unset, so the server's own default applies).
       VESTMENT_KEK:                 # 32-byte key (hex or base64) instead of the generated /data/kek.key
       VESTMENT_UPDATE_REPO:

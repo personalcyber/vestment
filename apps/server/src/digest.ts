@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { EMAIL_RE } from "./mailer.ts";
+import { mattermostEscape } from "./mattermost.ts";
 import { slackEscape } from "./slack.ts";
 
 /**
@@ -10,9 +11,12 @@ import { slackEscape } from "./slack.ts";
 export const DIGEST_INTERVALS = [1, 24, 168] as const;
 export const DIGEST_DETAIL = ["counts", "preview", "full"] as const;
 export type DigestDetail = (typeof DIGEST_DETAIL)[number];
-/** Where a digest goes: the recipient's mailbox, the site's Slack channel, or both. */
-export const DIGEST_CHANNELS = ["email", "slack", "both"] as const;
+/** Where a digest goes: the recipient's mailbox, the site's Slack or Mattermost channel, email and Slack (`both`), or all three (`all`). */
+export const DIGEST_CHANNELS = ["email", "slack", "mattermost", "both", "all"] as const;
 export type DigestChannel = (typeof DIGEST_CHANNELS)[number];
+export const usesEmail = (c: DigestChannel) => c === "email" || c === "both" || c === "all";
+export const usesSlack = (c: DigestChannel) => c === "slack" || c === "both" || c === "all";
+export const usesMattermost = (c: DigestChannel) => c === "mattermost" || c === "all";
 export interface DigestSub { userId: string; enabled: boolean; everyHours: number; recipient: string; siteIds: string[] | null; formIds: string[] | null; detail: DigestDetail; channel: DigestChannel; since: number; lastSent: number | null; nextDue: number | null; lastError: string | null; fails: number }
 /** A form the user may see submissions of. `labels` maps stored field names to what the visitor saw. */
 export interface FormInfo { formId: string; title: string; type: string; siteId: string | null; siteName: string; labels: Record<string, string> }
@@ -27,9 +31,11 @@ export interface DigestDeps {
   /** Pause between send attempts (tests pass a no-op). */
   sleep?(ms: number): Promise<void>;
   /** What can be used for a site right now: email unless the site switched mail off, Slack when it has a webhook. Absent: email only. */
-  channels?(siteId: string | null): { email: boolean; slack: boolean };
+  channels?(siteId: string | null): { email: boolean; slack: boolean; mattermost?: boolean };
   /** Posts to the site's Slack webhook. */
   sendSlack?(siteId: string, text: string): Promise<void>;
+  /** Posts to the site's Mattermost webhook. */
+  sendMattermost?(siteId: string, text: string): Promise<void>;
 }
 export type DigestResult = "sent" | "empty" | "failed" | "off";
 
@@ -45,10 +51,10 @@ export type DigestPatch = Partial<{ enabled: boolean; everyHours: number; recipi
 export function putDigest(db: DatabaseSync, userId: string, patch: DigestPatch, at: number): DigestSub {
   if (patch.everyHours !== undefined && !(DIGEST_INTERVALS as readonly number[]).includes(patch.everyHours)) throw new Error("Choose hourly (1), daily (24) or weekly (168)");
   if (patch.detail !== undefined && !DIGEST_DETAIL.includes(patch.detail)) throw new Error("Detail must be counts, preview or full");
-  if (patch.channel !== undefined && !DIGEST_CHANNELS.includes(patch.channel)) throw new Error("Channel must be email, slack or both");
+  if (patch.channel !== undefined && !DIGEST_CHANNELS.includes(patch.channel)) throw new Error("Channel must be email, slack, mattermost, both or all");
   const cur = getDigest(db, userId); const next = { ...cur, ...patch };
   if (patch.recipient !== undefined) next.recipient = patch.recipient.trim();
-  if (next.enabled && next.channel !== "slack" && !EMAIL_RE.test(next.recipient)) throw new Error("Enter the email address that should receive the digest");
+  if (next.enabled && usesEmail(next.channel) && !EMAIL_RE.test(next.recipient)) throw new Error("Enter the email address that should receive the digest");
   const turnedOn = next.enabled && !cur.enabled, reschedule = turnedOn || (next.enabled && next.everyHours !== cur.everyHours);
   const since = turnedOn ? at : cur.since; // only what arrives after switching on is reported
   if (turnedOn) db.prepare("DELETE FROM digest_marks WHERE user_id=?").run(userId);
@@ -77,27 +83,28 @@ function fresh(db: DatabaseSync, sub: DigestSub, form: FormInfo, take: number): 
   return { form, count, rows, lastCreated: last.created, lastId: last.id };
 }
 
-export function composeDigest(parts: Fresh[], detail: DigestDetail, editorUrl: string | null, channel: "email" | "slack" = "email"): { subject: string; text: string } {
+export function composeDigest(parts: Fresh[], detail: DigestDetail, editorUrl: string | null, channel: "email" | "slack" | "mattermost" = "email"): { subject: string; text: string } {
   const total = parts.reduce((n, p) => n + p.count, 0);
+  const md = channel === "mattermost", e = md ? mattermostEscape : (x: string) => x; // Markdown: visitor and site text is escaped, entries are nested list items
   const lines: string[] = [`${plural(total, "new form submission")} since the last digest.`, ""];
   let budget = MAX_ENTRIES;
   for (const p of parts) {
-    lines.push(`${p.form.title || p.form.type} (${p.form.siteName}): ${plural(p.count, "new submission")}`);
+    lines.push(md ? `**${e(p.form.title || p.form.type)}** (${e(p.form.siteName)}): ${plural(p.count, "new submission")}` : `${p.form.title || p.form.type} (${p.form.siteName}): ${plural(p.count, "new submission")}`);
     if (detail !== "counts") {
       const show = Math.min(p.rows.length, detail === "preview" ? PREVIEW_ENTRIES : budget, budget);
       for (const r of p.rows.slice(0, show)) {
         const fields = Object.entries(r.data); const shown = detail === "preview" ? fields.slice(0, PREVIEW_FIELDS) : fields;
-        lines.push(`  - ${new Date(r.created).toISOString().replace("T", " ").slice(0, 16)} UTC`);
-        for (const [k, v] of shown) lines.push(`      ${p.form.labels[k] ?? k}: ${clip(v, detail === "preview" ? PREVIEW_CHARS : FULL_CHARS)}`);
-        if (shown.length < fields.length) lines.push(`      (${plural(fields.length - shown.length, "more field")})`);
+        lines.push(`${md ? "" : "  "}- ${new Date(r.created).toISOString().replace("T", " ").slice(0, 16)} UTC`);
+        for (const [k, v] of shown) lines.push(`${md ? "  - " : "      "}${e(p.form.labels[k] ?? k)}: ${e(clip(v, detail === "preview" ? PREVIEW_CHARS : FULL_CHARS))}`);
+        if (shown.length < fields.length) lines.push(`${md ? "  - " : "      "}(${plural(fields.length - shown.length, "more field")})`);
       }
       budget -= show;
-      if (p.count > show) lines.push(`  …and ${p.count - show} more`);
+      if (p.count > show) lines.push(`${md ? "" : "  "}…and ${p.count - show} more`);
     }
     lines.push("");
   }
-  lines.push(editorUrl ? `See everything in Vestment: ${editorUrl}` : "Sign in to Vestment to see everything.", "",
-    channel === "slack" ? "You receive this because a Vestment user switched on form digests for this Slack channel. Everyone in the channel can read it, and submissions can contain visitors' personal details. Change or stop this under Notifications in Vestment."
+  lines.push(editorUrl ? `See everything in Vestment: ${md ? mattermostEscape(editorUrl) : editorUrl}` : "Sign in to Vestment to see everything.", "",
+    channel === "slack" || channel === "mattermost" ? `You receive this because a Vestment user switched on form digests for this ${channel === "slack" ? "Slack" : "Mattermost"} channel. Everyone in the channel can read it, and submissions can contain visitors' personal details. Change or stop this under Notifications in Vestment.`
       : "You receive this because you switched on form digests in Vestment. Email is not an encrypted channel: submissions can contain visitors' personal details. Change or stop this under Notifications in Vestment.");
   return { subject: `Vestment: ${plural(total, "new form submission")}`, text: lines.join("\n") };
 }
@@ -119,18 +126,20 @@ export async function runDigest(db: DatabaseSync, userId: string, deps: DigestDe
   for (const [siteKey, group] of groups) {
     const composed = composeDigest(group, sub.detail, deps.editorUrl()); const siteName = group[0].form.siteName;
     const subject = multiSite ? `${composed.subject} (${siteName})` : composed.subject; // named whenever the digest can cover several sites, so a retry reads like the original
-    const av = deps.channels?.(siteKey || null) ?? { email: true, slack: false };
-    const wantEmail = sub.channel !== "slack" && av.email, wantSlack = sub.channel !== "email" && av.slack && !!siteKey && !!deps.sendSlack;
-    if (!wantEmail && !wantSlack) continue;
+    const av = deps.channels?.(siteKey || null) ?? { email: true, slack: false, mattermost: false };
+    const wantEmail = usesEmail(sub.channel) && av.email, wantSlack = usesSlack(sub.channel) && av.slack && !!siteKey && !!deps.sendSlack, wantMm = usesMattermost(sub.channel) && !!av.mattermost && !!siteKey && !!deps.sendMattermost;
+    if (!wantEmail && !wantSlack && !wantMm) continue;
     const slackText = `*${slackEscape(subject)}*\n${slackEscape(composeDigest(group, sub.detail, deps.editorUrl(), "slack").text)}`;
-    let emailDone = !wantEmail, slackDone = !wantSlack, err = "";
+    const mmText = wantMm ? `**${mattermostEscape(subject)}**\n${composeDigest(group, sub.detail, deps.editorUrl(), "mattermost").text}` : "";
+    let emailDone = !wantEmail, slackDone = !wantSlack, mmDone = !wantMm, err = "";
     for (const wait of RETRY_WAITS) {
       if (wait) await sleep(wait);
       err = "";
       // A channel that already accepted the message is not asked again on a retry.
       if (!emailDone) { try { await deps.send(sub.recipient, subject, composed.text, siteKey || null); emailDone = true; } catch (e) { err = clip((e as Error).message || "The mail server refused the message", 300); } }
       if (!slackDone) { try { await deps.sendSlack!(siteKey, slackText); slackDone = true; } catch (e) { err = clip(`Slack: ${(e as Error).message || "the webhook refused the message"}`, 300); } }
-      if (emailDone && slackDone) break;
+      if (!mmDone) { try { await deps.sendMattermost!(siteKey, mmText); mmDone = true; } catch (e) { err = clip(`Mattermost: ${(e as Error).message || "the webhook refused the message"}`, 300); } }
+      if (emailDone && slackDone && mmDone) break;
     }
     if (err) {
       errors.push(multiSite ? `${siteName}: ${err}` : err);
@@ -138,7 +147,7 @@ export async function runDigest(db: DatabaseSync, userId: string, deps: DigestDe
     }
     db.exec("BEGIN");
     try { for (const p of group) db.prepare("INSERT INTO digest_marks(user_id,form_id,last_created,last_id) VALUES(?,?,?,?) ON CONFLICT(user_id,form_id) DO UPDATE SET last_created=excluded.last_created, last_id=excluded.last_id").run(userId, p.form.formId, p.lastCreated, p.lastId); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
-    sentAny = true; deps.audit("digest.sent", { userId, siteId: siteKey || null, forms: group.length, submissions: group.reduce((n, p) => n + p.count, 0), detail: sub.detail, email: wantEmail, slack: wantSlack }, "ok"); // never the recipient or the content
+    sentAny = true; deps.audit("digest.sent", { userId, siteId: siteKey || null, forms: group.length, submissions: group.reduce((n, p) => n + p.count, 0), detail: sub.detail, email: wantEmail, slack: wantSlack, mattermost: wantMm }, "ok"); // never the recipient or the content
   }
   if (errors.length) {
     const fails = sub.fails + 1; const backoff = Math.min(interval, 15 * 60_000 * 2 ** Math.min(fails - 1, 6));
