@@ -794,7 +794,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   // Fetch form entries and waitlist signups (FR-API-02, FR-WL-06).
   app.get("/api/v1/forms/:formId/submissions", (c) => {
     const f = formParam(c); const since = Number(c.req.query("since") ?? 0) || 0; const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 200) || 200, 1), 1000);
-    const rows = q("SELECT id,data,position,member_status,created FROM submissions WHERE form_id=? AND created>? ORDER BY created LIMIT ?", f, since, limit);
+    const rows = q("SELECT id,data,position,member_status,created FROM submissions WHERE form_id=? AND status='ok' AND created>? ORDER BY created LIMIT ?", f, since, limit);
     return c.json({ type: findForm(f)?.section.type ?? null, items: rows.map((r) => ({ id: r.id, created: r.created, position: r.position ?? null, member: r.member_status ?? null, data: JSON.parse(r.data) })) });
   });
 

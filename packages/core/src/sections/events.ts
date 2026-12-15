@@ -3,7 +3,7 @@ import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, button, IconField, IconPosField } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { DateStr, asFormat, fmt, head, initials, lvl, tile, TILE_CSS, validDate, HeadAlign, ADD_EVENT_LABEL, ADD_EVENT_URL, ADD_EVENT_CSS, addEventLink } from "./kit.ts";
-import { formMarkup, FormFields } from "./forms.ts";
+import { formMarkup, FormFields, SpamFields } from "./forms.ts";
 import { googleSubscribeUrl } from "../ics.ts";
 
 // ---- Event list ----
@@ -206,7 +206,7 @@ export const venue: SectionDef<typeof VenueSchema> = {
 
 // ---- RSVP (a form; submissions are managed in Forms like any other) ----
 const RsvpSchema = Common.extend({
-  formId: z.string().default(""), title: z.string().default("RSVP"), titleLevel: lvl.default(2), text: z.string().default("Let us know you're coming so we can plan seating and food."),
+  ...SpamFields, formId: z.string().default(""), title: z.string().default("RSVP"), titleLevel: lvl.default(2), text: z.string().default("Let us know you're coming so we can plan seating and food."),
   fields: FormFields.min(1).max(20).default([{ label: "Name", type: "text", required: true, placeholder: "", options: [] }, { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] }, { label: "Guests", type: "select", required: false, placeholder: "", options: ["Just me", "2", "3", "4+"] }, { label: "Dietary needs", type: "text", required: false, placeholder: "", options: [] }]),
   submitLabel: z.string().default("Reserve my spot"), submitIcon: IconField, submitIconPos: IconPosField, successMessage: z.string().default("You're on the list — see you there!"), redirectUrl: z.string().default(""),
 });

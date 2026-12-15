@@ -460,12 +460,14 @@ export const MAIN_JS = `(function(){
 
   // forms and waitlists (the editor's public endpoint)
   d.querySelectorAll("[data-gb-form]").forEach(function(f){
-    var msg=f.querySelector(".gb-form-msg"),btn=f.querySelector("button[type=submit]");
+    var msg=f.querySelector(".gb-form-msg"),btn=f.querySelector("button[type=submit]"),tk=f.querySelector("[name=_t]");
+    function tok(){if(tk)fetch(f.action+"/t",{headers:{Accept:"application/json"}}).then(function(r){return r.json()}).then(function(j){if(j&&j.t)tk.value=j.t}).catch(function(){})}
+    tok();
     function show(t,err){msg.textContent=t;msg.hidden=false;msg.className="gb-form-msg"+(err?" err":"")}
     on(f,"submit",function(e){e.preventDefault();btn.disabled=true;var data={};new FormData(f).forEach(function(v,k){data[k]=v});
       fetch(f.action,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(data)})
         .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
-        .then(function(x){btn.disabled=false;if(x.ok){if(f.dataset.redirect){location.href=f.dataset.redirect;return}f.reset();f.classList.add("sent");show((x.j.message||f.dataset.success)+(x.j.position&&f.hasAttribute("data-position")?" You are number "+x.j.position+" in line.":""),false)}else show((x.j&&x.j.error)||"Something went wrong. Please try again.",true)})
+        .then(function(x){btn.disabled=false;if(x.ok){if(f.dataset.redirect){location.href=f.dataset.redirect;return}f.reset();tok();f.classList.add("sent");show((x.j.message||f.dataset.success)+(x.j.position&&f.hasAttribute("data-position")?" You are number "+x.j.position+" in line.":""),false)}else show((x.j&&x.j.error)||"Something went wrong. Please try again.",true)})
         .catch(function(){btn.disabled=false;show("Could not send. Please try again.",true)})})});
   d.querySelectorAll("[data-gb-count]").forEach(function(el){fetch(el.dataset.countUrl,{headers:{Accept:"application/json"}}).then(function(r){return r.json()}).then(function(j){if(typeof j.count==="number"){el.textContent=j.count.toLocaleString();var q=el.closest(".gb-count");if(q)q.hidden=false}}).catch(function(){})});
 

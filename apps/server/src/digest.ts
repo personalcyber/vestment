@@ -76,7 +76,7 @@ interface Fresh { form: FormInfo; count: number; rows: { id: string; data: Recor
 function fresh(db: DatabaseSync, sub: DigestSub, form: FormInfo, take: number): Fresh | null {
   const m = db.prepare("SELECT last_created, last_id FROM digest_marks WHERE user_id=? AND form_id=?").get(sub.userId, form.formId) as { last_created: number; last_id: string } | undefined;
   const c = m ? m.last_created : sub.since, id = m ? m.last_id : "";
-  const where = "form_id=? AND (created>? OR (created=? AND id>?))";
+  const where = "form_id=? AND status='ok' AND (created>? OR (created=? AND id>?))";
   const count = (db.prepare(`SELECT COUNT(*) AS n FROM submissions WHERE ${where}`).get(form.formId, c, c, id) as { n: number }).n; if (!count) return null;
   const last = db.prepare(`SELECT created, id FROM submissions WHERE ${where} ORDER BY created DESC, id DESC LIMIT 1`).get(form.formId, c, c, id) as { created: number; id: string };
   const rows = (db.prepare(`SELECT id, data, created FROM submissions WHERE ${where} ORDER BY created, id LIMIT ?`).all(form.formId, c, c, id, take) as { id: string; data: string; created: number }[]).map((r) => ({ id: r.id, data: JSON.parse(r.data) as Record<string, unknown>, created: r.created }));

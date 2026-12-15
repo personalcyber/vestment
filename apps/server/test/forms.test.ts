@@ -148,7 +148,7 @@ describe("form ingest", () => {
     expect((await b.app.request(`/f/${bid}`, pre("https://evil.example"))).status).toBe(403);
   });
   it("lets the owner list, export (formula-safe), and delete submissions; blocks everyone else", async () => {
-    const { add, post, api, app, theme } = await boot(); const f = await add("form"); const id = f.settings.formId;
+    const { add, post, api, app, theme } = await boot(); const f = await add("form", { spamChecks: "off" }); const id = f.settings.formId;
     await post(id, { ...GOOD, name: "=HYPERLINK(\"http://evil\",\"x\")", message: 'He said "hi", twice' }, { "x-forwarded-for": "1.1.1.1" }); await post(id, { ...GOOD, email: "b@b.co", name: "+SUM(1)" });
     expect((await app.request(`/api/forms/${id}/submissions`)).status).toBe(401); expect((await app.request(`/api/forms/${id}/export.csv`)).status).toBe(401);
     expect(await (await api("GET", `/api/themes/${theme.id}/forms`)).json()).toEqual([expect.objectContaining({ formId: id, type: "form", count: 2 })]);
