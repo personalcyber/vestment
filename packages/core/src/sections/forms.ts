@@ -15,7 +15,7 @@ export const Field = z.object({
 });
 
 function action(ctx: RenderCtx, formId: string) { return `${esc(ctx.formEndpoint ?? "")}/f/${esc(formId)}`; }
-const honeypot = `<p class="gb-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="_hp" tabindex="-1" autocomplete="off"></label></p>`;
+const honeypot = `<p class="gb-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="_hp" tabindex="-1" autocomplete="off"></label></p><input type="hidden" name="_t" value="">`;
 
 function renderFields(fields: z.infer<typeof Field>[], formId: string) {
   const names = fieldNames(fields);
@@ -36,11 +36,19 @@ export function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: str
   return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}<button class="gb-btn${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).cls}" type="submit">${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).inner}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
 }
 
+/** Per-form safeguards. Every value has a safe default; the server reads them when a visitor posts. */
+export const SpamFields = {
+  spamChecks: z.enum(["auto", "on", "off"]).default("auto").describe("Automatic spam checks. auto: on for contact-style forms, off for waitlists. Flagged entries go to the spam folder, they are never dropped."),
+  minSeconds: z.number().int().min(1).max(30).default(2).describe("Entries sent faster than this many seconds after the page loaded are flagged as spam."),
+  maxLinks: z.number().int().min(0).max(20).default(2).describe("Entries with more links than this in their text are flagged as spam."),
+  entryCap: z.number().int().min(100).max(100000).default(10000).describe("The most entries this form keeps. When it is full, spam is removed first; otherwise the form stops accepting."),
+  rateLimitPerMinute: z.number().int().min(5).max(600).default(60).describe("The most submissions this form takes per minute from all visitors together."),
+};
 const FMS_CSS = `.gb-fms-card{padding:1.75rem;border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*1.5);background:var(--gb-surface);box-shadow:var(--gb-shadow)}.gb-fms-plain{--gb-fms:plain}`;
 const FormSchema = Common.extend({
   formId: z.string().default(""), title: z.string().default("Get in touch"), titleLevel: lvl.default(2), text: z.string().default("Send us a message and we'll reply within a couple of days."),
   fields: z.array(Field).min(1).max(20).default([{ label: "Name", type: "text", required: true, placeholder: "", options: [] }, { label: "Email", type: "email", required: true, placeholder: "you@example.com", options: [] }, { label: "Message", type: "textarea", required: true, placeholder: "", options: [] }]),
-  submitLabel: z.string().default("Send message"), submitIcon: IconField, submitIconPos: IconPosField, successMessage: z.string().default("Thanks! Your message has been sent."), redirectUrl: z.string().default(""),
+  ...SpamFields, submitLabel: z.string().default("Send message"), submitIcon: IconField, submitIconPos: IconPosField, successMessage: z.string().default("Thanks! Your message has been sent."), redirectUrl: z.string().default(""),
   style: z.enum(["plain", "card"]).default("plain").describe("plain: the form on the page. card: the form inside a card."), align: z.enum(["theme", "start", "center"]).default("theme").describe("Where the title and text sit."),
 });
 export const form: SectionDef<typeof FormSchema> = {
@@ -70,7 +78,7 @@ const WaitlistSchema = Common.extend({
   askName: z.boolean().default(false), emailPlaceholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Join the waitlist"), buttonIcon: IconField, buttonIconPos: IconPosField,
   successMessage: z.string().default("You're on the list!"), memberLabel: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("waitlist"),
   showCount: z.boolean().default(false), countLabel: z.string().default("people waiting"), showPosition: z.boolean().default(true),
-  launched: z.boolean().default(false), launchedLabel: z.string().default("Get started"), launchedUrl: z.string().default(""),
+  ...SpamFields, launched: z.boolean().default(false), launchedLabel: z.string().default("Get started"), launchedUrl: z.string().default(""),
 });
 export const waitlist: SectionDef<typeof WaitlistSchema> = {
   type: "waitlist", label: "Waitlist", category: "Conversion", pages: ["*"], needsEndpoint: true, schema: WaitlistSchema,

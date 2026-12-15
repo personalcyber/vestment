@@ -3,7 +3,7 @@ import { alignOf } from "./kit.ts";
 import { Common, type SectionDef } from "./types.ts";
 import { wrap, F, IconField, IconPosField } from "./helpers.ts";
 import { esc } from "../util.ts";
-import { Field, formMarkup } from "./forms.ts";
+import { Field, formMarkup, SpamFields } from "./forms.ts";
 
 // ---- Reservation, Appointment, Quote and Callback: form-backed sections. They are requests, not confirmed bookings: the
 // ---- site owner replies by email or phone. Submissions are managed in Forms like any other (see apps/server formsRoutes).
@@ -12,7 +12,7 @@ const f = (label: string, type: z.infer<typeof Field>["type"], required = false,
 
 const Details = z.array(z.object({ label: z.string().max(60), value: z.string().max(200) })).max(8);
 const Base = Common.extend({
-  formId: z.string().default(""), titleLevel: lvl.default(2),
+  formId: z.string().default(""), titleLevel: lvl.default(2), ...SpamFields,
   submitIcon: IconField, submitIconPos: IconPosField, redirectUrl: z.string().default(""),
   style: z.enum(["plain", "card"]).default("card").describe("plain: the form on the page. card: the form inside a card."),
   align: z.enum(["theme", "start", "center"]).default("theme").describe("Where the title and text sit."),

@@ -84,3 +84,69 @@ describe("client address", () => {
     expect([parseTrustProxy("cloudflare"), parseTrustProxy("1"), parseTrustProxy("0"), parseTrustProxy(undefined)]).toEqual(["cloudflare", true, false, false]);
   });
 });
+
+describe("spam folder and per-form settings", () => {
+  const token = async (t: Awaited<ReturnType<typeof boot>>, id: string) => { const j = await (await t.app.request(`/f/${id}/t`, { headers: { "x-forwarded-for": "8.8.8.8" } })).json(); return { fresh: j.t as string }; };
+  const rows = (t: Awaited<ReturnType<typeof boot>>, id: string, status: string) => t.db.prepare("SELECT spam_reason AS r FROM submissions WHERE form_id=? AND status=? ORDER BY created, id").all(id, status) as { r: string | null }[];
+  const ip = (() => { let i = 100; return () => ipN(i++); })();
+  // The token's age comes from the clock, so a test moves the clock forward instead of waiting.
+  it("stores a clean, slow post as an entry and counts it", async () => {
+    const t = await boot(); const id = (await t.add()).settings.formId; const tk = await token(t, id);
+    expect(tk.fresh).toMatch(/^\d+\.[a-f0-9]{32}$/);
+    const realNow = Date.now; Date.now = () => realNow() + 5000; try { expect((await t.send(t.app, id, ip(), { ...GOOD, _t: tk.fresh })).status).toBe(200); } finally { Date.now = realNow; }
+    expect(rows(t, id, "ok")).toHaveLength(1); expect(rows(t, id, "spam")).toHaveLength(0);
+  });
+  it("flags a post sent too fast, a JSON post without a token, and a forged token, but still answers success", async () => {
+    const t = await boot(); const id = (await t.add()).settings.formId; const tk = await token(t, id);
+    expect((await t.send(t.app, id, ip(), { ...GOOD, _t: tk.fresh })).status).toBe(200);
+    expect((await t.send(t.app, id, ip(), { ...GOOD, message: "no token" })).status).toBe(200);
+    expect((await t.send(t.app, id, ip(), { ...GOOD, message: "forged", _t: "1700000000000." + "0".repeat(32) })).status).toBe(200);
+    const other = (await t.add()).settings.formId; const tk2 = await token(t, other);
+    expect((await t.send(t.app, id, ip(), { ...GOOD, message: "wrong form", _t: tk2.fresh })).status).toBe(200);
+    expect(rows(t, id, "spam").map((r) => r.r)).toEqual(["too_fast", "no_token", "bad_token", "bad_token"]); expect(rows(t, id, "ok")).toHaveLength(0);
+  });
+  it("accepts a post without script (form-encoded, no token) unless another check trips", async () => {
+    const t = await boot(); const id = (await t.add()).settings.formId;
+    const form = (m: string) => t.app.request(`/f/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json", "x-forwarded-for": ip() }, body: new URLSearchParams({ ...GOOD, message: m }).toString() });
+    expect((await form("Hello")).status).toBe(200); expect((await form("see http://a.co http://b.co http://c.co")).status).toBe(200);
+    expect(rows(t, id, "ok")).toHaveLength(1); expect(rows(t, id, "spam").map((r) => r.r)).toEqual(["links"]);
+  });
+  it("flags an identical payload from the same address within an hour", async () => {
+    const t = await boot(); const id = (await t.add()).settings.formId; const addr = ip();
+    const form = () => t.app.request(`/f/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json", "x-forwarded-for": addr }, body: new URLSearchParams(GOOD).toString() });
+    await form(); await form();
+    expect(rows(t, id, "ok")).toHaveLength(1); expect(rows(t, id, "spam").map((r) => r.r)).toEqual(["duplicate"]);
+  });
+  it("leaves waitlists unchecked by default and gives every form safe defaults", async () => {
+    const t = await boot(); const wl = (await t.add("waitlist")).settings.formId;
+    expect((await t.send(t.app, wl, ip(), { email: "a@b.co" })).status).toBe(200); expect(rows(t, wl, "ok")).toHaveLength(1);
+    const off = (await t.add("contact")).settings; expect(off.spamChecks).toBe("auto"); expect(off.entryCap).toBe(10000); expect(off.rateLimitPerMinute).toBe(60); expect(off.minSeconds).toBe(2); expect(off.maxLinks).toBe(2);
+  });
+  it("makes room for real visitors by evicting the oldest spam first, then refuses", async () => {
+    const t = await boot(); const sec = await t.add(); const id = sec.settings.formId;
+    await t.api("POST", `/api/themes/${t.theme.id}/commands`, { commands: [{ op: "updateSection", id: sec.id, settings: { entryCap: 100, spamChecks: "off" } }] });
+    const ins = t.db.prepare("INSERT INTO submissions(id,form_id,theme_id,data,created,status,spam_reason) VALUES(?,?,?,?,?,?,?)");
+    const tid = (t.db.prepare("SELECT id FROM themes LIMIT 1").get() as any).id;
+    for (let i = 0; i < 100; i++) ins.run("e" + i, id, tid, "{}", 1000 + i, i < 3 ? "spam" : "ok", i < 3 ? "links" : null);
+    expect((await t.send(t.app, id, ip())).status).toBe(200);
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='spam'").get(id)).toMatchObject({ n: 2 });
+    expect(t.db.prepare("SELECT 1 FROM submissions WHERE id='e0'").get()).toBeUndefined();
+    for (let i = 0; i < 3; i++) await t.send(t.app, id, ip());
+    expect((await t.send(t.app, id, ip())).status).toBe(429);
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?").get(id)).toMatchObject({ n: 100 });
+  });
+  it("keeps spam out of counts, digests, the API and the export, and lets the owner restore, mark and delete it", async () => {
+    const t = await boot(); const sec = await t.add(); const id = sec.settings.formId;
+    await t.send(t.app, id, ip(), { ...GOOD, message: "x" }); // no token: spam
+    const spam = await (await t.api("GET", `/api/forms/${id}/submissions?status=spam`)).json();
+    expect(spam.total).toBe(1); expect(spam.items[0].reason).toBe("no_token");
+    expect((await (await t.api("GET", `/api/forms/${id}/submissions`)).json()).total).toBe(0);
+    expect(await (await t.api("GET", `/api/themes/${t.theme.id}/forms`)).json()).toEqual([expect.objectContaining({ count: 0, spam: 1 })]);
+    expect((await (await t.api("GET", `/api/v1/forms/${id}/submissions`)).json()).items).toHaveLength(0);
+    expect(await (await t.api("GET", `/api/forms/${id}/export.csv`)).text()).not.toContain("Ada"); expect(await (await t.api("GET", `/api/forms/${id}/export.csv?spam=1`)).text()).toContain("Ada");
+    const sid = spam.items[0].id;
+    expect((await t.api("POST", `/api/forms/${id}/submissions/${sid}/not-spam`)).status).toBe(200); expect((await (await t.api("GET", `/api/forms/${id}/submissions`)).json()).total).toBe(1);
+    expect((await t.api("POST", `/api/forms/${id}/submissions/${sid}/spam`)).status).toBe(200); expect(rows(t, id, "spam").map((r) => r.r)).toEqual(["manual"]);
+    expect(await (await t.api("DELETE", `/api/forms/${id}/spam`)).json()).toEqual({ removed: 1 }); expect(rows(t, id, "spam")).toHaveLength(0);
+  });
+});

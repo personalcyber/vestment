@@ -1,5 +1,5 @@
 import type { Context, Hono } from "hono";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { fieldNames, uid, type Section, type Theme } from "@ghost-editor/core";
 import { sha256 } from "./crypto.ts";
 import { clientIpOf, type TrustProxy } from "./clientip.ts";
@@ -28,6 +28,7 @@ export function mountFormsRoutes(d: Deps) {
   // size-capped, rate-limited, honeypot-guarded, and validates against the form's own definition.
   const FORM_TYPES = ["form", "contact", "waitlist", "rsvp", "reservation", "appointment", "quote-request", "callback-request"];
   const MAX_FORM_BODY = 20 * 1024; const MAX_SUBMISSIONS = 10_000;
+  const TOKEN_MAX_AGE = 24 * 3600_000;
   /** Submissions per minute: per address, per address per form, and across all addresses for one form. */
   const LIMIT_IP = 30, LIMIT_IP_FORM = 5, LIMIT_FORM = 60;
   type FormDef = { themeId: string; siteId: string | null; section: Section };
@@ -66,6 +67,30 @@ export function mountFormsRoutes(d: Deps) {
   };
   const ipSalt = () => { let v = kvGet("ip_salt"); if (!v) { v = randomBytes(16).toString("hex"); kvSet("ip_salt", v); } return v; };
   const clientIp = (c: Context): string => clientIpOf(c, trustProxy);
+  // Time-to-submit token: the theme's script asks for one when the page loads and posts it back as _t. It is an HMAC of the form id and the time, so it can't be forged or reused for another form.
+  const tokenMac = (formId: string, ts: number) => createHmac("sha256", ipSalt()).update(`t:${formId}:${ts}`).digest("hex").slice(0, 32);
+  const makeToken = (formId: string) => { const ts = now(); return `${ts}.${tokenMac(formId, ts)}`; };
+  /** "none" (no token), "bad" (forged, for another form or older than a day), or the age of a good token in ms. */
+  const readToken = (formId: string, t: unknown): "none" | "bad" | number => {
+    if (typeof t !== "string" || !t) return "none"; const m = /^(\d{10,15})\.([a-f0-9]{32})$/.exec(t); if (!m) return "bad";
+    const ts = Number(m[1]); const want = Buffer.from(tokenMac(formId, ts)); const got = Buffer.from(m[2]);
+    if (want.length !== got.length || !timingSafeEqual(want, got)) return "bad";
+    const age = now() - ts; return age < -60_000 || age > TOKEN_MAX_AGE ? "bad" : Math.max(age, 0);
+  };
+  const countOf = (formId: string, status = "ok") => (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status=?", formId, status)?.n as number) ?? 0;
+  /** Why an entry looks like spam, or null. Contact-style forms are checked by default; waitlists only when switched on. */
+  const spamReason = (form: FormDef, raw: Record<string, string>, clean: Record<string, string>, json: boolean, ipHash: string): string | null => {
+    const st = form.section.settings as any; const mode = String(st.spamChecks ?? "auto");
+    if (mode === "off" || (mode === "auto" && form.section.type === "waitlist")) return null;
+    const tok = readToken(form.section.settings.formId as string, raw._t);
+    if (tok === "bad") return "bad_token";
+    if (tok === "none") { if (json) return "no_token"; } // a post without script has no token: accepted, flagged only by the other checks
+    else if (tok < Number(st.minSeconds ?? 2) * 1000) return "too_fast";
+    const links = Object.values(clean).reduce((n, v) => n + (v.match(/https?:\/\/|\bwww\./gi)?.length ?? 0), 0);
+    if (links > Number(st.maxLinks ?? 2)) return "links";
+    if (one("SELECT 1 FROM submissions WHERE form_id=? AND ip_hash=? AND data=? AND created>?", form.section.settings.formId, ipHash, JSON.stringify(clean), now() - 3600_000)) return "duplicate";
+    return null;
+  };
   // Counters live in SQLite (fixed one-minute windows) so a restart doesn't reset them. The upsert only counts attempts that are let through.
   let lastPurge = 0;
   const limited = (key: string, max: number, windowMs = 60_000) => {
@@ -80,6 +105,13 @@ export function mountFormsRoutes(d: Deps) {
   /** Origin policy: no Origin header (curl, plain form posts in some browsers) is fine; a browser origin must be a connected site or this editor. */
   const originOk = (c: Context) => { const o = c.req.header("origin"); if (!o || o === "null") return true; let host: string; try { host = new URL(o).host; } catch { return false; } return allowedOrigins().has(o) || host === c.req.header("host"); };
   const cors = (c: Context) => { const o = c.req.header("origin"); if (o && originOk(c)) { c.header("Access-Control-Allow-Origin", o); c.header("Vary", "Origin"); c.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS"); c.header("Access-Control-Allow-Headers", "Content-Type, Accept"); c.header("Access-Control-Max-Age", "600"); } };
+  app.options("/f/:formId/t", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
+  app.get("/f/:formId/t", (c) => {
+    if (!originOk(c)) return c.json({ error: "Origin not allowed" }, 403); cors(c); c.header("Cache-Control", "no-store");
+    const formId = c.req.param("formId"); if (limited(`tk:${clientIp(c)}`, 120)) return c.json({ error: "Too many requests" }, 429);
+    if (!findForm(formId)) return c.json({ error: "This form is no longer available" }, 404);
+    return c.json({ t: makeToken(formId) });
+  });
   app.options("/f/:formId", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
   // ---------- missing pages (FR-API-02): the theme's 404 page tells us which addresses visitors could not find ----------
   const MAX_MISSING = 2000;
@@ -163,7 +195,7 @@ export function mountFormsRoutes(d: Deps) {
     const tooMany = (form: string) => { blocked(form, "rate_limited"); c.header("Retry-After", "60"); return c.json({ error: "Too many submissions. Please wait a minute and try again." }, 429); };
     if (limited(`ip:${ip}`, LIMIT_IP)) return tooMany("*");
     const form = findForm(formId); if (!form) return c.json({ error: "This form is no longer available" }, 404);
-    if (limited(`f:${ip}:${formId}`, LIMIT_IP_FORM) || limited(`g:${formId}`, LIMIT_FORM)) return tooMany(formId);
+    if (limited(`f:${ip}:${formId}`, LIMIT_IP_FORM) || limited(`g:${formId}`, Number((form.section.settings as any).rateLimitPerMinute ?? LIMIT_FORM) || LIMIT_FORM)) return tooMany(formId);
     const raw = await readFormBody(c); if ("error" in raw) return c.json({ error: raw.error }, raw.status as any);
     const st = form.section.settings as any; const ok = (extra: Record<string, unknown> = {}) => ({ ok: true, message: String(st.successMessage ?? "Thanks!"), ...extra });
     const respond = (extra: Record<string, unknown> = {}) => {
@@ -175,12 +207,19 @@ export function mountFormsRoutes(d: Deps) {
     const fields = formFields(form.section); const { clean, errors } = validate(fields, raw);
     if (Object.keys(errors).length) return c.json({ error: Object.values(errors)[0], fields: errors }, 400);
     const total = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", formId)?.n as number) ?? 0;
-    if (total >= MAX_SUBMISSIONS) return c.json({ error: "This form is not accepting more submissions" }, 429);
+    const cap = Number(st.entryCap ?? MAX_SUBMISSIONS) || MAX_SUBMISSIONS;
+    // A full form makes room by removing its oldest spam first, so junk can't close it to real visitors.
+    if (total >= cap && !one("DELETE FROM submissions WHERE id=(SELECT id FROM submissions WHERE form_id=? AND status='spam' ORDER BY created, id LIMIT 1) RETURNING id", formId)) return c.json({ error: "This form is not accepting more submissions" }, 429);
     const id = uid(); const ipHash = sha256(ipSalt() + ip).slice(0, 16);
+    const reason = spamReason(form, raw, clean, /json/i.test(c.req.header("content-type") ?? ""), ipHash);
+    if (reason) {
+      run("INSERT INTO submissions(id,form_id,theme_id,data,email,position,member_status,ip_hash,created,status,spam_reason) VALUES(?,?,?,?,?,NULL,NULL,?,?,'spam',?)", id, formId, form.themeId, JSON.stringify(clean), null, ipHash, now(), reason);
+      return respond(); // the visitor sees a normal success: nothing tells a bot what gave it away
+    }
     if (form.section.type === "waitlist") {
       const email = clean[fields.find((f) => f.type === "email")!.name].toLowerCase();
-      const dup = one("SELECT position FROM submissions WHERE form_id=? AND email=?", formId, email); if (dup) return respond({ position: dup.position as number }); // already on the list: no duplicate, no second member
-      const position = total + 1; run("INSERT INTO submissions(id,form_id,theme_id,data,email,position,member_status,ip_hash,created) VALUES(?,?,?,?,?,?,?,?,?)", id, formId, form.themeId, JSON.stringify(clean), email, position, "pending", ipHash, now());
+      const dup = one("SELECT position FROM submissions WHERE form_id=? AND email=? AND status='ok'", formId, email); if (dup) return respond({ position: dup.position as number }); // already on the list: no duplicate, no second member
+      const position = countOf(formId) + 1; run("INSERT INTO submissions(id,form_id,theme_id,data,email,position,member_status,ip_hash,created) VALUES(?,?,?,?,?,?,?,?,?)", id, formId, form.themeId, JSON.stringify(clean), email, position, "pending", ipHash, now());
       let status = "no_site";
       if (form.siteId) { try { await ghost.createMember(conn(form.siteId), { email, name: clean.name, label: String(st.memberLabel ?? "") }); status = "created"; } catch (e) { status = e instanceof GhostError && /already exists/i.test(e.message) ? "exists" : "failed"; } }
       run("UPDATE submissions SET member_status=? WHERE id=?", status, id);
@@ -195,25 +234,26 @@ export function mountFormsRoutes(d: Deps) {
     if (limited(`cnt:${clientIp(c)}`, 120)) return c.json({ error: "Too many requests" }, 429);
     const form = findForm(c.req.param("formId")); c.header("Cache-Control", "public, max-age=30");
     if (!form || form.section.type !== "waitlist" || !(form.section.settings as any).showCount) return c.json({ count: null });
-    return c.json({ count: (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", form.section.settings.formId as string)?.n as number) ?? 0 });
+    return c.json({ count: countOf(form.section.settings.formId as string) });
   });
 
   // ---- owner-only: see, export and delete what people sent ----
   app.get("/api/config", (c) => c.json({ publicUrl: publicBase ?? null }));
   app.get("/api/themes/:id/forms", (c) => {
     const { doc } = loadTheme(c.req.param("id"));
-    return c.json(eachSection(doc).filter((x) => FORM_TYPES.includes(x.type)).map((x) => ({ formId: x.settings.formId, sectionId: x.id, type: x.type, title: String((x.settings as any).title ?? ""), count: (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", x.settings.formId as string)?.n as number) ?? 0 })));
+    return c.json(eachSection(doc).filter((x) => FORM_TYPES.includes(x.type)).map((x) => ({ formId: x.settings.formId, sectionId: x.id, type: x.type, title: String((x.settings as any).title ?? ""), count: countOf(x.settings.formId as string), spam: countOf(x.settings.formId as string, "spam") })));
   });
   const formParam = (c: Context) => { const f = c.req.param("formId") ?? ""; if (!/^f_[a-f0-9]{20}$/.test(f)) fail(404, "Form not found"); return f; };
   app.get("/api/forms/:formId/submissions", (c) => {
     const f = formParam(c); const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 100) || 100, 1), 500); const offset = Math.max(Number(c.req.query("offset") ?? 0) || 0, 0);
-    const def = findForm(f); const total = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", f)?.n as number) ?? 0;
-    const items = q("SELECT id,data,position,member_status,created FROM submissions WHERE form_id=? ORDER BY created DESC, id LIMIT ? OFFSET ?", f, limit, offset).map((r) => ({ id: r.id, data: JSON.parse(r.data), position: r.position, memberStatus: r.member_status, created: r.created }));
-    return c.json({ total, items, fields: def ? formFields(def.section).map((x) => ({ name: x.name, label: x.label })) : [] });
+    const status = c.req.query("status") === "spam" ? "spam" : "ok";
+    const def = findForm(f); const total = countOf(f, status); const spam = countOf(f, "spam");
+    const items = q("SELECT id,data,position,member_status,created,spam_reason FROM submissions WHERE form_id=? AND status=? ORDER BY created DESC, id LIMIT ? OFFSET ?", f, status, limit, offset).map((r) => ({ id: r.id, data: JSON.parse(r.data), position: r.position, memberStatus: r.member_status, created: r.created, ...(status === "spam" ? { reason: r.spam_reason } : {}) }));
+    return c.json({ total, spam, items, fields: def ? formFields(def.section).map((x) => ({ name: x.name, label: x.label })) : [] });
   });
   const csvCell = (v: unknown) => { let s = v === null || v === undefined ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }; // formula-injection safe
   app.get("/api/forms/:formId/export.csv", (c) => {
-    const f = formParam(c); const def = findForm(f); const rows = q("SELECT data,position,member_status,created FROM submissions WHERE form_id=? ORDER BY created", f);
+    const f = formParam(c); const def = findForm(f); const withSpam = c.req.query("spam") === "1"; const rows = q(`SELECT data,position,member_status,created FROM submissions WHERE form_id=?${withSpam ? "" : " AND status='ok'"} ORDER BY created`, f);
     const cols = def ? formFields(def.section) : [...new Set(rows.flatMap((r) => Object.keys(JSON.parse(r.data))))].map((n) => ({ name: n, label: n }));
     const isWl = def?.section.type === "waitlist";
     const lines = [["Submitted", ...(isWl ? ["Position", "Ghost member"] : []), ...cols.map((x) => x.label)].map(csvCell).join(",")];
@@ -222,6 +262,9 @@ export function mountFormsRoutes(d: Deps) {
     return new Response("﻿" + lines.join("\r\n") + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${f}.csv"`, "X-Content-Type-Options": "nosniff" } });
   });
   app.delete("/api/forms/:formId/submissions/:sid", (c) => { const f = formParam(c); run("DELETE FROM submissions WHERE form_id=? AND id=?", f, c.req.param("sid")); audit(actor(c), "form.entry.deleted", { formId: f }); return c.json({ ok: true }); });
+  app.post("/api/forms/:formId/submissions/:sid/spam", (c) => { const f = formParam(c); run("UPDATE submissions SET status='spam', spam_reason='manual' WHERE form_id=? AND id=?", f, c.req.param("sid")); audit(actor(c), "form.entry.spam", { formId: f }); return c.json({ ok: true }); });
+  app.post("/api/forms/:formId/submissions/:sid/not-spam", (c) => { const f = formParam(c); run("UPDATE submissions SET status='ok', spam_reason=NULL WHERE form_id=? AND id=?", f, c.req.param("sid")); audit(actor(c), "form.entry.notspam", { formId: f }); return c.json({ ok: true }); });
+  app.delete("/api/forms/:formId/spam", (c) => { const f = formParam(c); const n = countOf(f, "spam"); run("DELETE FROM submissions WHERE form_id=? AND status='spam'", f); audit(actor(c), "form.spam.cleared", { formId: f, removed: n }); return c.json({ removed: n }); });
   app.delete("/api/forms/:formId/submissions", (c) => { const f = formParam(c); const n = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", f)?.n as number) ?? 0; run("DELETE FROM submissions WHERE form_id=?", f); audit(actor(c), "form.cleared", { formId: f, removed: n }); return c.json({ removed: n }); });
 
   return { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor };
