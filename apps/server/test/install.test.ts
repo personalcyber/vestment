@@ -109,7 +109,7 @@ describe("install.sh --yes --dry-run", () => {
   });
   it("tunnel", () => {
     const r = install({ GB_MODE: "tunnel", GB_DOMAIN: "editor.example.com", GB_TUNNEL_TOKEN: TUN }); expect(r.status, r.out).toBe(0);
-    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1", VESTMENT_TRUST_PROXY: "1", TUNNEL_TOKEN: TUN });
+    expect(r.env).toMatchObject({ COMPOSE_PROFILES: "tunnel", VESTMENT_PUBLIC_URL: "https://editor.example.com", VESTMENT_SECURE_COOKIES: "1", VESTMENT_TRUST_PROXY: "cloudflare", TUNNEL_TOKEN: TUN });
     expect(r.env.GB_DNS_PLUGIN).toBeUndefined(); expect(r.out).toContain("http://ghost-editor:4747");
   });
   it("none with a LAN http address never sets Secure cookies or trusts a proxy", () => {

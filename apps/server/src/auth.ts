@@ -4,6 +4,7 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { DatabaseSync } from "node:sqlite";
 import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
 import { HttpError } from "./errors.ts";
+import { clientIpOf, type TrustProxy } from "./clientip.ts";
 import { newId } from "./users.ts";
 
 export type Method = "password" | "password+totp" | "password+passkey" | "passkey" | "token";
@@ -17,13 +18,13 @@ export const requestContext = new AsyncLocalStorage<{ principal?: Principal; inf
 export const currentPrincipal = (c: Context): Principal => c.get("principal" as never) as Principal;
 const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\/(setup|setup-import|login|login\/mfa|status)$/, /^\/api\/auth\/passkeys\/(status|login\/(options|verify))$/, /^\/api\/invites\//];
 
-export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; trustProxy: boolean; now?: () => number; policy?: () => Policy; ipSalt: () => string }) {
+export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; trustProxy: TrustProxy; now?: () => number; policy?: () => Policy; ipSalt: () => string }) {
   const { db, secureCookies, trustProxy } = deps; const now = deps.now ?? Date.now; const policy = deps.policy ?? (() => DEFAULT_POLICY);
   const one = (sql: string, ...p: any[]) => db.prepare(sql).get(...p) as any | undefined;
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
 
   const reqInfo = (c: Context): ReqInfo => ({
-    ip: (trustProxy ? c.req.header("x-forwarded-for")?.split(",").pop()?.trim() : undefined) ?? (c.env as any)?.incoming?.socket?.remoteAddress ?? "local",
+    ip: clientIpOf(c, trustProxy),
     ua: (c.req.header("user-agent") ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200),
   });
   const ipHash = (ip: string) => sha256(deps.ipSalt() + ip).slice(0, 16);
