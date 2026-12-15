@@ -295,7 +295,7 @@ export function mountFormsRoutes(d: Deps) {
     if (!row) return c.html(confirmPage("Link expired", "This signup is no longer waiting for confirmation. Please sign up again."), 410);
     const done = confirmPage("You're on the list", String((form.section.settings as any).successMessage ?? "You're on the list!"));
     // Claim the entry and give it its position in one step, so two clicks create one member.
-    const claimed = one("UPDATE submissions SET member_status='confirming', position=(SELECT COUNT(*)+1 FROM submissions WHERE form_id=? AND status='ok' AND (member_status IS NULL OR member_status<>'unconfirmed')) WHERE id=? AND member_status='unconfirmed' RETURNING position", formId, row.id);
+    const claimed = one("UPDATE submissions SET member_status='confirming', notify_at=?, position=(SELECT COUNT(*)+1 FROM submissions WHERE form_id=? AND status='ok' AND (member_status IS NULL OR member_status<>'unconfirmed')) WHERE id=? AND member_status='unconfirmed' RETURNING position", now(), formId, row.id);
     if (!claimed) return c.html(row.member_status === "confirming" || row.member_status === "unconfirmed" ? confirmPage("One moment", "Your signup is being confirmed.") : done);
     let status = "no_site"; const name = (JSON.parse(row.data as string) as Record<string, string>).name;
     if (form.siteId) { try { await ghost.createMember(conn(form.siteId), { email: row.email as string, name, label: String((form.section.settings as any).memberLabel ?? "") }); status = "created"; } catch (e) { status = e instanceof GhostError && /already exists/i.test(e.message) ? "exists" : "failed"; } }

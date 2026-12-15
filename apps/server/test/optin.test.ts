@@ -47,7 +47,7 @@ describe("waitlist double opt-in", () => {
     expect(t.sent).toHaveLength(1); expect(t.sent[0].to).toBe("ada@example.com"); expect(t.sent[0].text).toContain(`https://edit.example.com/f/${id}/confirm?t=`);
     expect(members).toHaveLength(0); expect(t.rows(id)[0]).toMatchObject({ member_status: "unconfirmed", position: null });
     const c = await t.confirm("ada@example.com"); expect(c.status).toBe(200); expect(await c.text()).toContain("on the list");
-    expect(members).toEqual([{ email: "ada@example.com", name: undefined, labels: [{ name: "launch" }] }]); expect(t.rows(id)[0]).toMatchObject({ member_status: "created", position: 1 });
+    expect(members).toEqual([{ email: "ada@example.com", name: undefined, labels: [{ name: "launch" }] }]); expect(t.rows(id)[0]).toMatchObject({ member_status: "created", position: 1 }); expect(t.rows(id)[0].notify_at).toBeGreaterThan(0); // digests report it from here
   });
   it("shows only a button on GET, so a mail scanner that opens the link confirms nothing, and confirms once on repeated clicks", async () => {
     const t = await boot(); const id = await t.add(); await t.post(id, { email: "a@b.co" }); const l = t.linkOf("a@b.co");
