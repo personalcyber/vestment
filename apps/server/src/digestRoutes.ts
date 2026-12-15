@@ -114,7 +114,7 @@ export function mountDigestRoutes(d: Deps) {
       audit(by, "mattermost.test", { ok: true, siteId }); return { ok: true };
     },
     digestGet: (p: Principal) => ({
-      subscription: getDigest(db, p.userId), forms: eligibleForms(p.userId).map(({ labels, ...f }) => ({ ...f, slack: !!f.siteId && hasSlack(kv, f.siteId), mattermost: !!f.siteId && hasMattermost(kv, f.siteId) })), mailReady: mailReady(), slackReady: slackReady(), mattermostReady: mattermostReady(), channels: DIGEST_CHANNELS,
+      subscription: getDigest(db, p.userId), forms: eligibleForms(p.userId).map(({ labels, floodAt, ...f }) => ({ ...f, slack: !!f.siteId && hasSlack(kv, f.siteId), mattermost: !!f.siteId && hasMattermost(kv, f.siteId) })), mailReady: mailReady(), slackReady: slackReady(), mattermostReady: mattermostReady(), channels: DIGEST_CHANNELS,
       intervals: DIGEST_INTERVALS, detailLevels: DIGEST_DETAIL, editorUrl: publicBase ?? null,
     }),
     digestPut: (p: Principal, input: unknown, by: string) => bad(() => {
