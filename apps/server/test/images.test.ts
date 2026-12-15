@@ -47,8 +47,8 @@ async function boot() {
 
 describe("integrations (API keys)", () => {
   it("stores keys encrypted, reports only whether they are set, never logs them, and validates format", async () => {
-    const { api, db, keys } = await boot(); expect(await (await api("GET", "/api/integrations")).json()).toEqual({ unsplash: false, pexels: false, logodevPublishable: false, logodevSecret: false });
-    const r = await keys(); expect(r.status).toBe(200); expect(await r.json()).toEqual({ unsplash: true, pexels: true, logodevPublishable: true, logodevSecret: true });
+    const { api, db, keys } = await boot(); expect(await (await api("GET", "/api/integrations")).json()).toEqual({ unsplash: false, pexels: false, logodevPublishable: false, logodevSecret: false, turnstileSite: false, turnstileSecret: false, hcaptchaSite: false, hcaptchaSecret: false, captchaDefault: "off" });
+    const r = await keys(); expect(r.status).toBe(200); expect(await r.json()).toEqual({ unsplash: true, pexels: true, logodevPublishable: true, logodevSecret: true, turnstileSite: false, turnstileSecret: false, hcaptchaSite: false, hcaptchaSecret: false, captchaDefault: "off" });
     const dump = JSON.stringify(db.prepare("SELECT key,value FROM kv WHERE key LIKE 'integration_%'").all()); for (const k of ["unsplash-key-123", "pexels-key-123", "pk_public_key", "sk_secret_key"]) expect(dump).not.toContain(k); expect(dump).toContain("v1.");
     expect(await (await api("GET", "/api/audit")).text()).not.toMatch(/unsplash-key-123|sk_secret_key/);
     expect(await (await api("PUT", "/api/integrations", { pexels: null })).json()).toMatchObject({ pexels: false, unsplash: true });

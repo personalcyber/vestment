@@ -15,11 +15,15 @@ export interface RenderCtx {
   preview: boolean;
   /** Base URL of the editor's public form endpoint ("" in preview = same origin). Undefined when not configured. */
   formEndpoint?: string;
+  /** The site-wide CAPTCHA setup: the default provider and the public site keys of the third-party providers (secrets never reach the theme). */
+  captcha?: CaptchaBuild;
   /** Where the site's RSS feed lives: /rss/ by default, /blog/rss/ once the generated routes move the posts collection. */
   feedPath?: string;
   /** The page type currently being rendered (header/footer render with "home"). */
   page: "home" | "posts" | "post" | "page" | "tag" | "author" | "error";
 }
+
+export interface CaptchaBuild { default: string; sites: Record<string, string> }
 
 export interface SectionDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
   type: string;

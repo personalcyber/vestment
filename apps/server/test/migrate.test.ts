@@ -18,6 +18,7 @@ async function source() {
   const t = await o.c.json("POST", "/api/themes", { name: "Mine", siteId: "s1" });
   writeFileSync(join(b.dir, "assets", "pic1.png"), PNG); b.db.prepare("INSERT INTO assets(file,mime,size,created) VALUES('pic1.png','image/png',?,1)").run(PNG.length);
   b.db.prepare("INSERT INTO kv(key,value) VALUES('llm_key',?)").run(encrypt(b.kek, "sk-test", "llm")); b.db.prepare("INSERT INTO kv(key,value) VALUES('llm','{\"provider\":\"x\"}')").run();
+  b.db.prepare("INSERT INTO kv(key,value) VALUES('integration_turnstileSecret',?)").run(encrypt(b.kek, "0xSECRET-captcha", "integration:turnstileSecret")); b.db.prepare("INSERT INTO kv(key,value) VALUES('captcha_default','turnstile')").run();
   b.db.prepare("INSERT INTO submissions(id,form_id,theme_id,data,created) VALUES('sub1','f1',?, '{}',1)").run(t.id);
   return { b, o, u, themeId: t.id as string };
 }
@@ -40,6 +41,8 @@ describe("migration bundle", () => {
     expect(decrypt(t.kek, site.admin_key_enc, "site:s1:admin")).toBe("id:secret"); expect(decrypt(t.kek, site.staff_token_enc, "site:s1:staff")).toBe("staff-token");
     const ed = t.db.prepare("SELECT * FROM users WHERE username='ed'").get() as any; expect(decrypt(t.kek, ed.totp_secret_enc, `user:${ed.id}:totp`)).toBe("JBSWY3DPEHPK3PXP");
     expect(decrypt(t.kek, (t.db.prepare("SELECT value FROM kv WHERE key='llm_key'").get() as any).value, "llm")).toBe("sk-test");
+    expect(decrypt(t.kek, (t.db.prepare("SELECT value FROM kv WHERE key='integration_turnstileSecret'").get() as any).value, "integration:turnstileSecret")).toBe("0xSECRET-captcha");
+    expect((t.db.prepare("SELECT value FROM kv WHERE key='captcha_default'").get() as any).value).toBe("turnstile");
     expect(t.db.prepare("SELECT role FROM site_members WHERE user_id=? AND site_id='s1'").get(ed.id)).toEqual({ role: "editor" });
     expect(t.db.prepare("SELECT COUNT(*) AS n FROM passkeys").get()).toEqual({ n: 0 });
     expect(t.db.prepare("SELECT COUNT(*) AS n FROM submissions").get()).toEqual({ n: 0 }); // off by default

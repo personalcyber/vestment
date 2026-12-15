@@ -1,3 +1,4 @@
+import { DEFAULT_CHOICES } from "./captcha.ts";
 import type { Context, Hono } from "hono";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -89,16 +90,18 @@ export function mountImageRoutes(d: Deps) {
 
 
   // ---------- image library (FR-IMG): Your images / Photos / Logos / Ghost ----------
-  const INTEG = ["unsplash", "pexels", "logodevPublishable", "logodevSecret"] as const;
-  const integKey = (n: (typeof INTEG)[number]) => { const v = kvGet(`integration_${n}`); return v ? decrypt(kek, v, `integration:${n}`) : undefined; };
-  app.get("/api/integrations", (c) => c.json(Object.fromEntries(INTEG.map((n) => [n, !!kvGet(`integration_${n}`)]))));
+  const INTEG = ["unsplash", "pexels", "logodevPublishable", "logodevSecret", "turnstileSite", "turnstileSecret", "hcaptchaSite", "hcaptchaSecret"] as const;
+  const integKey = (n: string) => { const v = kvGet(`integration_${n}`); return v ? decrypt(kek, v, `integration:${n}`) : undefined; };
+  const integState = () => ({ ...Object.fromEntries(INTEG.map((n) => [n, !!kvGet(`integration_${n}`)])), captchaDefault: kvGet("captcha_default") ?? "off" }); // which keys are saved, never their values
+  app.get("/api/integrations", (c) => c.json(integState()));
   app.put("/api/integrations", async (c) => {
     const key = z.string().trim().regex(/^[\w.\-]{8,200}$/, "That doesn't look like an API key").nullable().optional();
-    const b = z.object({ unsplash: key, pexels: key, logodevPublishable: key, logodevSecret: key }).parse(await c.req.json());
+    const b = z.object({ unsplash: key, pexels: key, logodevPublishable: key, logodevSecret: key, turnstileSite: key, turnstileSecret: key, hcaptchaSite: key, hcaptchaSecret: key, captchaDefault: z.enum(DEFAULT_CHOICES).optional() }).parse(await c.req.json());
     const changed: string[] = [];
+    if (b.captchaDefault !== undefined) { kvSet("captcha_default", b.captchaDefault === "off" ? null : b.captchaDefault); changed.push("captchaDefault"); }
     for (const n of INTEG) { const v = b[n]; if (v === undefined) continue; kvSet(`integration_${n}`, v === null ? null : encrypt(kek, v, `integration:${n}`)); changed.push(n); }
     audit(actor(c), "integrations.changed", { changed }); // names only, never values
-    return c.json(Object.fromEntries(INTEG.map((n) => [n, !!kvGet(`integration_${n}`)])));
+    return c.json(integState());
   });
   const probe = async (name: string) => {
     const base = { q: "test", page: 1, perPage: 1 };
@@ -215,5 +218,5 @@ export function mountImageRoutes(d: Deps) {
     } catch (e) { if (e instanceof LlmError) return fail(502, `${e.message} (describing images needs a model that can see pictures)`); throw e; }
   });
 
-  return { readAsset, storeAsset, storeFont };
+  return { readAsset, storeAsset, storeFont, integKey };
 }

@@ -18,7 +18,7 @@ type Row = Record<string, any>;
 const aadTotp = (id: string) => `user:${id}:totp`;
 const aadSite = (id: string, k: "admin" | "staff") => `site:${id}:${k}`;
 const kvGroup = (key: string): Group | null =>
-  key === "llm" || key === "llm_key" || key === "smtp" || key === "smtp_pass" || key === "security_policy" || key.startsWith("integration_") || key.startsWith("research_") ? "settings" : key.startsWith("blog_link:") || key.startsWith("smtp:site:") || key.startsWith("smtp_pass:site:") || key.startsWith("slack:site:") || key.startsWith("mattermost:site:") ? "sites" : null;
+  key === "llm" || key === "llm_key" || key === "smtp" || key === "smtp_pass" || key === "security_policy" || key === "captcha_default" || key.startsWith("integration_") || key.startsWith("research_") ? "settings" : key.startsWith("blog_link:") || key.startsWith("smtp:site:") || key.startsWith("smtp_pass:site:") || key.startsWith("slack:site:") || key.startsWith("mattermost:site:") ? "sites" : null;
 
 export interface Ctx { db: DatabaseSync; kek: Buffer; assetDir: string }
 const all = (db: DatabaseSync, sql: string, ...p: any[]) => db.prepare(sql).all(...p) as Row[];

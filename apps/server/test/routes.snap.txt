@@ -167,6 +167,8 @@ POST /api/themes/:id/ai/proposals/:pid/dismiss
 POST /api/themes/:id/ai/chat
 OPTIONS /f/:formId/t
 GET /f/:formId/t
+OPTIONS /f/:formId/captcha
+GET /f/:formId/captcha
 OPTIONS /f/:formId
 OPTIONS /e/missing
 POST /e/missing
