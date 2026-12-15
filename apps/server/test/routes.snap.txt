@@ -178,6 +178,8 @@ DELETE /api/sites/:id/missing
 GET /api/v1/missing-pages
 OPTIONS /f/:formId/count
 POST /f/:formId
+GET /f/:formId/confirm
+POST /f/:formId/confirm
 GET /f/:formId/count
 GET /api/config
 GET /api/themes/:id/forms

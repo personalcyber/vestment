@@ -76,14 +76,15 @@ interface Fresh { form: FormInfo; count: number; spam: number; blocked: number; 
 function fresh(db: DatabaseSync, sub: DigestSub, form: FormInfo, take: number, from: number, at: number): Fresh | null {
   const m = db.prepare("SELECT last_created, last_id FROM digest_marks WHERE user_id=? AND form_id=?").get(sub.userId, form.formId) as { last_created: number; last_id: string } | undefined;
   const c = m ? m.last_created : sub.since, id = m ? m.last_id : "";
-  const where = "form_id=? AND status='ok' AND (created>? OR (created=? AND id>?))";
+  // Waitlist signups count once confirmed (at their confirmation time), never while unconfirmed.
+  const at_ = "COALESCE(notify_at,created)"; const where = `form_id=? AND status='ok' AND (member_status IS NULL OR member_status<>'unconfirmed') AND (${at_}>? OR (${at_}=? AND id>?))`;
   const count = (db.prepare(`SELECT COUNT(*) AS n FROM submissions WHERE ${where}`).get(form.formId, c, c, id) as { n: number }).n; if (!count) return null;
-  const last = db.prepare(`SELECT created, id FROM submissions WHERE ${where} ORDER BY created DESC, id DESC LIMIT 1`).get(form.formId, c, c, id) as { created: number; id: string };
+  const last = db.prepare(`SELECT ${at_} AS created, id FROM submissions WHERE ${where} ORDER BY ${at_} DESC, id DESC LIMIT 1`).get(form.formId, c, c, id) as { created: number; id: string };
   const flood = count > (form.floodAt ?? DEFAULT_FLOOD_AT); // a flood shows counts only: no entry content leaves the server
   // Spam and blocked attempts since the previous digest: counted, never shown.
   const spam = (db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='spam' AND created>? AND created<=?").get(form.formId, from, at) as { n: number }).n;
   const blocked = (db.prepare("SELECT COALESCE(SUM(n),0) AS n FROM form_blocked_minute WHERE form_id=? AND minute>? AND minute<=?").get(form.formId, Math.floor(from / 60_000), Math.floor(at / 60_000)) as { n: number }).n;
-  const rows = flood ? [] : (db.prepare(`SELECT id, data, created FROM submissions WHERE ${where} ORDER BY created, id LIMIT ?`).all(form.formId, c, c, id, take) as { id: string; data: string; created: number }[]).map((r) => ({ id: r.id, data: JSON.parse(r.data) as Record<string, unknown>, created: r.created }));
+  const rows = flood ? [] : (db.prepare(`SELECT id, data, ${at_} AS created FROM submissions WHERE ${where} ORDER BY ${at_}, id LIMIT ?`).all(form.formId, c, c, id, take) as { id: string; data: string; created: number }[]).map((r) => ({ id: r.id, data: JSON.parse(r.data) as Record<string, unknown>, created: r.created }));
   return { form, count, spam, blocked, flood, rows, lastCreated: last.created, lastId: last.id };
 }
 

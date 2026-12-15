@@ -19,18 +19,27 @@ afterAll(() => { mock.close(); });
 beforeEach(() => { members.length = 0; memberMode = "ok"; });
 
 let visitor = 0;
-async function boot(opts: { publicUrl?: string; trustProxy?: boolean; withSite?: boolean } = {}) {
-  const db = openDb(":memory:"); const app = createApp({ db, kek: randomBytes(32), dataDir: mkdtempSync(join(tmpdir(), "gb-frm-")), publicUrl: opts.publicUrl, trustProxy: opts.trustProxy ?? true });
+/** `optin`: a public address and a mail server (a recording stand-in), which waitlists need to send their confirmation email. */
+async function boot(opts: { publicUrl?: string; trustProxy?: boolean; withSite?: boolean; optin?: boolean } = {}) {
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const db = openDb(":memory:"); const app = createApp({ db, kek: randomBytes(32), dataDir: mkdtempSync(join(tmpdir(), "gb-frm-")), publicUrl: opts.publicUrl ?? (opts.optin ? "https://edit.example.com" : undefined), trustProxy: opts.trustProxy ?? true, mailer: async (_c, m) => { sent.push(m); } });
   let cookie = "";
   const api = async (method: string, path: string, body?: unknown) => { const h: Record<string, string> = cookie ? { cookie, "x-gb-csrf": "1" } : {}; if (body !== undefined) h["content-type"] = "application/json";
     const res = await app.request(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0]; return res; };
   await api("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+  if (opts.optin) await api("PUT", "/api/settings/smtp", { host: "smtp.example.com", port: 587, security: "starttls", user: "u", from: "vestment@example.com", password: "p" });
   const site = opts.withSite === false ? undefined : await (await api("POST", "/api/sites", { name: "Blog", ghostUrl: siteUrl, adminKey: KEY })).json();
   const theme = await (await api("POST", "/api/themes", { name: "Forms", siteId: site?.id })).json();
   const add = async (type: string, settings: Record<string, unknown> = {}) => { const r = await (await api("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "addSection", page: "home", type, settings }] })).json(); return r.theme.pages.home.at(-1); };
   const post = (formId: string, body: unknown, h: Record<string, string> = {}, ct = "application/json") => app.request(`/f/${formId}`, { method: "POST", headers: { "content-type": ct, accept: "application/json", "x-forwarded-for": `10.0.${Math.floor(++visitor / 250)}.${visitor % 250}`, ...h }, body: ct === "application/json" ? JSON.stringify(body) : (body as string) });
   const rows = (formId: string) => db.prepare("SELECT * FROM submissions WHERE form_id=? ORDER BY created, id").all(formId) as any[];
-  return { app, api, db, site, theme, add, post, rows };
+  /** Opens the emailed link for `email` like a visitor would: the page with the button, then the button. */
+  const confirm = async (email: string) => {
+    const mail = [...sent].reverse().find((m) => m.to === email)!; const link = new URL(/https?:\/\/\S+/.exec(mail.text)![0]); const path = link.pathname + link.search;
+    const page = await app.request(path); const t = link.searchParams.get("t")!; const res = await app.request(link.pathname, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ t }) });
+    return { page, res };
+  };
+  return { app, api, db, site, theme, add, post, rows, sent, confirm };
 }
 const GOOD = { name: "Ada Lovelace", email: "ada@example.com", message: "Hello there" };
 
@@ -46,8 +55,8 @@ describe("form ingest", () => {
     expect(JSON.parse(rows(a.settings.formId)[0].data)).toMatchObject({ guests: "2" }); expect((await post(a.settings.formId, { name: "Ada", email: "not-an-email" })).status).toBe(400);
   });
   it("exposes entries and waitlist signups through the API, newest-since and typed", async () => {
-    const { add, post, api } = await boot(); const f = await add("waitlist"); const id = f.settings.formId;
-    await post(id, { email: "a@example.com" }); await new Promise((r) => setTimeout(r, 5)); const mid = Date.now(); await new Promise((r) => setTimeout(r, 5)); await post(id, { email: "b@example.com" });
+    const { add, post, api, confirm } = await boot({ optin: true }); const f = await add("waitlist"); const id = f.settings.formId;
+    await post(id, { email: "a@example.com" }); await confirm("a@example.com"); await new Promise((r) => setTimeout(r, 5)); const mid = Date.now(); await new Promise((r) => setTimeout(r, 5)); await post(id, { email: "b@example.com" }); await confirm("b@example.com");
     const all = await (await api("GET", `/api/v1/forms/${id}/submissions`)).json() as any; expect(all.type).toBe("waitlist"); expect(all.items.map((i: any) => i.data.email)).toEqual(["a@example.com", "b@example.com"]); expect(all.items[0].position).toBe(1);
     const some = await (await api("GET", `/api/v1/forms/${id}/submissions?since=${mid}`)).json() as any; expect(some.items.map((i: any) => i.data.email)).toEqual(["b@example.com"]);
   });
@@ -165,23 +174,23 @@ describe("form ingest", () => {
 
 describe("waitlist", () => {
   it("assigns positions, deduplicates by email, and adds Ghost members with the chosen label", async () => {
-    const { add, post, rows } = await boot(); const w = await add("waitlist", { memberLabel: "launch-list", askName: true }); const id = w.settings.formId;
-    expect(await (await post(id, { email: "One@Example.com", name: "One" })).json()).toMatchObject({ ok: true, position: 1 });
-    expect(await (await post(id, { email: "two@example.com" })).json()).toMatchObject({ position: 2 });
+    const { add, post, rows, confirm } = await boot({ optin: true }); const w = await add("waitlist", { memberLabel: "launch-list", askName: true }); const id = w.settings.formId;
+    expect(await (await post(id, { email: "One@Example.com", name: "One" })).json()).toMatchObject({ ok: true, confirm: true }); await confirm("one@example.com");
+    expect(await (await post(id, { email: "two@example.com" })).json()).toMatchObject({ confirm: true }); await confirm("two@example.com");
     expect(await (await post(id, { email: "ONE@example.com" })).json()).toMatchObject({ position: 1 }); // same person: same place, no duplicate
     expect(rows(id)).toHaveLength(2); expect(members).toHaveLength(2); expect(members[0]).toEqual({ email: "one@example.com", name: "One", labels: [{ name: "launch-list" }] });
     expect(rows(id).map((r) => r.member_status)).toEqual(["created", "created"]);
     expect((await post(id, { email: "bad" })).status).toBe(400); expect((await post(id, {})).status).toBe(400);
   });
   it("keeps the signup even when Ghost refuses, and records what happened", async () => {
-    const { add, post, rows } = await boot(); const id = (await add("waitlist")).settings.formId;
-    memberMode = "exists"; await post(id, { email: "a@b.co" }); memberMode = "fail"; const r = await post(id, { email: "c@d.co" }); expect(r.status).toBe(200); // the visitor never sees Ghost's trouble
+    const { add, post, rows, confirm } = await boot({ optin: true }); const id = (await add("waitlist")).settings.formId;
+    memberMode = "exists"; await post(id, { email: "a@b.co" }); await confirm("a@b.co"); memberMode = "fail"; const r = await post(id, { email: "c@d.co" }); await confirm("c@d.co"); expect(r.status).toBe(200); // the visitor never sees Ghost's trouble
     expect(rows(id).map((x) => x.member_status)).toEqual(["exists", "failed"]);
-    const none = await boot({ withSite: false }); const nid = (await none.add("waitlist")).settings.formId; await none.post(nid, { email: "z@z.co" }); expect(none.rows(nid)[0].member_status).toBe("no_site");
+    const none = await boot({ withSite: false, optin: true }); const nid = (await none.add("waitlist")).settings.formId; await none.post(nid, { email: "z@z.co" }); await none.confirm("z@z.co"); expect(none.rows(nid)[0].member_status).toBe("no_site");
   });
   it("shows a public count only when the section opts in", async () => {
-    const { add, post, app } = await boot(); const on = (await add("waitlist", { showCount: true })).settings.formId; const off = (await add("waitlist")).settings.formId;
-    await post(on, { email: "a@b.co" }); await post(on, { email: "b@b.co" }); await post(off, { email: "c@b.co" });
+    const { add, post, app, confirm } = await boot({ optin: true }); const on = (await add("waitlist", { showCount: true })).settings.formId; const off = (await add("waitlist")).settings.formId;
+    await post(on, { email: "a@b.co" }); await post(on, { email: "b@b.co" }); await post(off, { email: "c@b.co" }); await confirm("a@b.co"); await confirm("b@b.co"); await confirm("c@b.co");
     expect(await (await app.request(`/f/${on}/count`)).json()).toEqual({ count: 2 }); expect(await (await app.request(`/f/${off}/count`)).json()).toEqual({ count: null }); expect(await (await app.request(`/f/f_${"1".repeat(20)}/count`)).json()).toEqual({ count: null });
     expect((await app.request(`/f/${on}/count`, { headers: { origin: "https://evil.example" } })).status).toBe(403);
   });

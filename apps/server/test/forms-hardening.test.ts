@@ -11,11 +11,12 @@ const GOOD = { name: "Ada Lovelace", email: "ada@example.com", message: "Hello t
 
 async function boot(trustProxy: boolean | "cloudflare" = true) {
   const dir = mkdtempSync(join(tmpdir(), "gb-hard-")); const db = openDb(join(dir, "t.db")); const kek = randomBytes(32);
-  const mk = () => createApp({ db, kek, dataDir: dir, trustProxy });
+  const mk = () => createApp({ db, kek, dataDir: dir, trustProxy, publicUrl: "https://edit.example.com", mailer: async () => {} });
   const app = mk(); let cookie = "";
   const api = async (method: string, path: string, body?: unknown) => { const h: Record<string, string> = cookie ? { cookie, "x-gb-csrf": "1" } : {}; if (body !== undefined) h["content-type"] = "application/json";
     const res = await app.request(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0]; return res; };
   await api("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+  await api("PUT", "/api/settings/smtp", { host: "smtp.example.com", port: 587, security: "starttls", user: "u", from: "vestment@example.com", password: "p" });
   const theme = await (await api("POST", "/api/themes", { name: "Forms" })).json();
   const add = async (type = "contact") => (await (await api("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "addSection", page: "home", type, settings: {} }] })).json()).theme.pages.home.at(-1);
   const send = (a: { request: typeof app.request }, formId: string, ip: string, body: unknown = GOOD, h: Record<string, string> = {}) =>

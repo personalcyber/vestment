@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS api_tokens(id TEXT PRIMARY KEY, user_id TEXT NOT NULL
   for (const [col, ddl] of [["kind", "TEXT NOT NULL DEFAULT 'page'"], ["page", "TEXT NOT NULL DEFAULT ''"]] as const) if (!cols("missing").includes(col)) db.exec(`ALTER TABLE missing ADD COLUMN ${col} ${ddl}`);
   if (!cols("digest_subs").includes("channel")) db.exec("ALTER TABLE digest_subs ADD COLUMN channel TEXT NOT NULL DEFAULT 'email'");
   for (const [col, ddl] of [["status", "TEXT NOT NULL DEFAULT 'ok'"], ["spam_reason", "TEXT"]] as const) if (!cols("submissions").includes(col)) db.exec(`ALTER TABLE submissions ADD COLUMN ${col} ${ddl}`);
+  if (!cols("submissions").includes("notify_at")) db.exec("ALTER TABLE submissions ADD COLUMN notify_at INTEGER"); // when a digest may first report the entry: its confirmation for waitlist signups, else null (= created)
   db.exec("CREATE INDEX IF NOT EXISTS submissions_status ON submissions(form_id, status, created)");
   if (!cols("themes").includes("favorite")) db.exec("ALTER TABLE themes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0");
   for (const [t, col, ddl] of [["sessions", "id", "TEXT"], ["sessions", "user_id", "TEXT"], ["sessions", "created", "INTEGER"], ["sessions", "last_seen", "INTEGER"], ["sessions", "ua", "TEXT"], ["sessions", "ip_hash", "TEXT"], ["sessions", "method", "TEXT"], ["themes", "created_by", "TEXT"],

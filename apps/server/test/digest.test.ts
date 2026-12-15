@@ -91,6 +91,16 @@ describe("digest schedule, dedupe and empty periods", () => {
     await new Promise((r) => setTimeout(r, 10)); await s.o.c.json("PUT", "/api/digest", { enabled: false }); s.submit(f, { name: "While off" }, Date.now() - 500); await s.enable(s.o.c); await s.tick(Date.now() + 9 * DAY); expect(s.sent).toHaveLength(1);
   });
 
+  it("leaves unconfirmed waitlist signups out of digests until they are confirmed, then reports them once", async () => {
+    const s = await setup(); await s.o.c.req("PUT", "/api/settings/smtp", SMTP); const f = s.forms[0].formId; const t0 = Date.now(); await s.enable(s.o.c, { detail: "full" });
+    s.submit(f, { name: "Plain" }); s.submit(f, { name: "Waiting" }); s.b.db.prepare("UPDATE submissions SET member_status='unconfirmed' WHERE data LIKE '%Waiting%'").run();
+    await s.tick(t0 + 2 * DAY); expect(s.sent).toHaveLength(1); expect(s.sent[0].text).toContain("1 new submission"); expect(s.sent[0].text).toContain("Plain"); expect(s.sent[0].text).not.toContain("Waiting");
+    await s.tick(t0 + 4 * DAY); expect(s.sent).toHaveLength(1); // still waiting: nothing to report
+    s.b.db.prepare("UPDATE submissions SET member_status='created', notify_at=? WHERE data LIKE '%Waiting%'").run(t0 + 4.5 * DAY); // confirmed after the earlier digest, though signed up before it
+    await s.tick(t0 + 6 * DAY); expect(s.sent).toHaveLength(2); expect(s.sent[1].text).toContain("1 new submission"); expect(s.sent[1].text).toContain("Waiting");
+    await s.tick(t0 + 8 * DAY); expect(s.sent).toHaveLength(2);
+  });
+
   it("keeps its place across a restart: the same submissions are never sent twice or skipped", async () => {
     const s = await setup(); await s.o.c.req("PUT", "/api/settings/smtp", SMTP); const f = s.forms[0].formId; const t0 = Date.now(); await s.enable(s.o.c);
     s.submit(f, { name: "A" }); await s.tick(t0 + 2 * DAY); expect(s.sent).toHaveLength(1);

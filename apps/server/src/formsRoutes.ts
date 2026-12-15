@@ -6,6 +6,7 @@ import { checkSolution, makeChallenge, providerFor, RESPONSE_FIELD, verifyRemote
 import { clientIpOf, type TrustProxy } from "./clientip.ts";
 import { ghost, GhostError, type GhostConn } from "./ghost.ts";
 import { fail } from "./errors.ts";
+import { confirmEmail, confirmPage, makeConfirmToken, readConfirmToken, MAIL_LIMIT_ADDRESS_DAY, MAIL_LIMIT_FORM_HOUR, MAIL_LIMIT_IP_HOUR, UNCONFIRMED_KEEP } from "./optin.ts";
 import type { Access } from "./access.ts";
 import type { Principal } from "./auth.ts";
 
@@ -18,6 +19,8 @@ type Deps = {
   trustProxy: TrustProxy; publicBase?: string; loadTheme: (id: string) => { row: Row; doc: Theme }; conn: (siteId: string) => GhostConn;
   /** The site-wide CAPTCHA setup, read when a form is posted so a change applies at once. */
   captchaCfg: () => CaptchaSettings;
+  /** Mail for confirmation emails: whether a mail server can send for this site right now, and sending one message. */
+  mail: { ready(siteId: string | null): boolean; send(to: string, subject: string, text: string, siteId: string | null): Promise<void> };
 };
 
 /**
@@ -25,7 +28,7 @@ type Deps = {
  * size-capped, rate-limited) and the signed-in routes that read, export and delete what people sent. Returns what other modules need.
  */
 export function mountFormsRoutes(d: Deps) {
-  const { app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg } = d;
+  const { app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg, mail } = d;
   // ---------- forms & waitlists (FR-FORM, FR-WL) ----------
   // A deployed Ghost theme is static, so forms post here. This is the ONLY public write endpoint: it is origin-checked,
   // size-capped, rate-limited, honeypot-guarded, and validates against the form's own definition.
@@ -81,6 +84,14 @@ export function mountFormsRoutes(d: Deps) {
     const age = now() - ts; return age < -60_000 || age > TOKEN_MAX_AGE ? "bad" : Math.max(age, 0);
   };
   const countOf = (formId: string, status = "ok") => (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status=?", formId, status)?.n as number) ?? 0;
+  /** Entries that count publicly: waitlist signups that are still unconfirmed are left out (they have no position and no Ghost member). */
+  const confirmedCount = (formId: string) => (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='ok' AND (member_status IS NULL OR member_status<>'unconfirmed')", formId)?.n as number) ?? 0;
+  const unconfirmedCount = (formId: string) => (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='ok' AND member_status='unconfirmed'", formId)?.n as number) ?? 0;
+  let lastUnconfirmedPurge = 0;
+  const purgeUnconfirmed = () => { const t = now(); if (t - lastUnconfirmedPurge < 3600_000) return; lastUnconfirmedPurge = t; run("DELETE FROM submissions WHERE member_status='unconfirmed' AND created<?", t - UNCONFIRMED_KEEP); };
+  /** Whether a waitlist can take signups: it needs a mail server for its site and the public address of this editor (for the link in the email). */
+  const optinState = (form: FormDef): "ok" | "no_mail" | "no_public_url" => !publicBase ? "no_public_url" : mail.ready(form.siteId) ? "ok" : "no_mail";
+  const siteNameOf = (siteId: string | null) => (siteId ? (one("SELECT name FROM sites WHERE id=?", siteId)?.name as string | undefined) : undefined) ?? "the site";
   /** Why an entry looks like spam, or null. Contact-style forms are checked by default; waitlists only when switched on. */
   const spamReason = (form: FormDef, raw: Record<string, string>, clean: Record<string, string>, json: boolean, ipHash: string): string | null => {
     const st = form.section.settings as any; const mode = String(st.spamChecks ?? "auto");
@@ -95,10 +106,11 @@ export function mountFormsRoutes(d: Deps) {
     return null;
   };
   // Counters live in SQLite (fixed one-minute windows) so a restart doesn't reset them. The upsert only counts attempts that are let through.
+  // `win` is the window's start in minutes, whatever the window length (a minute, an hour or a day), so one purge covers every kind.
   let lastPurge = 0;
   const limited = (key: string, max: number, windowMs = 60_000) => {
-    const t = now(); const win = Math.floor(t / windowMs);
-    if (t - lastPurge > windowMs) { lastPurge = t; run("DELETE FROM rate_hits WHERE win < ?", win - 5); }
+    const t = now(); const win = Math.floor(t / windowMs) * (windowMs / 60_000);
+    if (t - lastPurge > 60_000) { lastPurge = t; run("DELETE FROM rate_hits WHERE win < ?", Math.floor(t / 60_000) - 2 * 24 * 60); }
     return !one("INSERT INTO rate_hits(key,win,n) VALUES(?,?,1) ON CONFLICT(key,win) DO UPDATE SET n=n+1 WHERE n<? RETURNING n", key, win, max);
   };
   /** Counts a refused attempt per form and day ("*" when the form is not yet known). */
@@ -211,6 +223,7 @@ export function mountFormsRoutes(d: Deps) {
     if (limited(`ip:${ip}`, LIMIT_IP)) return tooMany("*");
     const form = findForm(formId); if (!form) return c.json({ error: "This form is no longer available" }, 404);
     if (limited(`f:${ip}:${formId}`, LIMIT_IP_FORM) || limited(`g:${formId}`, Number((form.section.settings as any).rateLimitPerMinute ?? LIMIT_FORM) || LIMIT_FORM)) return tooMany(formId);
+    if (form.section.type === "waitlist" && optinState(form) !== "ok") return c.json({ error: "Signups are temporarily unavailable. Please try again later." }, 503); // never accept what can't be confirmed
     const raw = await readFormBody(c); if ("error" in raw) return c.json({ error: raw.error }, raw.status as any);
     const st = form.section.settings as any; const ok = (extra: Record<string, unknown> = {}) => ({ ok: true, message: String(st.successMessage ?? "Thanks!"), ...extra });
     const respond = (extra: Record<string, unknown> = {}) => {
@@ -246,15 +259,48 @@ export function mountFormsRoutes(d: Deps) {
     }
     if (form.section.type === "waitlist") {
       const email = clean[fields.find((f) => f.type === "email")!.name].toLowerCase();
-      const dup = one("SELECT position FROM submissions WHERE form_id=? AND email=? AND status='ok'", formId, email); if (dup) return respond({ position: dup.position as number }); // already on the list: no duplicate, no second member
-      const position = countOf(formId) + 1; run("INSERT INTO submissions(id,form_id,theme_id,data,email,position,member_status,ip_hash,created) VALUES(?,?,?,?,?,?,?,?,?)", id, formId, form.themeId, JSON.stringify(clean), email, position, "pending", ipHash, now());
-      let status = "no_site";
-      if (form.siteId) { try { await ghost.createMember(conn(form.siteId), { email, name: clean.name, label: String(st.memberLabel ?? "") }); status = "created"; } catch (e) { status = e instanceof GhostError && /already exists/i.test(e.message) ? "exists" : "failed"; } }
-      run("UPDATE submissions SET member_status=? WHERE id=?", status, id);
-      return respond({ position });
+      const wl = (extra: Record<string, unknown> = {}) => respond({ confirm: true, message: String(st.confirmMessage ?? "Almost done! Check your email and click the link to confirm your signup."), ...extra });
+      const dup = one("SELECT id, position, member_status FROM submissions WHERE form_id=? AND email=? AND status='ok'", formId, email);
+      if (dup && dup.member_status !== "unconfirmed") return respond({ position: dup.position as number }); // already confirmed: no duplicate, no second member
+      // Confirmation emails are limited per address, per client and per form. Above a limit the visitor sees the same answer, but nothing is sent or stored.
+      if (limited(`oe:${sha256(ipSalt() + email).slice(0, 24)}`, MAIL_LIMIT_ADDRESS_DAY, 24 * 3600_000) || limited(`oi:${ip}`, MAIL_LIMIT_IP_HOUR, 3600_000) || limited(`of:${formId}`, MAIL_LIMIT_FORM_HOUR, 3600_000)) { blocked(formId, "rate_limited"); return wl(); }
+      purgeUnconfirmed();
+      const entryId = dup ? (dup.id as string) : id;
+      if (!dup) run("INSERT INTO submissions(id,form_id,theme_id,data,email,position,member_status,ip_hash,created) VALUES(?,?,?,?,?,NULL,'unconfirmed',?,?)", id, formId, form.themeId, JSON.stringify(clean), email, ipHash, now());
+      const link = `${publicBase!.replace(/\/+$/, "")}/f/${formId}/confirm?t=${encodeURIComponent(makeConfirmToken(ipSalt(), formId, entryId, now()))}`;
+      const msg = confirmEmail(siteNameOf(form.siteId), link);
+      try { await mail.send(email, msg.subject, msg.text, form.siteId); }
+      catch { if (!dup) run("DELETE FROM submissions WHERE id=?", id); return c.json({ error: "We couldn't send the confirmation email. Please try again later." }, 503); }
+      return wl();
     }
     run("INSERT INTO submissions(id,form_id,theme_id,data,email,position,member_status,ip_hash,created) VALUES(?,?,?,?,?,NULL,NULL,?,?)", id, formId, form.themeId, JSON.stringify(clean), Object.entries(clean).find(([k]) => fields.find((f) => f.name === k)?.type === "email")?.[1]?.toLowerCase() ?? null, ipHash, now());
     return respond();
+  });
+  // The link in the confirmation email. GET only shows a button (mail scanners that open links change nothing); POST confirms and creates the Ghost member.
+  const confirmUrl = (formId: string) => `/f/${formId}/confirm`;
+  const noStore = (c: Context) => { c.header("Cache-Control", "no-store"); c.header("Referrer-Policy", "no-referrer"); };
+  app.get("/f/:formId/confirm", (c) => {
+    noStore(c); const formId = c.req.param("formId"); if (limited(`cf:${clientIp(c)}`, 60)) return c.html(confirmPage("Too many requests", "Please wait a minute and try again."), 429);
+    const t = c.req.query("t") ?? ""; const r = readConfirmToken(ipSalt(), formId, t, now());
+    if (!findForm(formId) || r === "bad") return c.html(confirmPage("Link not valid", "This confirmation link is not valid."), 400);
+    if (r === "expired") return c.html(confirmPage("Link expired", "This confirmation link has expired. Please sign up again to get a new one."), 410);
+    return c.html(confirmPage("Confirm your signup", "Press the button to finish joining the waitlist.", { action: confirmUrl(formId), token: t, label: "Confirm my signup" }));
+  });
+  app.post("/f/:formId/confirm", async (c) => {
+    noStore(c); const formId = c.req.param("formId"); if (limited(`cf:${clientIp(c)}`, 60)) return c.html(confirmPage("Too many requests", "Please wait a minute and try again."), 429);
+    const body = await c.req.parseBody().catch(() => ({} as Record<string, unknown>)); const form = findForm(formId); const r = readConfirmToken(ipSalt(), formId, body.t, now());
+    if (!form || form.section.type !== "waitlist" || r === "bad") return c.html(confirmPage("Link not valid", "This confirmation link is not valid."), 400);
+    if (r === "expired") return c.html(confirmPage("Link expired", "This confirmation link has expired. Please sign up again to get a new one."), 410);
+    const row = one("SELECT id, data, email, member_status FROM submissions WHERE id=? AND form_id=? AND status='ok'", r.entryId, formId);
+    if (!row) return c.html(confirmPage("Link expired", "This signup is no longer waiting for confirmation. Please sign up again."), 410);
+    const done = confirmPage("You're on the list", String((form.section.settings as any).successMessage ?? "You're on the list!"));
+    // Claim the entry and give it its position in one step, so two clicks create one member.
+    const claimed = one("UPDATE submissions SET member_status='confirming', notify_at=?, position=(SELECT COUNT(*)+1 FROM submissions WHERE form_id=? AND status='ok' AND (member_status IS NULL OR member_status<>'unconfirmed')) WHERE id=? AND member_status='unconfirmed' RETURNING position", now(), formId, row.id);
+    if (!claimed) return c.html(row.member_status === "confirming" || row.member_status === "unconfirmed" ? confirmPage("One moment", "Your signup is being confirmed.") : done);
+    let status = "no_site"; const name = (JSON.parse(row.data as string) as Record<string, string>).name;
+    if (form.siteId) { try { await ghost.createMember(conn(form.siteId), { email: row.email as string, name, label: String((form.section.settings as any).memberLabel ?? "") }); status = "created"; } catch (e) { status = e instanceof GhostError && /already exists/i.test(e.message) ? "exists" : "failed"; } }
+    run("UPDATE submissions SET member_status=? WHERE id=?", status, row.id);
+    return c.html(done);
   });
   /** Public signup count, only when the section opted in with "show count". */
   app.get("/f/:formId/count", (c) => {
@@ -262,14 +308,14 @@ export function mountFormsRoutes(d: Deps) {
     if (limited(`cnt:${clientIp(c)}`, 120)) return c.json({ error: "Too many requests" }, 429);
     const form = findForm(c.req.param("formId")); c.header("Cache-Control", "public, max-age=30");
     if (!form || form.section.type !== "waitlist" || !(form.section.settings as any).showCount) return c.json({ count: null });
-    return c.json({ count: countOf(form.section.settings.formId as string) });
+    return c.json({ count: confirmedCount(form.section.settings.formId as string) });
   });
 
   // ---- owner-only: see, export and delete what people sent ----
   app.get("/api/config", (c) => c.json({ publicUrl: publicBase ?? null }));
   app.get("/api/themes/:id/forms", (c) => {
     const { doc } = loadTheme(c.req.param("id"));
-    return c.json(eachSection(doc).filter((x) => FORM_TYPES.includes(x.type)).map((x) => ({ formId: x.settings.formId, sectionId: x.id, type: x.type, title: String((x.settings as any).title ?? ""), count: countOf(x.settings.formId as string), spam: countOf(x.settings.formId as string, "spam") })));
+    return c.json(eachSection(doc).filter((x) => FORM_TYPES.includes(x.type)).map((x) => ({ formId: x.settings.formId, sectionId: x.id, type: x.type, title: String((x.settings as any).title ?? ""), count: countOf(x.settings.formId as string), ...(x.type === "waitlist" ? { unconfirmed: unconfirmedCount(x.settings.formId as string), optin: (() => { const fd = findForm(x.settings.formId as string); return fd ? optinState(fd) : "ok"; })() } : {}), spam: countOf(x.settings.formId as string, "spam") })));
   });
   const formParam = (c: Context) => { const f = c.req.param("formId") ?? ""; if (!/^f_[a-f0-9]{20}$/.test(f)) fail(404, "Form not found"); return f; };
   app.get("/api/forms/:formId/submissions", (c) => {

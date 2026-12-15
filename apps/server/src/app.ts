@@ -749,7 +749,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools });
 
 
-  const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg: () => captchaSettings(integKey, (k) => kvGet(k)) });
+  const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg: () => captchaSettings(integKey, (k) => kvGet(k)), mail: { ready: (sid) => digest.mail.ready(sid), send: (to, subject, text, sid) => digest.mail.send(to, subject, text, sid) } });
   const digest = mountDigestRoutes({ app, db, kek, access, principalOf, actor, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), listForms, publicBase, mailer: mailer ?? smtpMailer, slackPoster, mattermostPoster, sleep: digestSleep });
   if ((digestTickMs ?? 60_000) > 0) setInterval(() => { void digest.digestTick(); }, digestTickMs ?? 60_000).unref();
 
