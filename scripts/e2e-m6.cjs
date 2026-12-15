@@ -31,7 +31,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
   try {
     await p.goto(base); await p.fill('input[autocomplete="username"]', "owner"); await p.fill('input[type=password]', "correct horse battery"); await p.click("text=Create account"); await p.click("text=I've saved it");
     await p.fill('input[placeholder="Name"]', "Mock"); await p.fill('input[placeholder^="https://your"]', ghostUrl); await p.fill('input[placeholder^="Admin API key"]', "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32)); await p.click("button:has-text('Connect site')"); await p.waitForSelector("text=Site connected");
-    await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "Showcase"); await p.selectOption('.modal select[aria-label="Site"]', { label: "Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)");
+    await p.click("button:has-text('New template')"); await p.fill('input[placeholder="Theme name"]', "Showcase"); await p.selectOption('.modal select[aria-label="Site"]', { label: "For Mock" }); await p.click(".modal button:is(.primary,.ui-btn--primary)");
     const fr = p.frameLocator(prev); await fr.locator(".gb-hero-title").waitFor();
 
     // shared archive layout
@@ -57,12 +57,12 @@ const png = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4
     await p.click(".card.wide >> button:has-text('Cancel')");
 
     // dashboard thumbnails
-    await p.click("button:has-text('← Themes')"); await p.waitForSelector(".dthumb iframe");
-    await p.locator('.themegrid iframe[title="Showcase thumbnail"]').scrollIntoViewIfNeeded(); await p.frameLocator('.themegrid iframe[title="Showcase thumbnail"]').locator(".gb-hero-title").waitFor(); assert(true, "the dashboard shows a live thumbnail of each theme");
+    await p.click("button:has-text('← Themes')"); await p.waitForSelector(".sitethumb iframe, .dthumb iframe");
+    await p.locator('iframe[title="Showcase thumbnail"]').scrollIntoViewIfNeeded(); await p.frameLocator('iframe[title="Showcase thumbnail"]').locator(".gb-hero-title").waitFor(); assert(true, "the dashboard shows a live thumbnail of each theme");
     await p.screenshot({ path: "dashboard.png" });
 
     // deploy with routes opt-in
-    await p.locator("button:is(.link,.ui-btn--link)", { hasText: "Showcase" }).click(); await p.waitForSelector(prev);
+    await p.click("button:has-text('Open theme')"); await p.waitForSelector(prev);
     await p.click(".bar button:has-text('Deploy')"); assert(!(await p.locator("label:has-text('routes') input").isChecked()), "applying routes is off by default");
     await p.locator("label:has-text('routes') input").check(); await p.click(".modal button:has-text('Deploy')"); await p.waitForSelector("button:has-text('Replace and deploy')"); await p.click("button:has-text('Replace and deploy')"); await p.waitForSelector("p.okmsg", { timeout: 15000 });
     assert((await p.locator(".steps li").count()) === 0, "a clean deploy lists no steps");
