@@ -19,7 +19,7 @@ export const usesSlack = (c: DigestChannel) => c === "slack" || c === "both" || 
 export const usesMattermost = (c: DigestChannel) => c === "mattermost" || c === "all";
 export interface DigestSub { userId: string; enabled: boolean; everyHours: number; recipient: string; siteIds: string[] | null; formIds: string[] | null; detail: DigestDetail; channel: DigestChannel; since: number; lastSent: number | null; nextDue: number | null; lastError: string | null; fails: number }
 /** A form the user may see submissions of. `labels` maps stored field names to what the visitor saw. */
-export interface FormInfo { formId: string; title: string; type: string; siteId: string | null; siteName: string; labels: Record<string, string> }
+export interface FormInfo { formId: string; title: string; type: string; siteId: string | null; siteName: string; labels: Record<string, string>; /** More new entries than this in one digest collapse into a summary line (default 20). */ floodAt?: number }
 export interface DigestDeps {
   /** The forms this user may read right now (checked at send time, so removed access stops mail). */
   eligibleForms(userId: string): FormInfo[];
@@ -39,7 +39,7 @@ export interface DigestDeps {
 }
 export type DigestResult = "sent" | "empty" | "failed" | "off";
 
-const HOUR = 3600_000, MAX_ENTRIES = 50, PREVIEW_ENTRIES = 3, PREVIEW_FIELDS = 4, PREVIEW_CHARS = 60, FULL_CHARS = 500, RETRY_WAITS = [0, 2000, 8000];
+const DEFAULT_FLOOD_AT = 20, BLOCKED_KEEP = 14 * 24 * 3600_000, HOUR = 3600_000, MAX_ENTRIES = 50, PREVIEW_ENTRIES = 3, PREVIEW_FIELDS = 4, PREVIEW_CHARS = 60, FULL_CHARS = 500, RETRY_WAITS = [0, 2000, 8000];
 const view = (r: Record<string, any>): DigestSub => ({ userId: r.user_id, enabled: !!r.enabled, everyHours: r.every_hours, recipient: r.recipient, siteIds: r.site_ids ? JSON.parse(r.site_ids) : null, formIds: r.form_ids ? JSON.parse(r.form_ids) : null, detail: r.detail, channel: r.channel ?? "email", since: r.since, lastSent: r.last_sent ?? null, nextDue: r.next_due ?? null, lastError: r.last_error ?? null, fails: r.fails });
 
 export function getDigest(db: DatabaseSync, userId: string): DigestSub {
@@ -70,17 +70,21 @@ export function dueDigestUsers(db: DatabaseSync, at: number): string[] {
 
 const clip = (v: unknown, n: number) => { const s = (typeof v === "string" ? v : JSON.stringify(v ?? "")).replace(/[\u0000-\u001f\u007f]+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-interface Fresh { form: FormInfo; count: number; rows: { id: string; data: Record<string, unknown>; created: number }[]; lastCreated: number; lastId: string }
+interface Fresh { form: FormInfo; count: number; spam: number; blocked: number; flood: boolean; rows: { id: string; data: Record<string, unknown>; created: number }[]; lastCreated: number; lastId: string }
 
 /** New submissions of one form since the marker (or since the subscription began), oldest first. */
-function fresh(db: DatabaseSync, sub: DigestSub, form: FormInfo, take: number): Fresh | null {
+function fresh(db: DatabaseSync, sub: DigestSub, form: FormInfo, take: number, from: number, at: number): Fresh | null {
   const m = db.prepare("SELECT last_created, last_id FROM digest_marks WHERE user_id=? AND form_id=?").get(sub.userId, form.formId) as { last_created: number; last_id: string } | undefined;
   const c = m ? m.last_created : sub.since, id = m ? m.last_id : "";
   const where = "form_id=? AND status='ok' AND (created>? OR (created=? AND id>?))";
   const count = (db.prepare(`SELECT COUNT(*) AS n FROM submissions WHERE ${where}`).get(form.formId, c, c, id) as { n: number }).n; if (!count) return null;
   const last = db.prepare(`SELECT created, id FROM submissions WHERE ${where} ORDER BY created DESC, id DESC LIMIT 1`).get(form.formId, c, c, id) as { created: number; id: string };
-  const rows = (db.prepare(`SELECT id, data, created FROM submissions WHERE ${where} ORDER BY created, id LIMIT ?`).all(form.formId, c, c, id, take) as { id: string; data: string; created: number }[]).map((r) => ({ id: r.id, data: JSON.parse(r.data) as Record<string, unknown>, created: r.created }));
-  return { form, count, rows, lastCreated: last.created, lastId: last.id };
+  const flood = count > (form.floodAt ?? DEFAULT_FLOOD_AT); // a flood shows counts only: no entry content leaves the server
+  // Spam and blocked attempts since the previous digest: counted, never shown.
+  const spam = (db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='spam' AND created>? AND created<=?").get(form.formId, from, at) as { n: number }).n;
+  const blocked = (db.prepare("SELECT COALESCE(SUM(n),0) AS n FROM form_blocked_minute WHERE form_id=? AND minute>? AND minute<=?").get(form.formId, Math.floor(from / 60_000), Math.floor(at / 60_000)) as { n: number }).n;
+  const rows = flood ? [] : (db.prepare(`SELECT id, data, created FROM submissions WHERE ${where} ORDER BY created, id LIMIT ?`).all(form.formId, c, c, id, take) as { id: string; data: string; created: number }[]).map((r) => ({ id: r.id, data: JSON.parse(r.data) as Record<string, unknown>, created: r.created }));
+  return { form, count, spam, blocked, flood, rows, lastCreated: last.created, lastId: last.id };
 }
 
 export function composeDigest(parts: Fresh[], detail: DigestDetail, editorUrl: string | null, channel: "email" | "slack" | "mattermost" = "email"): { subject: string; text: string } {
@@ -89,8 +93,10 @@ export function composeDigest(parts: Fresh[], detail: DigestDetail, editorUrl: s
   const lines: string[] = [`${plural(total, "new form submission")} since the last digest.`, ""];
   let budget = MAX_ENTRIES;
   for (const p of parts) {
-    lines.push(md ? `**${e(p.form.title || p.form.type)}** (${e(p.form.siteName)}): ${plural(p.count, "new submission")}` : `${p.form.title || p.form.type} (${p.form.siteName}): ${plural(p.count, "new submission")}`);
-    if (detail !== "counts") {
+    const extra = [p.spam ? `${p.spam} flagged as spam` : "", p.blocked ? `${p.blocked} blocked` : ""].filter(Boolean).join(", ");
+    const tail = p.flood ? `${extra ? `, ${extra}` : ""}. Many entries arrived at once, so none are shown here: open Vestment to review them` : extra ? ` (${extra})` : "";
+    lines.push(md ? `**${e(p.form.title || p.form.type)}** (${e(p.form.siteName)}): ${plural(p.count, "new submission")}${tail}` : `${p.form.title || p.form.type} (${p.form.siteName}): ${plural(p.count, "new submission")}${tail}`);
+    if (detail !== "counts" && !p.flood) {
       const show = Math.min(p.rows.length, detail === "preview" ? PREVIEW_ENTRIES : budget, budget);
       for (const r of p.rows.slice(0, show)) {
         const fields = Object.entries(r.data); const shown = detail === "preview" ? fields.slice(0, PREVIEW_FIELDS) : fields;
@@ -115,7 +121,9 @@ export async function runDigest(db: DatabaseSync, userId: string, deps: DigestDe
   const interval = sub.everyHours * HOUR;
   const allowed = deps.eligibleForms(userId).filter((f) => (!sub.siteIds || (f.siteId !== null && sub.siteIds.includes(f.siteId))) && (!sub.formIds || sub.formIds.includes(f.formId)));
   const take = sub.detail === "counts" ? 0 : sub.detail === "preview" ? PREVIEW_ENTRIES : MAX_ENTRIES;
-  const parts = allowed.map((f) => fresh(db, sub, f, take)).filter((x): x is Fresh => !!x);
+  const from = sub.lastSent ?? sub.since;
+  db.prepare("DELETE FROM form_blocked_minute WHERE minute<?").run(Math.floor((at - BLOCKED_KEEP) / 60_000));
+  const parts = allowed.map((f) => fresh(db, sub, f, take, from, at)).filter((x): x is Fresh => !!x);
   const setState = (v: { lastSent?: number; lastError: string | null; fails: number; nextDue: number }) =>
     db.prepare("UPDATE digest_subs SET last_sent=COALESCE(?,last_sent), last_error=?, fails=?, next_due=? WHERE user_id=?").run(v.lastSent ?? null, v.lastError, v.fails, v.nextDue, userId);
   if (!parts.length) { setState({ lastError: sub.lastError, fails: sub.fails, nextDue: at + interval }); return "empty"; }

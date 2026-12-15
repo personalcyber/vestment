@@ -42,6 +42,7 @@ export const SpamFields = {
   minSeconds: z.number().int().min(1).max(30).default(2).describe("Entries sent faster than this many seconds after the page loaded are flagged as spam."),
   maxLinks: z.number().int().min(0).max(20).default(2).describe("Entries with more links than this in their text are flagged as spam."),
   entryCap: z.number().int().min(100).max(100000).default(10000).describe("The most entries this form keeps. When it is full, spam is removed first; otherwise the form stops accepting."),
+  notifyFloodAt: z.number().int().min(5).max(1000).default(20).describe("When more new entries than this arrive between two notifications (email, Slack, Mattermost), the notification becomes one summary line with counts and no entry content."),
   rateLimitPerMinute: z.number().int().min(5).max(600).default(60).describe("The most submissions this form takes per minute from all visitors together."),
 };
 const FMS_CSS = `.gb-fms-card{padding:1.75rem;border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*1.5);background:var(--gb-surface);box-shadow:var(--gb-shadow)}.gb-fms-plain{--gb-fms:plain}`;

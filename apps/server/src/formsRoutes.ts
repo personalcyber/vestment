@@ -55,12 +55,12 @@ export function mountFormsRoutes(d: Deps) {
     return defs.map((f, i) => ({ name: names[i], label: f.label, type: f.type, required: !!f.required, options: f.options ?? [] }));
   };
   /** Every form in every theme's current version, with the site it belongs to (digests and notifications). */
-  const listForms = (): { formId: string; title: string; type: string; siteId: string | null; siteName: string; labels: Record<string, string> }[] => {
+  const listForms = (): { formId: string; title: string; type: string; siteId: string | null; siteName: string; labels: Record<string, string>; floodAt: number }[] => {
     const out: ReturnType<typeof listForms> = [];
     for (const r of q("SELECT t.site_id AS site_id, s.name AS site_name, h.doc AS doc FROM themes t JOIN history h ON h.theme_id=t.id AND h.seq=t.head LEFT JOIN sites s ON s.id=t.site_id ORDER BY t.created, t.id")) {
       for (const sec of eachSection(JSON.parse(r.doc) as Theme).filter((x) => FORM_TYPES.includes(x.type))) {
         const formId = sec.settings.formId as string; if (!/^f_[a-f0-9]{20}$/.test(formId ?? "") || out.some((o) => o.formId === formId)) continue;
-        out.push({ formId, title: String((sec.settings as any).title ?? ""), type: sec.type, siteId: r.site_id ?? null, siteName: r.site_name ?? "Not linked to a site", labels: Object.fromEntries(formFields(sec).map((f) => [f.name, f.label])) });
+        out.push({ formId, title: String((sec.settings as any).title ?? ""), type: sec.type, siteId: r.site_id ?? null, siteName: r.site_name ?? "Not linked to a site", labels: Object.fromEntries(formFields(sec).map((f) => [f.name, f.label])), floodAt: Number((sec.settings as any).notifyFloodAt) || 20 });
       }
     }
     return out;
@@ -99,8 +99,11 @@ export function mountFormsRoutes(d: Deps) {
     return !one("INSERT INTO rate_hits(key,win,n) VALUES(?,?,1) ON CONFLICT(key,win) DO UPDATE SET n=n+1 WHERE n<? RETURNING n", key, win, max);
   };
   /** Counts a refused attempt per form and day ("*" when the form is not yet known). */
-  const blocked = (formId: string, kind: "rate_limited" | "honeypot") =>
+  const blocked = (formId: string, kind: "rate_limited" | "honeypot") => {
     run("INSERT INTO form_blocked(form_id,day,kind,n) VALUES(?,?,?,1) ON CONFLICT(form_id,day,kind) DO UPDATE SET n=n+1", formId, new Date(now()).toISOString().slice(0, 10), kind);
+    // Per minute as well, so a notification can report exactly the attempts since the previous one (pruned by the digest run).
+    run("INSERT INTO form_blocked_minute(form_id,minute,kind,n) VALUES(?,?,?,1) ON CONFLICT(form_id,minute,kind) DO UPDATE SET n=n+1", formId, Math.floor(now() / 60_000), kind);
+  };
   const allowedOrigins = () => new Set<string>([...q("SELECT ghost_url FROM sites").map((r) => { try { return new URL(r.ghost_url).origin; } catch { return ""; } }), ...(publicBase ? [new URL(publicBase).origin] : [])]);
   /** Origin policy: no Origin header (curl, plain form posts in some browsers) is fine; a browser origin must be a connected site or this editor. */
   const originOk = (c: Context) => { const o = c.req.header("origin"); if (!o || o === "null") return true; let host: string; try { host = new URL(o).host; } catch { return false; } return allowedOrigins().has(o) || host === c.req.header("host"); };

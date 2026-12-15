@@ -15,6 +15,13 @@ const H = 3600_000, DAY = 24 * H;
 const SMTP = { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", from: "vestment@example.com", password: "s3cret-pass" };
 type Sent = { to: string; subject: string; text: string; via: string; from: string };
 
+/** Sets a form's own flood threshold (the `notifyFloodAt` setting) through the theme commands, as the editor does. */
+async function setFloodAt(s: Awaited<ReturnType<typeof setup>>, formId: string, n: number) {
+  const theme = s.b.db.prepare("SELECT t.id AS id, h.doc AS doc FROM themes t JOIN history h ON h.theme_id=t.id AND h.seq=t.head").all().map((r: any) => ({ id: r.id as string, doc: JSON.parse(r.doc) })).find((t) => t.doc.pages.home.some((x: any) => x.settings.formId === formId))!;
+  const sec = theme.doc.pages.home.find((x: any) => x.settings.formId === formId);
+  await s.o.c.json("POST", `/api/themes/${theme.id}/commands`, { commands: [{ op: "updateSection", id: sec.id, settings: { notifyFloodAt: n } }] });
+}
+
 /** An app whose mail goes to an in-memory list (or fails on demand), with one site, one theme and a contact form on it. */
 async function setup(opts: { sites?: number } = {}) {
   const sent: Sent[] = []; const slacks: { url: string; text: string }[] = []; const mms: { url: string; text: string }[] = []; const ctl = { fail: false, failHosts: new Set<string>(), slackFail: false, mmFail: false };
@@ -123,6 +130,7 @@ describe("what a digest reveals", () => {
   const long = "x".repeat(300);
   it("counts: no visitor data at all; preview: 3 entries, few fields, short values; full: every field, capped at 50 entries", async () => {
     const s = await setup(); await s.o.c.req("PUT", "/api/settings/smtp", SMTP); const f = s.forms[0].formId; const t0 = Date.now();
+    await setFloodAt(s, f, 1000); // this test is about detail levels, not floods
     for (let i = 0; i < 60; i++) s.submit(f, { name: `Person${i}`, email: `p${i}@example.com`, message: long, a: 1, b: 2, c: 3 });
     const read = async (detail: string) => { await s.enable(s.o.c, { detail }); const before = s.sent.length; await s.o.c.json("PUT", "/api/digest", { enabled: false }); return before; };
     await read("counts"); // (configures; the rows were inserted after `since` only if created later: reset below)
@@ -415,5 +423,53 @@ describe("Mattermost channel", () => {
     const t = boot(); mkdirSync(join(t.dir, "assets"), { recursive: true }); await importBundle({ db: t.db, kek: t.kek, assetDir: join(t.dir, "assets") }, bytes, "a long shared passphrase", { groups });
     const raw = (t.db.prepare("SELECT value FROM kv WHERE key=?").get(`mattermost:site:${A.siteId}`) as any).value; expect(raw).not.toContain("abcdefghij"); expect(decrypt(t.kek, raw, `mattermost:site:${A.siteId}`)).toBe(HOOK);
     expect((await s.o.c.req("DELETE", `/api/sites/${A.siteId}`)).status).toBe(200); expect(s.b.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE key LIKE 'mattermost:site:%'").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("flood summaries", () => {
+  const HOOK = "https://hooks.slack.com/services/T0001/B0002/abcdEFGH1234", MM_HOOK = "https://chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz";
+  const spamRow = (s: Awaited<ReturnType<typeof setup>>, formId: string, n: number, at: number) => { const theme = (s.b.db.prepare("SELECT id FROM themes LIMIT 1").get() as any).id; for (let i = 0; i < n; i++) s.b.db.prepare("INSERT INTO submissions(id,form_id,theme_id,data,created,status,spam_reason) VALUES(?,?,?,?,?,'spam','links')").run(`sp${at}-${i}`, formId, theme, JSON.stringify({ name: `SpamBot${i}` }), at + i); };
+  // (counted per whole minute: a digest never includes the minute its window opened in)
+  const blockedRow = (s: Awaited<ReturnType<typeof setup>>, formId: string, n: number, at: number) => s.b.db.prepare("INSERT INTO form_blocked_minute(form_id,minute,kind,n) VALUES(?,?,?,?)").run(formId, Math.floor(at / 60_000), "rate_limited", n);
+
+  it("collapses a flood into one summary on email, Slack and Mattermost, with spam and blocked counts and no entry content", async () => {
+    const s = await setup(); const A = s.forms[0]; const t0 = Date.now();
+    await s.o.c.req("PUT", "/api/settings/smtp", SMTP);
+    await s.o.c.req("PUT", `/api/sites/${A.siteId}/slack`, { webhookUrl: HOOK }); await s.o.c.req("PUT", `/api/sites/${A.siteId}/mattermost`, { webhookUrl: MM_HOOK });
+    expect((await s.enable(s.o.c, { channel: "all", detail: "full" })).enabled).toBe(true);
+    for (let i = 0; i < 25; i++) s.submit(A.formId, { name: `Visitor${i}`, email: `v${i}@example.com` });
+    spamRow(s, A.formId, 7, t0 + 2000); blockedRow(s, A.formId, 12, t0 + 3 * 60_000);
+    await s.tick(t0 + 2 * DAY);
+    expect(s.sent).toHaveLength(1); expect(s.slacks).toHaveLength(1); expect(s.mms).toHaveLength(1);
+    for (const text of [s.sent[0].text, s.slacks[0].text, s.mms[0].text]) {
+      expect(text).toContain("25 new submissions"); expect(text).toContain("7 flagged as spam"); expect(text).toContain("12 blocked"); expect(text).toContain("Contact 1");
+      expect(text).not.toContain("Visitor"); expect(text).not.toContain("@example.com"); expect(text).not.toContain("SpamBot");
+    }
+    await s.tick(t0 + 4 * DAY); expect(s.sent).toHaveLength(1); // the marker moved: the flood is not reported again
+  });
+
+  it("leaves a quiet form alone: exactly at the threshold entries are shown, and spam is counted but never previewed", async () => {
+    const s = await setup(); await s.o.c.req("PUT", "/api/settings/smtp", SMTP); const A = s.forms[0]; const t0 = Date.now();
+    await s.enable(s.o.c, { detail: "full" });
+    for (let i = 0; i < 20; i++) s.submit(A.formId, { name: `Visitor${i}` });
+    spamRow(s, A.formId, 3, t0 + 2000);
+    await s.tick(t0 + 2 * DAY);
+    const text = s.sent[0].text; expect(text.match(/Visitor\d+/g)).toHaveLength(20); expect(text).toContain("(3 flagged as spam)"); expect(text).not.toContain("SpamBot"); expect(text).not.toContain("flood");
+  });
+
+  it("uses each form's own threshold, and counts only what happened since the previous digest", async () => {
+    const s = await setup(); await s.o.c.req("PUT", "/api/settings/smtp", SMTP); const A = s.forms[0]; const t0 = Date.now();
+    await setFloodAt(s, A.formId, 5); await s.enable(s.o.c, { detail: "full" });
+    for (let i = 0; i < 6; i++) s.submit(A.formId, { name: `Visitor${i}` });
+    blockedRow(s, A.formId, 4, t0 + 3 * 60_000);
+    await s.tick(t0 + 2 * DAY); expect(s.sent[0].text).toContain("6 new submissions"); expect(s.sent[0].text).toContain("4 blocked"); expect(s.sent[0].text).not.toContain("Visitor");
+    s.submit(A.formId, { name: "LaterVisitor" }, t0 + 2 * DAY + 5000); await s.tick(t0 + 4 * DAY);
+    expect(s.sent[1].text).toContain("LaterVisitor"); expect(s.sent[1].text).not.toContain("blocked");
+  });
+
+  it("records each refused attempt per minute when visitors are blocked", async () => {
+    const s = await setup(); const A = s.forms[0];
+    for (let i = 0; i < 3; i++) await s.b.app.request(`/f/${A.formId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ _hp: "bot" }) });
+    const n = (s.b.db.prepare("SELECT COALESCE(SUM(n),0) AS n FROM form_blocked_minute WHERE form_id=? AND kind='honeypot'").get(A.formId) as any).n; expect(n).toBe(3);
   });
 });

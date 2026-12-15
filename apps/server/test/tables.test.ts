@@ -16,6 +16,7 @@ const NOT_MOVED: Record<string, string> = {
   passkeys: "bound to the old address (relying party), so they cannot move",
   rate_hits: "one-minute rate-limit counters, meaningless after a move",
   form_blocked: "daily counts of refused form attempts (statistics only)",
+  form_blocked_minute: "per-minute counts of refused form attempts, only used to size the next notification",
   audit: "the tamper-evident log stays with the install it describes",
   deploys: "deploy history of the old install",
   audits: "SEO audit reports of the old install",
