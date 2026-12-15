@@ -69,6 +69,12 @@ editor.example.com {
 
 Then set `VESTMENT_SECURE_COOKIES=1` (session cookies get the Secure flag) and, because the proxy sets `X-Forwarded-For`, `VESTMENT_TRUST_PROXY=1` (rate limits then see real visitor addresses; with this on, the editor uses the **last** address in `X-Forwarded-For`, the one your single trusted proxy appended, because earlier entries can be written by the visitor). Do not set `TRUST_PROXY` if visitors can reach the editor directly: they could fake the header.
 
+## Spam and floods on public forms
+
+The public form endpoint (`POST /f/:formId`) is the only unauthenticated write path. The editor protects it with a honeypot field, a 20 KB streamed body cap, and rate limits kept in the database so a restart does not reset them: 30 submissions a minute per visitor address, 5 a minute per visitor per form, and 60 a minute across all visitors for one form. Refused attempts are counted per form and day (`form_blocked` table). Behind a Cloudflare tunnel, set `VESTMENT_TRUST_PROXY=cloudflare` (the guided install does) so every visitor is counted under their own address instead of the tunnel's.
+
+Add a Cloudflare rate-limiting rule as a first line of defence, so floods never reach your server: in the Cloudflare dashboard open *Security > WAF > Rate limiting rules*, create a rule for requests where *URI Path* starts with `/f/` and *Method* equals `POST`, count per IP address, for example 10 requests per 10 seconds, action *Block* for 1 minute. Cloudflare Turnstile can be added later as a challenge on the same path.
+
 ## Install settings (environment variables)
 
 Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: the server reads `GHOSTBUILDER_X` when `VESTMENT_X` is unset. Rename them in your `.env` when convenient.
@@ -81,7 +87,7 @@ Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: t
 | `VESTMENT_PUBLIC_URL` | none | The public address of **this editor**. Deployed themes send form entries, waitlist signups and 404 reports here, so forms don't work on a deployed site until it is set. |
 | `VESTMENT_MATTERMOST_ALLOW_PRIVATE` | off | Set to `1` to accept a Mattermost webhook on a loopback or private-network address (and plain `http://`). Off by default so the server cannot be pointed at your internal network. |
 | `VESTMENT_SECURE_COOKIES` | off | `1` when served over https. |
-| `VESTMENT_TRUST_PROXY` | off | `1` only behind a proxy you control. |
+| `VESTMENT_TRUST_PROXY` | off | `1` only behind a proxy you control (last `X-Forwarded-For` entry). `cloudflare` behind a Cloudflare tunnel: the visitor address is taken from `CF-Connecting-IP`, but only for connections from a local or private address (the tunnel connector), never from a direct request. The guided install sets it for tunnel mode. |
 | `VESTMENT_IMAGE_PROVIDERS` | built-in | JSON to point Unsplash/Pexels/Logo.dev at mirrors and to allow extra image hosts. |
 | `GB_PORT` | `4747` | none mode only: the host port the editor is published on. The installer starts at 4747 (or the `GB_PORT` you give it) and moves up until it finds a free one; a re-run keeps the port this install's own editor already holds. |
 | `VESTMENT_UPDATE_REPO` / `VESTMENT_UPDATE_BRANCH` | `personalcyber/vestment` / `main` | Where Administration → Updates looks for new code. |

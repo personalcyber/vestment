@@ -2,6 +2,7 @@ import type { Context, Hono } from "hono";
 import { randomBytes } from "node:crypto";
 import { fieldNames, uid, type Section, type Theme } from "@ghost-editor/core";
 import { sha256 } from "./crypto.ts";
+import { clientIpOf, type TrustProxy } from "./clientip.ts";
 import { ghost, GhostError, type GhostConn } from "./ghost.ts";
 import { fail } from "./errors.ts";
 import type { Access } from "./access.ts";
@@ -13,7 +14,7 @@ type Deps = {
   q: (sql: string, ...p: any[]) => Row[]; one: (sql: string, ...p: any[]) => Row | undefined; run: (sql: string, ...p: any[]) => unknown;
   audit: (actor: string, action: string, detail?: unknown) => void; now: () => number;
   kvGet: (k: string) => string | undefined; kvSet: (k: string, v: string | null) => unknown;
-  trustProxy: boolean; publicBase?: string; loadTheme: (id: string) => { row: Row; doc: Theme }; conn: (siteId: string) => GhostConn;
+  trustProxy: TrustProxy; publicBase?: string; loadTheme: (id: string) => { row: Row; doc: Theme }; conn: (siteId: string) => GhostConn;
 };
 
 /**
@@ -27,15 +28,23 @@ export function mountFormsRoutes(d: Deps) {
   // size-capped, rate-limited, honeypot-guarded, and validates against the form's own definition.
   const FORM_TYPES = ["form", "contact", "waitlist", "rsvp", "reservation", "appointment", "quote-request", "callback-request"];
   const MAX_FORM_BODY = 20 * 1024; const MAX_SUBMISSIONS = 10_000;
+  /** Submissions per minute: per address, per address per form, and across all addresses for one form. */
+  const LIMIT_IP = 30, LIMIT_IP_FORM = 5, LIMIT_FORM = 60;
   type FormDef = { themeId: string; siteId: string | null; section: Section };
   const eachSection = (doc: Theme): Section[] => [doc.header, doc.footer, ...Object.values(doc.pages).flat()];
-  const findForm = (formId: string): FormDef | undefined => {
-    if (!/^f_[a-f0-9]{20}$/.test(formId)) return undefined;
-    for (const r of q("SELECT t.id AS id, t.site_id AS site_id, h.doc AS doc FROM themes t JOIN history h ON h.theme_id=t.id AND h.seq=t.head")) {
-      const doc = JSON.parse(r.doc) as Theme; const sec = eachSection(doc).find((x) => FORM_TYPES.includes(x.type) && x.settings.formId === formId);
-      if (sec) return { themeId: r.id, siteId: r.site_id, section: sec };
+  // Every form in every theme's current version, found in one pass and reused until a theme is saved, undone, relinked or deleted
+  // (all of which change themes.head, themes.site_id or the set of ids), so junk requests don't parse every theme document.
+  let formCache: { stamp: string; forms: Map<string, FormDef> } | undefined;
+  const formStamp = () => String(one("SELECT group_concat(id || ':' || head || ':' || ifnull(site_id, ''), ',') AS s FROM themes ORDER BY id")?.s ?? "");
+  const formMap = (): Map<string, FormDef> => {
+    const stamp = formStamp(); if (formCache?.stamp === stamp) return formCache.forms;
+    const forms = new Map<string, FormDef>();
+    for (const r of q("SELECT t.id AS id, t.site_id AS site_id, h.doc AS doc FROM themes t JOIN history h ON h.theme_id=t.id AND h.seq=t.head ORDER BY t.created, t.id")) {
+      for (const sec of eachSection(JSON.parse(r.doc) as Theme)) { const id = sec.settings.formId as string; if (FORM_TYPES.includes(sec.type) && /^f_[a-f0-9]{20}$/.test(id ?? "") && !forms.has(id)) forms.set(id, { themeId: r.id, siteId: r.site_id, section: sec }); }
     }
+    formCache = { stamp, forms }; return forms;
   };
+  const findForm = (formId: string): FormDef | undefined => /^f_[a-f0-9]{20}$/.test(formId) ? formMap().get(formId) : undefined;
   /** The fields a form actually accepts, exactly as the theme renders them. */
   const formFields = (sec: Section): { name: string; label: string; type: string; required: boolean; options: string[] }[] => {
     const st = sec.settings as any;
@@ -56,12 +65,17 @@ export function mountFormsRoutes(d: Deps) {
     return out;
   };
   const ipSalt = () => { let v = kvGet("ip_salt"); if (!v) { v = randomBytes(16).toString("hex"); kvSet("ip_salt", v); } return v; };
-  const clientIp = (c: Context): string => (trustProxy ? c.req.header("x-forwarded-for")?.split(",").pop()?.trim() : undefined) ?? (c.env as any)?.incoming?.socket?.remoteAddress ?? "local";
-  const hits = new Map<string, number[]>();
+  const clientIp = (c: Context): string => clientIpOf(c, trustProxy);
+  // Counters live in SQLite (fixed one-minute windows) so a restart doesn't reset them. The upsert only counts attempts that are let through.
+  let lastPurge = 0;
   const limited = (key: string, max: number, windowMs = 60_000) => {
-    const t = now(); const arr = (hits.get(key) ?? []).filter((x) => t - x < windowMs); if (arr.length >= max) { hits.set(key, arr); return true; }
-    arr.push(t); hits.set(key, arr); if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((x) => t - x < windowMs)) hits.delete(k); return false;
+    const t = now(); const win = Math.floor(t / windowMs);
+    if (t - lastPurge > windowMs) { lastPurge = t; run("DELETE FROM rate_hits WHERE win < ?", win - 5); }
+    return !one("INSERT INTO rate_hits(key,win,n) VALUES(?,?,1) ON CONFLICT(key,win) DO UPDATE SET n=n+1 WHERE n<? RETURNING n", key, win, max);
   };
+  /** Counts a refused attempt per form and day ("*" when the form is not yet known). */
+  const blocked = (formId: string, kind: "rate_limited" | "honeypot") =>
+    run("INSERT INTO form_blocked(form_id,day,kind,n) VALUES(?,?,?,1) ON CONFLICT(form_id,day,kind) DO UPDATE SET n=n+1", formId, new Date(now()).toISOString().slice(0, 10), kind);
   const allowedOrigins = () => new Set<string>([...q("SELECT ghost_url FROM sites").map((r) => { try { return new URL(r.ghost_url).origin; } catch { return ""; } }), ...(publicBase ? [new URL(publicBase).origin] : [])]);
   /** Origin policy: no Origin header (curl, plain form posts in some browsers) is fine; a browser origin must be a connected site or this editor. */
   const originOk = (c: Context) => { const o = c.req.header("origin"); if (!o || o === "null") return true; let host: string; try { host = new URL(o).host; } catch { return false; } return allowedOrigins().has(o) || host === c.req.header("host"); };
@@ -74,7 +88,7 @@ export function mountFormsRoutes(d: Deps) {
   app.post("/e/missing", async (c) => {
     // Always answer 204: a visitor's browser never learns whether anything was recorded.
     const o = c.req.header("origin"); const site = o ? siteByOrigin(o) : undefined; if (!site) return c.body(null, 204);
-    cors(c); if (limited(`m:${clientIp(c)}`, 30)) return c.body(null, 204);
+    cors(c); if (limited(`m:${clientIp(c)}`, LIMIT_IP)) return c.body(null, 204);
     if (Number(c.req.header("content-length") ?? 0) > 2048) return c.body(null, 204);
     let b: any; try { b = JSON.parse(new TextDecoder().decode(new Uint8Array(await c.req.raw.arrayBuffer()).slice(0, 2048))); } catch { return c.body(null, 204); }
     const path = typeof b?.path === "string" ? b.path.split(/[?#]/)[0].slice(0, 300) : ""; if (!/^\/[^\s\u0000-\u001f]*$/.test(path) || path.startsWith("/ghost/") || path === "/") return c.body(null, 204);
@@ -109,7 +123,10 @@ export function mountFormsRoutes(d: Deps) {
 
   const readFormBody = async (c: Context): Promise<Record<string, string> | { error: string; status: number }> => {
     const len = Number(c.req.header("content-length") ?? 0); if (len > MAX_FORM_BODY) return { error: "Request too large", status: 413 };
-    const buf = new Uint8Array(await c.req.raw.arrayBuffer()); if (buf.length > MAX_FORM_BODY) return { error: "Request too large", status: 413 };
+    // Read as a stream and stop at the cap, so a chunked body is never buffered whole.
+    const parts: Uint8Array[] = []; let size = 0; const reader = c.req.raw.body?.getReader();
+    while (reader) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > MAX_FORM_BODY) { await reader.cancel().catch(() => {}); return { error: "Request too large", status: 413 }; } parts.push(value); }
+    const buf = new Uint8Array(size); let off = 0; for (const p of parts) { buf.set(p, off); off += p.length; }
     const type = (c.req.header("content-type") ?? "").toLowerCase(); const text = new TextDecoder().decode(buf); const out: Record<string, string> = {};
     try {
       if (type.includes("application/json")) { const j = JSON.parse(text); if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("bad"); for (const [k, v] of Object.entries(j)) if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = String(v); }
@@ -143,8 +160,10 @@ export function mountFormsRoutes(d: Deps) {
   app.post("/f/:formId", async (c) => {
     if (!originOk(c)) return c.json({ error: "Origin not allowed" }, 403);
     cors(c); const formId = c.req.param("formId"); const ip = clientIp(c);
-    if (limited(`ip:${ip}`, 30) || limited(`f:${ip}:${formId}`, 5)) { c.header("Retry-After", "60"); return c.json({ error: "Too many submissions. Please wait a minute and try again." }, 429); }
+    const tooMany = (form: string) => { blocked(form, "rate_limited"); c.header("Retry-After", "60"); return c.json({ error: "Too many submissions. Please wait a minute and try again." }, 429); };
+    if (limited(`ip:${ip}`, LIMIT_IP)) return tooMany("*");
     const form = findForm(formId); if (!form) return c.json({ error: "This form is no longer available" }, 404);
+    if (limited(`f:${ip}:${formId}`, LIMIT_IP_FORM) || limited(`g:${formId}`, LIMIT_FORM)) return tooMany(formId);
     const raw = await readFormBody(c); if ("error" in raw) return c.json({ error: raw.error }, raw.status as any);
     const st = form.section.settings as any; const ok = (extra: Record<string, unknown> = {}) => ({ ok: true, message: String(st.successMessage ?? "Thanks!"), ...extra });
     const respond = (extra: Record<string, unknown> = {}) => {
@@ -152,7 +171,7 @@ export function mountFormsRoutes(d: Deps) {
       if (st.redirectUrl && /^(https?:\/\/|\/)/.test(st.redirectUrl)) return c.redirect(st.redirectUrl, 303);
       return c.html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thank you</title><body style="font-family:system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>Thank you</h1><p>${esc2(String(st.successMessage ?? "Your message has been sent."))}</p><p>You can close this tab or go back to the site.</p></body>`);
     };
-    if (raw._hp) return respond(); // a bot filled the hidden field: look successful, store nothing
+    if (raw._hp) { blocked(formId, "honeypot"); return respond(); } // a bot filled the hidden field: look successful, store nothing
     const fields = formFields(form.section); const { clean, errors } = validate(fields, raw);
     if (Object.keys(errors).length) return c.json({ error: Object.values(errors)[0], fields: errors }, 400);
     const total = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", formId)?.n as number) ?? 0;

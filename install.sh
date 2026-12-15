@@ -114,7 +114,9 @@ build_env() {
   else
     dom="$(norm_domain "$GB_DOMAIN")" || die "GB_DOMAIN must be a plain host name such as editor.example.com (no path or port)"
     set_env COMPOSE_PROFILES "$mode"; set_env COMPOSE_FILE docker-compose.yml   # skips docker-compose.override.yml: the editor stays off every host port
-    set_env VESTMENT_PUBLIC_URL "https://$dom"; set_env VESTMENT_SECURE_COOKIES 1; set_env VESTMENT_TRUST_PROXY 1
+    set_env VESTMENT_PUBLIC_URL "https://$dom"; set_env VESTMENT_SECURE_COOKIES 1
+    # Caddy appends X-Forwarded-For; the Cloudflare tunnel sets CF-Connecting-IP, which the editor trusts only from a local or private peer
+    [ "$mode" = tunnel ] && set_env VESTMENT_TRUST_PROXY cloudflare || set_env VESTMENT_TRUST_PROXY 1
     set_env GB_DOMAIN "$dom"
   fi
   if [ "$mode" = caddy ]; then
@@ -304,7 +306,7 @@ summary() {
   if [ -n "${ENVV[COMPOSE_FILE]:-}" ]; then port="none published: $m reaches the editor over the private Docker network"
   else port="published on ${ENVV[GB_BIND]:-127.0.0.1}:${ENVV[GB_PORT]:-4747}$([ -z "${ENVV[GB_BIND]:-}" ] && echo " (this machine only)" || echo " (every network interface: anyone on your network can reach it)")"; fi
   [ "${ENVV[VESTMENT_SECURE_COOKIES]:-0}" = 1 ] && cookies="Secure (HTTPS only)" || cookies="not Secure (plain http: do not use this over the internet)"
-  [ "${ENVV[VESTMENT_TRUST_PROXY]:-0}" = 1 ] && proxy="trusted (visitor addresses come from X-Forwarded-For)" || proxy="not trusted"
+  case "${ENVV[VESTMENT_TRUST_PROXY]:-0}" in 1) proxy="trusted (visitor addresses come from X-Forwarded-For)" ;; cloudflare) proxy="trusted (visitor addresses come from Cloudflare's CF-Connecting-IP header)" ;; *) proxy="not trusted" ;; esac
   [ -n "${ENVV[DNS_API_TOKEN]:-}${ENVV[AWS_SECRET_ACCESS_KEY]:-}" ] && secrets="DNS credentials"; [ -n "${ENVV[TUNNEL_TOKEN]:-}" ] && secrets="tunnel token"
   step "What will be set up"
   printf '  %-17s %s\n' "Reached through" "$how" "Public address" "${ENVV[VESTMENT_PUBLIC_URL]:-}" "Editor port" "$port" "Cookies" "$cookies" "Reverse proxy" "$proxy" "Starts" "$starts"

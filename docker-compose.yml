@@ -19,7 +19,7 @@ services:
     environment:
       VESTMENT_PUBLIC_URL: "${VESTMENT_PUBLIC_URL:-http://localhost:4747}"   # where deployed themes send forms/waitlists/404 reports (your public editor address)
       VESTMENT_SECURE_COOKIES: "${VESTMENT_SECURE_COOKIES:-0}"               # 1 when you serve it over https
-      VESTMENT_TRUST_PROXY: "${VESTMENT_TRUST_PROXY:-0}"                     # 1 only if a proxy you control sets X-Forwarded-For
+      VESTMENT_TRUST_PROXY: "${VESTMENT_TRUST_PROXY:-0}"                     # 1 only if a proxy you control sets X-Forwarded-For; "cloudflare" behind a Cloudflare tunnel
       OLLAMA_URL: "${OLLAMA_URL:-http://127.0.0.1:11434/v1}"
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.1}"
       VESTMENT_UPDATE_TOKEN: "${VESTMENT_UPDATE_TOKEN:-}"                    # only for a private repository: a read-only GitHub token (Contents: read) so Administration → Updates can look for new code
