@@ -160,5 +160,7 @@ export function mountDigestRoutes(d: Deps) {
     if (ticking) return; ticking = true;
     try { for (const id of dueDigestUsers(db, at)) { try { await guarded(id, at); } catch { /* recorded as a failure by runDigest where it matters */ } } } finally { ticking = false; }
   };
-  return { svc, digestTick };
+  /** For confirmation emails to waitlist signups: can this site's mail go out, and send one message. */
+  const mail = { ready: (siteId: string | null) => { const r = resolveSmtp(kv, kek, siteId); return r.kind === "site" || r.kind === "install"; }, send };
+  return { svc, digestTick, mail };
 }

@@ -109,10 +109,10 @@ function SampleContent({ siteId, onDone }: { siteId: string; onDone: (m: string)
   );
 }
 
-type FormRow = { formId: string; sectionId: string; type: string; title: string; count: number; spam: number };
+type FormRow = { formId: string; sectionId: string; type: string; title: string; count: number; spam: number; unconfirmed?: number; optin?: "ok" | "no_mail" | "no_public_url" };
 type Sub = { id: string; data: Record<string, string>; position: number | null; memberStatus: string | null; created: number; reason?: string | null };
 const SPAM_REASON: Record<string, string> = { too_fast: "Sent too fast", no_token: "No time check", bad_token: "Invalid time check", links: "Too many links", duplicate: "Repeated entry", manual: "Marked by you" };
-const MEMBER_LABEL: Record<string, string> = { created: "Added to Ghost", exists: "Already a member", failed: "Ghost failed", no_site: "No site linked", pending: "Pending" };
+const MEMBER_LABEL: Record<string, string> = { created: "Added to Ghost", exists: "Already a member", failed: "Ghost failed", no_site: "No site linked", pending: "Pending", unconfirmed: "Waiting for email confirmation", confirming: "Confirming" };
 export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () => void }) {
   const [forms, setForms] = useState<FormRow[] | null>(null); const [cfg, setCfg] = useState<{ publicUrl: string | null } | null>(null);
   const [open, setOpen] = useState<string>(""); const [view, setView] = useState<"ok" | "spam">("ok"); const [subs, setSubs] = useState<{ total: number; spam: number; items: Sub[]; fields: { name: string; label: string }[] } | null>(null); const [err, setErr] = useState("");
@@ -128,7 +128,9 @@ export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () 
       {forms && !forms.length && <EmptyState>This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</EmptyState>}
       {!!forms?.length && <div className="tp-cols">
         <ul className="list tp-side">{forms.map((f) => (
-          <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}{f.spam > 0 && ` · ${f.spam} spam`}</span>
+          <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}{!!f.unconfirmed && ` · ${f.unconfirmed} unconfirmed`}{f.spam > 0 && ` · ${f.spam} spam`}</span>
+            {f.optin === "no_mail" && <Banner tone="warn" role="alert">Signups are turned away: a waitlist sends a confirmation email, and no mail server is set up for this site. Add one under Notifications.</Banner>}
+            {f.optin === "no_public_url" && <Banner tone="warn" role="alert">Signups are turned away: the confirmation link needs this editor's public address. Set <code>VESTMENT_PUBLIC_URL</code>.</Banner>}
             <Button aria-pressed={open === f.formId} onClick={() => show(f.formId)}>View</Button>
             <a className="btn" href={`/api/forms/${f.formId}/export.csv`} download>CSV</a></li>))}</ul>
         <div className="subs">

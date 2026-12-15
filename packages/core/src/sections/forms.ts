@@ -91,7 +91,7 @@ const WaitlistSchema = Common.extend({
   formId: z.string().default(""), variant: z.enum(["hero", "card", "split", "bar"]).default("card"),
   title: z.string().default("Join the waitlist"), titleLevel: lvl.default(2), text: z.string().default("Be the first to know when we launch."),
   askName: z.boolean().default(false), emailPlaceholder: z.string().default("you@example.com"), buttonLabel: z.string().default("Join the waitlist"), buttonIcon: IconField, buttonIconPos: IconPosField,
-  successMessage: z.string().default("You're on the list!"), memberLabel: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("waitlist"),
+  successMessage: z.string().default("You're on the list!").describe("Shown on the confirmation page, after the visitor confirms by email."), confirmMessage: z.string().default("Almost done! Check your email and click the link to confirm your signup.").describe("Shown right after signing up: a confirmation email has been sent."), memberLabel: z.string().regex(/^[A-Za-z0-9 _-]{0,40}$/).default("waitlist"),
   showCount: z.boolean().default(false), countLabel: z.string().default("people waiting"), showPosition: z.boolean().default(true),
   ...SpamFields, launched: z.boolean().default(false), launchedLabel: z.string().default("Get started"), launchedUrl: z.string().default(""),
 });

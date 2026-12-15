@@ -237,7 +237,7 @@ Deliver the library covering, at minimum, the section families a hosted editor t
 ### 5.17 Waitlist
 
 - **FR-WL-01 Four waitlist sections.** Hero, card, split layout, and slim bar, in the library under **Waitlist**.
-- **FR-WL-02 Signups as members.** Signups join the Ghost site **as members with a label of your choice**, so they can be emailed from Ghost later.
+- **FR-WL-02 Signups as members.** Signups join the Ghost site **as members with a label of your choice**, so they can be emailed from Ghost later. **Double opt-in:** a signup first gets a confirmation email (48-hour signed link, confirmed with a button so mail scanners change nothing); the Ghost member is created only after the visitor confirms, and unconfirmed entries are removed after 7 days. Confirmation emails are limited per address, per client and per form, and the public count and place in line use confirmed signups only. A waitlist needs a mail server and `VESTMENT_PUBLIC_URL`; without them signups are refused and the editor says why.
 - **FR-WL-03 Growth extras.** Optional live count of people waiting; each person's place in line; invite links that move people up when friends join.
 - **FR-WL-04 Manage signups.** View signups in the editor and download them as CSV.
 - **FR-WL-05 Launched switch.** Flipping **Launched** turns the form into a button to the product.
