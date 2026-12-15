@@ -2,6 +2,7 @@ import type { Context, Hono } from "hono";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { fieldNames, uid, type Section, type Theme } from "@ghost-editor/core";
 import { sha256 } from "./crypto.ts";
+import { checkSolution, makeChallenge, providerFor, RESPONSE_FIELD, verifyRemote, type CaptchaSettings } from "./captcha.ts";
 import { clientIpOf, type TrustProxy } from "./clientip.ts";
 import { ghost, GhostError, type GhostConn } from "./ghost.ts";
 import { fail } from "./errors.ts";
@@ -15,6 +16,8 @@ type Deps = {
   audit: (actor: string, action: string, detail?: unknown) => void; now: () => number;
   kvGet: (k: string) => string | undefined; kvSet: (k: string, v: string | null) => unknown;
   trustProxy: TrustProxy; publicBase?: string; loadTheme: (id: string) => { row: Row; doc: Theme }; conn: (siteId: string) => GhostConn;
+  /** The site-wide CAPTCHA setup, read when a form is posted so a change applies at once. */
+  captchaCfg: () => CaptchaSettings;
 };
 
 /**
@@ -22,7 +25,7 @@ type Deps = {
  * size-capped, rate-limited) and the signed-in routes that read, export and delete what people sent. Returns what other modules need.
  */
 export function mountFormsRoutes(d: Deps) {
-  const { app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn } = d;
+  const { app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg } = d;
   // ---------- forms & waitlists (FR-FORM, FR-WL) ----------
   // A deployed Ghost theme is static, so forms post here. This is the ONLY public write endpoint: it is origin-checked,
   // size-capped, rate-limited, honeypot-guarded, and validates against the form's own definition.
@@ -99,7 +102,7 @@ export function mountFormsRoutes(d: Deps) {
     return !one("INSERT INTO rate_hits(key,win,n) VALUES(?,?,1) ON CONFLICT(key,win) DO UPDATE SET n=n+1 WHERE n<? RETURNING n", key, win, max);
   };
   /** Counts a refused attempt per form and day ("*" when the form is not yet known). */
-  const blocked = (formId: string, kind: "rate_limited" | "honeypot") => {
+  const blocked = (formId: string, kind: "rate_limited" | "honeypot" | "captcha") => {
     run("INSERT INTO form_blocked(form_id,day,kind,n) VALUES(?,?,?,1) ON CONFLICT(form_id,day,kind) DO UPDATE SET n=n+1", formId, new Date(now()).toISOString().slice(0, 10), kind);
     // Per minute as well, so a notification can report exactly the attempts since the previous one (pruned by the digest run).
     run("INSERT INTO form_blocked_minute(form_id,minute,kind,n) VALUES(?,?,?,1) ON CONFLICT(form_id,minute,kind) DO UPDATE SET n=n+1", formId, Math.floor(now() / 60_000), kind);
@@ -114,6 +117,15 @@ export function mountFormsRoutes(d: Deps) {
     const formId = c.req.param("formId"); if (limited(`tk:${clientIp(c)}`, 120)) return c.json({ error: "Too many requests" }, 429);
     if (!findForm(formId)) return c.json({ error: "This form is no longer available" }, 404);
     return c.json({ t: makeToken(formId) });
+  });
+  // Self-hosted CAPTCHA: a signed proof-of-work challenge for one form. Nothing is stored until it is solved and posted back (then it is recorded once, so it can't be reused).
+  app.options("/f/:formId/captcha", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
+  app.get("/f/:formId/captcha", (c) => {
+    if (!originOk(c)) return c.json({ error: "Origin not allowed" }, 403); cors(c); c.header("Cache-Control", "no-store");
+    const formId = c.req.param("formId"); if (limited(`cc:${clientIp(c)}`, 60)) return c.json({ error: "Too many requests" }, 429);
+    const form = findForm(formId); if (!form) return c.json({ error: "This form is no longer available" }, 404);
+    if (providerFor((form.section.settings as any).captcha, captchaCfg()) !== "selfhosted") return c.json({ error: "This form does not use a self-hosted check" }, 404);
+    return c.json(makeChallenge(ipSalt(), formId, now()));
   });
   app.options("/f/:formId", (c) => { if (!originOk(c)) return c.body(null, 403); cors(c); return c.body(null, 204); });
   // ---------- missing pages (FR-API-02): the theme's 404 page tells us which addresses visitors could not find ----------
@@ -214,7 +226,20 @@ export function mountFormsRoutes(d: Deps) {
     // A full form makes room by removing its oldest spam first, so junk can't close it to real visitors.
     if (total >= cap && !one("DELETE FROM submissions WHERE id=(SELECT id FROM submissions WHERE form_id=? AND status='spam' ORDER BY created, id LIMIT 1) RETURNING id", formId)) return c.json({ error: "This form is not accepting more submissions" }, 429);
     const id = uid(); const ipHash = sha256(ipSalt() + ip).slice(0, 16);
-    const reason = spamReason(form, raw, clean, /json/i.test(c.req.header("content-type") ?? ""), ipHash);
+    // CAPTCHA (when the form has one). A missing or wrong answer is turned away so a real visitor can try again; only a provider that can't be reached lets the entry through, flagged.
+    let capReason: string | null = null;
+    const provider = providerFor(st.captcha, captchaCfg());
+    if (provider) {
+      const retry = () => { blocked(formId, "captcha"); return c.json({ error: "Please complete the check and try again.", captcha: true }, 400); };
+      if (provider === "selfhosted") {
+        if (!checkSolution(ipSalt(), formId, raw._cap, now(), (cid, exp) => { run("DELETE FROM captcha_used WHERE exp < ?", now()); return !!one("INSERT INTO captcha_used(id,exp) VALUES(?,?) ON CONFLICT(id) DO NOTHING RETURNING id", cid, exp); })) return retry();
+      } else {
+        const v = await verifyRemote(provider, captchaCfg().secrets[provider], raw[RESPONSE_FIELD[provider]]);
+        if (v === "failed") return retry();
+        if (v === "unreachable") capReason = "captcha_unreachable";
+      }
+    }
+    const reason = capReason ?? spamReason(form, raw, clean, /json/i.test(c.req.header("content-type") ?? ""), ipHash);
     if (reason) {
       run("INSERT INTO submissions(id,form_id,theme_id,data,email,position,member_status,ip_hash,created,status,spam_reason) VALUES(?,?,?,?,?,NULL,NULL,?,?,'spam',?)", id, formId, form.themeId, JSON.stringify(clean), null, ipHash, now(), reason);
       return respond(); // the visitor sees a normal success: nothing tells a bot what gave it away

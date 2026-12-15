@@ -463,11 +463,32 @@ export const MAIN_JS = `(function(){
     var msg=f.querySelector(".gb-form-msg"),btn=f.querySelector("button[type=submit]"),tk=f.querySelector("[name=_t]");
     function tok(){if(tk)fetch(f.action+"/t",{headers:{Accept:"application/json"}}).then(function(r){return r.json()}).then(function(j){if(j&&j.t)tk.value=j.t}).catch(function(){})}
     tok();
+    // CAPTCHA: the self-hosted one solves a small proof of work in the background; Turnstile and hCaptcha load their own script (only from pages with a protected form) and put their answer into the form.
+    var cp=f.querySelector("[data-gb-captcha]"),capWait=null,capReset=function(){};
+    if(cp){var kind=cp.getAttribute("data-gb-captcha");
+      if(kind==="selfhosted"){
+        var capIn=cp.querySelector("[name=_cap]"),capTxt=cp.querySelector(".gb-captcha-text");
+        var hex=function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return("0"+x.toString(16)).slice(-2)}).join("")};
+        var solve=function(){capIn.value="";capWait=(window.crypto&&crypto.subtle?fetch(f.action+"/captcha",{headers:{Accept:"application/json"}}).then(function(r){return r.json()}).then(function(c){
+          if(!c||typeof c.salt!=="string"||typeof c.maxnumber!=="number")return;
+          var enc=new TextEncoder(),n=0;
+          function step(){var batch=[],i;for(i=0;i<400&&n+i<=c.maxnumber;i++)batch.push(crypto.subtle.digest("SHA-256",enc.encode(c.salt+(n+i))));
+            return Promise.all(batch).then(function(hs){for(var j=0;j<hs.length;j++)if(hex(hs[j])===c.challenge){capIn.value=btoa(JSON.stringify({salt:c.salt,challenge:c.challenge,signature:c.signature,number:n+j}));capTxt.textContent=cp.getAttribute("data-done");return}
+              n+=batch.length;if(n>c.maxnumber)return;return new Promise(function(r){setTimeout(r,0)}).then(step)})}
+          return step()}):Promise.resolve()).catch(function(){})};
+        capReset=solve;solve();
+      }else{
+        var url=cp.getAttribute("data-src"),lib=kind==="turnstile"?"turnstile":"hcaptcha";
+        var ready=function(){return new Promise(function(res){if(window[lib]&&window[lib].render)return res();var s=d.createElement("script");s.src=url;s.async=true;s.onload=function(){res()};s.onerror=function(){res()};d.head.appendChild(s)})};
+        var wid;ready().then(function(){if(window[lib]&&window[lib].render)wid=window[lib].render(cp,{sitekey:cp.getAttribute("data-sitekey")})});
+        capReset=function(){try{if(window[lib]&&wid!==undefined)window[lib].reset(wid)}catch(e){}};
+      }}
     function show(t,err){msg.textContent=t;msg.hidden=false;msg.className="gb-form-msg"+(err?" err":"")}
-    on(f,"submit",function(e){e.preventDefault();btn.disabled=true;var data={};new FormData(f).forEach(function(v,k){data[k]=v});
-      fetch(f.action,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(data)})
+    on(f,"submit",function(e){e.preventDefault();btn.disabled=true;
+      (capWait||Promise.resolve()).then(function(){var data={};new FormData(f).forEach(function(v,k){data[k]=v});
+      return fetch(f.action,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(data)})
         .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
-        .then(function(x){btn.disabled=false;if(x.ok){if(f.dataset.redirect){location.href=f.dataset.redirect;return}f.reset();tok();f.classList.add("sent");show((x.j.message||f.dataset.success)+(x.j.position&&f.hasAttribute("data-position")?" You are number "+x.j.position+" in line.":""),false)}else show((x.j&&x.j.error)||"Something went wrong. Please try again.",true)})
+        .then(function(x){btn.disabled=false;if(x.ok){if(f.dataset.redirect){location.href=f.dataset.redirect;return}f.reset();tok();capReset();f.classList.add("sent");show((x.j.message||f.dataset.success)+(x.j.position&&f.hasAttribute("data-position")?" You are number "+x.j.position+" in line.":""),false)}else{if(cp)capReset();show((x.j&&x.j.error)||"Something went wrong. Please try again.",true)}})})
         .catch(function(){btn.disabled=false;show("Could not send. Please try again.",true)})})});
   d.querySelectorAll("[data-gb-count]").forEach(function(el){fetch(el.dataset.countUrl,{headers:{Accept:"application/json"}}).then(function(r){return r.json()}).then(function(j){if(typeof j.count==="number"){el.textContent=j.count.toLocaleString();var q=el.closest(".gb-count");if(q)q.hidden=false}}).catch(function(){})});
 

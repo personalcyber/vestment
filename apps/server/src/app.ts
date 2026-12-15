@@ -27,6 +27,7 @@ import { SecurityPolicy, policyProblem, readSecurityPolicy, toAuthPolicy, writeS
 import { mountPasskeyRoutes } from "./passkeyRoutes.ts";
 import { mountMigrateRoutes } from "./migrateRoutes.ts";
 import type { TrustProxy } from "./clientip.ts";
+import { captchaSettings } from "./captcha.ts";
 import { mountFormsRoutes } from "./formsRoutes.ts";
 import { mountDigestRoutes } from "./digestRoutes.ts";
 import { smtpMailer, type Mailer } from "./mailer.ts";
@@ -384,7 +385,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   const { snapshot } = mountThemeStoreRoutes({ app, actor, q, one, run, audit, now, loadTheme, pushDoc, themeView });
 
-  const { readAsset, storeAsset, storeFont } = mountImageRoutes({ app, access, principalOf, actor, kek, assetDir, providers, q, one, run, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), conn, llmConfig: () => llmConfig() });
+  const { readAsset, storeAsset, storeFont, integKey } = mountImageRoutes({ app, access, principalOf, actor, kek, assetDir, providers, q, one, run, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), conn, llmConfig: () => llmConfig() });
 
   // ---------- build / preview / export ----------
   const gcal = createCalendarFeed(fetchIcs);
@@ -392,7 +393,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const warmAll = async (doc: Theme, _siteId: string | null | undefined, force = false): Promise<string[]> => gcal.warm(doc, force).catch(() => []);
   /** Make a built theme importable again: the stored model and its pictures' alt text and credits, in a root-level manifest. */
   const addManifest = (files: Files, doc: Theme) => withManifest(files, doc, (f) => { const r = one("SELECT alt, credit FROM assets WHERE file=?", f); return r ? { alt: String(r.alt ?? ""), credit: String(r.credit ?? "") } : undefined; });
-  const build = (doc: Theme, siteId?: string | null, routesApplied = false) => buildTheme(withCal(doc, siteId), { routesApplied, assets: readAsset, minify: true, formEndpoint: publicBase, siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
+  /** What a theme may know about CAPTCHA: the default provider and the public site keys, never a secret. */
+  const captchaBuild = () => { const { default: d, sites } = captchaSettings(integKey, (k) => kvGet(k)); return { default: d, sites }; };
+  const build = (doc: Theme, siteId?: string | null, routesApplied = false) => buildTheme(withCal(doc, siteId), { routesApplied, assets: readAsset, minify: true, formEndpoint: publicBase, captcha: captchaBuild(), siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));
@@ -400,7 +403,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (!PAGE_TYPES.includes(page) && !(isCustomPage(page) && (doc.pages as Record<string, unknown>)[page])) return fail(404, "Unknown page type");
     const base = `/api/themes/${c.req.param("id")}/preview-assets/`;
     await warmAll(doc, row_site(c.req.param("id"))); const cdoc = withCal(doc, row_site(c.req.param("id")));
-    const files = buildTheme(cdoc, { assets: readAsset, preview: true }).files;
+    const files = buildTheme(cdoc, { assets: readAsset, preview: true, captcha: captchaBuild() }).files;
     let data; // ?data=site renders with the linked Ghost site's real posts/menu; falls back to samples on any failure
     if (c.req.query("data") === "site") { const sid = c.req.query("siteId") || row_site(c.req.param("id")); if (sid) { try { data = { ...(await liveData(sid)), cardCss: await ghostCardCss(conn(sid).url) }; } catch { data = undefined; } } }
     // Sample mode still wears the linked site's identity (logo, title, description) so the header previews as it will look live.
@@ -425,7 +428,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     let t: Theme = doc;
     const cmds: any[] = [...(((t.pages as Record<string, Section[]>)[page] ?? []).map((x) => ({ op: "removeSection", page, id: x.id })))];
     try { for (const cm of cmds) t = applyCommand(t, cm); t = applyCommand(t, { op: "addSection", page, type, settings: {} } as any); } catch (e) { return fail(422, (e as Error).message); }
-    const files = buildTheme(t, { assets: readAsset, preview: true }).files;
+    const files = buildTheme(t, { assets: readAsset, preview: true, captcha: captchaBuild() }).files;
     const assetBase = `/api/themes/${c.req.param("id")}/preview-assets/`;
     // The temporary theme (this one section on a blank page) has its own CSS, which the theme's stored build does not contain: inline it so the section is drawn with its own styles.
     const css = String(files.get("assets/css/screen.css") ?? "").replace(/url\((['"]?)\.\.\/fonts\//g, (_m, q) => `url(${q}${assetBase}fonts/`);
@@ -453,7 +456,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const id = c.req.param("id"); const { doc } = loadTheme(id);
     const b = z.object({ page: z.string().max(60).default("home"), device: z.enum(["phone", "tablet", "desktop"]).default("phone"), scale: z.union([z.literal(1), z.literal(2)]).default(2), dark: z.boolean().default(false), full: z.boolean().default(true) }).parse(await c.req.json());
     if (!PAGE_TYPES.includes(b.page as PageType) && !(isCustomPage(b.page) && (doc.pages as Record<string, unknown>)[b.page])) return fail(404, "Unknown page type");
-    const base = `/api/themes/${id}/preview-assets/`; const files = buildTheme(doc, { assets: readAsset, preview: true }).files; const html = renderPage(doc, b.page as PageType, { files, assetBase: base });
+    const base = `/api/themes/${id}/preview-assets/`; const files = buildTheme(doc, { assets: readAsset, preview: true, captcha: captchaBuild() }).files; const html = renderPage(doc, b.page as PageType, { files, assetBase: base });
     const assets = new Map<string, { bytes: Uint8Array; type: string }>();
     for (const [k, v] of build(doc).files) if (k.startsWith("assets/")) { const p = k.slice(7); const bytes = typeof v === "string" ? new TextEncoder().encode(v) : v; assets.set(p, { bytes, type: p.endsWith(".css") ? "text/css" : p.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[p.split(".").pop() ?? ""] ?? "application/octet-stream") }); }
     try {
@@ -746,7 +749,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools });
 
 
-  const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn });
+  const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg: () => captchaSettings(integKey, (k) => kvGet(k)) });
   const digest = mountDigestRoutes({ app, db, kek, access, principalOf, actor, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), listForms, publicBase, mailer: mailer ?? smtpMailer, slackPoster, mattermostPoster, sleep: digestSleep });
   if ((digestTickMs ?? 60_000) > 0) setInterval(() => { void digest.digestTick(); }, digestTickMs ?? 60_000).unref();
 

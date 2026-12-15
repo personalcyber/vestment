@@ -75,6 +75,20 @@ The public form endpoint (`POST /f/:formId`) is the only unauthenticated write p
 
 Add a Cloudflare rate-limiting rule as a first line of defence, so floods never reach your server: in the Cloudflare dashboard open *Security > WAF > Rate limiting rules*, create a rule for requests where *URI Path* starts with `/f/` and *Method* equals `POST`, count per IP address, for example 10 requests per 10 seconds, action *Block* for 1 minute. Cloudflare Turnstile can be added later as a challenge on the same path.
 
+### Optional CAPTCHA
+
+Off by default. Choose the site-wide default under *Workspace > Integrations > Spam protection (CAPTCHA)*; any form can follow it, turn it off, or pick its own provider in its settings. A missing or wrong answer is refused with "Please complete the check and try again" and nothing is stored, so a real visitor can retry. Only a provider that cannot be reached lets the entry through, and then it is flagged `captcha_unreachable` in the spam folder.
+
+| | Cloudflare Turnstile | hCaptcha | Self-hosted |
+|---|---|---|---|
+| What the visitor's browser loads | a script from `challenges.cloudflare.com` | a script from `js.hcaptcha.com` | nothing from another host: a challenge from this editor, solved in the browser |
+| What the provider learns | the visit and browser signals, as part of Cloudflare's check | the visit and browser signals; hCaptcha may ask the visitor to solve an image task | nothing: no third party is involved |
+| Consent and privacy policy | name the provider; check whether your consent banner needs to cover it | same | no extra disclosure; it sets no cookie and stores nothing about the visitor |
+| What it proves | a human-like browser, usually without any task | a human-like browser, sometimes with a task | only that the client spent some CPU time. It makes bulk spam costly but does not stop a patient script |
+| Keys | site key (public, goes into the theme) and secret key (stays on this server, encrypted) | the same | none |
+
+This server sends the provider only your secret key and the visitor's answer, never their address. The self-hosted check needs a secure page (`https`) because it uses the browser's WebCrypto; on a plain `http` page it can't be solved and visitors are asked to try again. Previews inside the editor load no third-party script, so a Turnstile or hCaptcha widget appears empty there; the self-hosted check works in previews.
+
 ## Install settings (environment variables)
 
 Installs made before the rename used `GHOSTBUILDER_*` names. Those still work: the server reads `GHOSTBUILDER_X` when `VESTMENT_X` is unset. Rename them in your `.env` when convenient.

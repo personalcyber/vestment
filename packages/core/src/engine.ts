@@ -19,6 +19,8 @@ export interface BuildOptions {
   routesApplied?: boolean;
   /** Public base URL of this editor, used by forms/waitlists on the deployed site. "" = same origin (preview). */
   formEndpoint?: string;
+  /** Site-wide CAPTCHA setup (default provider and public site keys). Without it every form is unprotected. */
+  captcha?: import("./sections/types.ts").CaptchaBuild;
   /** Author email for package.json (required by Ghost's validator). */
   authorEmail?: string;
   /** Minify the theme's CSS and JavaScript (deploys and exports). Off by default so previews and tests stay readable. */
@@ -78,7 +80,7 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
   const usedAssets = new Set<string>();
   const strings = { ...DEFAULT_STRINGS, ...theme.strings };
   const ctx: RenderCtx = {
-    design: theme.design, preview: !!opts.preview, feedPath: opts.routesApplied ? "/blog/rss/" : "/rss/", page: "home", formEndpoint: opts.formEndpoint ?? (opts.preview ? "" : undefined),
+    design: theme.design, preview: !!opts.preview, feedPath: opts.routesApplied ? "/blog/rss/" : "/rss/", page: "home", formEndpoint: opts.formEndpoint ?? (opts.preview ? "" : undefined), captcha: opts.captcha,
     t: (k) => strings[k] || k,
     credit(ref) {
       if (!theme.design.showCredits) return "";

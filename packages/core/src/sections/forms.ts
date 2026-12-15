@@ -31,9 +31,22 @@ function renderFields(fields: z.infer<typeof Field>[], formId: string) {
 }
 
 export const FormFields = z.array(Field);
-export function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: string; successMessage: string; redirectUrl: string; submitIcon?: string; submitIconPos?: string }, fields: z.infer<typeof Field>[]) {
+export const CAPTCHA_PROVIDERS = ["turnstile", "hcaptcha", "selfhosted"] as const;
+/** The provider that protects a form, or "" for none. "site" follows the site-wide default; a third-party provider without a public site key shows no widget. */
+export function captchaProvider(ctx: RenderCtx, choice: string | undefined): string {
+  const p = !choice || choice === "site" ? ctx.captcha?.default ?? "off" : choice;
+  if (p === "selfhosted") return p; if ((p === "turnstile" || p === "hcaptcha") && ctx.captcha?.sites[p]) return p; return "";
+}
+function captchaMarkup(ctx: RenderCtx, choice: string | undefined): string {
+  const p = captchaProvider(ctx, choice); if (!p) return "";
+  if (p === "selfhosted") return `<p class="gb-captcha gb-captcha-self" data-gb-captcha="selfhosted" data-done="${esc(ctx.t("Verified"))}" role="status"><span class="gb-captcha-text">${esc(ctx.t("Verifying you are human…"))}</span><input type="hidden" name="_cap" value=""></p>`;
+  // The provider's script address lives here, not in the theme's script, so a theme without a CAPTCHA never mentions another host.
+  const src = p === "turnstile" ? "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" : "https://js.hcaptcha.com/1/api.js?render=explicit";
+  return `<div class="gb-captcha" data-gb-captcha="${p}" data-sitekey="${esc(ctx.captcha!.sites[p])}" data-src="${src}"></div>`;
+}
+export function formMarkup(ctx: RenderCtx, s: { formId: string; submitLabel: string; successMessage: string; redirectUrl: string; submitIcon?: string; submitIconPos?: string; captcha?: string }, fields: z.infer<typeof Field>[]) {
   const redirect = s.redirectUrl ? ` data-redirect="${url(s.redirectUrl)}"` : "";
-  return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}<button class="gb-btn${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).cls}" type="submit">${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).inner}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
+  return `<form class="gb-form-box" method="post" action="${action(ctx, s.formId)}" data-gb-form data-success="${esc(s.successMessage)}"${redirect}>${honeypot}${renderFields(fields, s.formId)}${captchaMarkup(ctx, s.captcha)}<button class="gb-btn${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).cls}" type="submit">${btnParts(s.submitLabel, s.submitIcon, s.submitIconPos).inner}</button><p class="gb-form-msg" role="status" aria-live="polite" hidden></p></form>`;
 }
 
 /** Per-form safeguards. Every value has a safe default; the server reads them when a visitor posts. */
@@ -43,6 +56,7 @@ export const SpamFields = {
   maxLinks: z.number().int().min(0).max(20).default(2).describe("Entries with more links than this in their text are flagged as spam."),
   entryCap: z.number().int().min(100).max(100000).default(10000).describe("The most entries this form keeps. When it is full, spam is removed first; otherwise the form stops accepting."),
   notifyFloodAt: z.number().int().min(5).max(1000).default(20).describe("When more new entries than this arrive between two notifications (email, Slack, Mattermost), the notification becomes one summary line with counts and no entry content."),
+  captcha: z.enum(["site", "off", "turnstile", "hcaptcha", "selfhosted"]).default("site").describe("CAPTCHA for this form. site: follow the site-wide default (set under Integrations; off unless you choose one). off: none. turnstile / hcaptcha: a third-party challenge (needs its keys under Integrations). selfhosted: a privacy-first proof-of-work challenge served from this editor, with no third-party script."),
   rateLimitPerMinute: z.number().int().min(5).max(600).default(60).describe("The most submissions this form takes per minute from all visitors together."),
 };
 const FMS_CSS = `.gb-fms-card{padding:1.75rem;border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*1.5);background:var(--gb-surface);box-shadow:var(--gb-shadow)}.gb-fms-plain{--gb-fms:plain}`;
@@ -88,7 +102,7 @@ export const waitlist: SectionDef<typeof WaitlistSchema> = {
     const fields = [...(s.askName ? [{ label: "Name", type: "text" as const, required: false, placeholder: "Your name", options: [] }] : []), { label: "Email", type: "email" as const, required: true, placeholder: s.emailPlaceholder, options: [] }];
     const form = s.launched
       ? button({ label: s.launchedLabel, url: s.launchedUrl })
-      : `${formMarkup(ctx, { formId: s.formId, submitLabel: s.buttonLabel, successMessage: s.successMessage, redirectUrl: "", submitIcon: s.buttonIcon, submitIconPos: s.buttonIconPos }, fields).replace("<form ", `<form data-waitlist${s.showPosition ? " data-position" : ""} `)}`;
+      : `${formMarkup(ctx, { formId: s.formId, submitLabel: s.buttonLabel, successMessage: s.successMessage, redirectUrl: "", submitIcon: s.buttonIcon, submitIconPos: s.buttonIconPos, captcha: s.captcha }, fields).replace("<form ", `<form data-waitlist${s.showPosition ? " data-position" : ""} `)}`;
     const count = s.showCount && !s.launched ? `<p class="gb-count" hidden><b data-gb-count data-count-url="${action(ctx, s.formId)}/count">…</b> ${esc(s.countLabel)}</p>` : "";
     return wrap("waitlist", s, ctx, `<div class="gb-wl gb-wl-${s.variant}"><div class="gb-wl-copy">${head}</div><div class="gb-wl-form">${form}${count}</div></div>`, id);
   },
