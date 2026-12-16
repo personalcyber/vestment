@@ -19,6 +19,7 @@ const NOT_MANAGED: Record<string, string> = {
   GB_COMMIT: "stamped in the environment by install.sh and deploy/updater.sh when they build; never written to .env",
   GB_BUILT: "stamped in the environment by install.sh and deploy/updater.sh when they build; never written to .env",
   GB_RELEASE: "the release tag, set in the environment by deploy/updater.sh when it builds a weekly release from source; never written to .env",
+  VESTMENT_MATTERMOST_ALLOW_PRIVATE: "optional opt-in for a Mattermost on a private network or this Docker host; never asked for, so it stays out of KEYS (a hand-added .env line is kept as it is)",
   VESTMENT_UPDATE_TOKEN: "optional and never asked for: it must stay out of KEYS, because a KEYS name is rebuilt from the answers and a hand-added line would be dropped on re-run (unknown lines are kept as they are)",
 };
 
