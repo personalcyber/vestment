@@ -1,29 +1,42 @@
-import { useEffect, useRef, useState } from "react";
-import { captureThumb, queueCapture, uploadThumb } from "./thumbCapture.ts";
+import { useEffect } from "react";
+import { drawThumb, thumbBusy } from "./thumbCapture.ts";
 
-export type ThumbTheme = { id: string; name: string; updated: number; thumb?: boolean; thumbFresh?: boolean };
+export type ThumbTheme = { id: string; name: string; updated: number; thumb?: boolean; thumbV?: number | null; thumbFresh?: boolean };
+
+const tried = new Set<string>(); // theme versions this page has already tried to draw: a refusal must not turn into a loop
 
 /**
- * A theme's dashboard picture: the stored PNG when there is a current one. Otherwise the live preview, which is drawn into a PNG
- * once it has loaded and sent to the server, so next time the dashboard shows the image. `serverDraws` = the server has a Chromium and will
- * redraw old pictures itself (an old picture is then shown meanwhile); without it the editor does the drawing.
+ * A theme's dashboard picture. The stored PNG is shown whenever there is one, even an old one while a new one is being made, so a card never flips
+ * back to a live render. The live preview only stands in when there is no picture yet.
+ *
+ * Drawing: `serverDraws` false = this server has no Chromium, so the browser draws the current version once (first waiting for any upload the editor
+ * still has in progress, so two pictures of one version are never uploaded); true = the server redraws and the list is asked again a few times;
+ * null = not known yet. `onChanged` asks the dashboard to reload its theme list.
  */
-export function ThemeThumb({ t, cls, serverDraws }: { t: ThumbTheme; cls: string; serverDraws: boolean }) {
-  const [saved, setSaved] = useState<number | null>(null); // the `updated` value of a picture this tab stored
-  const frame = useRef<HTMLIFrameElement>(null);
-  const hasImage = saved === t.updated || (t.thumb && (t.thumbFresh || serverDraws));
-  const capture = serverDraws ? false : !hasImage;
-  useEffect(() => { setSaved((s) => (s === t.updated ? s : null)); }, [t.updated]);
-  const onLoad = () => {
-    if (!capture) return; const f = frame.current; const v = t.updated; if (!f) return;
-    window.setTimeout(() => { // let fonts and pictures settle
-      void queueCapture(async () => {
-        const blob = await captureThumb(f); if (!blob || blob.size < 500) return;
-        if (await uploadThumb(t.id, v, blob)) setSaved(v);
-      }).catch(() => { /* the live preview stays: nothing is lost */ });
-    }, 900);
-  };
-  return <span className={cls} aria-hidden="true">{hasImage
-    ? <img className="thumbimg" alt="" loading="lazy" decoding="async" src={`/api/themes/${t.id}/thumb.png?v=${saved ?? t.updated}`} />
-    : <iframe ref={frame} onLoad={onLoad} title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} />}</span>;
+export function ThemeThumb({ t, cls, serverDraws, onChanged }: { t: ThumbTheme; cls: string; serverDraws: boolean | null; onChanged: () => void }) {
+  const stale = !t.thumbFresh;
+  useEffect(() => {
+    if (!stale || serverDraws !== false) return;
+    const key = `${t.id}:${t.updated}`; let live = true;
+    void (async () => {
+      const editor = thumbBusy(t.id);
+      if (editor) { // the editor is storing one: wait, then look again before drawing anything
+        await editor.catch(() => {}); if (!live) return;
+        const now = await fetch("/api/themes", { credentials: "same-origin" }).then((r) => r.json()).catch(() => []) as ThumbTheme[];
+        if (now.find((x) => x.id === t.id)?.thumbFresh) { onChanged(); return; }
+        if (!live) return;
+      }
+      if (tried.has(key)) return; tried.add(key);
+      if (await drawThumb(t.id, t.updated, "dashboard") && live) onChanged();
+    })();
+    return () => { live = false; };
+  }, [t.id, t.updated, stale, serverDraws]); // eslint-disable-line react-hooks/exhaustive-deps -- onChanged only reloads the list
+  useEffect(() => { // the server draws pictures itself, a few seconds after a change: ask again a few times
+    if (!stale || serverDraws !== true) return; let n = 0;
+    const h = window.setInterval(() => { if (++n > 5) window.clearInterval(h); else onChanged(); }, 6000);
+    return () => window.clearInterval(h);
+  }, [t.id, t.updated, stale, serverDraws]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <span className={cls} aria-hidden="true">{t.thumb && t.thumbV
+    ? <img className="thumbimg" alt="" loading="lazy" decoding="async" src={`/api/themes/${t.id}/thumb.png?v=${t.thumbV}`} />
+    : <iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} />}</span>;
 }

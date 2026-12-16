@@ -51,10 +51,32 @@ export async function captureThumb(iframe: HTMLIFrameElement): Promise<Blob | nu
 let chain: Promise<unknown> = Promise.resolve();
 export const queueCapture = <T,>(job: () => Promise<T>): Promise<T> => { const p = chain.then(job, job); chain = p.catch(() => {}); return p; };
 
-/** Store a captured picture for the theme version it shows; false when the server refused (the theme moved on, or no rights). */
-export async function uploadThumb(themeId: string, version: number, blob: Blob): Promise<boolean> {
-  const r = await fetch(`/api/themes/${themeId}/thumb.png?v=${version}`, { method: "PUT", credentials: "same-origin", headers: { "x-gb-csrf": "1", "content-type": "image/png" }, body: blob });
-  return r.ok;
+export type ThumbSource = "editor" | "dashboard";
+/** Store a captured picture for the theme version it shows. "stored" = kept as the picture of that version, "kept" = the server already had one for it (the first one stays), false = refused. */
+export async function uploadThumb(themeId: string, version: number, blob: Blob, source: ThumbSource): Promise<"stored" | "kept" | false> {
+  try {
+    const r = await fetch(`/api/themes/${themeId}/thumb.png?v=${version}&source=${source}`, { method: "PUT", credentials: "same-origin", headers: { "x-gb-csrf": "1", "content-type": "image/png" }, body: blob });
+    if (!r.ok) { console.warn(`Thumbnail upload for theme ${themeId} was refused (${r.status})`); return false; }
+    return (await r.json().catch(() => ({}))).kept ? "kept" : "stored";
+  } catch (e) { console.warn("Thumbnail upload failed", e); return false; }
+}
+
+/** Uploads in progress per theme, so the dashboard can wait for the editor's instead of drawing a second picture of the same version. */
+const busy = new Map<string, Promise<unknown>>();
+export const thumbBusy = (themeId: string): Promise<unknown> | undefined => busy.get(themeId);
+export function trackThumb<T>(themeId: string, work: Promise<T>): Promise<T> {
+  const p = work.finally(() => { if (busy.get(themeId) === p) busy.delete(themeId); }); busy.set(themeId, p); return p;
+}
+
+const SETTLE_MS = 900; // after a page has loaded: fonts and pictures
+/** Draw the home page of a theme in a hidden frame and store it for this version. */
+export function drawThumb(themeId: string, version: number, source: ThumbSource): Promise<boolean> {
+  return new Promise((done) => {
+    const f = document.createElement("iframe"); f.className = "thumb-frame"; f.setAttribute("aria-hidden", "true"); f.tabIndex = -1; f.setAttribute("sandbox", "allow-same-origin"); f.title = "Thumbnail";
+    const end = (ok: boolean) => { f.remove(); done(ok); };
+    f.onload = () => { window.setTimeout(() => { void queueCapture(async () => { const b = await captureThumb(f); return b && b.size >= 500 ? await uploadThumb(themeId, version, b, source) : false; }).then((r) => end(r !== false), () => end(false)); }, SETTLE_MS); };
+    f.onerror = () => end(false); f.src = `/api/themes/${themeId}/preview/home?thumb=1&v=${version}`; document.body.append(f);
+  });
 }
 
 let serverDraws: Promise<boolean> | undefined;
