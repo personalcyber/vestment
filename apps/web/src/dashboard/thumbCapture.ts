@@ -51,7 +51,7 @@ export async function captureThumb(iframe: HTMLIFrameElement): Promise<Blob | nu
 let chain: Promise<unknown> = Promise.resolve();
 export const queueCapture = <T,>(job: () => Promise<T>): Promise<T> => { const p = chain.then(job, job); chain = p.catch(() => {}); return p; };
 
-export type ThumbSource = "editor" | "dashboard";
+export type ThumbSource = "editor";
 /** Store a captured picture for the theme version it shows. "stored" = kept as the picture of that version, "kept" = the server already had one for it (the first one stays), false = refused. */
 export async function uploadThumb(themeId: string, version: number, blob: Blob, source: ThumbSource): Promise<"stored" | "kept" | false> {
   try {
@@ -61,15 +61,13 @@ export async function uploadThumb(themeId: string, version: number, blob: Blob, 
   } catch (e) { console.warn("Thumbnail upload failed", e); return false; }
 }
 
-/** Uploads in progress per theme, so the dashboard can wait for the editor's instead of drawing a second picture of the same version. */
-const busy = new Map<string, Promise<unknown>>();
-export const thumbBusy = (themeId: string): Promise<unknown> | undefined => busy.get(themeId);
-export function trackThumb<T>(themeId: string, work: Promise<T>): Promise<T> {
-  const p = work.finally(() => { if (busy.get(themeId) === p) busy.delete(themeId); }); busy.set(themeId, p); return p;
-}
+/** The theme editor's picture uploads still in progress. The dashboard only waits for them to reload its list (it never draws or uploads itself). */
+const inflight = new Set<Promise<unknown>>();
+export const trackThumb = <T,>(work: Promise<T>): Promise<T> => { const p = work.finally(() => inflight.delete(p)); inflight.add(p); return p; };
+export const thumbWork = (): Promise<unknown> | undefined => (inflight.size ? Promise.allSettled([...inflight]) : undefined);
 
 const SETTLE_MS = 900; // after a page has loaded: fonts and pictures
-/** Draw the home page of a theme in a hidden frame and store it for this version. */
+/** Draw the home page of a theme in a hidden frame and store it for this version. Only the theme editor does this: the dashboard just shows what is stored. */
 export function drawThumb(themeId: string, version: number, source: ThumbSource): Promise<boolean> {
   return new Promise((done) => {
     const f = document.createElement("iframe"); f.className = "thumb-frame"; f.setAttribute("aria-hidden", "true"); f.tabIndex = -1; f.setAttribute("sandbox", "allow-same-origin"); f.title = "Thumbnail";
