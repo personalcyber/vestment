@@ -142,7 +142,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     doc.head.appendChild(style);
   };
 
-  useThumbRefresh(themeId, view?.updated, (view?.access ?? "manager") !== "viewer");
+  useThumbRefresh(themeId, view?.updated, view?.thumbFresh, (view?.access ?? "manager") !== "viewer");
   const lastAdd = useRef(0);
   const ribbon = useRibbonFit(["publish", "check", "preview", "add", "panels", "site"]);
   if (!view) return <div className="center"><Loading /></div>;

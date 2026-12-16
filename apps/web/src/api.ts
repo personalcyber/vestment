@@ -54,7 +54,7 @@ type ThemeDoc = {
   name: string; slug: string; design: Design; header: Section; footer: Section;
   pages: Record<string, Section[]>; strings: Record<string, string>; archive?: "own" | "shared";
 };
-export type ThemeView = { id: string; /** time of the last change; the stored thumbnail is keyed to it */ updated?: number; siteId: string | null; originTemplateId?: string | null; originName?: string | null; access?: "viewer" | "editor" | "manager"; head: number; canUndo: boolean; canRedo: boolean; theme: ThemeDoc };
+export type ThemeView = { id: string; /** time of the last change; the stored thumbnail is keyed to it */ updated?: number; /** the stored dashboard picture shows this version */ thumbFresh?: boolean; siteId: string | null; originTemplateId?: string | null; originName?: string | null; access?: "viewer" | "editor" | "manager"; head: number; canUndo: boolean; canRedo: boolean; theme: ThemeDoc };
 export type Site = { id: string; name: string; ghostUrl: string; hasAdminKey: boolean; hasStaffToken: boolean };
 export type Step = { name: string; status: string; ms?: number; note?: string };
 export const PAGES = ["home", "posts", "post", "page", "tag", "author", "error"] as const;

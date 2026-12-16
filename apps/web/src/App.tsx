@@ -13,6 +13,7 @@ import { WorkspacePage, readWorkspace, goWorkspace, type WorkspaceId } from "./d
 import { SitePage, readSitePage, goSite, type SitePageRoute } from "./dashboard/SitePage.tsx";
 import { ApplyTemplateModal } from "./dashboard/ApplyTemplateModal.tsx";
 import { ThemeThumb } from "./dashboard/ThemeThumb.tsx";
+import { thumbWork } from "./dashboard/thumbCapture.ts";
 import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 
 
@@ -69,8 +70,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [serverDraws, setServerDraws] = useState<boolean | null>(null); // can the server draw theme thumbnails itself (Chromium installed)?
   useEffect(() => { api.get<{ screenshots: { ok: boolean } }>("/api/capabilities").then((r) => setServerDraws(r.screenshots.ok)).catch(() => setServerDraws(false)); }, []);
   const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setTemplates(await api.get("/api/templates")); setLoaded(true); }, []);
-  useEffect(() => { void load(); }, [load]);
-  const reloadTimer = useRef<number | undefined>(undefined); const reloadSoon = useCallback(() => { window.clearTimeout(reloadTimer.current); reloadTimer.current = window.setTimeout(() => { void load(); }, 400); }, [load]); // a picture was stored: ask the server again which cards have one
+  useEffect(() => { void load(); const w = thumbWork(); if (w) void w.then(() => load()); }, [load]); // coming back from the editor with a picture still being stored: list again when it is
 
   const createTheme = async (name: string, siteId: string, template: string) => { try { const t = await api.post<{ id: string }>("/api/themes", { name, siteId: siteId || undefined, template }); onOpen(t.id); } catch (x) { toast.err(x); } };
   const addSite = async (e: React.FormEvent) => {
@@ -102,7 +102,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const shown = themes.filter((t) => !t.siteId).filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .filter((t) => filter === "all" || t.favorite)
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
-  const thumb = (t: Theme, cls: string) => <ThemeThumb t={t} cls={cls} serverDraws={serverDraws} onChanged={reloadSoon} />;
+  const thumb = (t: Theme, cls: string) => <ThemeThumb t={t} cls={cls} />;
   return (
     <div className="page dash">
       <aside className="rail" aria-label="Dashboard navigation">
@@ -196,7 +196,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 {canEdit && <MoreMenu label={`Actions for ${t.name}`} trigger="⋯" items={[{ label: "Apply to site…", run: () => setApplyFor({ pick: t.id }), disabled: !sites.length }, { label: "Rename", run: () => renameTheme(t) }, { label: "Delete", danger: true, run: () => deleteTheme(t) }]} />}</div></li>); })}
           <li className="themerow gc gnew"><Button variant="primary" onClick={() => setGallery(true)}>+ New template</Button></li>
         </ul>
-        {serverDraws === false && themes.length > 0 && <p className="muted small" role="note">Theme pictures on this page are drawn by your browser the first time each one is shown, because this server has no Chromium. See Deploy docs to let the server draw them.</p>}
+        {serverDraws === false && themes.length > 0 && <p className="muted small" role="note">Theme pictures here are drawn when you open a theme in the editor, because this server has no Chromium. Themes that have none yet show their live page. See the Deploy docs to let the server draw them.</p>}
         {!shown.length && <EmptyState>{shown.length || q ? "No templates match." : "No templates yet. Create one, or open a site’s theme and use Save as template."}</EmptyState>}
       </section>
       </>}

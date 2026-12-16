@@ -64,6 +64,7 @@ describe("theme thumbnails", () => {
     expect((await rawPutVia(api, t.id, before.updated, new Uint8Array(700_000))).status).toBe(413);
     const first = await rawPutVia(api, t.id, before.updated, big, "editor"); expect(first.status).toBe(200); expect(((await first.json()) as any).kept).toBe(false);
     const after = await cur(); expect(after.thumb).toBe(true); expect(after.thumbFresh).toBe(true);
+    expect(((await (await api("GET", `/api/themes/${t.id}`)).json()) as any).thumbFresh).toBe(true); // the editor reads this to know whether to draw on open
     const got = await api("GET", `/api/themes/${t.id}/thumb.png?v=${after.thumbV}`); expect(got.headers.get("x-thumb-source")).toBe("editor");
     const second = await rawPutVia(api, t.id, before.updated, big, "dashboard"); expect(second.status).toBe(200); expect(((await second.json()) as any).kept).toBe(true); // the first picture for a version stays
     const again = await cur(); expect(again.thumbV).toBe(after.thumbV); expect((await api("GET", `/api/themes/${t.id}/thumb.png?v=${again.thumbV}`)).headers.get("x-thumb-source")).toBe("editor");

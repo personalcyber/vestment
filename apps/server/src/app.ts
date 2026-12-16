@@ -218,7 +218,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return { row, doc: Theme.parse(JSON.parse(h.doc)) };
   };
   const themeAccess = (row: Row): string => { const p = requestContext.getStore()?.principal; if (!p) return "manager"; if (row.site_id) return access.siteRole(p, row.site_id) ?? "viewer"; return access.isAdmin(p) ? "manager" : "editor"; };
-  const themeView = (row: Row, doc: Theme) => ({ access: themeAccess(row), id: row.id, siteId: row.site_id, originTemplateId: row.origin_template_id || null, originHead: row.origin_head ?? null, originName: row.origin_template_id ? (one("SELECT name FROM themes WHERE id=?", row.origin_template_id)?.name ?? null) : null, head: row.head, canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
+  const themeView = (row: Row, doc: Theme) => ({ access: themeAccess(row), id: row.id, siteId: row.site_id, originTemplateId: row.origin_template_id || null, originHead: row.origin_head ?? null, originName: row.origin_template_id ? (one("SELECT name FROM themes WHERE id=?", row.origin_template_id)?.name ?? null) : null, head: row.head, thumbFresh: thumbs.fresh(row.id), canUndo: row.head > 0, canRedo: !!one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", row.id, row.head + 1), updated: row.updated, theme: doc });
   const pushDoc = (id: string, doc: Theme) => {
     const row = one("SELECT head FROM themes WHERE id=?", id)!;
     const seq = row.head + 1;
