@@ -8,6 +8,7 @@ import { collect, type Groups } from "../src/migrate.ts";
  * here as deliberately left behind, so the decision is made when the table is created and not discovered after a move.
  */
 const NOT_MOVED: Record<string, string> = {
+  theme_thumbs: "derived dashboard pictures (data/thumbs); the new install redraws them",
   owner: "legacy single-owner row, replaced by users",
   api_token: "legacy single token, replaced by api_tokens",
   sessions: "people sign in again on the new install",

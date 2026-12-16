@@ -352,3 +352,5 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .subs-note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .subs-bar .ui-btn--sm,.toolpanel .gb-sub .ui-btn--sm{min-block-size:40px}.toolpanel .gb-sub .ui-btn--icon{min-inline-size:40px}
 }
+
+.dthumb .thumbimg,.sitethumb .thumbimg{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover;object-position:top}

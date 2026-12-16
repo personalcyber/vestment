@@ -16,7 +16,7 @@ import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
-export type Theme = { id: string; siteId: string | null; originTemplateId?: string | null; name: string; updated: number; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
+export type Theme = { id: string; siteId: string | null; originTemplateId?: string | null; name: string; updated: number; /** a stored PNG preview exists */ thumb?: boolean; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
 export type Template = { id: string; name: string; description: string; tags: string[] };
 
 export function App() {
@@ -98,7 +98,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const shown = themes.filter((t) => !t.siteId).filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .filter((t) => filter === "all" || t.favorite)
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
-  const thumb = (t: Theme, cls: string) => <span className={cls} aria-hidden="true"><iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} /></span>;
+  const thumb = (t: Theme, cls: string) => <span className={cls} aria-hidden="true">{t.thumb ? <img className="thumbimg" alt="" loading="lazy" decoding="async" src={`/api/themes/${t.id}/thumb.png?v=${t.updated}`} /> : <iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} />}</span>;
   return (
     <div className="page dash">
       <aside className="rail" aria-label="Dashboard navigation">
