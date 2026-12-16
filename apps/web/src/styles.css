@@ -330,3 +330,15 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .toolpanel .tablewrap{overflow-x:auto}.toolpanel .gb-sub th{position:static}
 .gb-sub td.sub-acts{position:sticky;inset-inline-end:0;inline-size:1%;background:var(--bg)}
 }
+/* Tablet round 2: under ~820px of panel width each entry is a card, so nothing scrolls sideways */
+@container (max-width:820px){
+.toolpanel .tablewrap{overflow:visible;border:0;background:none}
+.gb-sub,.gb-sub tbody{display:block}.gb-sub thead{display:none}
+.toolpanel .gb-sub tr{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--space-3);row-gap:var(--space-1);padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-md);margin-block-end:var(--space-2)}
+.toolpanel .gb-sub td{display:block;padding:0;border:0}
+.toolpanel .gb-sub td.clip{order:1;max-inline-size:15rem}.toolpanel .gb-sub td.when,.toolpanel .gb-sub td.wl{order:2;color:var(--muted)}
+.toolpanel .gb-sub td.why{order:3;padding:0 var(--space-2);border:1px solid var(--line);border-radius:var(--radius-md);font-size:var(--text-sm)}
+.toolpanel .gb-sub td.sub-acts{order:4;position:static;inline-size:auto;min-inline-size:0;margin-inline-start:auto;background:none}
+.toolpanel .gb-sub td.msg{order:5;flex:1 0 100%;inline-size:auto;min-inline-size:0}
+.toolpanel .gb-sub tr.is-open td{padding:0}
+}

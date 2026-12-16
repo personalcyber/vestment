@@ -165,8 +165,8 @@ export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () 
                 const act = async (fn: () => Promise<unknown>) => { await fn(); await show(open); await load(); };
                 const when = new Date(r.created);
                 return (
-                <tr key={r.id} className={expanded.has(r.id) ? "is-open" : undefined}><td className="nw" title={when.toLocaleString()}>{when.toLocaleString(undefined, { month: "short", day: "numeric", ...(when.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), hour: "numeric", minute: "2-digit" })}</td>{isWl && <><td className="nw">{r.position}</td><td className="nw">{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
-                  {view === "spam" && <td className="nw">{SPAM_REASON[r.reason ?? ""] ?? r.reason}</td>}
+                <tr key={r.id} className={expanded.has(r.id) ? "is-open" : undefined}><td className="nw when" title={when.toLocaleString()}>{when.toLocaleString(undefined, { month: "short", day: "numeric", ...(when.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), hour: "numeric", minute: "2-digit" })}</td>{isWl && <><td className="nw wl">{r.position}</td><td className="nw wl">{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
+                  {view === "spam" && <td className="nw why">{SPAM_REASON[r.reason ?? ""] ?? r.reason}</td>}
                   {subs.fields.map((f) => f.name === longField
                     ? <td key={f.name} className="msg"><LongText id={r.id} text={r.data[f.name] ?? ""} open={expanded.has(r.id)} onToggle={() => setExpanded((x) => { const n = new Set(x); if (!n.delete(r.id)) n.add(r.id); return n; })} /></td>
                     : <td key={f.name} className="nw clip" title={r.data[f.name]}>{r.data[f.name]}</td>)}
