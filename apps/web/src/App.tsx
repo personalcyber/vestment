@@ -17,7 +17,7 @@ import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
-export type Theme = { id: string; siteId: string | null; originTemplateId?: string | null; name: string; updated: number; /** a stored PNG preview exists */ thumb?: boolean; thumbFresh?: boolean; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
+export type Theme = { id: string; siteId: string | null; originTemplateId?: string | null; name: string; updated: number; /** a stored PNG preview exists */ thumb?: boolean; thumbV?: number | null; thumbFresh?: boolean; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
 export type Template = { id: string; name: string; description: string; tags: string[] };
 
 export function App() {
@@ -70,6 +70,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   useEffect(() => { api.get<{ screenshots: { ok: boolean } }>("/api/capabilities").then((r) => setServerDraws(r.screenshots.ok)).catch(() => setServerDraws(false)); }, []);
   const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setTemplates(await api.get("/api/templates")); setLoaded(true); }, []);
   useEffect(() => { void load(); }, [load]);
+  const reloadTimer = useRef<number | undefined>(undefined); const reloadSoon = useCallback(() => { window.clearTimeout(reloadTimer.current); reloadTimer.current = window.setTimeout(() => { void load(); }, 400); }, [load]); // a picture was stored: ask the server again which cards have one
 
   const createTheme = async (name: string, siteId: string, template: string) => { try { const t = await api.post<{ id: string }>("/api/themes", { name, siteId: siteId || undefined, template }); onOpen(t.id); } catch (x) { toast.err(x); } };
   const addSite = async (e: React.FormEvent) => {
@@ -101,7 +102,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const shown = themes.filter((t) => !t.siteId).filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .filter((t) => filter === "all" || t.favorite)
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
-  const thumb = (t: Theme, cls: string) => <ThemeThumb t={t} cls={cls} serverDraws={serverDraws === true} />;
+  const thumb = (t: Theme, cls: string) => <ThemeThumb t={t} cls={cls} serverDraws={serverDraws} onChanged={reloadSoon} />;
   return (
     <div className="page dash">
       <aside className="rail" aria-label="Dashboard navigation">

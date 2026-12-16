@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS api_tokens(id TEXT PRIMARY KEY, user_id TEXT NOT NULL
   const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
   for (const [col, ddl] of [["alt", "TEXT"], ["credit", "TEXT"], ["source", "TEXT"], ["width", "INTEGER"], ["height", "INTEGER"]] as const) if (!cols("assets").includes(col)) db.exec(`ALTER TABLE assets ADD COLUMN ${col} ${ddl}`);
   for (const [col, ddl] of [["kind", "TEXT NOT NULL DEFAULT 'page'"], ["page", "TEXT NOT NULL DEFAULT ''"]] as const) if (!cols("missing").includes(col)) db.exec(`ALTER TABLE missing ADD COLUMN ${col} ${ddl}`);
+  if (!cols("theme_thumbs").includes("source")) db.exec("ALTER TABLE theme_thumbs ADD COLUMN source TEXT"); // who drew the picture: server, editor or dashboard
   if (!cols("digest_subs").includes("channel")) db.exec("ALTER TABLE digest_subs ADD COLUMN channel TEXT NOT NULL DEFAULT 'email'");
   for (const [col, ddl] of [["status", "TEXT NOT NULL DEFAULT 'ok'"], ["spam_reason", "TEXT"]] as const) if (!cols("submissions").includes(col)) db.exec(`ALTER TABLE submissions ADD COLUMN ${col} ${ddl}`);
   if (!cols("submissions").includes("notify_at")) db.exec("ALTER TABLE submissions ADD COLUMN notify_at INTEGER"); // when a digest may first report the entry: its confirmation for waitlist signups, else null (= created)

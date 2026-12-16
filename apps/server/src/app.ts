@@ -246,7 +246,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const live = liveMap(); const p = principalOf(c); const okSites = new Set(access.visibleSiteIds(p)); const siteNames = new Map(q("SELECT id,name FROM sites").filter((r) => okSites.has(r.id)).map((r) => [r.id, r.name]));
     return c.json(q("SELECT id,site_id,name,updated,favorite,created_by,origin_template_id FROM themes ORDER BY updated DESC").filter((r) => access.themeVisible(p, { site_id: r.site_id, created_by: r.created_by })).map((r) => {
       const last = one("SELECT status,created FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 1", r.id);
-      return { id: r.id, siteId: r.site_id, originTemplateId: r.origin_template_id || null, name: r.name, updated: r.updated, thumb: thumbs.has(r.id), thumbFresh: thumbs.fresh(r.id), favorite: !!r.favorite,
+      return { id: r.id, siteId: r.site_id, originTemplateId: r.origin_template_id || null, name: r.name, updated: r.updated, thumb: thumbs.has(r.id), thumbV: thumbs.info(r.id)?.created ?? null, thumbFresh: thumbs.fresh(r.id), favorite: !!r.favorite,
         lastDeploy: last ? { status: last.status, at: last.created } : null,
         liveOn: [...live.entries()].filter(([sid, v]) => v.themeId === r.id && okSites.has(sid)).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     }));
@@ -411,10 +411,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const thumbs = createThumbs({ db, dataDir, shooter, input: (id) => shotInput(id), delayMs: thumbDelayMs });
   app.get("/api/themes/:id/thumb.png", (c) => {
     const id = c.req.param("id"); loadTheme(id);
-    if (!thumbs.has(id)) return c.text("No thumbnail yet", 404);
-    const fresh = thumbs.fresh(id); if (!fresh) thumbs.schedule(id); // serve the old picture meanwhile, draw a new one
-    // The URL carries ?v=<updated>, so a fresh picture can be kept for good; an old one must not be cached under the new address.
-    return new Response(thumbs.read(id) as BodyInit, { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": fresh ? "private, max-age=31536000, immutable" : "private, no-store" } });
+    const info = thumbs.info(id); if (!info || !thumbs.has(id)) return c.text("No thumbnail yet", 404);
+    if (!thumbs.fresh(id)) thumbs.schedule(id); // serve the old picture meanwhile, draw a new one
+    // The address carries ?v=<when this picture was stored> (the theme list says), so a picture asked for under its own stamp never changes and can be kept for good.
+    const own = Number(c.req.query("v")) === info.created;
+    return new Response(thumbs.read(id) as BodyInit, { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "X-Thumb-Source": info.source ?? "unknown", "X-Thumb-Stored": String(info.created), "X-Thumb-Version": String(info.updated), "Cache-Control": own ? "private, max-age=31536000, immutable" : "private, no-store" } });
   });
   /** A picture of the home page that the editor drew in the browser, for installs without a server-side Chromium. Only for the theme as it is now (?v must match). */
   app.put("/api/themes/:id/thumb.png", async (c) => {
@@ -422,9 +423,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const v = Number(c.req.query("v")); if (!Number.isSafeInteger(v)) return fail(400, "Missing ?v");
     if (Number(c.req.header("content-length") ?? 0) > 600_000) return fail(413, "Thumbnail too large");
     const body = new Uint8Array(await c.req.arrayBuffer()); if (body.length > 600_000) return fail(413, "Thumbnail too large");
-    const r = await thumbs.store(id, body, v);
+    const src = c.req.query("source"); const r = await thumbs.store(id, body, v, src === "editor" || src === "dashboard" ? src : "dashboard");
     if (r === "invalid") return fail(400, "Not a usable PNG"); if (r === "stale") return fail(409, "The theme changed since this picture was drawn");
-    return c.json({ ok: true });
+    return c.json({ ok: true, kept: r === "kept" });
   });
   if (thumbBackfill) setTimeout(() => { void thumbs.backfill(); }, 2000).unref();
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
