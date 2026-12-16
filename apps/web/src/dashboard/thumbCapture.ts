@@ -50,3 +50,13 @@ export async function captureThumb(iframe: HTMLIFrameElement): Promise<Blob | nu
 /** One capture at a time, so a dashboard full of themes doesn't freeze the tab. */
 let chain: Promise<unknown> = Promise.resolve();
 export const queueCapture = <T,>(job: () => Promise<T>): Promise<T> => { const p = chain.then(job, job); chain = p.catch(() => {}); return p; };
+
+/** Store a captured picture for the theme version it shows; false when the server refused (the theme moved on, or no rights). */
+export async function uploadThumb(themeId: string, version: number, blob: Blob): Promise<boolean> {
+  const r = await fetch(`/api/themes/${themeId}/thumb.png?v=${version}`, { method: "PUT", credentials: "same-origin", headers: { "x-gb-csrf": "1", "content-type": "image/png" }, body: blob });
+  return r.ok;
+}
+
+let serverDraws: Promise<boolean> | undefined;
+/** Can the server draw theme pictures itself (a Chromium is installed)? Asked once per page load. */
+export const serverDrawsThumbs = (): Promise<boolean> => (serverDraws ??= fetch("/api/capabilities", { credentials: "same-origin" }).then((r) => r.json()).then((j) => !!j?.screenshots?.ok).catch(() => false));

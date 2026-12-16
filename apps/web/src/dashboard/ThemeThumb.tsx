@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { captureThumb, queueCapture } from "./thumbCapture.ts";
+import { captureThumb, queueCapture, uploadThumb } from "./thumbCapture.ts";
 
 export type ThumbTheme = { id: string; name: string; updated: number; thumb?: boolean; thumbFresh?: boolean };
 
@@ -19,8 +19,7 @@ export function ThemeThumb({ t, cls, serverDraws }: { t: ThumbTheme; cls: string
     window.setTimeout(() => { // let fonts and pictures settle
       void queueCapture(async () => {
         const blob = await captureThumb(f); if (!blob || blob.size < 500) return;
-        const r = await fetch(`/api/themes/${t.id}/thumb.png?v=${v}`, { method: "PUT", credentials: "same-origin", headers: { "x-gb-csrf": "1", "content-type": "image/png" }, body: blob });
-        if (r.ok) setSaved(v);
+        if (await uploadThumb(t.id, v, blob)) setSaved(v);
       }).catch(() => { /* the live preview stays: nothing is lost */ });
     }, 900);
   };

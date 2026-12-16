@@ -20,6 +20,7 @@ import { T, LI, PAGE_ICON, CAT_ICON } from "./editor/glyphs.tsx";
 import { DesignPanel } from "./editor/DesignPanel.tsx";
 import { SettingsPanel } from "./editor/SettingsPanel.tsx";
 import { StringsModal, FormsPanel, GhostSettingsModal, SiteModal } from "./editor/modals.tsx";
+import { useThumbRefresh } from "./editor/useThumbRefresh.ts";
 import { PhoneCheckPanel } from "./editor/PhoneCheck.tsx";
 import { AssistantPanel } from "./editor/AssistantPanel.tsx";
 import { SecClip, loadClip, saveClip } from "./editor/clipboard.ts";
@@ -141,6 +142,7 @@ export function Editor({ themeId, onBack, focus }: { themeId: string; onBack: ()
     doc.head.appendChild(style);
   };
 
+  useThumbRefresh(themeId, view?.updated, (view?.access ?? "manager") !== "viewer");
   const lastAdd = useRef(0);
   const ribbon = useRibbonFit(["publish", "check", "preview", "add", "panels", "site"]);
   if (!view) return <div className="center"><Loading /></div>;
