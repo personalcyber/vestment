@@ -114,20 +114,21 @@ type Sub = { id: string; data: Record<string, string>; position: number | null; 
 const SPAM_REASON: Record<string, string> = { too_fast: "Sent too fast", no_token: "No time check", bad_token: "Invalid time check", links: "Too many links", duplicate: "Repeated entry", manual: "Marked by you" };
 const MEMBER_LABEL: Record<string, string> = { created: "Added to Ghost", exists: "Already a member", failed: "Ghost failed", no_site: "No site linked", pending: "Pending", unconfirmed: "Waiting for email confirmation", confirming: "Confirming" };
 /** A long entry value: two lines by default, "Show more" reveals all of it, and a copy button. */
-function LongText({ id, text }: { id: string; text: string }) {
-  const [open, setOpen] = useState(false); const [copied, setCopied] = useState(false);
-  const long = text.length > 110 || text.includes("\n");
+function LongText({ id, text, open, onToggle }: { id: string; text: string; open: boolean; onToggle: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const shown = text.replace(/\s*\n\s*\n\s*/g, "\n").trim(); // blank lines between paragraphs are only collapsed for display; copy keeps the original
+  const long = text.length > 110 || shown.includes("\n");
   return <div className="longtext">
-    <div className={open ? "lt-body" : "lt-body lt-clamp"} id={`lt-${id}`}>{text}</div>
+    <div className={open ? "lt-body" : "lt-body lt-clamp"} id={`lt-${id}`}>{shown}</div>
     {long && <span className="lt-acts">
-      <Button size="sm" variant="link" aria-expanded={open} aria-controls={`lt-${id}`} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show more"}</Button>
+      <Button size="sm" variant="link" aria-expanded={open} aria-controls={`lt-${id}`} onClick={onToggle}>{open ? "Show less" : "Show more"}</Button>
       <Button size="sm" variant="ghost" iconOnly={copied ? "check" : "copy"} aria-label="Copy message" title="Copy message" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }} />
     </span>}
   </div>;
 }
 export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () => void }) {
   const [forms, setForms] = useState<FormRow[] | null>(null); const [cfg, setCfg] = useState<{ publicUrl: string | null } | null>(null);
-  const [open, setOpen] = useState<string>(""); const [view, setView] = useState<"ok" | "spam">("ok"); const [subs, setSubs] = useState<{ total: number; spam: number; items: Sub[]; fields: { name: string; label: string }[] } | null>(null); const [err, setErr] = useState("");
+  const [open, setOpen] = useState<string>(""); const [view, setView] = useState<"ok" | "spam">("ok"); const [subs, setSubs] = useState<{ total: number; spam: number; items: Sub[]; fields: { name: string; label: string }[] } | null>(null); const [err, setErr] = useState(""); const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const show = async (id: string, v: "ok" | "spam" = view) => { setOpen(id); setView(v); setSubs(null); try { setSubs(await api.get(`/api/forms/${id}/submissions?limit=200${v === "spam" ? "&status=spam" : ""}`)); } catch (e) { setErr((e as Error).message); } };
   const load = async () => { try { const f = await api.get<FormRow[]>(`/api/themes/${themeId}/forms`); setForms(f); setCfg(await api.get("/api/config")); return f; } catch (e) { setErr((e as Error).message); return null; } };
   useEffect(() => { void load().then((f) => { if (f?.length === 1) void show(f[0].formId); }); }, [themeId]);
@@ -164,10 +165,10 @@ export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () 
                 const act = async (fn: () => Promise<unknown>) => { await fn(); await show(open); await load(); };
                 const when = new Date(r.created);
                 return (
-                <tr key={r.id}><td className="nw" title={when.toLocaleString()}>{when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</td>{isWl && <><td className="nw">{r.position}</td><td className="nw">{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
+                <tr key={r.id} className={expanded.has(r.id) ? "is-open" : undefined}><td className="nw" title={when.toLocaleString()}>{when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</td>{isWl && <><td className="nw">{r.position}</td><td className="nw">{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
                   {view === "spam" && <td className="nw">{SPAM_REASON[r.reason ?? ""] ?? r.reason}</td>}
                   {subs.fields.map((f) => f.name === longField
-                    ? <td key={f.name} className="msg"><LongText id={r.id} text={r.data[f.name] ?? ""} /></td>
+                    ? <td key={f.name} className="msg"><LongText id={r.id} text={r.data[f.name] ?? ""} open={expanded.has(r.id)} onToggle={() => setExpanded((x) => { const n = new Set(x); if (!n.delete(r.id)) n.add(r.id); return n; })} /></td>
                     : <td key={f.name} className="nw clip" title={r.data[f.name]}>{r.data[f.name]}</td>)}
                   <td className="sub-acts"><span className="row-acts">
                     {view === "spam"

@@ -319,3 +319,7 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .tp-one{grid-template-columns:minmax(0,1fr)}.tp-one .tp-side{display:block}.tp-one .tp-side li{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}.tp-one .tp-side li .banner,.tp-one .tp-side li [role=alert]{flex-basis:100%}
 .toolpanel .subs{margin-block:0}.subs-bar .tabs{margin:0}.tp-one .tp-side{margin-block-end:var(--space-2)}
 @media(max-width:900px){.toolpanel .tablewrap{overflow-x:auto}.toolpanel .gb-sub th{position:static}.gb-sub th.msg,.gb-sub td.msg{min-inline-size:20rem}}
+/* expanded entries: top-aligned, readable width, actions beside the message */
+.gb-sub th.msg,.gb-sub td.msg{inline-size:60ch}.gb-sub td.sub-acts{inline-size:100%;text-align:start}.lt-body{max-inline-size:60ch}.gb-sub tr.is-open td{vertical-align:top;padding-block:.5rem}.gb-sub tr.is-open .lt-body{line-height:1.4}.lt-acts{margin-block-start:var(--space-1)}
+.gb-sub th.msg,.gb-sub td.msg{min-inline-size:30rem}
+@media(max-width:900px){.gb-sub th.msg,.gb-sub td.msg{min-inline-size:20rem}}
