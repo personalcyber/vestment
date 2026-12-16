@@ -342,3 +342,13 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .toolpanel .gb-sub td.msg{order:5;flex:1 0 100%;inline-size:auto;min-inline-size:0}
 .toolpanel .gb-sub tr.is-open td{padding:0}
 }
+/* Tablet round 3: compact header, a toolbar that stays in view, and touch-sized buttons */
+@media(max-width:1100px){
+.forms .tp-intro [role=alert]{padding:var(--space-2) var(--space-3);font-size:var(--text-sm);margin-block:0 var(--space-2)}.forms .tp-oneline{margin-block:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.forms .tp-intro{padding-block-start:var(--space-3)}.tp-one .tp-side{margin-block:0 var(--space-1)}
+}
+@container (max-width:820px){
+.subs-bar{position:sticky;inset-block-start:3.1rem;z-index:var(--z-sticky,2);background:var(--bg);padding-block:var(--space-1)}
+.subs-note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subs-bar .ui-btn--sm,.toolpanel .gb-sub .ui-btn--sm{min-block-size:40px}.toolpanel .gb-sub .ui-btn--icon{min-inline-size:40px}
+}

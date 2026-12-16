@@ -138,7 +138,7 @@ export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () 
   return (
     <ToolPanel label="Forms & signups" className="forms" onClose={onClose}
       intro={<>{cfg && !cfg.publicUrl && <Banner tone="warn" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</Banner>}
-        <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear here; delete them before you launch.</p></>}>
+        <p className="muted small tp-oneline">You can try a form right in the editor's preview. Those submissions are real and appear here; delete them before you launch.</p></>}>
       {err && <p className="error">{err}</p>}
       {forms && !forms.length && <EmptyState>This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</EmptyState>}
       {!!forms?.length && <div className={`tp-cols${forms.length === 1 ? " tp-one" : ""}`}>
@@ -159,7 +159,7 @@ export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () 
               {view === "spam" && subs.total > 0 && <Button size="sm" variant="danger" icon="trash-2" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} spam entries? This cannot be undone.`, confirmLabel: "Delete all spam", danger: true })) { await api.del(`/api/forms/${open}/spam`); await show(open); await load(); } }}>Delete all spam</Button>}
               {view === "ok" && subs.total > 0 && <Button size="sm" variant="danger" icon="trash-2" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries${subs.spam ? " and everything in the spam folder" : ""}? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</Button>}
             </div>
-            {view === "spam" && <p className="muted small subs-note">Flagged by the automatic checks and kept, not deleted. Restore an entry to move it back. Spam is removed first when a form fills up.</p>}
+            {view === "spam" && <p className="muted small subs-note" title="Flagged by the automatic checks and kept, not deleted. Restore an entry to move it back. Spam is removed first when a form fills up.">Flagged by the automatic checks and kept, not deleted. Restore an entry to move it back. Spam is removed first when a form fills up.</p>}
             <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th>{isWl && <><th>#</th><th>Ghost</th></>}{view === "spam" && <th>Why</th>}{subs.fields.map((f) => <th key={f.name} className={f.name === longField ? "msg" : undefined}>{f.label}</th>)}<th><span className="ui-sr">Actions</span></th></tr></thead>
               <tbody>{subs.items.map((r) => {
                 const act = async (fn: () => Promise<unknown>) => { await fn(); await show(open); await load(); };
