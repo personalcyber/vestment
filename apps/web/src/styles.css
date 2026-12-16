@@ -323,3 +323,10 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .gb-sub th.msg,.gb-sub td.msg{inline-size:60ch}.gb-sub td.sub-acts{inline-size:100%;text-align:start}.lt-body{max-inline-size:60ch}.gb-sub tr.is-open td{vertical-align:top;padding-block:.5rem}.gb-sub tr.is-open .lt-body{line-height:1.4}.lt-acts{margin-block-start:var(--space-1)}
 .gb-sub th.msg,.gb-sub td.msg{min-inline-size:30rem}
 @media(max-width:900px){.gb-sub th.msg,.gb-sub td.msg{min-inline-size:20rem}}
+/* Tablet round 1 (issue 240): when the panel is narrower than ~1100px the table keeps every column on screen and pins the row actions to the edge */
+.toolpanel .subs{container-type:inline-size}
+@container (max-width:1100px){
+.gb-sub td.clip{max-inline-size:11rem}.gb-sub th.msg,.gb-sub td.msg{inline-size:auto;min-inline-size:14rem}.lt-body{max-inline-size:none}
+.toolpanel .tablewrap{overflow-x:auto}.toolpanel .gb-sub th{position:static}
+.gb-sub td.sub-acts{position:sticky;inset-inline-end:0;inline-size:1%;background:var(--bg)}
+}
