@@ -54,8 +54,18 @@ export function createThumbs({ db, dataDir, shooter, input, delayMs = 5000 }: Th
     clearTimeout(timers.get(id)); pending.add(id);
     const t = setTimeout(() => { timers.delete(id); void draw(id).finally(() => { pending.delete(id); }); }, delayMs); t.unref(); timers.set(id, t);
   }
+  /** Keep a picture the editor drew in the browser (installs without Chromium). Re-encoded, so only a real, small image ever lands on disk. */
+  async function store(id: string, bytes: Uint8Array, at: number): Promise<"ok" | "stale" | "invalid"> {
+    if (upd(id) !== at) return "stale";
+    let png: Buffer;
+    try { const m = await sharp(Buffer.from(bytes)).metadata(); if (m.format !== "png" || !m.width || !m.height || m.width < 100 || m.width > 1600 || m.height > 1600) return "invalid"; png = await sharp(Buffer.from(bytes)).resize({ width: THUMB_WIDTH, withoutEnlargement: true }).png({ compressionLevel: 9 }).toBuffer(); } catch { return "invalid"; }
+    if (upd(id) !== at) return "stale";
+    mkdirSync(dir, { recursive: true }); const tmp = `${file(id)}.tmp`; writeFileSync(tmp, png); renameSync(tmp, file(id));
+    db.prepare("INSERT INTO theme_thumbs(theme_id,updated,created) VALUES(?,?,?) ON CONFLICT(theme_id) DO UPDATE SET updated=excluded.updated, created=excluded.created").run(id, at, Date.now());
+    return "ok";
+  }
   return {
-    schedule, draw, fresh, has, file, available,
+    schedule, draw, fresh, has, file, available, store,
     /** Draw whatever is missing or stale, one theme at a time, newest first (startup, and when the dashboard lists themes). */
     async backfill() { for (const r of db.prepare("SELECT id FROM themes ORDER BY updated DESC").all() as { id: string }[]) { if (!fresh(r.id)) { if (!(await available())) return; await draw(r.id); } } },
     /** Queue the stale ones without waiting (a dashboard load that finds old images). */

@@ -11,13 +11,15 @@ import type { Shooter, ShotRequest } from "../src/screenshots.ts";
 async function boot(shooter: Shooter) {
   const dataDir = mkdtempSync(join(tmpdir(), "gb-thumb-")); const db = openDb(":memory:");
   const app = createApp({ db, kek: randomBytes(32), dataDir, shooter, thumbDelayMs: 0, thumbBackfill: false, autoDeployTickMs: 0, digestTickMs: 0 }); let cookie = "";
-  const api = async (method: string, path: string, body?: unknown) => { const h: Record<string, string> = cookie ? { cookie, "x-gb-csrf": "1" } : {}; if (body !== undefined) h["content-type"] = "application/json"; const res = await app.request(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0]; return res; };
+  const api = async (method: string, path: string, body?: unknown) => { const h: Record<string, string> = cookie ? { cookie, "x-gb-csrf": "1" } : {}; const rawBody = body instanceof Uint8Array; if (body !== undefined) h["content-type"] = rawBody ? "image/png" : "application/json"; const res = await app.request(path, { method, headers: h, body: body === undefined ? undefined : rawBody ? (body as Uint8Array as unknown as BodyInit) : JSON.stringify(body) }); const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0]; return res; };
   const csrf = await api("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" }); void csrf;
   return { api, dataDir, db };
 }
 const tick = () => new Promise((r) => setTimeout(r, 250));
 const png = () => sharp({ create: { width: 1280, height: 800, channels: 3, background: "#fff" } }).png().toBuffer();
 const mk = (ok = true) => { const seen: ShotRequest[] = []; let fail = false; const s: Shooter = { available: async () => ({ ok }), shoot: async (r) => { seen.push(r); if (fail) throw new Error("boom"); return new Uint8Array(await png()); } }; return { s, seen, setFail: (v: boolean) => { fail = v; } }; };
+/** PUT a raw body through the same signed-in session the other helpers use. */
+const rawPutVia = (api: any, id: string, v: number, body: Uint8Array) => api("PUT", `/api/themes/${id}/thumb.png?v=${v}`, body);
 const create = async (api: any, name: string) => await (await api("POST", "/api/themes", { name, template: "starter" })).json() as any;
 const list = async (api: any) => await (await api("GET", "/api/themes")).json() as any[];
 
@@ -51,5 +53,16 @@ describe("theme thumbnails", () => {
     expect(existsSync(join(dataDir, "thumbs", `${t.id}.png`))).toBe(true); expect(db.prepare("SELECT 1 FROM theme_thumbs WHERE theme_id=?").get(t.id)).toBeTruthy();
     expect((await api("DELETE", `/api/themes/${t.id}`)).status).toBe(200);
     expect(existsSync(join(dataDir, "thumbs", `${t.id}.png`))).toBe(false); expect(db.prepare("SELECT 1 FROM theme_thumbs WHERE theme_id=?").get(t.id)).toBeUndefined();
+  });
+  it("accepts a picture drawn by the editor for the current version only, and re-encodes it small", async () => {
+    const none = mk(false); const { api, dataDir } = await boot(none.s); const t = await create(api, "Six"); const cur = () => list(api).then((l) => l.find((x) => x.id === t.id));
+    const big = new Uint8Array(await png()); const before = await cur(); expect(before.thumb).toBe(false); expect(before.thumbFresh).toBe(false);
+    expect((await rawPutVia(api, t.id, before.updated, big)).status).toBe(200);
+    const after = await cur(); expect(after.thumb).toBe(true); expect(after.thumbFresh).toBe(true);
+    expect((await sharp(join(dataDir, "thumbs", `${t.id}.png`)).metadata()).width).toBe(640);
+    expect((await rawPutVia(api, t.id, before.updated - 1, big)).status).toBe(409); // another version
+    expect((await rawPutVia(api, t.id, after.updated, new Uint8Array([1, 2, 3]))).status).toBe(400); // not an image
+    expect((await rawPutVia(api, t.id, after.updated, new Uint8Array(700_000))).status).toBe(413);
+    await api("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: "Six b" }] }); expect((await cur()).thumbFresh).toBe(false); // the theme changed: the picture is old
   });
 });
