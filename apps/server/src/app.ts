@@ -54,14 +54,15 @@ import { LlmError, describeImage } from "./llm.ts";
 import { copyContent } from "./copyContent.js";
 import { DEFAULT_PROVIDERS, cleanAlt, type ImageProviders } from "./images.ts";
 import { DEVICES, playwrightShooter, ShotError, type Shooter } from "./screenshots.ts";
+import { createThumbs } from "./thumbs.ts";
 import { DEFAULT_SPEED, type SpeedConfig } from "./speed.ts";
 
-export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: TrustProxy; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number; /** Sends one email (tests replace it; default: SMTP through nodemailer). */ mailer?: Mailer; /** Posts to Slack webhooks (tests; default: HTTPS POST). */ slackPoster?: SlackPoster; /** Posts to Mattermost webhooks (tests; default: HTTPS POST that refuses internal addresses). */ mattermostPoster?: MattermostPoster; /** How often the form-digest timer looks for due digests, in ms (default 60000; 0 switches the timer off, tests call digestTick). */ digestTickMs?: number; /** Pause between digest send attempts (tests pass a no-op). */ digestSleep?: (ms: number) => Promise<void> }
+export interface AppDeps { /** Clock for sessions and sign-in windows (tests). */ clock?: () => number; /** Page screenshots (default: Playwright if installed). */ shooter?: Shooter; /** Google PageSpeed Insights endpoint / key (VESTMENT_PSI_KEY). */ speed?: Partial<SpeedConfig>; db: DatabaseSync; kek: Buffer; dataDir: string; secureCookies?: boolean; /** Public base URL of this editor, used by forms on deployed sites (VESTMENT_PUBLIC_URL). */ publicUrl?: string; /** Trust X-Forwarded-For for rate limiting (only behind your own reverse proxy). */ trustProxy?: TrustProxy; /** Override image-provider endpoints (mirrors, tests). */ imageProviders?: Partial<ImageProviders>; /** Fetches a Google Calendar iCal URL (tests replace it). */ fetchIcs?: IcsFetcher; /** In-app update check and request (see updates.ts). */ updates?: Partial<UpdateOpts>; /** How often the scheduled-deploy timer looks for due themes, in ms (default 60000; 0 switches the timer off, tests call autoDeployTick). */ autoDeployTickMs?: number; /** Sends one email (tests replace it; default: SMTP through nodemailer). */ mailer?: Mailer; /** Posts to Slack webhooks (tests; default: HTTPS POST). */ slackPoster?: SlackPoster; /** Posts to Mattermost webhooks (tests; default: HTTPS POST that refuses internal addresses). */ mattermostPoster?: MattermostPoster; /** How often the form-digest timer looks for due digests, in ms (default 60000; 0 switches the timer off, tests call digestTick). */ digestTickMs?: number; /** Pause between digest send attempts (tests pass a no-op). */ digestSleep?: (ms: number) => Promise<void>; /** Wait after the last change before a theme thumbnail is redrawn, in ms (default 5000; tests pass 0). */ thumbDelayMs?: number; /** Draw missing thumbnails shortly after start (default true; tests turn it off). */ thumbBackfill?: boolean }
 type Row = Record<string, any>;
 
 const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
 
-export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates, autoDeployTickMs, mailer, slackPoster, mattermostPoster, digestTickMs, digestSleep }: AppDeps) {
+export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, trustProxy = false, clock, imageProviders, speed, shooter: shooterDep, fetchIcs, updates, autoDeployTickMs, mailer, slackPoster, mattermostPoster, digestTickMs, digestSleep, thumbDelayMs, thumbBackfill = true }: AppDeps) {
   const shooter: Shooter = shooterDep ?? playwrightShooter();
   const speedCfg: SpeedConfig = { ...DEFAULT_SPEED, ...(speed ?? {}) };
   const providers: ImageProviders = { ...DEFAULT_PROVIDERS, ...(imageProviders ?? {}) };
@@ -224,6 +225,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     run("DELETE FROM history WHERE theme_id=? AND seq>?", id, row.head); // drop redo branch
     run("INSERT INTO history(theme_id,seq,doc) VALUES(?,?,?)", id, seq, JSON.stringify(doc));
     run("UPDATE themes SET head=?, name=?, updated=? WHERE id=?", seq, doc.name, now(), id);
+    thumbs.schedule(id);
   };
 
   app.get("/api/strings", (c) => c.json(DEFAULT_STRINGS));
@@ -240,10 +242,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return latest;
   };
   app.get("/api/themes", (c) => {
+    thumbs.queueStale(); // a dashboard load finds missing or old pictures: draw them in the background
     const live = liveMap(); const p = principalOf(c); const okSites = new Set(access.visibleSiteIds(p)); const siteNames = new Map(q("SELECT id,name FROM sites").filter((r) => okSites.has(r.id)).map((r) => [r.id, r.name]));
     return c.json(q("SELECT id,site_id,name,updated,favorite,created_by,origin_template_id FROM themes ORDER BY updated DESC").filter((r) => access.themeVisible(p, { site_id: r.site_id, created_by: r.created_by })).map((r) => {
       const last = one("SELECT status,created FROM deploys WHERE theme_id=? ORDER BY created DESC LIMIT 1", r.id);
-      return { id: r.id, siteId: r.site_id, originTemplateId: r.origin_template_id || null, name: r.name, updated: r.updated, favorite: !!r.favorite,
+      return { id: r.id, siteId: r.site_id, originTemplateId: r.origin_template_id || null, name: r.name, updated: r.updated, thumb: thumbs.has(r.id), favorite: !!r.favorite,
         lastDeploy: last ? { status: last.status, at: last.created } : null,
         liveOn: [...live.entries()].filter(([sid, v]) => v.themeId === r.id && okSites.has(sid)).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     }));
@@ -330,7 +333,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const hit = findSectionFor(loadTheme(c.req.param("id")).doc, b.page as any, b.find); return c.json(hit ?? { id: null, note: "" });
   });
   app.get("/api/themes/:id", (c) => { const l = loadTheme(c.req.param("id")); return c.json(themeView(l.row, l.doc)); });
-  app.delete("/api/themes/:id", (c) => { run("DELETE FROM deploys WHERE theme_id=?", c.req.param("id")); run("DELETE FROM themes WHERE id=?", c.req.param("id")); audit(actor(c), "theme.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
+  app.delete("/api/themes/:id", (c) => { run("DELETE FROM deploys WHERE theme_id=?", c.req.param("id")); run("DELETE FROM themes WHERE id=?", c.req.param("id")); thumbs.remove(c.req.param("id")); audit(actor(c), "theme.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
   // ---------- templates (issue 215): a template is a theme with no site; a site's theme is a copy ----------
   const applyTemplate = (tplId: string, siteId: string, name: string | undefined, by: string) => {
     const { doc, row } = loadTheme(tplId); if (row.site_id) return fail(400, "Only a template can be applied to a site. Save this theme as a template first.");
@@ -374,12 +377,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
   app.post("/api/themes/:id/undo", (c) => {
     const id = c.req.param("id"); const { row } = loadTheme(id);
-    if (row.head > 0) run("UPDATE themes SET head=head-1, updated=? WHERE id=?", now(), id);
+    if (row.head > 0) { run("UPDATE themes SET head=head-1, updated=? WHERE id=?", now(), id); thumbs.schedule(id); }
     const l = loadTheme(id); run("UPDATE themes SET name=? WHERE id=?", l.doc.name, id); return c.json(themeView(l.row, l.doc));
   });
   app.post("/api/themes/:id/redo", (c) => {
     const id = c.req.param("id"); const { row } = loadTheme(id);
-    if (one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", id, row.head + 1)) run("UPDATE themes SET head=head+1, updated=? WHERE id=?", now(), id);
+    if (one("SELECT 1 FROM history WHERE theme_id=? AND seq=?", id, row.head + 1)) { run("UPDATE themes SET head=head+1, updated=? WHERE id=?", now(), id); thumbs.schedule(id); }
     const l = loadTheme(id); run("UPDATE themes SET name=? WHERE id=?", l.doc.name, id); return c.json(themeView(l.row, l.doc));
   });
 
@@ -396,6 +399,24 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   /** What a theme may know about CAPTCHA: the default provider and the public site keys, never a secret. */
   const captchaBuild = () => { const { default: d, sites } = captchaSettings(integKey, (k) => kvGet(k)); return { default: d, sites }; };
   const build = (doc: Theme, siteId?: string | null, routesApplied = false) => buildTheme(withCal(doc, siteId), { routesApplied, assets: readAsset, minify: true, formEndpoint: publicBase, captcha: captchaBuild(), siteUrl: siteId ? (one("SELECT ghost_url FROM sites WHERE id=?", siteId)?.ghost_url as string | undefined) : undefined });
+  /** Dashboard thumbnails (thumbs.ts): the home page of each theme, drawn in the background and served as a small cached PNG. */
+  const shotInput = (id: string) => {
+    if (!one("SELECT 1 FROM themes WHERE id=?", id)) return undefined;
+    const { doc } = loadTheme(id); const base = `/api/themes/${id}/preview-assets/`;
+    const files = buildTheme(doc, { assets: readAsset, preview: true, captcha: captchaBuild() }).files; const html = renderPage(doc, "home", { files, assetBase: base });
+    const assets = new Map<string, { bytes: Uint8Array; type: string }>();
+    for (const [k, v] of build(doc).files) if (k.startsWith("assets/")) { const p = k.slice(7); assets.set(p, { bytes: typeof v === "string" ? new TextEncoder().encode(v) : v, type: p.endsWith(".css") ? "text/css" : p.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[p.split(".").pop() ?? ""] ?? "application/octet-stream") }); }
+    return { html, assets, base };
+  };
+  const thumbs = createThumbs({ db, dataDir, shooter, input: (id) => shotInput(id), delayMs: thumbDelayMs });
+  app.get("/api/themes/:id/thumb.png", (c) => {
+    const id = c.req.param("id"); loadTheme(id);
+    if (!thumbs.has(id)) return c.text("No thumbnail yet", 404);
+    const fresh = thumbs.fresh(id); if (!fresh) thumbs.schedule(id); // serve the old picture meanwhile, draw a new one
+    // The URL carries ?v=<updated>, so a fresh picture can be kept for good; an old one must not be cached under the new address.
+    return new Response(thumbs.read(id) as BodyInit, { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": fresh ? "private, max-age=31536000, immutable" : "private, no-store" } });
+  });
+  if (thumbBackfill) setTimeout(() => { void thumbs.backfill(); }, 2000).unref();
   const row_site = (themeId: string) => one("SELECT site_id FROM themes WHERE id=?", themeId)?.site_id as string | undefined;
   app.get("/api/themes/:id/preview/:page", async (c) => {
     const { doc } = loadTheme(c.req.param("id"));
@@ -579,7 +600,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
           stepOf("settings").note = notes.join(". ");
         }, false);
         const failedSoft = steps.some((s) => s.status === "failed");
-        save(failedSoft ? "done_with_warnings" : "done"); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did, warnings: failedSoft });
+        save(failedSoft ? "done_with_warnings" : "done"); thumbs.schedule(themeId); audit(by, "deploy.done", { themeId, siteId: sid, deployId: did, warnings: failedSoft });
       } catch (e) {
         save("failed", (e as Error).message); audit(by, "deploy.failed", { themeId, siteId: sid, deployId: did, error: (e as Error).message });
       } finally { running.delete(themeId); }
@@ -657,7 +678,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
         liveOn: [...live.entries()].filter(([, v]) => v.themeId === r.id).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     });
   };
-  const undoTheme = (id: string) => { const { row } = loadTheme(id); if (row.head > 0) run("UPDATE themes SET head=head-1, updated=? WHERE id=?", now(), id); const l = loadTheme(id); return themeView(l.row, l.doc); };
+  const undoTheme = (id: string) => { const { row } = loadTheme(id); if (row.head > 0) { run("UPDATE themes SET head=head-1, updated=? WHERE id=?", now(), id); thumbs.schedule(id); } const l = loadTheme(id); return themeView(l.row, l.doc); };
   const validateById = async (id: string) => { const { doc, row } = loadTheme(id); const b = build(doc, row.site_id); return { ...(await validateTheme(b.files)), buildWarnings: b.warnings }; };
   const readable = (e: unknown) => { if (e instanceof HttpError) { try { const j = JSON.parse(e.message); if (j?.message) return new Error(j.message); } catch { /* plain */ } } return e as Error; };
   const callerPrincipal = (): Principal => requestContext.getStore()?.principal ?? fail(401, "Sign in first");

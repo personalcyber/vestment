@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires INTEGER
 CREATE TABLE IF NOT EXISTS api_token(id INTEGER PRIMARY KEY CHECK(id=1), token_hash TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY, name TEXT NOT NULL, ghost_url TEXT NOT NULL, admin_key_enc TEXT NOT NULL, staff_token_enc TEXT, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS themes(id TEXT PRIMARY KEY, site_id TEXT REFERENCES sites(id) ON DELETE SET NULL, name TEXT NOT NULL, head INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+/* Which themes.updated value each dashboard thumbnail (data/thumbs/<id>.png) was drawn from. Derived data: not exported, redrawn on a new install. */
+CREATE TABLE IF NOT EXISTS theme_thumbs(theme_id TEXT PRIMARY KEY REFERENCES themes(id) ON DELETE CASCADE, updated INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS history(theme_id TEXT NOT NULL REFERENCES themes(id) ON DELETE CASCADE, seq INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(theme_id, seq));
 CREATE TABLE IF NOT EXISTS versions(id TEXT PRIMARY KEY, theme_id TEXT NOT NULL REFERENCES themes(id) ON DELETE CASCADE, kind TEXT NOT NULL, label TEXT, doc TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS assets(file TEXT PRIMARY KEY, mime TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL);

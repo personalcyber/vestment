@@ -125,6 +125,7 @@ GET /api/images
 PATCH /api/images/:file
 DELETE /api/images/:file
 POST /api/images/:file/describe
+GET /api/themes/:id/thumb.png
 GET /api/themes/:id/preview/:page
 GET /api/themes/:id/section-preview/:type
 GET /api/themes/:id/preview-assets/*
