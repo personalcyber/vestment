@@ -113,6 +113,18 @@ type FormRow = { formId: string; sectionId: string; type: string; title: string;
 type Sub = { id: string; data: Record<string, string>; position: number | null; memberStatus: string | null; created: number; reason?: string | null };
 const SPAM_REASON: Record<string, string> = { too_fast: "Sent too fast", no_token: "No time check", bad_token: "Invalid time check", links: "Too many links", duplicate: "Repeated entry", manual: "Marked by you" };
 const MEMBER_LABEL: Record<string, string> = { created: "Added to Ghost", exists: "Already a member", failed: "Ghost failed", no_site: "No site linked", pending: "Pending", unconfirmed: "Waiting for email confirmation", confirming: "Confirming" };
+/** A long entry value: two lines by default, "Show more" reveals all of it, and a copy button. */
+function LongText({ id, text }: { id: string; text: string }) {
+  const [open, setOpen] = useState(false); const [copied, setCopied] = useState(false);
+  const long = text.length > 110 || text.includes("\n");
+  return <div className="longtext">
+    <div className={open ? "lt-body" : "lt-body lt-clamp"} id={`lt-${id}`}>{text}</div>
+    {long && <span className="lt-acts">
+      <Button size="sm" variant="link" aria-expanded={open} aria-controls={`lt-${id}`} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show more"}</Button>
+      <Button size="sm" variant="ghost" iconOnly={copied ? "check" : "copy"} aria-label="Copy message" title="Copy message" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }} />
+    </span>}
+  </div>;
+}
 export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () => void }) {
   const [forms, setForms] = useState<FormRow[] | null>(null); const [cfg, setCfg] = useState<{ publicUrl: string | null } | null>(null);
   const [open, setOpen] = useState<string>(""); const [view, setView] = useState<"ok" | "spam">("ok"); const [subs, setSubs] = useState<{ total: number; spam: number; items: Sub[]; fields: { name: string; label: string }[] } | null>(null); const [err, setErr] = useState("");
@@ -120,13 +132,15 @@ export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () 
   const load = async () => { try { const f = await api.get<FormRow[]>(`/api/themes/${themeId}/forms`); setForms(f); setCfg(await api.get("/api/config")); return f; } catch (e) { setErr((e as Error).message); return null; } };
   useEffect(() => { void load().then((f) => { if (f?.length === 1) void show(f[0].formId); }); }, [themeId]);
   const isWl = forms?.find((f) => f.formId === open)?.type === "waitlist";
+  // The field that holds the longest text (a message) gets the spare width and a clamp; short fields size to their content.
+  const longField = subs?.fields.map((f) => ({ n: f.name, max: Math.max(0, ...subs.items.map((r) => (r.data[f.name] ?? "").length)) })).filter((x) => x.max > 60).sort((a, b) => b.max - a.max)[0]?.n;
   return (
     <ToolPanel label="Forms & signups" className="forms" onClose={onClose}
       intro={<>{cfg && !cfg.publicUrl && <Banner tone="warn" role="alert">Forms work in this preview, but on your deployed Ghost site they can only reach this editor if it has a public address. Set <code>VESTMENT_PUBLIC_URL</code> (for example <code>https://editor.example.com</code>) and deploy again.</Banner>}
         <p className="muted small">You can try a form right in the editor's preview. Those submissions are real and appear here; delete them before you launch.</p></>}>
       {err && <p className="error">{err}</p>}
       {forms && !forms.length && <EmptyState>This theme has no forms yet. Add a <b>Form</b>, <b>Contact</b> or <b>Waitlist</b> section from the library.</EmptyState>}
-      {!!forms?.length && <div className="tp-cols">
+      {!!forms?.length && <div className={`tp-cols${forms.length === 1 ? " tp-one" : ""}`}>
         <ul className="list tp-side">{forms.map((f) => (
           <li key={f.formId}><b>{f.title || f.type}</b><span className="muted">{f.type} · {f.count} {f.type === "waitlist" ? "signups" : "submissions"}{!!f.unconfirmed && ` · ${f.unconfirmed} unconfirmed`}{f.spam > 0 && ` · ${f.spam} spam`}</span>
             {f.optin === "no_mail" && <Banner tone="warn" role="alert">Signups are turned away: a waitlist sends a confirmation email, and no mail server is set up for this site. Add one under Notifications.</Banner>}
@@ -137,18 +151,31 @@ export function FormsPanel({ themeId, onClose }: { themeId: string; onClose: () 
           {!open && <p className="muted">Choose a form to see its entries.</p>}
           {open && !subs && <Loading>Loading entries…</Loading>}
           {open && subs && <>
-            <Tabs label="Entries or spam" items={[{ id: "ok", label: "Entries" }, { id: "spam", label: `Spam (${subs.spam})` }] as const} value={view} onChange={(v) => void show(open, v)} />
-            {view === "spam" && <p className="muted small">Flagged by the automatic checks and kept here, not deleted. Mark an entry as not spam to move it back. Spam is removed first when a form fills up.</p>}
-            <p className="muted small">{subs.total} total{subs.total > subs.items.length ? ` (showing latest ${subs.items.length}; download the CSV for everything)` : ""}</p>
-            <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th>{isWl && <><th>#</th><th>Ghost</th></>}{view === "spam" && <th>Why</th>}{subs.fields.map((f) => <th key={f.name}>{f.label}</th>)}<th /></tr></thead>
-              <tbody>{subs.items.map((r) => (
-                <tr key={r.id}><td>{new Date(r.created).toLocaleString()}</td>{isWl && <><td>{r.position}</td><td>{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
-                  {view === "spam" && <td>{SPAM_REASON[r.reason ?? ""] ?? r.reason}</td>}
-                  {subs.fields.map((f) => <td key={f.name}>{r.data[f.name]}</td>)}
-                  <td><Button onClick={async () => { await api.post(`/api/forms/${open}/submissions/${r.id}/${view === "spam" ? "not-spam" : "spam"}`, {}); await show(open); await load(); }}>{view === "spam" ? "Not spam" : "Mark as spam"}</Button> <Button variant="danger" aria-label="Delete entry" onClick={async () => { await api.del(`/api/forms/${open}/submissions/${r.id}`); await show(open); await load(); }}>✕</Button></td></tr>))}
+            <div className="subs-bar">
+              <Tabs label="Entries or spam" items={[{ id: "ok", label: "Entries" }, { id: "spam", label: `Spam (${subs.spam})` }] as const} value={view} onChange={(v) => void show(open, v)} />
+              <span className="sp" />
+              <span className="muted small">{subs.total} total{subs.total > subs.items.length ? ` · latest ${subs.items.length}, CSV has all` : ""}</span>
+              {view === "spam" && subs.total > 0 && <Button size="sm" variant="danger" icon="trash-2" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} spam entries? This cannot be undone.`, confirmLabel: "Delete all spam", danger: true })) { await api.del(`/api/forms/${open}/spam`); await show(open); await load(); } }}>Delete all spam</Button>}
+              {view === "ok" && subs.total > 0 && <Button size="sm" variant="danger" icon="trash-2" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries${subs.spam ? " and everything in the spam folder" : ""}? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</Button>}
+            </div>
+            {view === "spam" && <p className="muted small subs-note">Flagged by the automatic checks and kept, not deleted. Restore an entry to move it back. Spam is removed first when a form fills up.</p>}
+            <div className="tablewrap"><table className="gb-sub"><thead><tr><th>When</th>{isWl && <><th>#</th><th>Ghost</th></>}{view === "spam" && <th>Why</th>}{subs.fields.map((f) => <th key={f.name} className={f.name === longField ? "msg" : undefined}>{f.label}</th>)}<th><span className="ui-sr">Actions</span></th></tr></thead>
+              <tbody>{subs.items.map((r) => {
+                const act = async (fn: () => Promise<unknown>) => { await fn(); await show(open); await load(); };
+                const when = new Date(r.created);
+                return (
+                <tr key={r.id}><td className="nw" title={when.toLocaleString()}>{when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</td>{isWl && <><td className="nw">{r.position}</td><td className="nw">{MEMBER_LABEL[r.memberStatus ?? ""] ?? r.memberStatus}</td></>}
+                  {view === "spam" && <td className="nw">{SPAM_REASON[r.reason ?? ""] ?? r.reason}</td>}
+                  {subs.fields.map((f) => f.name === longField
+                    ? <td key={f.name} className="msg"><LongText id={r.id} text={r.data[f.name] ?? ""} /></td>
+                    : <td key={f.name} className="nw clip" title={r.data[f.name]}>{r.data[f.name]}</td>)}
+                  <td className="sub-acts"><span className="row-acts">
+                    {view === "spam"
+                      ? <Button size="sm" iconOnly="undo-2" aria-label="Not spam" title="Not spam: move back to entries" onClick={() => act(() => api.post(`/api/forms/${open}/submissions/${r.id}/not-spam`, {}))} />
+                      : <Button size="sm" iconOnly="triangle-alert" aria-label="Mark as spam" title="Mark as spam" onClick={() => act(() => api.post(`/api/forms/${open}/submissions/${r.id}/spam`, {}))} />}
+                    <Button size="sm" variant="danger" iconOnly="trash-2" aria-label="Delete entry" title="Delete entry" onClick={() => act(() => api.del(`/api/forms/${open}/submissions/${r.id}`))} />
+                  </span></td></tr>); })}
                 {!subs.items.length && <EmptyRow colSpan={9}>{view === "spam" ? "No spam." : "Nothing yet."}</EmptyRow>}</tbody></table></div>
-            {view === "spam" && subs.total > 0 && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} spam entries? This cannot be undone.`, confirmLabel: "Delete all spam", danger: true })) { await api.del(`/api/forms/${open}/spam`); await show(open); await load(); } }}>Delete all spam</Button>}
-            {view === "ok" && subs.total > 0 && <Button variant="danger" onClick={async () => { if (await confirmDialog({ message: `Delete all ${subs.total} entries${subs.spam ? " and everything in the spam folder" : ""}? This cannot be undone.`, confirmLabel: "Delete all", danger: true })) { await api.del(`/api/forms/${open}/submissions`); await show(open); await load(); } }}>Delete all entries</Button>}
           </>}
         </div>
       </div>}
