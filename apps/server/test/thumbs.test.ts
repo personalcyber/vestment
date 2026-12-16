@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
 import type { Shooter, ShotRequest } from "../src/screenshots.ts";
+import { THUMB_CSS } from "../src/thumbs.ts";
 
 async function boot(shooter: Shooter) {
   const dataDir = mkdtempSync(join(tmpdir(), "gb-thumb-")); const db = openDb(":memory:");
@@ -72,5 +73,11 @@ describe("theme thumbnails", () => {
     expect((await rawPutVia(api, t.id, before.updated - 1, big)).status).toBe(409); // another version
     await api("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: "Six b" }] }); const old = await cur(); expect(old.thumbFresh).toBe(false); // the theme changed: the picture is old
     expect((await rawPutVia(api, t.id, old.updated, big, "dashboard")).status).toBe(200); const nu = await cur(); expect(nu.thumbFresh).toBe(true); expect(nu.thumbV).toBeGreaterThan(after.thumbV); // a new version gets a new picture and a new address
+  });
+  it("the thumbnail version of the home page runs no scripts but shows the header at once", async () => {
+    const { api } = await boot(mk(false).s); const t = await create(api, "Seven");
+    const thumb = await (await api("GET", `/api/themes/${t.id}/preview/home?thumb=1`)).text(); const live = await (await api("GET", `/api/themes/${t.id}/preview/home`)).text();
+    expect(thumb).not.toMatch(/<script src=/); expect(thumb).toContain(THUMB_CSS);
+    expect(live).not.toContain(THUMB_CSS); // the editor's own preview keeps the theme's behaviour
   });
 });

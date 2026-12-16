@@ -40,6 +40,10 @@ export async function captureThumb(iframe: HTMLIFrameElement): Promise<Blob | nu
   }
   for (const el of Array.from(clone.querySelectorAll("[style*='url']"))) el.setAttribute("style", await inlineCss(el.getAttribute("style") ?? "", base));
   clone.querySelectorAll("script,iframe,video,audio,source,link,object,embed").forEach((n) => n.remove());
+  // In a normal page the body colour spreads to the whole canvas, behind pictures at z-index:-1 (a page background picture). Inside an SVG it stays a box that
+  // paints over them, so the page picture would vanish: give the colour to <html> (a stacking context of its own) and make <body> transparent.
+  const pageBg = (() => { const cs = (e: Element) => win.getComputedStyle(e).backgroundColor; const b = cs(doc.body); return b !== "rgba(0, 0, 0, 0)" && b !== "transparent" ? b : cs(doc.documentElement); })();
+  const fix = doc.createElement("style"); fix.textContent = `html{background-color:${pageBg};isolation:isolate}body{background-color:transparent!important}`; (clone.querySelector("head") ?? clone).append(fix);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
   const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; await img.decode();
   const c = document.createElement("canvas"); c.width = OUT_W; c.height = Math.round((OUT_W * H) / W);

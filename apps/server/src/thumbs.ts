@@ -6,6 +6,8 @@ import type { Shooter, ShotRequest } from "./screenshots.ts";
 
 /** Width of a stored dashboard thumbnail; the browser is 1280 wide, so this is a 1:2 reduction. */
 export const THUMB_WIDTH = 640;
+/** A thumbnail page runs no scripts, and the theme keeps its header invisible until its script has run (with a 3 s fallback): show it, and the nav, at once. */
+export const THUMB_CSS = ".gb-header{opacity:1!important;visibility:visible!important;animation:none!important;transition:none!important}.gb-nav>ul{animation:none!important;flex-wrap:wrap!important;overflow:visible!important}";
 
 export interface ThumbDeps {
   db: DatabaseSync; dataDir: string; shooter: Shooter;
