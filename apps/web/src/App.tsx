@@ -12,11 +12,12 @@ import { CopyContentModal } from "./dashboard/CopyContentModal.tsx";
 import { WorkspacePage, readWorkspace, goWorkspace, type WorkspaceId } from "./dashboard/WorkspacePage.tsx";
 import { SitePage, readSitePage, goSite, type SitePageRoute } from "./dashboard/SitePage.tsx";
 import { ApplyTemplateModal } from "./dashboard/ApplyTemplateModal.tsx";
+import { ThemeThumb } from "./dashboard/ThemeThumb.tsx";
 import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
-export type Theme = { id: string; siteId: string | null; originTemplateId?: string | null; name: string; updated: number; /** a stored PNG preview exists */ thumb?: boolean; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
+export type Theme = { id: string; siteId: string | null; originTemplateId?: string | null; name: string; updated: number; /** a stored PNG preview exists */ thumb?: boolean; thumbFresh?: boolean; favorite: boolean; lastDeploy: { status: string; at: number } | null; liveOn: { id: string; name: string }[] };
 export type Template = { id: string; name: string; description: string; tags: string[] };
 
 export function App() {
@@ -65,6 +66,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [site, setSite] = useState({ name: "", ghostUrl: "", adminKey: "", staffToken: "" });
   const toast = useToast();
   const [loaded, setLoaded] = useState(false);
+  const [serverDraws, setServerDraws] = useState<boolean | null>(null); // can the server draw theme thumbnails itself (Chromium installed)?
+  useEffect(() => { api.get<{ screenshots: { ok: boolean } }>("/api/capabilities").then((r) => setServerDraws(r.screenshots.ok)).catch(() => setServerDraws(false)); }, []);
   const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setTemplates(await api.get("/api/templates")); setLoaded(true); }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -98,7 +101,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const shown = themes.filter((t) => !t.siteId).filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .filter((t) => filter === "all" || t.favorite)
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
-  const thumb = (t: Theme, cls: string) => <span className={cls} aria-hidden="true">{t.thumb ? <img className="thumbimg" alt="" loading="lazy" decoding="async" src={`/api/themes/${t.id}/thumb.png?v=${t.updated}`} /> : <iframe title={`${t.name} thumbnail`} tabIndex={-1} loading="lazy" sandbox="allow-same-origin" src={`/api/themes/${t.id}/preview/home?thumb=1&v=${t.updated}`} />}</span>;
+  const thumb = (t: Theme, cls: string) => <ThemeThumb t={t} cls={cls} serverDraws={serverDraws === true} />;
   return (
     <div className="page dash">
       <aside className="rail" aria-label="Dashboard navigation">
@@ -192,6 +195,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 {canEdit && <MoreMenu label={`Actions for ${t.name}`} trigger="⋯" items={[{ label: "Apply to site…", run: () => setApplyFor({ pick: t.id }), disabled: !sites.length }, { label: "Rename", run: () => renameTheme(t) }, { label: "Delete", danger: true, run: () => deleteTheme(t) }]} />}</div></li>); })}
           <li className="themerow gc gnew"><Button variant="primary" onClick={() => setGallery(true)}>+ New template</Button></li>
         </ul>
+        {serverDraws === false && themes.length > 0 && <p className="muted small" role="note">Theme pictures on this page are drawn by your browser the first time each one is shown, because this server has no Chromium. See Deploy docs to let the server draw them.</p>}
         {!shown.length && <EmptyState>{shown.length || q ? "No templates match." : "No templates yet. Create one, or open a site’s theme and use Save as template."}</EmptyState>}
       </section>
       </>}
