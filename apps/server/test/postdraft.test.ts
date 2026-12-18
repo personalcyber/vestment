@@ -137,6 +137,23 @@ describe("post creator: the API only ever creates drafts", () => {
       await t.api("PUT", "/api/research", { url: null }); expect((await t.api("POST", `${base}/generate`, { brief: "A post about soil acidity", web: [{ url: "https://web.test/soil", sig }] })).status).toBe(400);
     } finally { t.close(); }
   });
+  it("web research: a pasted address is signed only when it is public, counts toward the cap, and is read like a search result", async () => {
+    const t = await setup(); try {
+      const base = `/api/sites/${t.site.id}/post-draft`;
+      expect((await t.api("POST", `${base}/research/url`, { url: "https://8.8.8.8/soil" })).status).toBe(400); // research not set up yet
+      await t.api("PUT", "/api/research", { url: t.fcUrl });
+      for (const bad of ["http://169.254.169.254/latest/meta-data", "http://localhost:3002/", "http://10.0.0.5/", "javascript:alert(1)", "https://u:p@8.8.8.8/", "nonsense"]) {
+        const r = await t.api("POST", `${base}/research/url`, { url: bad }); expect(r.status, bad).toBe(400); expect(JSON.stringify(await r.json())).not.toContain("sig");
+      }
+      const ok = await (await t.api("POST", `${base}/research/url`, { url: "https://8.8.8.8/soil" })).json() as any;
+      expect(ok.result).toMatchObject({ url: "https://8.8.8.8/soil", title: "8.8.8.8/soil" }); expect(typeof ok.result.sig).toBe("string");
+      t.setReply({ title: "Soil", excerpt: "x", html: "<p>Text.</p><p>[IMAGE: bed]</p>" });
+      const r = await (await t.api("POST", `${base}/generate`, { brief: "A post about soil acidity", web: [{ url: ok.result.url, sig: ok.result.sig }] })).json() as any;
+      expect(r.references).toEqual([{ title: expect.any(String), url: expect.any(String) }]); expect(r.skipped).toEqual([]);
+      const other = await (await t.api("POST", `${base}/generate`, { brief: "A post about soil acidity", web: [{ url: "https://8.8.4.4/other", sig: ok.result.sig }] })).json() as any; expect(other.references).toEqual([]); // a signature is for one address only
+      expect((await t.api("POST", `${base}/generate`, { brief: "A post about soil acidity", web: Array.from({ length: 4 }, (_, i) => ({ url: `https://8.8.8.8/${i}`, sig: ok.result.sig })) })).status).toBe(400);
+    } finally { t.close(); }
+  });
   it("a saved Firecrawl key is dropped when the address changes, and kept when only the address is re-saved", async () => {
     const t = await setup(); try {
       expect(await (await t.api("PUT", "/api/research", { url: t.fcUrl, key: "secret-key-1" })).json()).toEqual({ url: t.fcUrl, hasKey: true });

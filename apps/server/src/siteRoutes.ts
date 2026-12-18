@@ -10,6 +10,7 @@ import { INTERNAL_TAG, TOPIC_TAG, samplePosts } from "./sample.ts";
 import { LlmError, describeImage, draftExcerpt, draftPost, simpleCompletion, type LlmConfig } from "./llm.ts";
 import { cleanExcerpt, cleanPostHtmlReport, findPlaceholders, MAX_REFERENCES, MAX_WEB_REFERENCES, TITLE_MAX, trimReferences, type PostReference } from "./postDraft.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { checkResearchUrlResolved } from "./urlGuard.ts";
 import { FirecrawlError, httpUrl, webRead, webSearch, type FirecrawlConfig } from "./firecrawl.ts";
 import { copyContent } from "./copyContent.js";
 import { applyBulk, undoBulk, plan as planBulk, describeChanges, seoProblems, EXCERPT_MAX, SEO_LIMITS, type BulkChanges, type BulkItemResult, type SeoValues } from "./bulkContent.js";
@@ -200,6 +201,13 @@ export function mountSiteRoutes(d: Deps) {
     conn(c.req.param("id")); const cfg = d.firecrawl(); if (!cfg) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");
     const b = z.object({ query: z.string().trim().min(3, "Type what to look up").max(200) }).strict().parse(await c.req.json());
     try { return c.json({ results: (await webSearch(cfg, b.query)).map((r) => ({ ...r, sig: webSig(r.url) })) }); } catch (e) { if (e instanceof FirecrawlError) return fail(502, e.message); throw e; }
+  });
+  // A pasted address is not a search result, so it has no signature yet. It gets one only after it passes the same kind of check a search result implies: a public http(s) address.
+  app.post("/api/sites/:id/post-draft/research/url", async (c) => {
+    conn(c.req.param("id")); if (!d.firecrawl()) return fail(400, "Web research is not set up. An admin can add the Firecrawl server under Integrations");
+    const b = z.object({ url: z.string().trim().min(4, "Paste a web address").max(2000) }).strict().parse(await c.req.json());
+    const r = await checkResearchUrlResolved(b.url); if (!r.ok) return fail(400, r.reason);
+    const u = new URL(r.url); return c.json({ result: { title: u.hostname + (u.pathname === "/" ? "" : u.pathname), url: r.url, description: "", sig: webSig(r.url) } });
   });
   app.post("/api/sites/:id/post-draft/generate", async (c) => {
     const gc = conn(c.req.param("id"));

@@ -33,9 +33,19 @@ export function PostCreatorPage({ site, onClose }: { site: Site; onClose: () => 
   }, [refsOpen, refKind, refQ, site.id]);
   const isPicked = (kind: string, id: string) => picked.some((r) => r.kind === kind && r.id === id);
   const toggle = (it: RefItem) => setPicked((p) => (isPicked(refKind, it.id) ? p.filter((r) => !(r.kind === refKind && r.id === it.id)) : p.length >= MAX_REFS ? p : [...p, { kind: refKind, id: it.id, title: it.title }]));
-  const [web, setWeb] = useState<{ enabled: boolean; max: number } | null>(null); const [webQ, setWebQ] = useState(""); const [webFound, setWebFound] = useState<{ title: string; url: string; description: string; sig: string }[] | null>(null); const [webPicked, setWebPicked] = useState<{ title: string; url: string; sig: string }[]>([]); const [webBusy, setWebBusy] = useState(false); const [webErr, setWebErr] = useState("");
+  const [web, setWeb] = useState<{ enabled: boolean; max: number } | null>(null); const [webQ, setWebQ] = useState(""); const [webFound, setWebFound] = useState<{ title: string; url: string; description: string; sig: string }[] | null>(null); const [webPicked, setWebPicked] = useState<{ title: string; url: string; sig: string }[]>([]); const [webBusy, setWebBusy] = useState(false); const [webErr, setWebErr] = useState(""); const [webUrl, setWebUrl] = useState("");
   useEffect(() => { api.get<{ enabled: boolean; max: number }>(`/api/sites/${site.id}/post-draft/research`).then(setWeb).catch(() => setWeb({ enabled: false, max: 0 })); }, [site.id]);
   const searchWeb = async () => { setWebBusy(true); setWebErr(""); try { setWebFound((await api.post<{ results: { title: string; url: string; description: string; sig: string }[] }>(`/api/sites/${site.id}/post-draft/research`, { query: webQ })).results); } catch (e) { setWebErr((e as Error).message); } setWebBusy(false); };
+  const addWebUrl = async () => {
+    setWebBusy(true); setWebErr("");
+    try {
+      const { result } = await api.post<{ result: { title: string; url: string; sig: string } }>(`/api/sites/${site.id}/post-draft/research/url`, { url: webUrl });
+      if (webPicked.some((x) => x.url === result.url)) setWebErr("That page is already chosen");
+      else if (webPicked.length >= (web?.max ?? 0)) setWebErr(`You can choose at most ${web?.max ?? 0} web pages. Remove one first`);
+      else { setWebPicked((p) => [...p, result]); setWebUrl(""); }
+    } catch (e) { setWebErr((e as Error).message); }
+    setWebBusy(false);
+  };
   const toggleWeb = (r: { title: string; url: string; sig: string }) => setWebPicked((p) => (p.some((x) => x.url === r.url) ? p.filter((x) => x.url !== r.url) : p.length >= (web?.max ?? 0) ? p : [...p, { title: r.title, url: r.url, sig: r.sig }]));
   const [bodyView, setBodyView] = useState<"preview" | "html">("preview");
   const [busy, setBusy] = useState<"" | "write" | "save">(""); const [err, setErr] = useState(""); const [saved, setSaved] = useState<Saved | null>(null);
@@ -85,8 +95,9 @@ export function PostCreatorPage({ site, onClose }: { site: Site; onClose: () => 
           </details>
           {web?.enabled && <details className="pc-refs">
             <summary>Look up background on the web{webPicked.length ? ` (${webPicked.length} chosen)` : ""}</summary>
-            <p className="muted small">Your Firecrawl server searches the web and reads the pages you choose (up to {web.max}). Their text goes to your AI model as background. The draft may link only to pages you chose.</p>
+            <p className="muted small">Your Firecrawl server searches the web and reads the pages you choose or paste (up to {web.max}). Their text goes to your AI model as background. The draft may link only to pages you chose.</p>
             <form className="row" onSubmit={(e) => { e.preventDefault(); if (webQ.trim().length >= 3) void searchWeb(); }}><input type="search" aria-label="Search the web" placeholder="What should the AI know more about?" value={webQ} onChange={(e) => setWebQ(e.target.value)} /><Button type="submit" disabled={webBusy || webQ.trim().length < 3}>{webBusy ? "Searching…" : "Search"}</Button></form>
+            <form className="row" onSubmit={(e) => { e.preventDefault(); if (webUrl.trim().length >= 4) void addWebUrl(); }}><input type="url" aria-label="Web page address" placeholder="Or paste a page address, such as https://…" value={webUrl} onChange={(e) => setWebUrl(e.target.value)} /><Button type="submit" disabled={webBusy || webUrl.trim().length < 4}>Add page</Button></form>
             {webErr && <p className="error" role="alert">{webErr}</p>}
             {webPicked.length > 0 && <ul className="pc-picked" aria-label="Chosen web pages">{webPicked.map((r) => <li key={r.url}>{r.title} <Button size="sm" variant="ghost" aria-label={`Remove ${r.title}`} onClick={() => toggleWeb(r)}>Remove</Button></li>)}</ul>}
             {webFound && <ul className="pc-reflist" aria-label="Web results">{webFound.map((r) => <li key={r.url}><label className="inline"><input type="checkbox" checked={webPicked.some((x) => x.url === r.url)} disabled={!webPicked.some((x) => x.url === r.url) && webPicked.length >= web.max} onChange={() => toggleWeb(r)} /> {r.title} <span className="muted small">{new URL(r.url).hostname}</span></label></li>)}{!webFound.length && <li className="muted small">Nothing found.</li>}</ul>}
