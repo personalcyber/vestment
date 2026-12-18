@@ -72,6 +72,7 @@ POST /api/sites/:id/content-excerpt/drafts
 GET /api/sites/:id/post-draft/references
 GET /api/sites/:id/post-draft/research
 POST /api/sites/:id/post-draft/research
+POST /api/sites/:id/post-draft/research/url
 POST /api/sites/:id/post-draft/generate
 POST /api/sites/:id/post-draft
 POST /api/sites/:id/content-seo/drafts
