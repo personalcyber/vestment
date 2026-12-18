@@ -294,7 +294,8 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .postcreator .ui-field__label{display:block}
 .pc-refs{margin-block:.7rem;padding:.55rem .75rem;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg)}.pc-refs>summary{cursor:pointer;font-weight:600;color:var(--brand)}
 .pc-reflist,.pc-picked{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.2rem}.pc-reflist{max-block-size:11rem;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-md);padding:.3rem .5rem;background:var(--panel)}
-.pc-picked li{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.pc-refs .row input[type=search]{flex:1 1 10rem;inline-size:auto}.pc-refs .row select{inline-size:auto}
+.pc-picked{grid-template-columns:minmax(0,1fr)}.pc-picked li{min-inline-size:0;display:flex;align-items:center;gap:.5rem;padding:.3rem .3rem .3rem .65rem;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel)}.pc-picked .pc-pickedname{flex:1 1 auto;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pc-picked .ui-btn{flex:none}
+.pc-refs .row{align-items:center;margin-block-start:.5rem}.pc-refs .row input{flex:1 1 12rem;inline-size:auto;min-inline-size:0;margin:0}.pc-refs .row select{inline-size:auto}.pc-refs .row .ui-btn{flex:none;white-space:nowrap;min-inline-size:6.5rem}.pc-refs .pc-addurl{margin-block-start:.5rem}
 
 .postcreator .pc-preview{display:block;inline-size:100%;block-size:24rem;min-block-size:10rem;margin-block-start:var(--space-2);border:1px solid var(--line);border-radius:var(--radius-md);resize:vertical;overflow:auto}
 
