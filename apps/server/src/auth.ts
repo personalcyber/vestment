@@ -58,7 +58,9 @@ export function createAuth(deps: { db: DatabaseSync; secureCookies: boolean; tru
     const bearer = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "")?.[1];
     if (bearer) {
       const t = one("SELECT t.id AS tid, t.scope, t.expires, t.revoked, u.id, u.username, u.role, u.status FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=?", sha256(bearer));
-      if (!t || t.revoked || t.status !== "active" || (t.expires && t.expires < now())) return c.json({ error: "Invalid API token" }, 401);
+      // The caller holds a token we issued in these three cases, so saying why costs nothing; an unknown value stays one generic message.
+      const why = !t ? "Invalid API token" : t.revoked ? "API token has been revoked" : t.expires && t.expires < now() ? "API token has expired" : t.status !== "active" ? "The account that owns this API token is not active" : "";
+      if (why) return c.json({ error: why }, 401);
       run("UPDATE api_tokens SET last_used=? WHERE id=?", now(), t.tid);
       principal = principalOf(t, "token", { tokenId: t.tid, tokenScope: t.scope });
     } else {

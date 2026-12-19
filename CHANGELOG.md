@@ -17,6 +17,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Post with sidebar: a **Donate** widget, the Donations card in a compact form for the narrow column (Plain, Tidy, Card or Bold style, your own links or Ghost's tips and donations form, optional One-off / Monthly choice and goal bar) ([#277](https://github.com/personalcyber/vestment/pull/277))
 
 ### Changed
+- A rejected API token now says why: revoked, expired, or its owner's account is not active (an unknown token still gets "Invalid API token"), for `/mcp` and the REST API ([#PR](https://github.com/personalcyber/vestment/pull/PR))
 - Update hono to 5 and `@hono/node-server` to 2, pinning one copy of hono ([#273](https://github.com/personalcyber/vestment/pull/273))
 - Post creator: tidy the web research panel ([#254](https://github.com/personalcyber/vestment/pull/254))
 - Post creator: research a pasted web address ([#253](https://github.com/personalcyber/vestment/pull/253))
