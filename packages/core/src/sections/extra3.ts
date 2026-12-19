@@ -103,17 +103,57 @@ export const ticketTiers: SectionDef<typeof TicketSchema> = {
 };
 
 // ---- Pricing: donation / support ----
+const DON_PORTAL = "/#/portal/support";
 const DonateSchema = Common.extend({
+  style: z.enum(["plain", "tidy", "card", "bold"]).default("plain").describe("plain: buttons under a heading. tidy: equal-width amount tiles on a soft panel. card: a raised card with an optional picture, a highlighted amount and a reassurance line. bold: a large brand-coloured panel with big amounts and an optional goal bar."),
+  linkMode: z.enum(["custom", "ghost"]).default("custom").describe("custom: each amount goes to the link you give it (Stripe Payment Link, PayPal, a bank page…). ghost: one Donate button opens Ghost's own tips and donations form (Portal), paid through your site's Stripe account. That needs Stripe connected and Tips and donations turned on in Ghost Admin (Settings, Growth); without them nothing opens. Ghost's form can't be pre-filled with an amount, so the visitor picks it there."),
   title: z.string().default("Support our work"), titleLevel: lvl.default(2), headAlign: HeadAlign, text: z.string().default("We're run by volunteers. Every contribution helps keep events free."),
   amounts: z.array(z.object({ label: z.string().max(20), url: z.string().default(""), icon: IconField, iconPos: IconPosField })).min(1).max(6).default([{ label: "$5", url: "" }, { label: "$10", url: "" }, { label: "$25", url: "" }]),
   otherLabel: z.string().default("Other amount"), otherUrl: z.string().default(""), otherIcon: IconField, otherIconPos: IconPosField,
+  donateLabel: z.string().max(40).default("Donate"), donateIcon: IconField, donateIconPos: IconPosField,
+  suggested: z.number().int().min(0).max(6).default(0).describe("Card and bold: which amount gets the \"Most popular\" badge and a stronger outline (1 is the first amount, 0 is none)."),
+  image: z.string().default(""), imageAlt: z.string().max(200).default("").describe("Leave empty when the picture is only decoration."),
+  note: z.string().max(160).default("").describe("Card and bold: a short reassurance line under the buttons, for example \"Receipts provided. Secure checkout.\""),
+  goalTarget: z.number().min(0).default(0).describe("Bold: the amount you are raising. 0 hides the goal. You type the numbers yourself; nothing here reads totals from a payment provider, so update them as you go."),
+  goalRaised: z.number().min(0).default(0).describe("Bold: how much has been raised so far."),
+  goalSupporters: z.number().int().min(0).default(0).describe("Bold: how many people have given. 0 hides the count."),
+  goalCurrency: z.string().max(4).default("$"),
+  motion: z.boolean().default(true).describe("Bold: fill the goal bar and count up the number when the section scrolls into view, and lift amount buttons on hover. Switched off by visitors who ask for reduced motion."),
 });
+const donNum = (n: number): string => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 export const donation: SectionDef<typeof DonateSchema> = {
   type: "donation", label: "Donations", category: "Pricing", pages: ["*"], schema: DonateSchema,
   render(s, ctx, id) {
-    return wrap("donation", s, ctx, `<div class="gb-don gb-align-${alignOf(s.headAlign, ctx)}">${head(s, ctx)}${s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : ""}<ul class="gb-don-amts">${s.amounts.map((a) => `<li>${button({ label: a.label, url: a.url, icon: a.icon, pos: a.iconPos })}</li>`).join("")}${s.otherLabel ? `<li>${button({ label: s.otherLabel, url: s.otherUrl, ghost: true, icon: s.otherIcon, pos: s.otherIconPos })}</li>` : ""}</ul></div>`, id);
+    const ghost = s.linkMode === "ghost";
+    const lead = s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : "";
+    const portal = (label: string, extra?: { icon?: string; pos?: string; ghost?: boolean }) => button({ label, url: DON_PORTAL, icon: extra?.icon, pos: extra?.pos, ghost: extra?.ghost, extra: 'data-portal="support"' });
+    if (s.style === "plain") {
+      const list = ghost ? `<li>${portal(s.donateLabel || "Donate", { icon: s.donateIcon, pos: s.donateIconPos })}</li>` : `${s.amounts.map((a) => `<li>${button({ label: a.label, url: a.url, icon: a.icon, pos: a.iconPos })}</li>`).join("")}${s.otherLabel ? `<li>${button({ label: s.otherLabel, url: s.otherUrl, ghost: true, icon: s.otherIcon, pos: s.otherIconPos })}</li>` : ""}`;
+      return wrap("donation", s, ctx, `<div class="gb-don gb-align-${alignOf(s.headAlign, ctx)}">${head(s, ctx)}${lead}<ul class="gb-don-amts">${list}</ul></div>`, id);
+    }
+    const rich = s.style === "card" || s.style === "bold", bold = s.style === "bold";
+    const sug = !ghost && rich && s.suggested >= 1 && s.suggested <= s.amounts.length ? s.suggested - 1 : -1, badgeId = `gb-don-b-${id}`;
+    const items = ghost ? `<li>${portal(s.donateLabel || "Donate", { icon: s.donateIcon, pos: s.donateIconPos })}</li>` : s.amounts.map((a, i) => `<li${i === sug ? ' class="gb-don-sug"' : ""}>${i === sug ? `<span class="gb-don-badge" id="${badgeId}">${esc(ctx.t("Most popular"))}</span>` : ""}${button({ label: a.label, url: a.url, icon: a.icon, pos: a.iconPos, extra: i === sug ? `aria-describedby="${badgeId}"` : undefined })}</li>`).join("") + (s.otherLabel ? `<li>${button({ label: s.otherLabel, url: s.otherUrl, ghost: true, icon: s.otherIcon, pos: s.otherIconPos })}</li>` : "");
+    const target = s.goalTarget, pct = target > 0 ? Math.min(100, Math.max(0, Math.round((s.goalRaised / target) * 100))) : 0, cur = esc(s.goalCurrency);
+    const goal = bold && target > 0 ? `<div class="gb-don-goal"><p class="gb-don-raised"><b class="gb-don-big">${cur}<span data-gb-countup="${s.goalRaised}" data-dec="0">${donNum(Math.round(s.goalRaised))}</span></b> <span>${esc(ctx.t("raised of"))} ${cur}${donNum(target)}</span></p><div class="gb-don-bar" aria-hidden="true"><span class="gb-don-fill" style="--gb-don-pct:${pct}"></span></div><p class="gb-don-meta">${pct}%${s.goalSupporters > 0 ? ` · ${donNum(s.goalSupporters)} ${esc(ctx.t("supporters"))}` : ""}</p></div>` : "";
+    const img = rich && s.image ? `<img class="gb-don-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}"${(() => { const d = ctx.dims(s.image); return d ? ` width="${d.w}" height="${d.h}"` : ""; })()} loading="lazy">` : "";
+    const note = rich && s.note ? `<p class="gb-don-note">${esc(s.note)}</p>` : "";
+    const cls = `gb-don gb-don-${s.style} gb-align-${alignOf(s.headAlign, ctx)}${bold ? " gb-bg-brand" : ""}${bold && s.motion ? " gb-don-motion" : ""}${img ? " gb-don-has-img" : ""}`;
+    return wrap("donation", s, ctx, `<div class="${cls}"${bold && s.motion ? " data-gb-don" : ""}>${img}<div class="gb-don-body">${head(s, ctx)}${lead}${goal}<ul class="gb-don-amts">${items}</ul>${note}</div></div>`, id);
   },
-  css: `.gb-don{max-width:40rem;margin:0 auto}.gb-don-amts{list-style:none;margin:1.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center}`,
+  css: `.gb-don{max-width:40rem;margin:0 auto}.gb-don-amts{list-style:none;margin:1.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center}`
+    + `.gb-don-tidy,.gb-don-card,.gb-don-bold{max-inline-size:44rem;padding:clamp(1.25rem,4vw,2.25rem);border-radius:var(--gb-radius);box-sizing:border-box}`
+    + `.gb-don-tidy{background:var(--gb-surface);border:1px solid var(--gb-line)}.gb-don-card{background:var(--gb-bg);border:1px solid var(--gb-line);box-shadow:var(--gb-shadow)}`
+    + `.gb-don-tidy .gb-don-amts,.gb-don-card .gb-don-amts,.gb-don-bold .gb-don-amts{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.75rem}`
+    + `.gb-don-tidy .gb-btn,.gb-don-card .gb-btn,.gb-don-bold .gb-btn{inline-size:100%;box-sizing:border-box;justify-content:center;min-block-size:2.75rem;font-weight:700;font-variant-numeric:tabular-nums}`
+    + `.gb-don-card.gb-don-has-img,.gb-don-bold.gb-don-has-img{display:grid;gap:1.5rem;align-items:center;max-inline-size:60rem}@media (min-width:48rem){.gb-don-card.gb-don-has-img,.gb-don-bold.gb-don-has-img{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}`
+    + `.gb-don-img{inline-size:100%;block-size:auto;border-radius:var(--gb-radius);display:block}`
+    + `.gb-don-amts li{position:relative;display:flex;flex-direction:column}.gb-don-sug .gb-btn{outline:3px solid currentColor;outline-offset:2px}.gb-don-badge{align-self:center;margin-block-end:.35rem;padding:.1rem .6rem;border-radius:999px;font-size:.75rem;font-weight:700;background:var(--gb-text);color:var(--gb-bg)}.gb-bg-brand .gb-don-badge{background:var(--gb-on-brand);color:var(--gb-brand)}`
+    + `.gb-don-body{min-inline-size:0}.gb-don-note{margin:1rem 0 0;font-size:.9rem;color:var(--gb-muted)}`
+    + `.gb-don-bold{padding:clamp(1.75rem,6vw,3.5rem)}.gb-don-bold .gb-don-amts{gap:1rem}.gb-don-bold .gb-btn{border-radius:999px;min-block-size:3.25rem;font-size:1.25rem}.gb-don-bold .gb-don-title,.gb-don-bold h1,.gb-don-bold h2,.gb-don-bold h3{font-size:clamp(2rem,6vw,3.25rem);line-height:1.1}`
+    + `.gb-don-goal{margin-block:1.25rem 0}.gb-don-raised{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;justify-content:center}.gb-don-big{font-family:var(--gb-font-h);font-size:clamp(2.25rem,8vw,4rem);line-height:1;font-variant-numeric:tabular-nums}`
+    + `.gb-don-bar{block-size:.9rem;border-radius:999px;margin-block:.75rem .5rem;background:color-mix(in srgb,var(--gb-on-brand) 25%,transparent);overflow:hidden}.gb-don-fill{display:block;block-size:100%;inline-size:calc(var(--gb-don-pct) * 1%);border-radius:inherit;background:var(--gb-on-brand)}.gb-don-meta{margin:0;text-align:center;font-weight:600}`
+    + `@media (prefers-reduced-motion:no-preference){.gb-don-motion .gb-don-fill{transition:inline-size 1.2s cubic-bezier(.2,.7,.2,1)}.gb-don-motion.gb-don-wait .gb-don-fill{inline-size:0}.gb-don-motion .gb-btn{transition:transform .2s,box-shadow .2s}.gb-don-motion .gb-btn:hover{transform:translateY(-3px);box-shadow:var(--gb-shadow)}}`,
 };
 
 // ---- Conversion: lead magnet ----

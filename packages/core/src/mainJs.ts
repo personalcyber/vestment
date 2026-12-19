@@ -223,6 +223,8 @@ export const MAIN_JS = `(function(){
   // cursor spotlight: the light follows the pointer; still when motion is reduced
   [].forEach.call(d.querySelectorAll("[data-gb-spot]"),function(el){if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;on(el,"pointermove",function(e){var b=el.getBoundingClientRect();el.style.setProperty("--mx",(e.clientX-b.left)+"px");el.style.setProperty("--my",(e.clientY-b.top)+"px")})});
   // numbers that count up when they scroll into view
+  var dn=d.querySelectorAll("[data-gb-don]");
+  if(dn.length&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){dn.forEach(function(el){el.classList.add("gb-don-wait");var io4=new IntersectionObserver(function(es){if(!es[0].isIntersecting)return;io4.disconnect();el.classList.remove("gb-don-wait")},{threshold:.3});io4.observe(el)})}
   var cu=d.querySelectorAll("[data-gb-countup]");
   if(cu.length&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){var io3=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;io3.unobserve(e.target);var el=e.target,to=parseFloat(el.getAttribute("data-gb-countup")),dec=parseInt(el.getAttribute("data-dec")||"0",10),t0=null;function step(t){if(t0===null)t0=t;var k=Math.min(1,(t-t0)/1200),v=to*(1-Math.pow(1-k,3));el.textContent=v.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec});if(k<1)requestAnimationFrame(step)}el.textContent=(0).toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec});requestAnimationFrame(step)})},{threshold:.4});cu.forEach(function(el){io3.observe(el)})}
   // typewriter headline: types each word, holds it, deletes it
