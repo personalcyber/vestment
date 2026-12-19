@@ -42,10 +42,11 @@ describe("API tokens", () => {
   it("rejects expired, revoked and orphaned tokens, and records last use", async () => {
     const w = await world(); const t1 = await w.mk(w.ed.c, { name: "short", expiresDays: 1 }); const t2 = await w.mk(w.ed.c, { name: "gone" }); const t3 = await w.mk(w.ed.c, { name: "orphan" });
     expect((await tool(w.b, t1, "list_sites")).status).toBe(200); expect((w.b.db.prepare("SELECT last_used FROM api_tokens WHERE name='short'").get() as any).last_used).toBeTruthy();
-    const id = (w.b.db.prepare("SELECT id FROM api_tokens WHERE name='gone'").get() as any).id; expect((await w.ed.c.req("DELETE", `/api/tokens/${id}`)).status).toBe(200); expect((await tool(w.b, t2, "list_sites")).status).toBe(401);
-    w.b.db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(w.ed.id); expect((await tool(w.b, t3, "list_sites")).status).toBe(401);
+    const id = (w.b.db.prepare("SELECT id FROM api_tokens WHERE name='gone'").get() as any).id; expect((await w.ed.c.req("DELETE", `/api/tokens/${id}`)).status).toBe(200); const rv = await tool(w.b, t2, "list_sites"); expect(rv.status).toBe(401); expect(await rv.json()).toEqual({ error: "API token has been revoked" });
+    expect(await (await tool(w.b, "gbt_" + "0".repeat(40), "list_sites")).json()).toEqual({ error: "Invalid API token" }); // unknown value: generic
+    w.b.db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(w.ed.id); const off = await tool(w.b, t3, "list_sites"); expect(off.status).toBe(401); expect(await off.json()).toEqual({ error: "The account that owns this API token is not active" });
     w.b.db.prepare("UPDATE users SET status='active' WHERE id=?").run(w.ed.id); expect((await tool(w.b, t3, "list_sites")).status).toBe(200);
-    w.tick(2 * 86_400_000); const r = await tool(w.b, t1, "list_sites"); expect(r.status).toBe(401); expect(await r.json()).toEqual({ error: "Invalid API token" });
+    w.tick(2 * 86_400_000); const r = await tool(w.b, t1, "list_sites"); expect(r.status).toBe(401); expect(await r.json()).toEqual({ error: "API token has expired" });
   });
   it("shows a token once, stores only a hash, and audits by name", async () => {
     const w = await world(); const tok = await w.mk(w.ed.c, { name: "my laptop" });
