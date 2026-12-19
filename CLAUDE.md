@@ -59,6 +59,7 @@ Rules that bite when adding or changing sections:
 - zod is pinned to v3 everywhere (a v4 install once shadowed it); keep one copy.
 - Tests build real theme output and assert on it; browser scripts use generated fixtures (`scripts/fixtures-*.ts`) rather than mocks of the engine.
 - Env vars are listed in `docs/DEPLOY.md` (`VESTMENT_PUBLIC_URL` is required for forms/RSVP/404 reports to work on deployed themes).
+- **Every PR updates `CHANGELOG.md`**: add one line (with the PR link) under Added / Changed / Fixed / Security in the heading of the next weekly release (`## vYYYY.WW (Monday date)`, created if missing). The release workflow publishes that entry as the release notes, and refuses to release a version without one.
 - Commit trailers used in this repo: `Co-Authored-By` and `Claude-Session`; develop on the branch given by the environment and push it directly.
 - Move an install: `migrate.ts` (collect/export/import, decrypt then re-encrypt secrets under the target KEK), `bundle.ts` (passphrase seal), `migrateRoutes.ts` (`/api/migrate/*`, public `/api/auth/setup-import` only while no users exist). New tables or secrets need adding to `migrate.ts`; `migrate.test.ts` covers the round trip.
 - Ports: `docker-compose.yml` publishes nothing; `docker-compose.override.yml` (auto-loaded) publishes 4747 for none mode. `install.sh` sets `COMPOSE_FILE=docker-compose.yml` for caddy/tunnel so those never publish; their health check runs inside the container (`dc exec`).
