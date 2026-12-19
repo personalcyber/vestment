@@ -12,6 +12,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Update channels: choose **Weekly** (the latest weekly release, a signed container image) or **Latest source** (the tip of `main`) in Administration → Updates, or with `./install.sh --channel weekly|source`.
 - A weekly release workflow that tests, tags, publishes notes, and pushes a cosign-signed image to GHCR.
 - Add Mattermost as a notification method for form digests ([#228](https://github.com/personalcyber/vestment/pull/228))
+- Donations section: choose a Plain, Tidy, Card or Bold style (highlighted amount, picture, goal bar, count-up) and a Ghost + Stripe mode that opens Ghost's own tips and donations form ([#274](https://github.com/personalcyber/vestment/issues/274))
 
 ### Changed
 - Update hono to 5 and `@hono/node-server` to 2, pinning one copy of hono ([#273](https://github.com/personalcyber/vestment/pull/273))

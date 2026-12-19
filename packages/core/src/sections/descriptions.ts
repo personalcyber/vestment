@@ -84,7 +84,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   "feature-alternating": "Feature rows that alternate picture left and right.",
   "feature-bento": "Features in a mixed-size tile grid, like a bento box.",
   "ticket-tiers": "Ticket choices with a price and what each includes, with one recommended.",
-  donation: "Preset donation amounts and a button for any other amount.",
+  donation: "Preset donation amounts and a button for any other amount, in four styles up to a bold panel with a goal bar; or one button that opens Ghost's own tips and donations form.",
   "lead-magnet": "Offers a free guide or checklist in exchange for an email address.",
   "error-help": "A helpful 404: search, your tags and recent posts to get visitors back on track.",
   "two-columns": "Two blocks side by side. Each can be text, an image, a quote or a list.",
