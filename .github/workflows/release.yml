@@ -19,7 +19,7 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: main, fetch-depth: 0 }
       - name: Version, and skip when nothing changed
         id: v
@@ -29,7 +29,7 @@ jobs:
           if [ -n "$LAST" ] && [ "$(git rev-list -n1 "$LAST")" = "$SHA" ]; then echo "main has not changed since $LAST; nothing to release"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then echo "$TAG already exists and main has moved; the next weekly run will release it"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           { echo "skip=false"; echo "tag=$TAG"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.v.outputs.skip != 'true'
         with: { node-version: 22, cache: npm }
       - name: Changelog entry exists (it becomes the release notes)
@@ -38,15 +38,15 @@ jobs:
       - name: Gate (typecheck, tests including gscan, build)
         if: steps.v.outputs.skip != 'true'
         run: npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build:web
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         if: steps.v.outputs.skip != 'true'
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         if: steps.v.outputs.skip != 'true'
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Build and push the image (the context excludes .env, data and .git through .dockerignore)
         if: steps.v.outputs.skip != 'true'
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -64,7 +64,7 @@ jobs:
       - name: Sign the image by digest (keyless)
         if: steps.v.outputs.skip != 'true'
         run: cosign sign --yes "${IMAGE}@${{ steps.build.outputs.digest }}"
-      - uses: actions/attest-build-provenance@v2   # GitHub refuses attestations on private repositories owned by a user, so this must not block the release; the image is still signed by cosign above
+      - uses: actions/attest-build-provenance@v4   # GitHub refuses attestations on private repositories owned by a user, so this must not block the release; the image is still signed by cosign above
         if: steps.v.outputs.skip != 'true'
         continue-on-error: true
         with: { subject-name: "${{ env.IMAGE }}", subject-digest: "${{ steps.build.outputs.digest }}", push-to-registry: true }
