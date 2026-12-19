@@ -31,6 +31,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Fix two stale e2e scripts (m6, m66) ([#226](https://github.com/personalcyber/vestment/pull/226))
 
 ### Security
+- Add a security policy (SECURITY.md) with private vulnerability reporting, Dependabot updates for npm, GitHub Actions and Docker, and CODEOWNERS (PR_LINK)
 - Polish form entries and spam view ([#241](https://github.com/personalcyber/vestment/pull/241))
 - Waitlist double opt-in (spam hardening 5/5) ([#239](https://github.com/personalcyber/vestment/pull/239))
 - Add optional per-form CAPTCHA (Turnstile, hCaptcha, self-hosted) ([#238](https://github.com/personalcyber/vestment/pull/238))
