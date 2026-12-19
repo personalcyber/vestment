@@ -84,6 +84,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Redesign dashboard: left rail, site bands, theme grid ([#166](https://github.com/personalcyber/vestment/pull/166))
 
 ### Fixed
+- Fix the waitlist double opt-in rate-limit test, which failed whenever a run crossed a real hour boundary and blocked the weekly release gate
 - Fix theme activation: send JSON body on activate PUT ([#210](https://github.com/personalcyber/vestment/pull/210))
 - Fix sweep findings in calendar-month and the Literary starter ([#198](https://github.com/personalcyber/vestment/pull/198))
 

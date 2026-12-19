@@ -17,7 +17,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => mock.listen(0, "127.0.0.1", r)); siteUrl = `http://127.0.0.1:${(mock.address() as any).port}`;
 });
 afterAll(() => { mock.close(); });
-beforeEach(() => { members.length = 0; vi.useFakeTimers({ toFake: ["Date"] }); });
+beforeEach(() => { members.length = 0; vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-01-05T10:00:00Z")); }); // fixed start: the rate limits use hour-aligned windows, so a run that crossed a real hour boundary flaked
 afterEach(() => { vi.useRealTimers(); });
 
 let visitor = 0;
