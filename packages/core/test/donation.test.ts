@@ -34,4 +34,22 @@ describe("donations styles", () => {
       expect(h).toContain('href="/#/portal/support" data-portal="support">Donate<'); expect(h).not.toContain("$25"); expect(h).not.toMatch(/https?:\/\//);
     }
   });
+  it("frequency off: no toggle markup; on: two labelled groups with their own links, unique badge ids", () => {
+    const amounts = [{ label: "$5", url: "https://p/5", monthlyUrl: "https://p/5m" }, { label: "$10", url: "https://p/10" }];
+    expect(out({ amounts }).html).not.toMatch(/gb-don-(freq|grp|gl)/);
+    for (const style of ["plain", "card", "bold"]) {
+      const h = out({ style, amounts, frequency: true, suggested: 1, otherUrl: "https://p/o", otherMonthlyUrl: "https://p/om" }).html;
+      expect(h).toContain("data-gb-don-freq"); expect(h).toContain('data-freq="once"'); expect(h).toContain('data-freq="monthly"');
+      expect(h).toContain(">One-off</p>"); expect(h).toContain(">Monthly</p>");
+      expect(h).toContain('href="https://p/5m"'); expect(h).toContain('href="https://p/10"'); expect(h).toContain('href="https://p/om"');
+      expect((h.match(/href="https:\/\/p\/10"/g) ?? []).length).toBe(2); // no monthly link set: falls back
+      if (style !== "plain") { const ids = [...h.matchAll(/class="gb-don-badge" id="([^"]+)"/g)].map((m) => m[1]); expect(ids.length).toBe(2); expect(new Set(ids).size).toBe(2); }
+    }
+    expect(out({ linkMode: "ghost", frequency: true }).html).not.toContain("gb-don-freq");
+  });
+  it("the toggle script and its CSS ship", () => {
+    const { css } = out({ frequency: true });
+    expect(css).toContain(".gb-don-tog");
+    let t = createTheme("M", "m"); expect(String(buildTheme(t, { preview: true }).files.get("assets/js/main.js") ?? "")).toContain("data-gb-don-freq");
+  });
 });

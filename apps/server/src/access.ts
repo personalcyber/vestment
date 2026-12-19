@@ -23,7 +23,7 @@ export const ROUTE_RULES: Rule[] = [
   // ---- one site ----
   R("GET", /^\/api\/sites\/([^/]+)\/(members|audit-log)$/, "site", "site.manage"),
   R("WRITE", /^\/api\/users\/[^/]+\/sites\/([^/]+)$/, "site", "site.manage"),
-  R("GET", /^\/api\/sites\/([^/]+)\/(ghost-settings|routes-backup)$/, "site", "site.manage"),
+  R("GET", /^\/api\/sites\/([^/]+)\/(ghost-settings|donations-status|routes-backup)$/, "site", "site.manage"),
   R("GET", /^\/api\/sites\/([^/]+)(\/(preview-data|missing|audits|speed|menu|sample-content|ghost-library))?$/, "site", "site.view"),
   R("WRITE", /^\/api\/sites\/([^/]+)\/(audit|speed)$/, "site", "theme.edit"),
   R("WRITE", /^\/api\/sites\/([^/]+)\/themes\/import$/, "site", "theme.edit"),

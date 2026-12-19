@@ -13,6 +13,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - A weekly release workflow that tests, tags, publishes notes, and pushes a cosign-signed image to GHCR.
 - Add Mattermost as a notification method for form digests ([#228](https://github.com/personalcyber/vestment/pull/228))
 - Donations section: choose a Plain, Tidy, Card or Bold style (highlighted amount, picture, goal bar, count-up) and a Ghost + Stripe mode that opens Ghost's own tips and donations form ([#275](https://github.com/personalcyber/vestment/pull/275))
+- Donations section: an optional One-off / Monthly choice for your own links, and a warning in the editor when the connected site has Stripe or Tips and donations off in Ghost mode ([#276](https://github.com/personalcyber/vestment/pull/276))
 
 ### Changed
 - Update hono to 5 and `@hono/node-server` to 2, pinning one copy of hono ([#273](https://github.com/personalcyber/vestment/pull/273))

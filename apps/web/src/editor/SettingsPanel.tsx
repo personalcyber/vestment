@@ -5,7 +5,7 @@ import { fieldLabel, fieldHint } from "../fieldLabels.ts";
 import { ImageInput } from "../Images.tsx";
 import { PickerInput, MonthPicker } from "../Pickers.tsx";
 import { optGlyph, SIZE_TXT, TAB_ICON } from "./glyphs.tsx";
-import { Tabs, Button, useLayer } from "../ui/index.ts";
+import { Tabs, Button, Banner, useLayer } from "../ui/index.ts";
 import { uploadedStack, ghostFonts, SYSTEM_FONTS } from "../fonts.ts";
 
 export function ArrayEditor({ f, value, label, onCommit, siteId }: { f: FieldInfo; value: unknown; label: string; onCommit: (v: unknown[]) => void; siteId?: string | null }) {
@@ -69,6 +69,15 @@ const wideField = (f: FieldInfo, value: unknown): boolean => {
   return false;
 };
 
+/** Ghost mode of the Donations section only works when the connected site has Stripe and Tips and donations on. Warn when the site says so, give the plain note when it can't say. */
+function DonationsGhostNote({ siteId }: { siteId: string | null }) {
+  const [st, setSt] = useState<{ stripe: boolean | null; donations: boolean | null } | null>(null);
+  useEffect(() => { setSt(null); if (!siteId) return; let live = true; api.get<{ stripe: boolean | null; donations: boolean | null }>(`/api/sites/${siteId}/donations-status`).then((r) => { if (live) setSt(r); }).catch(() => { /* unknown: the plain note stays */ }); return () => { live = false; }; }, [siteId]);
+  const off = [st?.stripe === false && "Stripe is not connected", st?.donations === false && "Tips and donations is turned off"].filter(Boolean);
+  if (off.length) return <Banner tone="warn" role="alert" data-testid="don-ghost-warn">On the connected site {off.join(" and ")}, so the Donate button will open nothing. Fix it in Ghost Admin under Settings, Growth.</Banner>;
+  return <Banner tone="info" role="status" data-testid="don-ghost-note">{st?.stripe && st.donations !== false ? "The connected site has Stripe connected. " : ""}Ghost mode needs Stripe connected and Tips and donations turned on in Ghost Admin (Settings, Growth).{siteId ? "" : " Connect a site to check this here."}</Banner>;
+}
+
 export function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, onPasteStyle, crumb, siteId }: { siteId: string | null; section: Section; meta?: SectionMeta; crumb: string; onSave?: () => void; onCopyStyle?: () => void; onPasteStyle?: () => void; onChange: (s: Record<string, unknown>) => Promise<boolean> | void }) {
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<string>(() => { try { return localStorage.getItem("gb-panel-tab") ?? "Content"; } catch { return "Content"; } });
@@ -83,6 +92,7 @@ export function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, on
   const donShown = (k: string) => {
     if (section.type !== "donation") return true;
     const st = String(section.settings.style ?? "plain"), ghost = section.settings.linkMode === "ghost", rich = st === "card" || st === "bold";
+    if (k === "frequency") return !ghost;
     if (/^(amounts|other.*|suggested)$/.test(k)) return !ghost && (k !== "suggested" || rich);
     if (/^donate/.test(k)) return ghost;
     if (k === "image" || k === "imageAlt" || k === "note") return rich;
@@ -101,6 +111,7 @@ export function SettingsPanel({ section, meta, onChange, onSave, onCopyStyle, on
         {onPasteStyle && <Button onClick={onPasteStyle}>Paste style</Button>}
       </div>
       {err && <p className="error">{err}</p>}
+      {section.type === "donation" && section.settings.linkMode === "ghost" && <DonationsGhostNote siteId={siteId} />}
       {(() => { const have = Object.entries(groups).filter(([, f]) => f.length); const cur = have.find(([g]) => g === tab) ?? have[0]; if (!cur) return null; return <>
         {have.length > 1 && <Tabs variant="pills" label="Setting groups" value={cur[0]} onChange={pickTab} items={have.map(([g, f]) => ({ id: g, label: g, title: `${g} (${f.length})`, icon: TAB_ICON[g] }))} />}
         <div className="fgrid" role="tabpanel" aria-label={cur[0]}>{cur[1].map((f) => { const hint = f.kind === "json" || f.item ? undefined : fieldHint(f.key, f.description); return <div key={f.key} className={hint || wideField(f, section.settings[f.key]) ? "full" : ""}><Field f={f} value={section.settings[f.key]} siteId={siteId} settings={section.settings} onMany={(patch) => onChange(patch)} onCommit={(v) => commit(f.key, v)} />{hint && <p className="fhint">{hint}</p>}</div>; })}</div></>; })()}

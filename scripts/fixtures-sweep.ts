@@ -33,6 +33,12 @@ for (const def of registry.values()) {
   if (def.global || !("cardImage" in (def.schema as any).shape)) continue; const page = PAGE_TYPES.find((p) => def.pages.includes("*") || def.pages.includes(p as any)); if (!page) continue;
   for (const ci of ["top", "left", "right", "cover"]) { let t = fresh(page); t = applyCommand(t, { op: "addSection", page, type: def.type, settings: { cardImage: ci } }); emit(`${def.type}@card-${ci}`, t, page, "main"); }
 }
+// donations: every style on every background, with every optional part on (badge, goal, picture, note, monthly toggle), and on a light and a dark brand colour
+for (const style of ["plain", "tidy", "card", "bold"]) for (const bg of ["none", "surface", "brand", "gradient", "gradient-custom", "image"]) for (const brand of ["#4f46e5", "#fde047", "#1e3a8a"]) {
+  let t = fresh("home"); t = applyCommand(t, { op: "updateDesign", patch: { brand } });
+  t = applyCommand(t, { op: "addSection", page: "home", type: "donation", settings: { style, suggested: 2, note: "Receipts provided. Secure checkout.", image: "https://x.test/fx/white.svg", goalTarget: 1000, goalRaised: 640, goalSupporters: 12, frequency: true, ...(bg === "none" ? {} : bg === "image" ? { background: "image", bgImage: "https://x.test/fx/white.svg" } : { background: bg }) } });
+  emit(`donation@${style}-${bg}-${brand.slice(1)}`, t, "home", "main");
+}
 // social/share links: names, service logos, or both (sidebar share widget, Post content, author spotlight)
 for (const style of ["icons", "both"]) {
   let t = fresh("post"); t = applyCommand(t, { op: "addSection", page: "post", type: "post-sidebar", settings: { widgets: [{ type: "share", title: "Share", linkStyle: style }] } }); emit(`post-sidebar@share-${style}`, t, "post", "main");

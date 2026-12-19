@@ -99,6 +99,15 @@ export function mountSiteRoutes(d: Deps) {
     for (const k of [...GS_KEYS, "icon", "logo", "cover_image"]) { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; out[k] = typeof v === "string" ? v : ""; }
     return c.json(out);
   });
+  /** Whether the connected site can take Ghost tips and donations (Stripe connected, Tips and donations on). null means Ghost did not say, so the editor shows the plain note instead of a warning. */
+  app.get("/api/sites/:id/donations-status", async (c) => {
+    const st = await ghost.settings(conn(c.req.param("id")));
+    const rows: any[] = st?.settings ?? [];
+    const has = (k: string) => rows.some((x) => x.key === k), val = (k: string) => rows.find((x) => x.key === k)?.value;
+    const stripe = has("stripe_connect_account_id") ? String(val("stripe_connect_account_id") ?? "").trim() !== "" : null;
+    const don = has("donations_enabled") ? val("donations_enabled") !== false && val("donations_enabled") !== "false" : null;
+    return c.json({ stripe, donations: don });
+  });
   /** Copy posts, pages and tags from another connected site into this one (the destination), uploading their pictures. Skips what already exists unless told to replace. */
   app.post("/api/sites/:id/copy-content", async (c) => {
     const id = c.req.param("id"); const b = z.object({ fromSiteId: z.string().min(1), posts: z.boolean().default(true), pages: z.boolean().default(true), tags: z.boolean().default(true), replaceExisting: z.boolean().default(false) }).parse(await c.req.json());
