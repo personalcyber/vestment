@@ -27,7 +27,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Collapse form notifications into a summary during floods ([#237](https://github.com/personalcyber/vestment/pull/237))
 
 ### Fixed
-- Revert the react-dom 19 bump, which does not match React 18 and broke the editor's typecheck and UI tests (PR link added below)
+- Revert the react-dom 19 bump, which does not match React 18 and broke the editor's typecheck and UI tests ([#272](https://github.com/personalcyber/vestment/pull/272))
 - Fix installer-keys test for VESTMENT_MATTERMOST_ALLOW_PRIVATE ([#250](https://github.com/personalcyber/vestment/pull/250))
 - Fix two stale e2e scripts (m6, m66) ([#226](https://github.com/personalcyber/vestment/pull/226))
 
