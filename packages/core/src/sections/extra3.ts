@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Common, HeroCommon, type SectionDef } from "./types.ts";
+import { Common, HeroCommon, type SectionDef, type RenderCtx } from "./types.ts";
 import { iconSvg, wrap, F, button, btnParts, IconField, IconPosField, portalSignup } from "./helpers.ts";
 import { esc, url } from "../util.ts";
 import { head, lvl, FeaturedOnly, AuthorFilter, postFilter, responsiveSrc, alignOf, HeadAlign, tagShown } from "./kit.ts";
@@ -121,36 +121,14 @@ const DonateSchema = Common.extend({
   goalCurrency: z.string().max(4).default("$"),
   motion: z.boolean().default(true).describe("Bold: fill the goal bar and count up the number when the section scrolls into view, and lift amount buttons on hover. Switched off by visitors who ask for reduced motion."),
 });
+/** The narrow-column version (the sidebar widget): the panel fills the column, amounts are small tiles that wrap, and the large Bold type is scaled down. Lives here so the Donations section and the widget share one set of rules. */
+export const DON_COMPACT_CSS = `.gb-don-compact .gb-don-amts li:last-child{grid-column:1/-1}.gb-don-compact .gb-don-amts{padding-block-start:.5rem}.gb-don-compact .gb-don-badge{position:absolute;inset-block-start:-.75rem;inset-inline:0;z-index:1;margin:0 auto;inline-size:max-content;font-size:.65rem;padding-block:0}.gb-don-compact{max-inline-size:none;margin:0}.gb-don-compact.gb-don-tidy,.gb-don-compact.gb-don-card,.gb-don-compact.gb-don-bold{padding:1.1rem}.gb-don-bold.gb-don-compact{padding:1.25rem}`
+  + `.gb-don-compact .gb-don-amts{margin-block-start:1rem;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(4.5rem,1fr));justify-content:start}.gb-don-compact .gb-don-amts li{min-inline-size:0}.gb-don-compact .gb-btn{min-block-size:2.75rem;overflow-wrap:anywhere}`
+  + `.gb-don-compact .gb-lead{margin-inline:0;font-size:.95rem}.gb-don-compact .gb-title,.gb-don-compact .gb-don-title{margin-block:0 .5rem;font-size:1.25rem;line-height:1.2}.gb-don-bold.gb-don-compact .gb-title,.gb-don-bold.gb-don-compact h2{font-size:1.6rem}.gb-don-bold.gb-don-compact .gb-btn{font-size:1rem;min-block-size:2.75rem}`
+  + `.gb-don-compact .gb-don-big{font-size:2.25rem}.gb-don-compact .gb-don-raised,.gb-don-compact .gb-don-meta,.gb-don-compact .gb-don-gl{justify-content:start;text-align:start}.gb-don-compact .gb-don-tog{margin-inline:0}.gb-don-compact .gb-don-tog button{min-inline-size:0;padding-inline:.9rem}.gb-don-compact .gb-don-note{font-size:.85rem}`;
 const donNum = (n: number): string => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-export const donation: SectionDef<typeof DonateSchema> = {
-  type: "donation", label: "Donations", category: "Pricing", pages: ["*"], schema: DonateSchema,
-  render(s, ctx, id) {
-    const ghost = s.linkMode === "ghost";
-    const lead = s.text ? `<p class="gb-lead"${F(ctx, "text")}>${esc(s.text)}</p>` : "";
-    const portal = (label: string, extra?: { icon?: string; pos?: string; ghost?: boolean }) => button({ label, url: DON_PORTAL, icon: extra?.icon, pos: extra?.pos, ghost: extra?.ghost, extra: 'data-portal="support"' });
-    const freq = !ghost && s.frequency, badgeId = `gb-don-b-${id}`;
-    const sug = !ghost && (s.style === "card" || s.style === "bold") && s.suggested >= 1 && s.suggested <= s.amounts.length ? s.suggested - 1 : -1;
-    const amts = (monthly: boolean, rich: boolean): string => {
-      const bid = monthly ? `${badgeId}-m` : badgeId, u = (a: string, m: string) => (monthly && m ? m : a);
-      return `<ul class="gb-don-amts">${s.amounts.map((a, i) => `<li${rich && i === sug ? ' class="gb-don-sug"' : ""}>${rich && i === sug ? `<span class="gb-don-badge" id="${bid}">${esc(ctx.t("Most popular"))}</span>` : ""}${button({ label: a.label, url: u(a.url, a.monthlyUrl), icon: a.icon, pos: a.iconPos, extra: rich && i === sug ? `aria-describedby="${bid}"` : undefined })}</li>`).join("")}${s.otherLabel ? `<li>${button({ label: s.otherLabel, url: u(s.otherUrl, s.otherMonthlyUrl), ghost: true, icon: s.otherIcon, pos: s.otherIconPos })}</li>` : ""}</ul>`;
-    };
-    const groups = (rich: boolean): string => freq
-      ? `<div class="gb-don-freq" data-gb-don-freq data-once="${esc(ctx.t("One-off"))}" data-monthly="${esc(ctx.t("Monthly"))}" data-label="${esc(ctx.t("Gift frequency"))}">${(["once", "monthly"] as const).map((k) => `<div class="gb-don-grp" data-freq="${k}"><p class="gb-don-gl">${esc(ctx.t(k === "once" ? "One-off" : "Monthly"))}</p>${amts(k === "monthly", rich)}</div>`).join("")}</div>`
-      : amts(false, rich);
-    if (s.style === "plain") {
-      const list = ghost ? `<ul class="gb-don-amts"><li>${portal(s.donateLabel || "Donate", { icon: s.donateIcon, pos: s.donateIconPos })}</li></ul>` : groups(false);
-      return wrap("donation", s, ctx, `<div class="gb-don gb-align-${alignOf(s.headAlign, ctx)}">${head(s, ctx)}${lead}${list}</div>`, id);
-    }
-    const bold = s.style === "bold", rich = bold || s.style === "card";
-    const items = ghost ? `<ul class="gb-don-amts"><li>${portal(s.donateLabel || "Donate", { icon: s.donateIcon, pos: s.donateIconPos })}</li></ul>` : groups(true);
-    const target = s.goalTarget, pct = target > 0 ? Math.min(100, Math.max(0, Math.round((s.goalRaised / target) * 100))) : 0, cur = esc(s.goalCurrency);
-    const goal = bold && target > 0 ? `<div class="gb-don-goal"><p class="gb-don-raised"><b class="gb-don-big">${cur}<span data-gb-countup="${s.goalRaised}" data-dec="0">${donNum(Math.round(s.goalRaised))}</span></b> <span>${esc(ctx.t("raised of"))} ${cur}${donNum(target)}</span></p><div class="gb-don-bar" aria-hidden="true"><span class="gb-don-fill" style="--gb-don-pct:${pct}"></span></div><p class="gb-don-meta">${pct}%${s.goalSupporters > 0 ? ` · ${donNum(s.goalSupporters)} ${esc(ctx.t("supporters"))}` : ""}</p></div>` : "";
-    const img = rich && s.image ? `<img class="gb-don-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}"${(() => { const d = ctx.dims(s.image); return d ? ` width="${d.w}" height="${d.h}"` : ""; })()} loading="lazy">` : "";
-    const note = rich && s.note ? `<p class="gb-don-note">${esc(s.note)}</p>` : "";
-    const cls = `gb-don gb-don-${s.style} gb-align-${alignOf(s.headAlign, ctx)}${bold ? " gb-bg-brand" : ""}${bold && s.motion ? " gb-don-motion" : ""}${img ? " gb-don-has-img" : ""}`;
-    return wrap("donation", s, ctx, `<div class="${cls}"${bold && s.motion ? " data-gb-don" : ""}>${img}<div class="gb-don-body">${head(s, ctx)}${lead}${goal}${items}${note}</div></div>`, id);
-  },
-  css: `.gb-don{max-width:40rem;margin:0 auto}.gb-don-amts{list-style:none;margin:1.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center}`
+/** The Donations styles, also used by the sidebar donation widget. */
+export const DON_CSS = `.gb-don{max-width:40rem;margin:0 auto}.gb-don-amts{list-style:none;margin:1.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center}`
     + `.gb-don-tidy,.gb-don-card,.gb-don-bold{max-inline-size:44rem;padding:clamp(1.25rem,4vw,2.25rem);border-radius:var(--gb-radius);box-sizing:border-box}`
     + `.gb-don-tidy{background:var(--gb-surface);border:1px solid var(--gb-line)}.gb-don-card{background:var(--gb-bg);border:1px solid var(--gb-line);box-shadow:var(--gb-shadow)}`
     + `.gb-don-tidy .gb-don-amts,.gb-don-card .gb-don-amts,.gb-don-bold .gb-don-amts{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.75rem}`
@@ -164,7 +142,41 @@ export const donation: SectionDef<typeof DonateSchema> = {
     + `.gb-don-bar{text-align:start;block-size:.9rem;border-radius:999px;margin-block:.75rem .5rem;background:color-mix(in srgb,var(--gb-on-brand) 25%,transparent);overflow:hidden}.gb-don-fill{display:block;block-size:100%;inline-size:calc(var(--gb-don-pct) * 1%);border-radius:inherit;background:var(--gb-on-brand)}.gb-don-meta{margin:0;text-align:center;font-weight:600}`
     + `.gb-don-gl{margin:1rem 0 0;font-weight:700;text-align:center}.gb-don-js .gb-don-gl{display:none}.gb-don-js .gb-don-grp[hidden]{display:none}.gb-don-tog{display:flex;justify-content:center;margin-block:1rem 0;gap:.25rem;padding:.25rem;border:2px solid currentColor;border-radius:999px;inline-size:fit-content;margin-inline:auto}`
     + `.gb-don-tog button{font:inherit;font-weight:700;color:inherit;background:transparent;border:0;border-radius:999px;min-block-size:2.75rem;min-inline-size:6rem;padding-inline:1.25rem;cursor:pointer}.gb-don-tog button[aria-pressed="true"]{background:var(--gb-text);color:var(--gb-bg)}.gb-bg-brand .gb-don-tog button[aria-pressed="true"]{background:var(--gb-on-brand);color:var(--gb-brand)}.gb-don-tog button:focus-visible{outline:3px solid currentColor;outline-offset:2px}`
-    + `@media (prefers-reduced-motion:no-preference){.gb-don-motion .gb-don-fill{transition:inline-size 1.2s cubic-bezier(.2,.7,.2,1)}.gb-don-motion.gb-don-wait .gb-don-fill{inline-size:0;transition:none}.gb-don-motion .gb-btn{transition:transform .2s,box-shadow .2s}.gb-don-motion .gb-btn:hover{transform:translateY(-3px);box-shadow:var(--gb-shadow)}}`,
+    + `@media (prefers-reduced-motion:no-preference){.gb-don-motion .gb-don-fill{transition:inline-size 1.2s cubic-bezier(.2,.7,.2,1)}.gb-don-motion.gb-don-wait .gb-don-fill{inline-size:0;transition:none}.gb-don-motion .gb-btn{transition:transform .2s,box-shadow .2s}.gb-don-motion .gb-btn:hover{transform:translateY(-3px);box-shadow:var(--gb-shadow)}}`;
+type DonSettings = z.infer<typeof DonateSchema>;
+/** The donation markup without the section wrapper, shared by the Donations section and the sidebar donation widget. `uid` makes the "Most popular" badge ids unique on the page; `compact` is the narrow-column version (the picture is left out, the panel fills the column, text sits at the start). `fields` adds the editor's click-to-edit hooks, which only the section has. */
+export function donationHtml(s: DonSettings, ctx: RenderCtx, uid: string, o: { compact?: boolean; fields?: boolean } = {}): string {
+    const compact = !!o.compact, fctx = o.fields === false ? { ...ctx, preview: false } : ctx;
+    const ghost = s.linkMode === "ghost";
+    const lead = s.text ? `<p class="gb-lead"${F(fctx, "text")}>${esc(s.text)}</p>` : "";
+    const portal = (label: string, extra?: { icon?: string; pos?: string; ghost?: boolean }) => button({ label, url: DON_PORTAL, icon: extra?.icon, pos: extra?.pos, ghost: extra?.ghost, extra: 'data-portal="support"' });
+    const freq = !ghost && s.frequency, badgeId = `gb-don-b-${uid}`;
+    const sug = !ghost && (s.style === "card" || s.style === "bold") && s.suggested >= 1 && s.suggested <= s.amounts.length ? s.suggested - 1 : -1;
+    const amts = (monthly: boolean, rich: boolean): string => {
+      const bid = monthly ? `${badgeId}-m` : badgeId, u = (a: string, m: string) => (monthly && m ? m : a);
+      return `<ul class="gb-don-amts">${s.amounts.map((a, i) => `<li${rich && i === sug ? ' class="gb-don-sug"' : ""}>${rich && i === sug ? `<span class="gb-don-badge" id="${bid}">${esc(ctx.t("Most popular"))}</span>` : ""}${button({ label: a.label, url: u(a.url, a.monthlyUrl), icon: a.icon, pos: a.iconPos, extra: rich && i === sug ? `aria-describedby="${bid}"` : undefined })}</li>`).join("")}${s.otherLabel ? `<li>${button({ label: s.otherLabel, url: u(s.otherUrl, s.otherMonthlyUrl), ghost: true, icon: s.otherIcon, pos: s.otherIconPos })}</li>` : ""}</ul>`;
+    };
+    const groups = (rich: boolean): string => freq
+      ? `<div class="gb-don-freq" data-gb-don-freq data-once="${esc(ctx.t("One-off"))}" data-monthly="${esc(ctx.t("Monthly"))}" data-label="${esc(ctx.t("Gift frequency"))}">${(["once", "monthly"] as const).map((k) => `<div class="gb-don-grp" data-freq="${k}"><p class="gb-don-gl">${esc(ctx.t(k === "once" ? "One-off" : "Monthly"))}</p>${amts(k === "monthly", rich)}</div>`).join("")}</div>`
+      : amts(false, rich);
+    const hd = head(s, fctx), al = compact ? "start" : alignOf(s.headAlign, ctx), cc = compact ? " gb-don-compact" : "";
+    if (s.style === "plain") {
+      const list = ghost ? `<ul class="gb-don-amts"><li>${portal(s.donateLabel || "Donate", { icon: s.donateIcon, pos: s.donateIconPos })}</li></ul>` : groups(false);
+      return `<div class="gb-don${cc} gb-align-${al}">${hd}${lead}${list}</div>`;
+    }
+    const bold = s.style === "bold", rich = bold || s.style === "card";
+    const items = ghost ? `<ul class="gb-don-amts"><li>${portal(s.donateLabel || "Donate", { icon: s.donateIcon, pos: s.donateIconPos })}</li></ul>` : groups(true);
+    const target = s.goalTarget, pct = target > 0 ? Math.min(100, Math.max(0, Math.round((s.goalRaised / target) * 100))) : 0, cur = esc(s.goalCurrency);
+    const goal = bold && target > 0 ? `<div class="gb-don-goal"><p class="gb-don-raised"><b class="gb-don-big">${cur}<span data-gb-countup="${s.goalRaised}" data-dec="0">${donNum(Math.round(s.goalRaised))}</span></b> <span>${esc(ctx.t("raised of"))} ${cur}${donNum(target)}</span></p><div class="gb-don-bar" aria-hidden="true"><span class="gb-don-fill" style="--gb-don-pct:${pct}"></span></div><p class="gb-don-meta">${pct}%${s.goalSupporters > 0 ? ` · ${donNum(s.goalSupporters)} ${esc(ctx.t("supporters"))}` : ""}</p></div>` : "";
+    const img = rich && !compact && s.image ? `<img class="gb-don-img" src="${ctx.img(s.image)}" alt="${esc(s.imageAlt)}"${(() => { const d = ctx.dims(s.image); return d ? ` width="${d.w}" height="${d.h}"` : ""; })()} loading="lazy">` : "";
+    const note = rich && s.note ? `<p class="gb-don-note">${esc(s.note)}</p>` : "";
+    const cls = `gb-don gb-don-${s.style}${cc} gb-align-${al}${bold ? " gb-bg-brand" : ""}${bold && s.motion ? " gb-don-motion" : ""}${img ? " gb-don-has-img" : ""}`;
+    return `<div class="${cls}"${bold && s.motion ? " data-gb-don" : ""}>${img}<div class="gb-don-body">${hd}${lead}${goal}${items}${note}</div></div>`;
+}
+export const donation: SectionDef<typeof DonateSchema> = {
+  type: "donation", label: "Donations", category: "Pricing", pages: ["*"], schema: DonateSchema,
+  render(s, ctx, id) { return wrap("donation", s, ctx, donationHtml(s, ctx, id ?? ""), id); },
+  css: DON_CSS,
 };
 
 // ---- Conversion: lead magnet ----

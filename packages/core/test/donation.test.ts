@@ -53,3 +53,42 @@ describe("donations styles", () => {
     let t = createTheme("M", "m"); expect(String(buildTheme(t, { preview: true }).files.get("assets/js/main.js") ?? "")).toContain("data-gb-don-freq");
   });
 });
+
+describe("donate widget in the post sidebar", () => {
+  const side = (w: object = {}) => {
+    let t = createTheme("M", "m"); const pc = t.pages.post.find((x) => x.type === "post-content")!;
+    t = applyCommand(t, { op: "removeSection", page: "post", id: pc.id } as any);
+    t = applyCommand(t, { op: "addSection", page: "post", type: "post-sidebar", settings: { widgets: [{ type: "donate", title: "Support us", text: "Keep it free.", ...w }] } } as any);
+    const files = buildTheme(t, { preview: true }).files;
+    return { html: String(files.get("post.hbs")), css: String(files.get("assets/css/screen.css") ?? "") };
+  };
+  it("is a compact, start-aligned Donations card inside a widget, with the Donations styles shipped", () => {
+    const { html, css } = side({ donAmounts: ["$5 | https://p/5", "$10 | https://p/10 | https://p/10m", "$25"] });
+    expect(html).toContain("gb-widget-donate"); expect(html).toContain("gb-don-tidy gb-don-compact gb-align-start"); expect(html).toContain('<h2 class="gb-title gb-align-start">Support us</h2>');
+    expect(html).toContain('href="https://p/5"'); expect(html).toContain('href="https://p/10"'); expect(html).toContain(">Other amount<"); expect(html).not.toContain("data-gb-f=");
+    for (const c of [".gb-don-tidy", ".gb-don-compact", ".gb-widget-donate-panel"]) expect(css).toContain(c);
+  });
+  it("the donation CSS is only added when a donate widget is used", () => {
+    let t = createTheme("M", "m"); const pc = t.pages.post.find((x) => x.type === "post-content")!;
+    t = applyCommand(applyCommand(t, { op: "removeSection", page: "post", id: pc.id } as any), { op: "addSection", page: "post", type: "post-sidebar", settings: { widgets: [{ type: "about" }] } } as any);
+    expect(String(buildTheme(t, { preview: true }).files.get("assets/css/screen.css"))).not.toContain(".gb-don-compact");
+  });
+  it("plain has no panel; card gets the badge and note; bold gets the goal; the picture is never drawn", () => {
+    expect(side({ donStyle: "plain" }).html).not.toMatch(/gb-widget-donate-panel|gb-don-tidy/);
+    const c = side({ donStyle: "card", donSuggested: 2, donNote: "Secure checkout" }).html;
+    expect(c).toContain("gb-don-card gb-don-compact"); expect(c).toContain(">Most popular<"); expect(c).toContain("Secure checkout"); expect(c).not.toContain("gb-don-img");
+    const b = side({ donStyle: "bold", donGoalTarget: 1000, donGoalRaised: 250, donGoalSupporters: 3 }).html;
+    expect(b).toContain("gb-don-bold gb-don-compact"); expect(b).toContain("25%"); expect(b).toContain("3 supporters"); expect(b).toContain("data-gb-don");
+  });
+  it("Ghost mode: one Donate button to Portal; custom links are ignored; label and monthly choice follow the settings", () => {
+    const g = side({ donMode: "ghost", label: "Give", donAmounts: ["$5 | https://p/5"], donFrequency: true }).html;
+    expect(g).toContain('href="/#/portal/support" data-portal="support">Give<'); expect(g).not.toContain("https://p/5"); expect(g).not.toContain("gb-don-freq");
+    const f = side({ donFrequency: true, donAmounts: ["$5 | https://p/5 | https://p/5m"] }).html;
+    expect(f).toContain("data-gb-don-freq"); expect(f).toContain('href="https://p/5m"');
+  });
+  it("two donate widgets get different badge ids, and the old widget types are untouched", () => {
+    let t = createTheme("M", "m"); const pc = t.pages.post.find((x) => x.type === "post-content")!;
+    t = applyCommand(applyCommand(t, { op: "removeSection", page: "post", id: pc.id } as any), { op: "addSection", page: "post", type: "post-sidebar", settings: { widgets: [{ type: "donate", donStyle: "card", donSuggested: 1 }, { type: "donate", donStyle: "card", donSuggested: 1 }] } } as any);
+    const ids = [...String(buildTheme(t, { preview: true }).files.get("post.hbs")).matchAll(/class="gb-don-badge" id="([^"]+)"/g)].map((m) => m[1]); expect(ids.length).toBe(2); expect(new Set(ids).size).toBe(2);
+  });
+});

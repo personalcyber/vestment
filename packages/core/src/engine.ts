@@ -71,6 +71,7 @@ function renderSections(theme: Theme, list: Section[], ctx: RenderCtx): { html: 
     const out = def.render(settings, ctx, s.id).replaceAll('href="/rss/"', `href="${ctx.feedPath ?? "/rss/"}"`);
     if (out.includes("{{#post}}")) usesPost = true;
     html += out + "\n"; if (def.css) css.add(def.css);
+    const more = def.cssFor?.(settings); if (more) css.add(more);
   }
   return { html, css, usesPost };
 }
