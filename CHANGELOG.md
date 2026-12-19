@@ -14,6 +14,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Add Mattermost as a notification method for form digests ([#228](https://github.com/personalcyber/vestment/pull/228))
 
 ### Changed
+- Update minor and patch dependencies ([#261](https://github.com/personalcyber/vestment/pull/261))
 - Post creator: tidy the web research panel ([#254](https://github.com/personalcyber/vestment/pull/254))
 - Post creator: research a pasted web address ([#253](https://github.com/personalcyber/vestment/pull/253))
 - Show the header and page background picture in browser-drawn thumbnails ([#251](https://github.com/personalcyber/vestment/pull/251))
