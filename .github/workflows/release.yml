@@ -64,8 +64,9 @@ jobs:
       - name: Sign the image by digest (keyless)
         if: steps.v.outputs.skip != 'true'
         run: cosign sign --yes "${IMAGE}@${{ steps.build.outputs.digest }}"
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v2   # GitHub refuses attestations on private repositories owned by a user, so this must not block the release; the image is still signed by cosign above
         if: steps.v.outputs.skip != 'true'
+        continue-on-error: true
         with: { subject-name: "${{ env.IMAGE }}", subject-digest: "${{ steps.build.outputs.digest }}", push-to-registry: true }
       - name: Tag, publish the release, move the rolling weekly tag
         if: steps.v.outputs.skip != 'true'
