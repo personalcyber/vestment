@@ -4,10 +4,21 @@ import { wrap, button, IconField, IconPosField, portalSignup } from "./helpers.t
 import { PROSE_CSS, articleClasses, shareLinks, LinkStyle, LinkShape, LinkSize } from "./blog.ts";
 import { esc, url } from "../util.ts";
 import { tagShown } from "./kit.ts";
+import { donationHtml, DON_CSS, DON_COMPACT_CSS } from "./extra3.ts";
 
 const Widget = z.object({
-  type: z.enum(["about", "recent", "tags", "subscribe", "share", "toc", "note", "button"]).default("note"),
+  type: z.enum(["about", "recent", "tags", "subscribe", "share", "toc", "note", "button", "donate"]).default("note"),
   title: z.string().max(80).default(""), text: z.string().max(400).default(""), label: z.string().max(60).default(""), url: z.string().max(500).default(""), icon: IconField, iconPos: IconPosField,
+  donStyle: z.enum(["plain", "tidy", "card", "bold"]).default("tidy").describe("Donate widget. plain: buttons under the title. tidy: amount tiles on a soft panel. card: a raised card with a highlighted amount and a reassurance line. bold: a brand-coloured panel with a goal bar."),
+  donMode: z.enum(["custom", "ghost"]).default("custom").describe("Donate widget. custom: each amount goes to its own link (a Stripe Payment Link, PayPal…). ghost: one button opens Ghost's own tips and donations form, paid through your site's Stripe account (needs Stripe connected and Tips and donations on in Ghost Admin, Settings, Growth). The Button label above names that button."),
+  donAmounts: z.array(z.string().max(500)).max(6).default(["$5", "$10", "$25"]).describe("Donate widget, custom links. One amount per line: the label, then | and its link, then | and an optional monthly link, for example $10 | https://buy.stripe.com/abc | https://buy.stripe.com/abc-monthly"),
+  donOtherLabel: z.string().max(40).default("Other amount").describe("Donate widget: the last, outlined button. Empty hides it."), donOtherUrl: z.string().max(500).default(""), donOtherMonthlyUrl: z.string().max(500).default(""),
+  donFrequency: z.boolean().default(false).describe("Donate widget, custom links: show a One-off / Monthly choice that switches each amount between its link and its monthly link."),
+  donSuggested: z.number().int().min(0).max(6).default(0).describe("Donate widget, card and bold: which amount gets the \"Most popular\" badge (1 is the first amount, 0 is none)."),
+  donNote: z.string().max(160).default("").describe("Donate widget, card and bold: a short reassurance line under the buttons."),
+  donGoalTarget: z.number().min(0).default(0).describe("Donate widget, bold: the amount you are raising (0 hides the goal). You type the numbers yourself; nothing reads totals from a payment provider."),
+  donGoalRaised: z.number().min(0).default(0), donGoalSupporters: z.number().int().min(0).default(0), donGoalCurrency: z.string().max(4).default("$"),
+  donMotion: z.boolean().default(true).describe("Donate widget, bold: fill the goal bar and count up the number when it scrolls into view."),
   linkStyle: LinkStyle.describe("Share widget: names only, service logos only, or both."), linkShape: LinkShape, linkSize: LinkSize,
 });
 const SidebarSchema = Common.extend({
@@ -20,11 +31,20 @@ const SidebarSchema = Common.extend({
   widgets: z.array(Widget).max(8).default([{ type: "about", title: "", text: "", label: "", url: "" }, { type: "recent", title: "Recent posts", text: "", label: "", url: "" }, { type: "subscribe", title: "Stay in the loop", text: "New posts by email.", label: "Subscribe", url: "" }]),
 });
 
+/** A sidebar widget's flat settings as the Donations section's settings, so the card is the very same markup in a narrow column. */
+const donSettings = (w: z.infer<typeof Widget>): Parameters<typeof donationHtml>[0] => ({
+  style: w.donStyle, linkMode: w.donMode, title: w.title, titleLevel: 2, headAlign: "start", text: w.text,
+  amounts: w.donAmounts.map((l) => { const [label = "", u = "", m = ""] = l.split("|").map((x) => x.trim()); return { label, url: u, monthlyUrl: m, icon: "", iconPos: "before" as const }; }).filter((a) => a.label),
+  otherLabel: w.donOtherLabel, otherUrl: w.donOtherUrl, otherMonthlyUrl: w.donOtherMonthlyUrl, otherIcon: "", otherIconPos: "before",
+  frequency: w.donFrequency, donateLabel: w.label || "Donate", donateIcon: w.icon, donateIconPos: w.iconPos, suggested: w.donSuggested, image: "", imageAlt: "", note: w.donNote,
+  goalTarget: w.donGoalTarget, goalRaised: w.donGoalRaised, goalSupporters: w.donGoalSupporters, goalCurrency: w.donGoalCurrency, motion: w.donMotion,
+} as Parameters<typeof donationHtml>[0]);
 export const postSidebar: SectionDef<typeof SidebarSchema> = {
   type: "post-sidebar", label: "Post with sidebar", category: "Post", pages: ["post", "page"], schema: SidebarSchema,
   render(s, ctx, id) {
     const toc = s.widgets.some((w) => w.type === "toc");
     const widget = (w: z.infer<typeof Widget>, i: number) => {
+      if (w.type === "donate") return `<section class="gb-widget gb-widget-donate${w.donStyle === "plain" ? "" : " gb-widget-donate-panel"}">${donationHtml(donSettings(w), ctx, `${id ?? "sb"}-${i}`, { compact: true, fields: false })}</section>`;
       const title = w.title ? `<h2 class="gb-w-title">${esc(w.title)}</h2>` : "";
       let body = "";
       switch (w.type) {
@@ -42,6 +62,7 @@ export const postSidebar: SectionDef<typeof SidebarSchema> = {
     const cls = `gb-post-layout gb-side-${s.side}${s.sticky ? " gb-sticky-side" : ""}${s.phone === "hide" ? " gb-side-hide-phone" : ""}`;
     return wrap("post-sidebar", s, ctx, `${s.progressBar ? `<div class="gb-progress" data-gb-progress aria-hidden="true"></div>` : ""}{{#post}}<div class="${cls}"><article class="${articleClasses(s, toc ? " gb-has-toc" : "")}">{{content}}</article><aside class="gb-sidebar" aria-label="Sidebar">${s.widgets.map(widget).join("")}</aside></div>{{/post}}`, id);
   },
+  cssFor: (s) => (s.widgets.some((w) => w.type === "donate") ? `${DON_CSS}${DON_COMPACT_CSS}.gb-widget-donate-panel{padding-bottom:0;border-bottom:0}` : ""),
   css: `${PROSE_CSS}
 .gb-post-layout{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:3rem;align-items:start}.gb-side-left{grid-template-columns:19rem minmax(0,1fr)}.gb-side-left .gb-sidebar{order:-1}
 .gb-sidebar{display:flex;flex-direction:column;gap:1.75rem}.gb-sticky-side .gb-sidebar{position:sticky;inset-block-start:var(--gb-sb-top,calc(var(--gb-hdr,0px) + 1.25rem))}

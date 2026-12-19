@@ -40,6 +40,8 @@ export interface SectionDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
   schema: T;
   render(s: z.infer<T>, ctx: RenderCtx, id?: string): string;
   css?: string;
+  /** CSS needed only when these settings use it (a widget that borrows another section's styles). Added to the page's CSS after `css`. */
+  cssFor?(s: z.infer<T>): string;
 }
 
 /** Colour, gradient, image and video background controls (shared by every section and the footer). */
