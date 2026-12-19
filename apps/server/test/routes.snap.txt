@@ -61,6 +61,7 @@ DELETE /api/sites/:id
 POST /api/sites/:id/test
 GET /api/sites/:id/preview-data
 GET /api/sites/:id/ghost-settings
+GET /api/sites/:id/donations-status
 POST /api/sites/:id/copy-content
 GET /api/sites/:id/content
 POST /api/sites/:id/content-bulk/preview
