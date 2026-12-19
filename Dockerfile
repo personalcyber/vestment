@@ -1,5 +1,5 @@
 # Vestment — self-hosted Ghost theme editor.  Build:  docker build -t ghost-editor .   Run: see docker-compose.yml and docs/DEPLOY.md
-FROM node:22-slim AS build
+FROM node:25-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
@@ -9,7 +9,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build:web
 
-FROM node:22-slim
+FROM node:25-slim
 ENV NODE_ENV=production VESTMENT_DATA=/data PORT=4747 HOST=0.0.0.0 VESTMENT_WEB=/app/apps/web/dist
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
