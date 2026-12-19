@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: npm            # root package.json; covers all workspaces through the lockfile
+    directory: /
+    schedule: { interval: weekly, day: sunday }   # before the Monday release
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    # zod is pinned to v3 on purpose (see CLAUDE.md)
+    ignore:
+      - dependency-name: zod
+        update-types: [version-update:semver-major]
+  - package-ecosystem: github-actions # keeps the SHA pins in workflows current
+    directory: /
+    schedule: { interval: weekly, day: sunday }
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker         # base images in the Dockerfile
+    directory: /
+    schedule: { interval: weekly, day: sunday }

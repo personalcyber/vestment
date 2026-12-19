@@ -1,0 +1,3 @@
+# Everything is owned by the maintainer. Turn on "Require review from Code Owners" in the main ruleset once there is a second reviewer;
+# with a single maintainer that rule would block your own PRs.
+* @personalcyber
