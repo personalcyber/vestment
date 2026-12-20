@@ -113,10 +113,10 @@ export function mountImageRoutes(d: Deps) {
   app.post("/api/integrations/:name/test", async (c) => { try { await probe(c.req.param("name")); return c.json({ ok: true }); } catch (e) { if (e instanceof ProviderError) return fail(502, e.message); throw e; } });
 
   const photoQuery = z.object({ q: z.string().trim().min(1).max(100), page: z.coerce.number().int().min(1).max(50).default(1), orientation: z.enum(["landscape", "portrait", "square"]).optional(), color: z.enum(COLORS).optional() });
-  app.get("/api/images/photos", async (c) => {
-    const p = photoQuery.parse(Object.fromEntries(new URL(c.req.url).searchParams)); const perPage = 15; const query = { ...p, perPage };
+  const searchPhotos = async (p: z.infer<typeof photoQuery>) => {
+    const perPage = 15; const query = { ...p, perPage };
     const uk = integKey("unsplash"), pk = integKey("pexels"); const errors: { provider: string; message: string }[] = []; const notes: string[] = [];
-    if (!uk && !pk) return c.json({ results: [], errors: [{ provider: "setup", message: "Add an Unsplash or Pexels API key in Integrations to search free photos." }], notes, page: p.page });
+    if (!uk && !pk) return { results: [] as Photo[], errors: [{ provider: "setup", message: "Add an Unsplash or Pexels API key in Integrations to search free photos." }], notes, page: p.page };
     const jobs: Promise<Photo[]>[] = [];
     const run1 = (provider: "unsplash" | "pexels", key: string | undefined, fn: () => Promise<Photo[]>) => {
       if (!key) return; if (!supportsColor(provider, p.color)) { notes.push(`${provider === "unsplash" ? "Unsplash" : "Pexels"} can't filter by "${p.color}", so it was left out.`); return; }
@@ -125,18 +125,20 @@ export function mountImageRoutes(d: Deps) {
     run1("unsplash", uk, () => searchUnsplash(providers, uk!, query)); run1("pexels", pk, () => searchPexels(providers, pk!, query));
     const lists = await Promise.all(jobs); const results: Photo[] = [];
     for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) results.push(l[i]); // interleave the providers
-    return c.json({ results, errors, notes, page: p.page });
-  });
-  app.get("/api/images/logos", async (c) => {
-    const q = (c.req.query("q") ?? "").trim().slice(0, 100); if (!q) return fail(400, "Type a company name or website");
+    return { results, errors, notes, page: p.page };
+  };
+  app.get("/api/images/photos", async (c) => c.json(await searchPhotos(photoQuery.parse(Object.fromEntries(new URL(c.req.url).searchParams)))));
+  const findLogos = async (raw: string) => {
+    const q = raw.trim().slice(0, 100); if (!q) return fail(400, "Type a company name or website");
     const secret = integKey("logodevSecret"), pub = integKey("logodevPublishable");
-    if (!pub) return c.json({ results: [], errors: [{ provider: "setup", message: "Add your Logo.dev publishable key in Integrations to use logos." }] });
+    if (!pub) return { results: [] as { name: string; domain: string }[], errors: [{ provider: "setup", message: "Add your Logo.dev publishable key in Integrations to use logos." }] };
     const direct = q.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0]; const out: { name: string; domain: string }[] = []; const errors: { provider: string; message: string }[] = [];
     if (isDomain(direct)) out.push({ name: direct, domain: direct }); // a pasted website needs no search
     if (secret) { try { for (const h of await searchLogos(providers, secret, q)) if (!out.some((x) => x.domain === h.domain)) out.push(h); } catch (e) { errors.push({ provider: "logodev", message: e instanceof ProviderError ? e.message : "Search failed" }); } }
     else if (!isDomain(direct)) errors.push({ provider: "setup", message: "Searching by company name needs your Logo.dev secret key in Integrations. You can still paste a website address (example.com)." });
-    return c.json({ results: out.slice(0, 24), errors });
-  });
+    return { results: out.slice(0, 24), errors };
+  };
+  app.get("/api/images/logos", async (c) => c.json(await findLogos(c.req.query("q") ?? "")));
   /** Logo previews go through the server so the Logo.dev token never reaches the browser. */
   app.get("/api/images/logo/:domain", async (c) => {
     const domain = c.req.param("domain").toLowerCase(); const pub = integKey("logodevPublishable");
@@ -153,8 +155,8 @@ export function mountImageRoutes(d: Deps) {
     z.object({ provider: z.literal("ghost"), url: z.string().url(), siteId: z.string(), alt: z.string().max(300).default("") }),
   ]);
   /** Copy a picture into the editor's own library so it travels with the theme and never depends on a third party at runtime. */
-  app.post("/api/images/import", async (c) => {
-    const b = ImportIn.parse(await c.req.json()); let url: string; let allow: (u: URL) => boolean; let credit = ""; let source: string = b.provider;
+  const importImage = async (b: z.infer<typeof ImportIn>, by: string) => {
+    let url: string; let allow: (u: URL) => boolean; let credit = ""; let source: string = b.provider;
     if (b.provider === "logodev") {
       const pub = integKey("logodevPublishable"); if (!pub) return fail(400, "Add your Logo.dev publishable key in Integrations"); const d = b.domain.toLowerCase(); if (!isDomain(d)) return fail(400, "Invalid domain");
       url = logoUrl(providers, d, pub, { greyscale: b.greyscale, dark: b.dark, size: 512 }); allow = (u) => providers.allowedHosts.includes(u.hostname); credit = `Logo: ${d} (Logo.dev)`;
@@ -181,9 +183,10 @@ export function mountImageRoutes(d: Deps) {
     if (b.provider === "unsplash" && b.downloadLocation) { // Unsplash asks API users to report each use (non-fatal)
       const k = integKey("unsplash"); try { const u = new URL(b.downloadLocation); if (k && u.origin === new URL(providers.unsplashApi).origin) await fetch(u.href, { headers: { Authorization: `Client-ID ${k}` }, signal: AbortSignal.timeout(5000) }); } catch { /* best effort */ }
     }
-    audit(actor(c), "image.imported", { provider: b.provider, file: stored.file });
-    return c.json(stored, stored.existing ? 200 : 201);
-  });
+    audit(by, "image.imported", { provider: b.provider, file: stored.file });
+    return stored;
+  };
+  app.post("/api/images/import", async (c) => { const stored = await importImage(ImportIn.parse(await c.req.json()), actor(c)); return c.json(stored, stored.existing ? 200 : 201); });
 
   /** Where each library image is used, found by scanning every theme's current settings. */
   const assetUsage = () => {
@@ -196,10 +199,11 @@ export function mountImageRoutes(d: Deps) {
     }
     return usage;
   };
-  app.get("/api/images", (c) => {
-    const use = assetUsage(); const term = (c.req.query("q") ?? "").trim().toLowerCase(); const seen = new Set(access.visibleThemeIds(principalOf(c))); // where a picture is used is only shown for themes the caller can see
-    return c.json(q("SELECT * FROM assets WHERE mime LIKE 'image/%' ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: (use.get(r.file) ?? []).filter((u) => seen.has(u.themeId)) })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
-  });
+  const listImages = (termRaw: string, visible: string[]) => {
+    const use = assetUsage(); const term = termRaw.trim().toLowerCase(); const seen = new Set(visible); // where a picture is used is only shown for themes the caller can see
+    return (q("SELECT * FROM assets WHERE mime LIKE 'image/%' ORDER BY created DESC").map((r) => ({ ...assetView(r), usage: (use.get(r.file) ?? []).filter((u) => seen.has(u.themeId)) })).filter((x) => !term || `${x.alt} ${x.credit} ${x.source}`.toLowerCase().includes(term)));
+  };
+  app.get("/api/images", (c) => c.json(listImages(c.req.query("q") ?? "", access.visibleThemeIds(principalOf(c)))));
   const fileParam = (c: Context) => { const f = c.req.param("file") ?? ""; if (!/^[a-f0-9]{8,64}\.[a-z0-9]{2,5}$/.test(f) || !one("SELECT 1 FROM assets WHERE file=? AND mime LIKE 'image/%'", f)) fail(404, "Image not found"); return f; };
   app.patch("/api/images/:file", async (c) => { const f = fileParam(c); const b = z.object({ alt: z.string().max(300) }).parse(await c.req.json()); run("UPDATE assets SET alt=? WHERE file=?", b.alt.trim(), f); return c.json(assetView(one("SELECT * FROM assets WHERE file=?", f)!)); });
   app.delete("/api/images/:file", (c) => {
@@ -218,5 +222,5 @@ export function mountImageRoutes(d: Deps) {
     } catch (e) { if (e instanceof LlmError) return fail(502, `${e.message} (describing images needs a model that can see pictures)`); throw e; }
   });
 
-  return { readAsset, storeAsset, storeFont, integKey };
+  return { readAsset, storeAsset, storeFont, integKey, searchPhotos, findLogos, importImage, listImages, ImportIn, photoQuery };
 }

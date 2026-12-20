@@ -331,3 +331,42 @@ describe("reading lists from Ghost recommendations (live preview)", () => {
   });
 });
 
+
+describe("image tools (MCP and REST tools)", () => {
+  const tool = async (api: any, name: string, args: object = {}) => { const r = await api("POST", `/api/v1/tools/${name}`, args); return { status: r.status as number, body: await r.json() }; };
+  it("searches photos and logos, imports with credit, and lists the library with a usable ref", async () => {
+    const { api, keys } = await boot(); await keys();
+    const s = await tool(api, "search_photos", { q: "tomato" }); expect(s.status).toBe(200); expect(s.body.result.results.map((x: any) => x.provider)).toEqual(["unsplash", "pexels", "unsplash", "pexels"]);
+    const l = await tool(api, "search_logos", { q: "stripe" }); expect(l.body.result.results.map((x: any) => x.domain)).toEqual(["stripe.com", "acme.io"].slice(0, l.body.result.results.length));
+    const i = await tool(api, "import_image", { provider: "unsplash", url: `${cdnBase}/photo/1`, alt: "A tomato", author: "Una Splash" }); expect(i.status).toBe(200);
+    expect(i.body.result).toMatchObject({ alt: "A tomato", credit: "Photo by Una Splash on Unsplash" }); expect(i.body.result.ref).toBe(`asset:${i.body.result.file}`);
+    const list = await tool(api, "list_images", { q: "tomato" }); expect(list.body.result.map((x: any) => x.ref)).toEqual([i.body.result.ref]);
+    expect((await tool(api, "import_image", { provider: "pexels", url: "https://evil.example/x.png" })).status).toBe(400); // same host checks as the editor
+    expect((await tool(api, "import_image", { provider: "ghost", url: `${cdnBase}/photo/1` })).status).toBe(400); // a Ghost import must name its site
+  });
+  it("tells a missing key apart from a failing provider, and rate limits imports", async () => {
+    const { api, keys } = await boot(); const none = await tool(api, "search_photos", { q: "x" }); expect(none.body.result.errors[0].message).toMatch(/Add an Unsplash or Pexels API key/);
+    await keys(); failUnsplash = 429; const part = await tool(api, "search_photos", { q: "x" }); expect(part.body.result.results.length).toBe(2); expect(part.body.result.errors[0]).toMatchObject({ provider: "unsplash" });
+    let last = 0; for (let n = 0; n < 31; n++) last = (await tool(api, "import_image", { provider: "pexels", url: `${cdnBase}/photo/${n % 9}` })).status; expect(last).toBe(429);
+  });
+  it("lets a read-only token search and list but not import", async () => {
+    const { api, keys, app } = await boot(); await keys(); const tok = (await (await api("POST", "/api/tokens", { name: "r", scope: "read" })).json()).token as string;
+    const as = async (n: string, a: object) => { const r = await app.request(`/api/v1/tools/${n}`, { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify(a) }); return r.status; };
+    expect(await as("search_photos", { q: "x" })).toBe(200); expect(await as("list_images", {})).toBe(200); expect(await as("import_image", { provider: "pexels", url: `${cdnBase}/photo/1` })).toBe(403);
+  });
+  it("lists a Ghost site's own pictures and imports one, needing the site", async () => {
+    let ghostSrv: Server; await new Promise<void>((r) => { ghostSrv = createServer((req, res) => { const u = req.url ?? ""; const j = (o: unknown) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
+      if (u.startsWith("/ghost/api/admin/site/")) return j({ site: { title: "S", url: "https://public.example" } });
+      if (u.startsWith("/ghost/api/admin/posts/")) return j({ posts: [{ title: "Hello", feature_image: "https://public.example/content/images/2026/01/hero.jpg", feature_image_alt: "A hero", html: "" }] });
+      if (u.startsWith("/ghost/api/admin/")) return j({});
+      if (u.startsWith("/content/images/")) { res.setHeader("content-type", "image/png"); return res.end(Buffer.from(png(900, 600, 4))); }
+      res.statusCode = 404; res.end("nf"); }).listen(0, "127.0.0.1", r); });
+    try {
+      const base2 = `http://127.0.0.1:${(ghostSrv! as any).address().port}`; const { api } = await boot();
+      const site = await (await api("POST", "/api/sites", { name: "P", ghostUrl: base2, adminKey: "64f0a1b2c3d4e5f600112233:" + "ab".repeat(32) })).json();
+      const l = await tool(api, "list_ghost_images", { siteId: site.id }); expect(l.body.result).toEqual([{ url: "https://public.example/content/images/2026/01/hero.jpg", alt: "A hero", where: "Post: Hello" }]);
+      expect((await tool(api, "list_ghost_images", { siteId: "nope" })).status).toBe(404);
+      const i = await tool(api, "import_image", { provider: "ghost", siteId: site.id, url: l.body.result[0].url, alt: "A hero" }); expect(i.status).toBe(200); expect(i.body.result.ref).toMatch(/^asset:/);
+    } finally { ghostSrv!.close(); }
+  });
+});

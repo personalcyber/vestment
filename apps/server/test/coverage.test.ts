@@ -13,11 +13,21 @@ describe("every tool is guarded", () => {
     expect(listed.filter((n: string) => !TOOL_ACCESS[n]), "add the tool to TOOL_ACCESS").toEqual([]); expect(names.length).toBeGreaterThan(10);
     const vw = await addUser(b, "vw"); grant(b, vw.id, A, "viewer"); const out = await addUser(b, "out"); grant(b, out.id, B, "editor");
     const args: Record<string, object> = { get_theme: { themeId: tA }, validate_theme: { themeId: tA }, edit_theme: { themeId: tA, commands: [{ op: "updateDesign", patch: {} }] }, undo_theme: { themeId: tA }, deploy_theme: { themeId: tA },
-      run_site_audit: { siteId: A }, run_speed_test: { siteId: A }, list_missing_pages: { siteId: A }, get_site_menu: { siteId: A }, get_site_settings: { siteId: A }, update_site_settings: { siteId: A, title: "x" }, add_menu_link: { siteId: A, label: "x", url: "/x/" }, create_post: { siteId: A, title: "x", html: "<p>x</p>" }, create_theme: { name: "n", siteId: A } };
+      run_site_audit: { siteId: A }, run_speed_test: { siteId: A }, list_missing_pages: { siteId: A }, get_site_menu: { siteId: A }, get_site_settings: { siteId: A }, update_site_settings: { siteId: A, title: "x" }, add_menu_link: { siteId: A, label: "x", url: "/x/" }, create_post: { siteId: A, title: "x", html: "<p>x</p>" }, list_ghost_images: { siteId: A }, create_theme: { name: "n", siteId: A } };
     const call = (c: any, n: string) => c.req("POST", `/api/v1/tools/${n}`, args[n]).then((r: any) => r.status);
     for (const n of Object.keys(args)) expect(await call(out.c, n), `outsider ${n}`).toBe(404);                                    // another site's editor sees nothing of site A
     const viewerAllowed = new Set(["get_theme", "validate_theme", "list_missing_pages", "get_site_menu"]);
     for (const n of Object.keys(args)) { const st = await call(vw.c, n); if (viewerAllowed.has(n)) expect([403, 404], `viewer ${n}`).not.toContain(st); else expect(st, `viewer ${n}`).toBe(403); }
+  });
+});
+
+describe("image tools are for theme editors", () => {
+  it("refuses a user who can only view, and lets an editor in", async () => {
+    const b = boot(); const { c: owner } = await setupOwner(b); const A = (await owner.json("POST", "/api/sites", { name: "A", ghostUrl: "http://127.0.0.1:1", adminKey: KEY })).id as string;
+    const vw = await addUser(b, "vw"); grant(b, vw.id, A, "viewer"); const ed = await addUser(b, "ed"); grant(b, ed.id, A, "editor");
+    for (const [n, a] of [["search_photos", { q: "x" }], ["search_logos", { q: "x" }], ["list_images", {}], ["import_image", { provider: "pexels", url: "https://x.example/a.png" }]] as const) {
+      expect((await vw.c.req("POST", `/api/v1/tools/${n}`, a)).status, `viewer ${n}`).toBe(403); expect((await ed.c.req("POST", `/api/v1/tools/${n}`, a)).status, `editor ${n}`).not.toBe(403);
+    }
   });
 });
 

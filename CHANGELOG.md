@@ -9,6 +9,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 ## v2026.52 (2026-12-21)
 
 ### Added
+- MCP and API tools for pictures: `search_photos`, `search_logos`, `list_ghost_images`, `list_images` and `import_image` let an assistant find stock photos and logos with the Integrations keys, browse a Ghost site's own pictures and put them in the library for use in sections (theme editors only; imports are rate limited) ([#PR](https://github.com/personalcyber/vestment/pulls))
 - Update channels: choose **Weekly** (the latest weekly release, a signed container image) or **Latest source** (the tip of `main`) in Administration → Updates, or with `./install.sh --channel weekly|source`.
 - A weekly release workflow that tests, tags, publishes notes, and pushes a cosign-signed image to GHCR.
 - Add Mattermost as a notification method for form digests ([#228](https://github.com/personalcyber/vestment/pull/228))
