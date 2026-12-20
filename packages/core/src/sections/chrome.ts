@@ -129,12 +129,15 @@ const SOCIAL_LABEL: Record<string, string> = { twitter: "X", facebook: "Facebook
 /** Icon-set names for each network (the set has no Mastodon or TikTok marks, so those use a close stand-in). */
 const SOCIAL_ICON: Record<string, string> = { twitter: "x-logo", facebook: "facebook", instagram: "instagram", youtube: "youtube", linkedin: "linkedin", github: "github", mastodon: "mastodon", tiktok: "tiktok", twitch: "twitch", dribbble: "dribbble", email: "mail", website: "globe", rss: "rss" };
 const FooterSchema = z.object({
+  show: z.boolean().default(true).describe("Show the footer. Off: the theme has no footer at all (its menu, social links, newsletter band and Powered by credit go with it; the settings are kept for when you turn it back on)."),
+  sticky: z.boolean().default(false).describe("Pin the footer to the bottom of the screen while the page scrolls. On phones only the compact layouts (Simple, Centred, Minimal) pin; Brand, Columns and Newsletter scroll normally."),
+  lightText: z.boolean().default(false).describe("White footer text, for a transparent footer over a dark picture."),
   text: z.string().default(""),
   showMenu: z.boolean().default(true),
   poweredBy: z.boolean().default(true),
   /** simple: one row; centered: stacked and centred; columns: text, menu and credit in columns; newsletter: a sign-up band above one row; brand: site name, blurb and links beside menu columns; minimal: one small centred line. */
   layout: z.enum(["simple", "centered", "columns", "newsletter", "brand", "minimal"]).default("simple"),
-  bg: z.enum(["page", "surface", "brand", "dark", "color", "gradient", "gradient-custom", "image", "video", "kenburns"]).default("page").describe("page: the page colour. surface: the soft panel colour. brand: your brand colour. dark: near-black. color: one colour you choose. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the footer, darkened by Overlay. kenburns: several photos that slowly pan, zoom and fade behind the footer."),
+  bg: z.enum(["page", "surface", "brand", "dark", "color", "gradient", "gradient-custom", "image", "video", "kenburns", "glass", "transparent"]).default("page").describe("glass: see-through with a blur. transparent: no background (use with Sticky, or over a page picture). page: the page colour. surface: the soft panel colour. brand: your brand colour. dark: near-black. color: one colour you choose. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the footer, darkened by Overlay. kenburns: several photos that slowly pan, zoom and fade behind the footer."),
   bgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour like #1f2937").default("#1f2937").describe("The colour (Background: color). Text turns black or white to stay readable."),
   ...BgFields,
   border: z.enum(["line", "none"]).default("line").describe("A thin line above the footer."),
@@ -166,6 +169,7 @@ export const footer: SectionDef<typeof FooterSchema> = {
   type: "footer", label: "Footer", category: "Footer", pages: ["*"], global: true,
   schema: FooterSchema,
   render(s, ctx, id) {
+    if (!s.show) return "";
     const k = esc(id ?? "footer");
     const band = s.layout === "newsletter" ? `<div class="gb-fnews"><div class="gb-fnews-copy"><p class="gb-fnews-title">${esc(s.newsletterTitle)}</p>${s.newsletterText ? `<p class="gb-muted">${esc(s.newsletterText)}</p>` : ""}</div>${portalSignup("gb-fnews-form", s.newsletterButton)}</div>` : "";
     const text = `<p class="gb-footer-text">${s.text ? esc(s.text) : "&copy; {{date format=\"YYYY\"}} {{@site.title}}"}</p>`;
@@ -176,12 +180,12 @@ export const footer: SectionDef<typeof FooterSchema> = {
     const top = s.backToTop ? `<a class="gb-ftop" href="#">${esc(ctx.t("Back to top"))}</a>` : "";
     const credit = s.poweredBy ? `<a class="gb-muted" href="https://ghost.org" target="_blank" rel="noopener">Powered by Ghost</a>` : "";
     const bp = bgParts({ ...s, background: s.bg === "color" || s.bg === "gradient" ? "none" : s.bg }, ctx);
-    const own = ["page", "surface", "brand", "dark"].includes(s.bg);
+    const own = ["page", "surface", "brand", "dark", "glass", "transparent"].includes(s.bg);
     let bgCls = "", bgStyle = bp.style;
     if (s.bg === "color") { bgCls = "gb-bg-brand"; bgStyle = [`--gb-brand:${s.bgColor}`, `--gb-on-brand:${ratio("#ffffff", s.bgColor) >= ratio("#000000", s.bgColor) ? "#ffffff" : "#000000"}`]; }
     else if (s.bg === "gradient") bgCls = "gb-bg-gradient";
     else if (!own) bgCls = `gb-bg-${bp.kind}${bp.media ? " gb-has-bgm" : ""}`;
-    const cls = `${bgCls ? bgCls + " " : ""}gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.width} gb-ffr-${s.frame} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}`;
+    const cls = `${bgCls ? bgCls + " " : ""}gb-footer gb-fl-${s.layout} gb-fbg-${s.bg} gb-fbd-${s.border} gb-fw-${s.width} gb-ffr-${s.frame} gb-fsp-${s.spacing} gb-fms-${s.menuStyle} gb-fta-${s.textAlign} gb-ffs-${s.fontSize} gb-fls-${s.linkStyle} gb-fcr-${s.columnRatio}${s.baseDivider ? "" : " gb-fnobase"}${s.sticky ? ` gb-fsticky${["simple", "centered", "minimal"].includes(s.layout) ? "" : " gb-fsticky-big"}` : ""}${s.lightText ? " gb-flt" : ""}`;
     if (s.spaceAbove !== 1) bgStyle = [...bgStyle, `--gb-fgap:${s.spaceAbove}`];
     const attr = `${bgStyle.length ? `style="${bgStyle.join(";")}" ` : ""}${ctx.preview ? 'data-gb-id="footer" data-gb-type="footer"' : ""}`;
     const media = own || s.bg === "color" || s.bg === "gradient" ? "" : bp.media;
@@ -205,6 +209,9 @@ ${social}${top}${credit}</div></footer>`;
 .gb-fnews{max-width:var(--gb-page);margin:0 auto 2rem;padding:1.5rem 1.25rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--gb-line)}.gb-fnews-title{margin:0;font-family:var(--gb-font-h);font-size:1.3rem;color:var(--gb-text)}.gb-fnews-copy p{margin:.2rem 0 0}.gb-fnews-form{margin:0;flex:1 1 22rem;max-width:30rem}
 .gb-fbd-line{border-top:1px solid var(--gb-line)}.gb-fbd-none{border-top:0}.gb-fw-normal .gb-footer-inner{max-width:var(--gb-page)}.gb-fw-narrow .gb-footer-inner{max-width:var(--gb-narrow)}.gb-fw-wide .gb-footer-inner{max-width:90rem}.gb-fw-full .gb-footer-inner{max-width:none}.gb-ffr-full{--gb-ffr:1}.gb-ffr-contained{width:calc(100% - 2.5rem);max-width:calc(var(--gb-page) - 2.5rem);margin-inline:auto;margin-block-end:1.5rem;border:1px solid var(--gb-line);border-radius:calc(var(--gb-radius)*2);overflow:hidden;position:relative}.gb-fsp-normal{padding-block:2rem}.gb-fms-inline ul{flex-wrap:wrap}
 .gb-fsp-compact{padding-block:1rem}.gb-fsp-roomy{padding-block:3.5rem}
+.gb-fsticky{position:sticky;bottom:0;z-index:30}.gb-fsticky.gb-ffr-contained{bottom:.5rem}
+.gb-fbg-glass{background:color-mix(in srgb,var(--gb-bg) 72%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}.gb-fbg-transparent{background:transparent;border-top-color:transparent}.gb-flt{--gb-text:#fff;--gb-muted:#e5e7eb;--gb-link:#fff;--gb-line:rgba(255,255,255,.3);color:#e5e7eb}
+@media(max-width:720px){.gb-fsticky-big{position:static}}
 .gb-fbg-page{background:transparent}.gb-fbg-surface{background:var(--gb-surface)}
 .gb-fbg-brand{background:var(--gb-brand);color:var(--gb-on-brand);--gb-text:var(--gb-on-brand);--gb-muted:color-mix(in srgb,var(--gb-on-brand) 82%,transparent);--gb-link:var(--gb-on-brand);--gb-line:color-mix(in srgb,var(--gb-on-brand) 35%,transparent);--gb-bg:var(--gb-brand);--gb-surface:color-mix(in srgb,var(--gb-on-brand) 14%,transparent)}.gb-fbg-brand .gb-btn{background:var(--gb-on-brand);color:var(--gb-brand);border-color:var(--gb-on-brand)}
 .gb-fbg-dark{background:#111827;color:#d1d5db;--gb-text:#fff;--gb-muted:#cbd5e1;--gb-link:#fff;--gb-line:rgba(255,255,255,.22);--gb-bg:#111827;--gb-surface:rgba(255,255,255,.08)}
