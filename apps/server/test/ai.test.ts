@@ -151,7 +151,7 @@ describe("AI assistant", () => {
     const { call, theme } = await withLlm(); const other = await (await call("POST", "/api/themes", { name: "Other" })).json();
     llmBehave = (_r, n) => n === 1 ? toolCall("edit_theme", { themeId: other.id, commands: [{ op: "rename", name: "Hijacked" }] }) : { content: "done" };
     await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("rename it"));
-    const names = llmSeen[0].body.tools.map((t: any) => t.function.name).sort(); expect(names).toEqual(["edit_theme", "get_theme", "list_section_types", "undo_theme", "validate_theme"]);
+    const names = llmSeen[0].body.tools.map((t: any) => t.function.name).sort(); expect(names).toEqual(["edit_theme", "get_theme", "list_form_entries", "list_forms", "list_section_types", "mark_entry_not_spam", "mark_entry_spam", "undo_theme", "validate_theme"]);
     for (const t of llmSeen[0].body.tools) expect(Object.keys(t.function.parameters.properties ?? {}), t.function.name).not.toContain("themeId");
     expect((await (await call("GET", `/api/themes/${other.id}`)).json()).theme.name).toBe("Other"); // a smuggled themeId is ignored
     expect((await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.name).toBe("Hijacked"); // the rename landed on the bound theme
