@@ -54,7 +54,12 @@ export const BgFields = {
   bgImage: z.string().default(""),
   bgVideo: z.string().regex(/^$|^(https?:\/\/|\/)[^\s"'<>]+\.(mp4|webm|ogv|m4v)(\?[^\s"'<>]*)?$/i, "A link to an .mp4, .webm or .ogv file").default("").describe("Link to an .mp4 / .webm file. Plays muted and looped, and stays still for visitors who prefer reduced motion."),
   bgPoster: z.string().default("").describe("Picture shown before the video loads, and instead of it when motion is reduced."),
-  bgOverlay: z.number().int().min(0).max(90).default(60).describe("Darkening over the image or video, in percent, so the text stays readable."),
+  bgOverlay: z.number().int().min(0).max(90).default(60).describe("Darkening over the picture or video, in percent, so the text stays readable."),
+  /** Ken Burns effect: 1 to 8 photos that pan, zoom and cross-fade behind the section. */
+  bgImages: z.array(z.object({ image: z.string().default("") })).max(8).default([]).describe("The photos for the Ken Burns effect, up to 8, shown in this order. Wide photos at least 1600 px across work best."),
+  bgKbDuration: z.number().min(4).max(20).default(8).describe("Seconds each photo stays on screen."),
+  bgKbFade: z.enum(["quick", "smooth", "slow"]).default("smooth").describe("How long one photo takes to dissolve into the next, as a share of the time it is shown: quick 15%, smooth 25%, slow 40%."),
+  bgKbMotion: z.enum(["mixed", "zoom-in", "zoom-out", "pan"]).default("mixed").describe("How the photos move: slowly zoom in, zoom out, drift sideways, or a mix that changes from photo to photo."),
   bgPosition: z.enum(["center", "top", "bottom", "left", "right"]).default("center").describe("Which part of the picture stays in view when it is cropped."),
 };
 
@@ -63,8 +68,8 @@ export const Common = z.object({
   width: z.enum(["narrow", "normal", "wide", "full"]).default("normal"),
   frame: z.enum(["full", "contained", "paper"]).default("full").describe("full: the section (and its background) reaches the screen edges. contained: a rounded panel inside the page width, with the page showing around it. paper: a raised sheet with a soft shadow, in the Surface colour, that images may overlap."),
   overlap: z.enum(["none", "small", "medium", "large"]).default("none").describe("Pull this section up over the one above it, so a panel or cards overlap the end of a hero. Works best with the paper or contained frame."),
-  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "cover", "glow", "dots", "grid", "glass"]).default("none")
-    .describe("none: no background of its own, so a background picture set on the page shows through as it scrolls. glass: a see-through, blurred panel that keeps text readable over a page picture. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay. cover: the publication cover image set in Ghost (Settings \u2192 Design), darkened by Overlay; a site without one shows a plain section."),
+  background: z.enum(["none", "surface", "brand", "gradient", "gradient-custom", "image", "video", "kenburns", "cover", "glow", "dots", "grid", "glass"]).default("none")
+    .describe("none: no background of its own, so a background picture set on the page shows through as it scrolls. glass: a see-through, blurred panel that keeps text readable over a page picture. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the section, darkened by Overlay. kenburns: several photos that slowly pan, zoom and fade into each other behind the section, darkened by Overlay (set them in Photos; with none the section stays plain). cover: the publication cover image set in Ghost (Settings \u2192 Design), darkened by Overlay; a site without one shows a plain section."),
   ...BgFields,
   /** Space above and below, in em: 1 is the Design \u2192 Spacing value (5rem on Normal), 0.5 half of it, 2 double. */
   spaceAbove: z.number().min(0).max(6).default(1).describe("Space above this section, in em: 1 is the Design \u2192 Spacing size (80px on Normal), 0.5 half, 2 double."),
