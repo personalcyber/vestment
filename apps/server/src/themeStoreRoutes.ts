@@ -50,5 +50,22 @@ export function mountThemeStoreRoutes(d: Deps) {
     const l = loadTheme(id); return c.json(themeView(l.row, l.doc));
   });
 
-  return { snapshot };
+  /** The same lists and restore the routes above offer, for the MCP / API tools (access is checked by the caller). */
+  const toolSvc = {
+    listVersions: (id: string) => { loadTheme(id); return q("SELECT id,kind,label,created FROM versions WHERE theme_id=? ORDER BY created DESC LIMIT 100", id); },
+    restoreVersion: (id: string, vid: string, by: string) => {
+      loadTheme(id); const v = one("SELECT doc FROM versions WHERE id=? AND theme_id=?", vid, id) ?? fail(404, "Version not found");
+      pushDoc(id, Theme.parse(JSON.parse(v.doc))); audit(by, "theme.restored", { id, version: vid });
+      return { ok: true, themeId: id, restored: vid, note: "Restored as a new step: undo_theme goes back to what the theme was before." };
+    },
+    listMySections: () => q("SELECT * FROM my_sections ORDER BY created DESC").map(mySectionView),
+    saveMySection: (name: string, themeId: string, sectionId: string, by: string) => {
+      const { doc } = loadTheme(themeId); const sec = [doc.header, doc.footer, ...Object.values(doc.pages).flat()].find((x) => x.id === sectionId) ?? fail(404, "Section not found in that theme");
+      const def = getDef(sec.type); if (def.global) return fail(400, "Header and footer cannot be saved as sections");
+      const id = uid(); run("INSERT INTO my_sections(id,name,type,settings,created) VALUES(?,?,?,?,?)", id, name, sec.type, JSON.stringify(def.schema.parse(sec.settings)), now());
+      audit(by, "wardrobe.saved", { id, type: sec.type }); return mySectionView(one("SELECT * FROM my_sections WHERE id=?", id)!);
+    },
+    getMySection: (id: string) => mySectionView(one("SELECT * FROM my_sections WHERE id=?", id) ?? fail(404, "Saved section not found")),
+  };
+  return { snapshot, toolSvc };
 }

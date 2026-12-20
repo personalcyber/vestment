@@ -48,7 +48,7 @@ import { createAuditLog } from "./auditlog.ts";
 import { HttpError, fail } from "./errors.ts";
 import { AUTO_INTERVALS, dueThemeIds, getAuto, hashFiles, putAuto, recordHash, runAuto, type AutoDeps } from "./autoDeploy.ts";
 import { newId } from "./users.ts";
-import { TOOL_ACCESS, buildTools, inputSchema, type Services, type Tool } from "./tools.ts";
+import { TOOL_ACCESS, buildTools, inputSchema, isToolImage, type Services, type Tool } from "./tools.ts";
 import { handleMcpBody } from "./mcp.ts";
 import { LlmError, describeImage } from "./llm.ts";
 import { copyContent } from "./copyContent.js";
@@ -207,7 +207,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
 
   const { firecrawl } = mountResearchRoutes({ app, actor, kek, one, run, audit });
-  const { conn, siteView, liveData, GhostSettingsIn } = mountSiteRoutes({ app, access, firecrawl: () => firecrawl(), principalOf, actor, kek, q, one, run, audit, now, staffToken: (id) => staffToken(id), llmConfig: () => llmConfig() });
+  const { conn, siteView, liveData, GhostSettingsIn, donationsStatus } = mountSiteRoutes({ app, access, firecrawl: () => firecrawl(), principalOf, actor, kek, q, one, run, audit, now, staffToken: (id) => staffToken(id), llmConfig: () => llmConfig() });
 
   mountTemplateRoutes({ app });
 
@@ -386,9 +386,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const l = loadTheme(id); run("UPDATE themes SET name=? WHERE id=?", l.doc.name, id); return c.json(themeView(l.row, l.doc));
   });
 
-  const { snapshot } = mountThemeStoreRoutes({ app, actor, q, one, run, audit, now, loadTheme, pushDoc, themeView });
+  const { snapshot, toolSvc: storeSvc } = mountThemeStoreRoutes({ app, actor, q, one, run, audit, now, loadTheme, pushDoc, themeView });
 
-  const { readAsset, storeAsset, storeFont, integKey, searchPhotos, findLogos, importImage, listImages, ImportIn, photoQuery } = mountImageRoutes({ app, access, principalOf, actor, kek, assetDir, providers, q, one, run, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), conn, llmConfig: () => llmConfig() });
+  const { readAsset, storeAsset, storeFont, integKey, searchPhotos, findLogos, importImage, listImages, ImportIn, photoQuery, integState } = mountImageRoutes({ app, access, principalOf, actor, kek, assetDir, providers, q, one, run, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), conn, llmConfig: () => llmConfig() });
 
   // ---------- build / preview / export ----------
   const gcal = createCalendarFeed(fetchIcs);
@@ -484,18 +484,21 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   // Screenshots (optional): needs Playwright + Chromium on the server. Capability is probed once and re-checked when asked.
   let shotCap: { ok: boolean; reason?: string } | undefined;
   app.get("/api/capabilities", async (c) => { if (!shotCap || c.req.query("refresh") === "1") shotCap = await shooter.available(); return c.json({ screenshots: shotCap }); });
-  app.post("/api/themes/:id/screenshot", async (c) => {
-    const id = c.req.param("id"); const { doc } = loadTheme(id);
-    const b = z.object({ page: z.string().max(60).default("home"), device: z.enum(["phone", "tablet", "desktop"]).default("phone"), scale: z.union([z.literal(1), z.literal(2)]).default(2), dark: z.boolean().default(false), full: z.boolean().default(true) }).parse(await c.req.json());
+  const ShotIn = z.object({ page: z.string().max(60).default("home"), device: z.enum(["phone", "tablet", "desktop"]).default("phone"), scale: z.union([z.literal(1), z.literal(2)]).default(2), dark: z.boolean().default(false), full: z.boolean().default(true) });
+  const shootTheme = async (id: string, b: z.infer<typeof ShotIn>) => {
+    const { doc } = loadTheme(id);
     if (!PAGE_TYPES.includes(b.page as PageType) && !(isCustomPage(b.page) && (doc.pages as Record<string, unknown>)[b.page])) return fail(404, "Unknown page type");
     const base = `/api/themes/${id}/preview-assets/`; const files = buildTheme(doc, { assets: readAsset, preview: true, captcha: captchaBuild() }).files; const html = renderPage(doc, b.page as PageType, { files, assetBase: base });
     const assets = new Map<string, { bytes: Uint8Array; type: string }>();
     for (const [k, v] of build(doc).files) if (k.startsWith("assets/")) { const p = k.slice(7); const bytes = typeof v === "string" ? new TextEncoder().encode(v) : v; assets.set(p, { bytes, type: p.endsWith(".css") ? "text/css" : p.endsWith(".js") ? "text/javascript" : (MIME_BY_EXT[p.split(".").pop() ?? ""] ?? "application/octet-stream") }); }
-    try {
-      const png = await shooter.shoot({ html, assets, base, device: b.device, scale: b.scale, dark: b.dark, full: b.full });
-      audit(actor(c), "screenshot", { themeId: id, page: b.page, device: b.device, scale: b.scale });
-      return new Response(png as BodyInit, { headers: { "Content-Type": "image/png", "Content-Disposition": `attachment; filename="${doc.slug}-${b.page}-${b.device}${b.scale === 2 ? "@2x" : ""}.png"`, "Cache-Control": "no-store" } });
-    } catch (e) { if (e instanceof ShotError) return fail(e.status, e.message); throw e; }
+    try { return { png: await shooter.shoot({ html, assets, base, device: b.device, scale: b.scale, dark: b.dark, full: b.full }), slug: doc.slug }; }
+    catch (e) { if (e instanceof ShotError) return fail(e.status, e.message); throw e; }
+  };
+  app.post("/api/themes/:id/screenshot", async (c) => {
+    const id = c.req.param("id"); const b = ShotIn.parse(await c.req.json());
+    const { png, slug } = await shootTheme(id, b);
+    audit(actor(c), "screenshot", { themeId: id, page: b.page, device: b.device, scale: b.scale });
+    return new Response(png as BodyInit, { headers: { "Content-Type": "image/png", "Content-Disposition": `attachment; filename="${slug}-${b.page}-${b.device}${b.scale === 2 ? "@2x" : ""}.png"`, "Cache-Control": "no-store" } });
   });
   // Check a Google Calendar address from the editor: how many events it has in the next year.
   app.post("/api/calendar/check", async (c) => {
@@ -758,6 +761,20 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       const b = ImportIn.parse(Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)));
       const stored = await importImage(b, by); return { ...stored, ref: `asset:${stored.file}` };
     },
+    listForms: (tid) => formSvc.formsOfTheme(tid),
+    listFormEntries: (fid, o) => formSvc.entriesOf(formSvc.validForm(fid), o),
+    markEntrySpam: (fid, eid, by) => formSvc.markSpam(formSvc.validForm(fid), eid, by),
+    markEntryNotSpam: (fid, eid, by) => formSvc.markNotSpam(formSvc.validForm(fid), eid, by),
+    deleteFormEntry: (fid, eid, by) => formSvc.deleteEntry(formSvc.validForm(fid), eid, by),
+    clearFormSpam: (fid, by) => formSvc.clearSpam(formSvc.validForm(fid), by),
+    getIntegrationsStatus: () => integState(),
+    getThemeScreenshot: async (tid, o, by) => { const { png } = await shootTheme(tid, o); audit(by, "screenshot", { themeId: tid, page: o.page, device: o.device, scale: o.scale, via: "tool" }); return { mimeType: "image/png", base64: Buffer.from(png).toString("base64") }; },
+    listThemeVersions: (tid) => storeSvc.listVersions(tid),
+    restoreThemeVersion: (tid, vid, by) => storeSvc.restoreVersion(tid, vid, by),
+    listMySections: () => storeSvc.listMySections(),
+    saveMySection: (name, tid, secId, by) => storeSvc.saveMySection(name, tid, secId, by),
+    addMySectionToTheme: (tid, a, by) => { const m: any = storeSvc.getMySection(a.mySectionId); return applyCommands(tid, [{ op: "addSection", page: a.page, type: m.type, settings: m.settings, ...(a.index !== undefined ? { index: a.index } : {}) }], by); },
+    getDonationsStatus: (sid) => donationsStatus(sid),
     createPost: async (sid, p, by) => { const r = await ghost.createDraft(conn(sid), { title: p.title, html: p.html, tags: p.tags }); audit(by, "post.created", { siteId: sid, status: "draft" }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
   };
   /** Every tool call is checked against the caller (the user behind the session or token) before it runs: same rules as the REST routes. */
@@ -765,11 +782,17 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     const spec = TOOL_ACCESS[t.name]; if (!spec) throw new HttpError(403, "This tool is not available");
     if (p.method === "token" && p.tokenScope === "read" && !t.readOnly) throw new HttpError(403, "This API token is read-only");
     if (spec.perm === "authenticated") return;
+    if (spec.arg === "formId") { // a form belongs to the site of the theme it is in; one whose section was removed (or whose theme has no site) is for admins only
+      if (!/^f_[a-f0-9]{20}$/.test(String(a.formId ?? ""))) throw new HttpError(404, "Form not found");
+      const sid = formSiteOf(a.formId); if (!sid) { if (access.isAdmin(p)) return; throw new HttpError(404, "Form not found"); }
+      return access.assert(p, spec.perm as any, sid);
+    }
     if (spec.perm === "admin.settings") return a.siteId ? access.assert(p, "site.manage", a.siteId) : access.assert(p, "admin.settings"); // the mail tools act on one site when they name it
     let siteId: string | null = null;
     if (spec.arg === "themeId") { const row = one("SELECT site_id, created_by FROM themes WHERE id=?", a.themeId); if (!row || !access.themeVisible(p, row as any)) throw new HttpError(404, "Theme not found"); siteId = row.site_id ?? null; }
     else if (spec.arg === "siteId" && a.siteId) siteId = a.siteId;
     if (t.name === "deploy_theme") { const target = a.siteId ?? siteId; if (!target) throw new HttpError(400, "Choose a site to deploy to"); access.assert(p, "theme.deploy", target); if (a.confirmReplace) access.assert(p, "site.manage", target); return; }
+    if (t.name === "save_my_section") { access.assert(p, "library.write"); return; } // the Wardrobe is shared: writing needs library rights; the source theme was checked as visible above
     if (t.name === "import_image" && a.provider === "ghost") { if (!a.siteId) throw new HttpError(400, "siteId is required to import from a Ghost site"); return access.assert(p, "theme.edit", a.siteId); }
     // The image lookups are read-only tools for theme editors: a read-only token keeps its editor's rights for them (writes were refused above).
     const lookup = ["search_photos", "search_logos", "list_images", "list_ghost_images"].includes(t.name); const pe = lookup ? ({ ...p, tokenScope: "full" } as Principal) : p;
@@ -794,10 +817,10 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   const { speedFor } = mountSpeedRoutes({ app, actor, speedCfg, one, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v) });
 
-  const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools });
+  const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools, formInTheme: (tid, fid) => (formSvc.formsOfTheme(tid) as { formId: string }[]).some((f) => f.formId === fid) });
 
 
-  const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg: () => captchaSettings(integKey, (k) => kvGet(k)), mail: { ready: (sid) => digest.mail.ready(sid), send: (to, subject, text, sid) => digest.mail.send(to, subject, text, sid) } });
+  const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor, toolSvc: formSvc, formSiteOf } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg: () => captchaSettings(integKey, (k) => kvGet(k)), mail: { ready: (sid) => digest.mail.ready(sid), send: (to, subject, text, sid) => digest.mail.send(to, subject, text, sid) } });
   const digest = mountDigestRoutes({ app, db, kek, access, principalOf, actor, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), listForms, publicBase, mailer: mailer ?? smtpMailer, slackPoster, mattermostPoster, sleep: digestSleep });
   if ((digestTickMs ?? 60_000) > 0) setInterval(() => { void digest.digestTick(); }, digestTickMs ?? 60_000).unref();
 
@@ -822,7 +845,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     let body: unknown = {}; try { const txt = await c.req.text(); if (txt.trim()) body = JSON.parse(txt); } catch { return fail(400, "Body must be JSON"); }
     const parsed = t.schema.safeParse(body); if (!parsed.success) return fail(400, parsed.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
     const by = actor(c);
-    try { const result = await t.run(parsed.data, by); audit(by, "api.tool", { tool: t.name, ok: true }); return c.json({ result }); }
+    try { const result = await t.run(parsed.data, by); audit(by, "api.tool", { tool: t.name, ok: true }); return c.json({ result: isToolImage(result) ? { mimeType: result.__image.mimeType, base64: result.__image.data, note: result.note } : result }); }
     catch (e) { audit(by, "api.tool", { tool: t.name, ok: false }); if (e instanceof HttpError) throw e; return fail(400, e instanceof Error ? e.message : "Tool failed"); }
   });
   // v2: add a link to the Ghost menu (FR-API-03). Dropdown links are stored the way the theme expects ("- Label").
@@ -866,6 +889,13 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   get_smtp_settings: {}, update_smtp_settings: { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", from: "vestment@example.com", password: "…" }, send_test_email: { to: "you@example.com" },
   get_slack_settings: { siteId: "<site id>" }, update_slack_settings: { siteId: "<site id>", webhookUrl: "https://hooks.slack.com/services/T000/B000/XXXX" }, send_test_slack: { siteId: "<site id>" },
   get_mattermost_settings: { siteId: "<site id>" }, update_mattermost_settings: { siteId: "<site id>", webhookUrl: "https://chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz" }, send_test_mattermost: { siteId: "<site id>" },
+  list_forms: { themeId: "THEME_ID" }, list_form_entries: { formId: "f_0123456789abcdef0123", status: "spam", limit: 20 },
+  mark_entry_spam: { formId: "f_0123456789abcdef0123", entryId: "ENTRY_ID" }, mark_entry_not_spam: { formId: "f_0123456789abcdef0123", entryId: "ENTRY_ID" },
+  delete_form_entry: { formId: "f_0123456789abcdef0123", entryId: "ENTRY_ID" }, clear_form_spam: { formId: "f_0123456789abcdef0123" },
+  get_integrations_status: {}, get_theme_screenshot: { themeId: "THEME_ID", page: "home", device: "phone", scale: 1 },
+  list_theme_versions: { themeId: "THEME_ID" }, restore_theme_version: { themeId: "THEME_ID", versionId: "VERSION_ID" },
+  list_my_sections: {}, save_my_section: { name: "Our pricing table", themeId: "THEME_ID", sectionId: "SECTION_ID" }, add_my_section_to_theme: { themeId: "THEME_ID", mySectionId: "MY_SECTION_ID", page: "home" },
+  get_donations_status: { siteId: "SITE_ID" },
   get_digest_settings: {}, update_digest_settings: { enabled: true, everyHours: 24, recipient: "you@example.com", detail: "preview", channel: "email" }, send_digest_now: {},
   search_photos: { q: "mountain lake", orientation: "landscape" }, search_logos: { q: "example.com" }, list_ghost_images: { siteId: "SITE_ID" }, list_images: { q: "team" }, import_image: { provider: "unsplash", url: "https://images.unsplash.com/photo-123", author: "Jane Doe", sourceUrl: "https://unsplash.com/photos/123", alt: "A lake at dawn" },
   create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", tags: ["news"] },

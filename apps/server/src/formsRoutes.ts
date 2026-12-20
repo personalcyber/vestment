@@ -313,18 +313,23 @@ export function mountFormsRoutes(d: Deps) {
 
   // ---- owner-only: see, export and delete what people sent ----
   app.get("/api/config", (c) => c.json({ publicUrl: publicBase ?? null }));
-  app.get("/api/themes/:id/forms", (c) => {
-    const { doc } = loadTheme(c.req.param("id"));
-    return c.json(eachSection(doc).filter((x) => FORM_TYPES.includes(x.type)).map((x) => ({ formId: x.settings.formId, sectionId: x.id, type: x.type, title: String((x.settings as any).title ?? ""), count: countOf(x.settings.formId as string), ...(x.type === "waitlist" ? { unconfirmed: unconfirmedCount(x.settings.formId as string), optin: (() => { const fd = findForm(x.settings.formId as string); return fd ? optinState(fd) : "ok"; })() } : {}), spam: countOf(x.settings.formId as string, "spam") })));
-  });
+  /** The forms in one theme with their entry, spam and (waitlist) unconfirmed counts. Shared by the editor route and the list_forms tool. */
+  const formsOfTheme = (themeId: string) => {
+    const { doc } = loadTheme(themeId);
+    return eachSection(doc).filter((x) => FORM_TYPES.includes(x.type)).map((x) => ({ formId: x.settings.formId, sectionId: x.id, type: x.type, title: String((x.settings as any).title ?? ""), count: countOf(x.settings.formId as string), ...(x.type === "waitlist" ? { unconfirmed: unconfirmedCount(x.settings.formId as string), optin: (() => { const fd = findForm(x.settings.formId as string); return fd ? optinState(fd) : "ok"; })() } : {}), spam: countOf(x.settings.formId as string, "spam") }));
+  };
+  app.get("/api/themes/:id/forms", (c) => c.json(formsOfTheme(c.req.param("id"))));
   const formParam = (c: Context) => { const f = c.req.param("formId") ?? ""; if (!/^f_[a-f0-9]{20}$/.test(f)) fail(404, "Form not found"); return f; };
-  app.get("/api/forms/:formId/submissions", (c) => {
-    const f = formParam(c); const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 100) || 100, 1), 500); const offset = Math.max(Number(c.req.query("offset") ?? 0) || 0, 0);
-    const status = c.req.query("status") === "spam" ? "spam" : "ok";
+  const validForm = (f: string) => { if (!/^f_[a-f0-9]{20}$/.test(f)) fail(404, "Form not found"); return f; };
+  /** One page of a form's entries (ok or spam), newest first. Shared by the editor route and the list_form_entries tool. */
+  const entriesOf = (f: string, o: { status?: string; limit?: number; offset?: number }) => {
+    const limit = Math.min(Math.max(o.limit || 100, 1), 500); const offset = Math.max(o.offset || 0, 0);
+    const status = o.status === "spam" ? "spam" : "ok";
     const def = findForm(f); const total = countOf(f, status); const spam = countOf(f, "spam");
     const items = q("SELECT id,data,position,member_status,created,spam_reason FROM submissions WHERE form_id=? AND status=? ORDER BY created DESC, id LIMIT ? OFFSET ?", f, status, limit, offset).map((r) => ({ id: r.id, data: JSON.parse(r.data), position: r.position, memberStatus: r.member_status, created: r.created, ...(status === "spam" ? { reason: r.spam_reason } : {}) }));
-    return c.json({ total, spam, items, fields: def ? formFields(def.section).map((x) => ({ name: x.name, label: x.label })) : [] });
-  });
+    return { total, spam, items, fields: def ? formFields(def.section).map((x) => ({ name: x.name, label: x.label })) : [] };
+  };
+  app.get("/api/forms/:formId/submissions", (c) => c.json(entriesOf(formParam(c), { status: c.req.query("status"), limit: Number(c.req.query("limit") ?? 100), offset: Number(c.req.query("offset") ?? 0) })));
   const csvCell = (v: unknown) => { let s = v === null || v === undefined ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }; // formula-injection safe
   app.get("/api/forms/:formId/export.csv", (c) => {
     const f = formParam(c); const def = findForm(f); const withSpam = c.req.query("spam") === "1"; const rows = q(`SELECT data,position,member_status,created FROM submissions WHERE form_id=?${withSpam ? "" : " AND status='ok'"} ORDER BY created`, f);
@@ -335,11 +340,22 @@ export function mountFormsRoutes(d: Deps) {
     audit(actor(c), "form.exported", { formId: f, rows: rows.length });
     return new Response("﻿" + lines.join("\r\n") + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${f}.csv"`, "X-Content-Type-Options": "nosniff" } });
   });
-  app.delete("/api/forms/:formId/submissions/:sid", (c) => { const f = formParam(c); run("DELETE FROM submissions WHERE form_id=? AND id=?", f, c.req.param("sid")); audit(actor(c), "form.entry.deleted", { formId: f }); return c.json({ ok: true }); });
-  app.post("/api/forms/:formId/submissions/:sid/spam", (c) => { const f = formParam(c); run("UPDATE submissions SET status='spam', spam_reason='manual' WHERE form_id=? AND id=?", f, c.req.param("sid")); audit(actor(c), "form.entry.spam", { formId: f }); return c.json({ ok: true }); });
-  app.post("/api/forms/:formId/submissions/:sid/not-spam", (c) => { const f = formParam(c); run("UPDATE submissions SET status='ok', spam_reason=NULL WHERE form_id=? AND id=?", f, c.req.param("sid")); audit(actor(c), "form.entry.notspam", { formId: f }); return c.json({ ok: true }); });
-  app.delete("/api/forms/:formId/spam", (c) => { const f = formParam(c); const n = countOf(f, "spam"); run("DELETE FROM submissions WHERE form_id=? AND status='spam'", f); audit(actor(c), "form.spam.cleared", { formId: f, removed: n }); return c.json({ removed: n }); });
+  /** Entry actions, shared by the editor routes and the form tools. `sid` must belong to the form. */
+  const entryExists = (f: string, sid: string) => { if (!one("SELECT 1 AS x FROM submissions WHERE form_id=? AND id=?", f, sid)) fail(404, "Entry not found"); };
+  const formActions = {
+    deleteEntry(f: string, sid: string, by: string) { run("DELETE FROM submissions WHERE form_id=? AND id=?", f, sid); audit(by, "form.entry.deleted", { formId: f }); return { ok: true }; },
+    markSpam(f: string, sid: string, by: string) { entryExists(f, sid); run("UPDATE submissions SET status='spam', spam_reason='manual' WHERE form_id=? AND id=?", f, sid); audit(by, "form.entry.spam", { formId: f }); return { ok: true }; },
+    markNotSpam(f: string, sid: string, by: string) { entryExists(f, sid); run("UPDATE submissions SET status='ok', spam_reason=NULL WHERE form_id=? AND id=?", f, sid); audit(by, "form.entry.notspam", { formId: f }); return { ok: true }; },
+    clearSpam(f: string, by: string) { const n = countOf(f, "spam"); run("DELETE FROM submissions WHERE form_id=? AND status='spam'", f); audit(by, "form.spam.cleared", { formId: f, removed: n }); return { removed: n }; },
+  };
+  app.delete("/api/forms/:formId/submissions/:sid", (c) => c.json(formActions.deleteEntry(formParam(c), c.req.param("sid"), actor(c))));
+  app.post("/api/forms/:formId/submissions/:sid/spam", (c) => c.json(formActions.markSpam(formParam(c), c.req.param("sid"), actor(c))));
+  app.post("/api/forms/:formId/submissions/:sid/not-spam", (c) => c.json(formActions.markNotSpam(formParam(c), c.req.param("sid"), actor(c))));
+  app.delete("/api/forms/:formId/spam", (c) => c.json(formActions.clearSpam(formParam(c), actor(c))));
   app.delete("/api/forms/:formId/submissions", (c) => { const f = formParam(c); const n = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", f)?.n as number) ?? 0; run("DELETE FROM submissions WHERE form_id=?", f); audit(actor(c), "form.cleared", { formId: f, removed: n }); return c.json({ removed: n }); });
 
-  return { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor };
+  /** What the MCP / API form tools call (access is checked by the caller through formSiteOf). */
+  const toolSvc = { formsOfTheme, entriesOf, validForm, ...formActions };
+  const formSiteOf = (formId: string): string | null | undefined => { const f = findForm(formId); return f ? (f.siteId ?? null) : undefined; };
+  return { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor, toolSvc, formSiteOf };
 }

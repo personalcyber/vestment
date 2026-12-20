@@ -5,13 +5,15 @@ import { imageInfo, type Section } from "@ghost-editor/core";
 import { decrypt, encrypt } from "./crypto.ts";
 import { HttpError, fail } from "./errors.ts";
 import { LlmError, PROVIDERS, runChat, type ContentPart, type LlmConfig } from "./llm.ts";
-import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindSite, bindTheme, type Tool } from "./tools.ts";
+import { ASSISTANT_SITE_TOOLS, ASSISTANT_TOOLS, bindForm, bindSite, bindTheme, type Tool } from "./tools.ts";
 
 type Deps = {
   app: Hono; actor: (c: Context) => string; kek: Buffer;
   audit: (actor: string, action: string, detail?: unknown) => void;
   kvGet: (k: string) => string | undefined; kvSet: (k: string, v: string | null) => unknown;
   loadTheme: (id: string) => { row: Record<string, any>; doc: any }; themeView: (row: any, doc: any) => Record<string, unknown>; tools: Tool[];
+  /** Whether a form id belongs to a section of this theme (the assistant only reaches the forms of the theme it edits). */
+  formInTheme: (themeId: string, formId: string) => boolean;
 };
 
 /**
@@ -20,7 +22,7 @@ type Deps = {
  * Returns the saved model settings, which the audit and image-description routes also use.
  */
 export function mountAiRoutes(d: Deps) {
-  const { app, actor, kek, audit, kvGet, kvSet, loadTheme, themeView, tools } = d;
+  const { app, actor, kek, audit, kvGet, kvSet, loadTheme, themeView, tools, formInTheme } = d;
   // ---------- AI assistant (FR-AI-01): pluggable model, default Ollama ----------
   const llmConfig = (): LlmConfig & { provider: string; hasKey: boolean } => {
     let saved: { provider?: string; baseUrl?: string; model?: string } = {}; try { saved = JSON.parse(kvGet("llm") ?? "{}"); } catch { /* defaults */ }
@@ -107,7 +109,7 @@ Rules:
       const propose: Tool = { name: "propose_site_settings", readOnly: true, destructive: false, schema: upd.schema.omit({ siteId: true } as any),
         description: "Suggest a change to the live Ghost site's settings (title, description, accent colour #rrggbb, twitter, facebook, announcement bar). NOTHING is changed: the user is shown the suggestion with Apply and Dismiss buttons and decides. Only send what should change.",
         run: (a: any) => { const parsed = upd.schema.omit({ siteId: true } as any).parse(a) as Record<string, unknown>; if (!Object.keys(parsed).length) throw new Error("Nothing to change"); if (proposals.size >= 50) proposals.delete(proposals.keys().next().value as string); const pid = randomBytes(8).toString("hex"); proposals.set(pid, { themeId: id, siteId: row.site_id as string, patch: parsed, at: Date.now() }); made.push({ id: pid, patch: parsed }); return { status: "waiting_for_user_approval", note: "Not applied. The user must press Apply in the editor." }; } };
-      const allowed = [...tools.filter((t) => ASSISTANT_TOOLS.includes(t.name)).map((t) => bindTheme(t, id)), ...(row.site_id ? [...tools.filter((t) => ASSISTANT_SITE_TOOLS.includes(t.name)).map((t) => bindSite(t, row.site_id as string)), propose] : [])];
+      const allowed = [...tools.filter((t) => ASSISTANT_TOOLS.includes(t.name)).map((t) => bindForm(bindTheme(t, id), id, formInTheme)), ...(row.site_id ? [...tools.filter((t) => ASSISTANT_SITE_TOOLS.includes(t.name)).map((t) => bindSite(t, row.site_id as string)), propose] : [])];
       const r = await runChat({ config: cfg, system: SYSTEM(doc.name), messages: b.messages.map((m, i) => ({ role: m.role, content: i === b.messages.length - 1 ? toParts(m) : m.content })), tools: allowed, by: "assistant" });
       audit(actor(c), "ai.chat", { themeId: id, tools: r.steps.map((s) => s.tool) });
       const l = loadTheme(id); return c.json({ reply: r.reply, steps: r.steps, stoppedEarly: r.stoppedEarly, proposals: made, ...themeView(l.row, l.doc) });

@@ -222,5 +222,5 @@ export function mountImageRoutes(d: Deps) {
     } catch (e) { if (e instanceof LlmError) return fail(502, `${e.message} (describing images needs a model that can see pictures)`); throw e; }
   });
 
-  return { readAsset, storeAsset, storeFont, integKey, searchPhotos, findLogos, importImage, listImages, ImportIn, photoQuery };
+  return { readAsset, storeAsset, storeFont, integKey, searchPhotos, findLogos, importImage, listImages, ImportIn, photoQuery, integState };
 }

@@ -43,7 +43,25 @@ export interface Services {
   listGhostImages(siteId: string, q: string | undefined): Promise<unknown>;
   listImages(q: string | undefined): unknown;
   importImage(a: Record<string, unknown>, by: string): Promise<unknown>;
+  listForms(themeId: string): unknown;
+  listFormEntries(formId: string, o: { status?: string; limit?: number; offset?: number }): unknown;
+  markEntrySpam(formId: string, entryId: string, by: string): unknown;
+  markEntryNotSpam(formId: string, entryId: string, by: string): unknown;
+  deleteFormEntry(formId: string, entryId: string, by: string): unknown;
+  clearFormSpam(formId: string, by: string): unknown;
+  getIntegrationsStatus(): unknown;
+  getThemeScreenshot(themeId: string, o: { page: string; device: "phone" | "tablet" | "desktop"; scale: 1 | 2; dark: boolean; full: boolean }, by: string): Promise<{ mimeType: string; base64: string }>;
+  listThemeVersions(themeId: string): unknown;
+  restoreThemeVersion(themeId: string, versionId: string, by: string): unknown;
+  listMySections(): unknown;
+  saveMySection(name: string, themeId: string, sectionId: string, by: string): unknown;
+  addMySectionToTheme(themeId: string, a: { mySectionId: string; page: string; index?: number }, by: string): unknown;
+  getDonationsStatus(siteId: string): Promise<unknown>;
 }
+
+/** A tool result that is a picture: MCP clients get an image block; text-only callers get just the note. */
+export type ToolImage = { __image: { mimeType: string; data: string }; note: string };
+export const isToolImage = (r: unknown): r is ToolImage => !!r && typeof r === "object" && "__image" in (r as object);
 
 export interface Tool {
   name: string;
@@ -56,6 +74,8 @@ export interface Tool {
 }
 
 const themeId = z.string().min(1).describe("Theme id from list_themes");
+const formId = z.string().min(1).describe("Form id (f_…) from list_forms");
+const entryId = z.string().min(1).describe("Entry id from list_form_entries");
 const siteId = z.string().min(1).describe("Site id from list_sites");
 
 /** The one tool registry shared by the MCP server and the in-app assistant. */
@@ -74,6 +94,28 @@ export function buildTools(svc: Services): Tool[] {
       schema: z.object({ provider: z.enum(["unsplash", "pexels", "logodev", "ghost"]), url: z.string().url().optional(), domain: z.string().max(253).optional(), siteId: z.string().optional(), alt: z.string().max(300).optional(), author: z.string().max(100).optional(), sourceUrl: z.string().max(500).optional(), downloadLocation: z.string().url().optional(), greyscale: z.boolean().optional(), dark: z.boolean().optional() }), readOnly: false, destructive: false,
       run: (a, by) => svc.importImage(a, by),
     }),
+    t({ name: "list_forms", description: "The forms, contact, waitlist, RSVP, reservation and similar sections in a theme, with their form id, type, title, how many entries each has and how many are in the spam folder (waitlists also show unconfirmed signups). Use the formId with list_form_entries. Read-only.", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.listForms(a.themeId) }),
+    t({
+      name: "list_form_entries", description: "What visitors sent through one form, newest first, including waitlist signups (with position and Ghost member status). status \"ok\" (default) is the inbox, \"spam\" is the spam folder, where each entry also says why it was flagged. Entries contain visitors' personal data: show only what the task needs. Read-only.",
+      schema: z.object({ formId, status: z.enum(["ok", "spam"]).default("ok"), limit: z.number().int().min(1).max(200).default(50), offset: z.number().int().min(0).default(0) }), readOnly: true, destructive: false,
+      run: (a) => svc.listFormEntries(a.formId, { status: a.status, limit: a.limit, offset: a.offset }),
+    }),
+    t({ name: "mark_entry_spam", description: "Move one form entry to the spam folder. Nothing is deleted; undo it with mark_entry_not_spam.", schema: z.object({ formId, entryId }), readOnly: false, destructive: false, run: (a, by) => svc.markEntrySpam(a.formId, a.entryId, by) }),
+    t({ name: "mark_entry_not_spam", description: "Move one entry from the spam folder back to the form's inbox.", schema: z.object({ formId, entryId }), readOnly: false, destructive: false, run: (a, by) => svc.markEntryNotSpam(a.formId, a.entryId, by) }),
+    t({ name: "delete_form_entry", description: "Permanently delete one form entry. This cannot be undone.", schema: z.object({ formId, entryId }), readOnly: false, destructive: true, run: (a, by) => svc.deleteFormEntry(a.formId, a.entryId, by) }),
+    t({ name: "clear_form_spam", description: "Permanently delete every entry in a form's spam folder and say how many were removed. Look at them with list_form_entries (status spam) first. This cannot be undone.", schema: z.object({ formId }), readOnly: false, destructive: true, run: (a, by) => svc.clearFormSpam(a.formId, by) }),
+    t({ name: "get_integrations_status", description: "Which Integrations keys are saved (Unsplash, Pexels, Logo.dev, Turnstile and hCaptcha site and secret keys) and the site-wide CAPTCHA default. Never returns a key. Use it to see why search_photos or a form's CAPTCHA choice does not work. Owner or admin only. Read-only.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.getIntegrationsStatus() }),
+    t({
+      name: "get_theme_screenshot", description: "A picture of one page of a theme as the editor renders it, so you can see the result of an edit. Needs Chromium on the server; without it the tool says so. Phone by default; scale 1 keeps the picture small.",
+      schema: z.object({ themeId, page: z.string().max(60).default("home").describe("Page type such as home, post, page, tag, author, or custom-<slug>"), device: z.enum(["phone", "tablet", "desktop"]).default("phone"), scale: z.union([z.literal(1), z.literal(2)]).default(1), dark: z.boolean().default(false), full: z.boolean().default(false).describe("The whole page instead of the first screen") }), readOnly: true, destructive: false,
+      run: async (a, by) => { const r = await svc.getThemeScreenshot(a.themeId, { page: a.page, device: a.device, scale: a.scale, dark: a.dark, full: a.full }, by); return { __image: { mimeType: r.mimeType, data: r.base64 }, note: `Screenshot of ${a.page} (${a.device}${a.dark ? ", dark" : ""}${a.full ? ", full page" : ""})` } satisfies ToolImage; },
+    }),
+    t({ name: "list_theme_versions", description: "The saved versions of a theme (manual saves, one before each deploy, daily), newest first, with id, kind, label and time. Read-only.", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.listThemeVersions(a.themeId) }),
+    t({ name: "restore_theme_version", description: "Put a saved version of a theme back as its current design. It is one new step, so undo_theme returns to what was there before. Nothing is deployed.", schema: z.object({ themeId, versionId: z.string().min(1).describe("Version id from list_theme_versions") }), readOnly: false, destructive: false, run: (a, by) => svc.restoreThemeVersion(a.themeId, a.versionId, by) }),
+    t({ name: "list_my_sections", description: "The Wardrobe: sections saved for reuse in any theme (id, name, section type, settings). Read-only.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listMySections() }),
+    t({ name: "save_my_section", description: "Save a section of a theme to the Wardrobe under a name, so it can be added to other themes with add_my_section_to_theme. Header and footer cannot be saved. Needs picture-library rights.", schema: z.object({ name: z.string().trim().min(1).max(80), themeId, sectionId: z.string().min(1).describe("Section id from get_theme") }), readOnly: false, destructive: false, run: (a, by) => svc.saveMySection(a.name, a.themeId, a.sectionId, by) }),
+    t({ name: "add_my_section_to_theme", description: "Add a Wardrobe section to a page of a theme (one undo step). Forms get a fresh form id, so entries are never shared with the original.", schema: z.object({ themeId, mySectionId: z.string().min(1).describe("Id from list_my_sections"), page: z.string().min(1).max(60), index: z.number().int().min(0).optional().describe("Position on the page; the end when left out") }), readOnly: false, destructive: false, run: (a, by) => svc.addMySectionToTheme(a.themeId, { mySectionId: a.mySectionId, page: a.page, index: a.index }, by) }),
+    t({ name: "get_donations_status", description: "Whether a connected Ghost site can take Ghost's own tips and donations: Stripe connected and Tips and donations on. true / false, or null when Ghost did not say. Check it before using the Donations section's Ghost mode. Read-only.", schema: z.object({ siteId }), readOnly: true, destructive: false, run: (a) => svc.getDonationsStatus(a.siteId) }),
     t({ name: "list_sites", description: "List the connected Ghost sites (no credentials are ever returned).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listSites() }),
     t({ name: "list_themes", description: "List the themes being edited, with the site each is linked to and where it is live.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listThemes() }),
     t({ name: "list_templates", description: "List starter templates usable with create_theme (id, name, description).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listTemplates() }),
@@ -96,7 +138,7 @@ export function buildTools(svc: Services): Tool[] {
     t({ name: "get_theme", description: "Get a theme: design system, header, footer and the ordered sections of each page (id, type, settings).", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.getTheme(a.themeId) }),
     t({
       name: "edit_theme",
-      description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens), setString, rename, setMenu, clearMenu, setRedirects, setArchive, and custom page templates: addTemplate (name) creates a page called custom-<slug> that the section commands accept as `page`; renameTemplate, removeTemplate, setTemplateBrand (own accent colour). Section settings are validated; an invalid command rejects the whole batch with the reason.",
+      description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens), setString, rename, setMenu, clearMenu, setRedirects, setArchive, and custom page templates: addTemplate (name) creates a page called custom-<slug> that the section commands accept as `page`; renameTemplate, removeTemplate, setTemplateBrand (own accent colour). Section settings are validated; an invalid command rejects the whole batch with the reason. Almost every feature is a section setting changed with updateSection or given to addSection: form spam checks, entry caps and CAPTCHA (forms, contact, waitlist and the other form sections), the Ken Burns slideshow and other section backgrounds (the `background` setting), the Donations section styles and its Ghost mode, and the Donate widget in a post sidebar. Call list_section_types with a type to see its exact settings. To see the result use get_theme_screenshot; to go back use undo_theme or restore_theme_version.",
       schema: z.object({ themeId, commands: z.array(Command).min(1).max(50) }), readOnly: false, destructive: false,
       run: (a, by) => svc.applyCommands(a.themeId, a.commands, by),
     }),
@@ -218,14 +260,20 @@ export function buildTools(svc: Services): Tool[] {
 }
 
 /** Tools the in-app assistant may use. It edits ONE theme (id bound by the server) and can never deploy or publish. */
-export const ASSISTANT_TOOLS = ["get_theme", "list_section_types", "edit_theme", "undo_theme", "validate_theme"];
+export const ASSISTANT_TOOLS = ["get_theme", "list_section_types", "edit_theme", "undo_theme", "validate_theme", "list_forms", "list_form_entries", "mark_entry_spam", "mark_entry_not_spam"];
 /** Read-only extras offered only when the theme is linked to a site. */
-export const ASSISTANT_SITE_TOOLS = ["run_site_audit", "run_speed_test", "list_missing_pages", "get_site_menu", "get_site_settings"];
+export const ASSISTANT_SITE_TOOLS = ["run_site_audit", "run_speed_test", "list_missing_pages", "get_site_menu", "get_site_settings", "get_donations_status"];
 
 /** Same tool, but with the themeId argument removed and forced to `id`, so a model cannot touch another theme. */
 export function bindTheme(tool: Tool, id: string): Tool {
   if (!("themeId" in tool.schema.shape)) return tool;
   return { ...tool, schema: tool.schema.omit({ themeId: true } as any), run: (a, by) => tool.run({ ...a, themeId: id }, by) };
+}
+
+/** Form tools take a form id, not a theme id: the assistant may only touch forms that are in the theme it is editing. */
+export function bindForm(tool: Tool, themeId: string, formInTheme: (themeId: string, formId: string) => boolean): Tool {
+  if (!("formId" in tool.schema.shape)) return tool;
+  return { ...tool, run: (a, by) => { if (!formInTheme(themeId, a.formId)) throw new Error("That form is not in this theme"); return tool.run(a, by); } };
 }
 
 /** Same idea for the site: the assistant can only look at the site its theme is linked to. */
@@ -249,7 +297,7 @@ export function toText(result: unknown, max = 60_000): string {
 }
 
 /** What each tool needs from the caller. `arg` says which argument names the site or theme the tool acts on. */
-export type ToolNeed = { perm: "authenticated" | "admin.settings" | "site.view" | "theme.edit" | "theme.deploy" | "site.manage" | "library.write"; arg?: "siteId" | "themeId" };
+export type ToolNeed = { perm: "authenticated" | "admin.settings" | "submissions.view" | "site.view" | "theme.edit" | "theme.deploy" | "site.manage" | "library.write"; arg?: "siteId" | "themeId" | "formId" };
 export const TOOL_ACCESS: Record<string, ToolNeed> = {
   list_sites: { perm: "authenticated" }, list_themes: { perm: "authenticated" }, list_templates: { perm: "authenticated" }, list_section_types: { perm: "authenticated" },
   create_theme: { perm: "theme.edit", arg: "siteId" },
@@ -266,5 +314,11 @@ export const TOOL_ACCESS: Record<string, ToolNeed> = {
   get_mattermost_settings: { perm: "site.manage", arg: "siteId" }, update_mattermost_settings: { perm: "site.manage", arg: "siteId" }, send_test_mattermost: { perm: "site.manage", arg: "siteId" },
   search_photos: { perm: "library.write" }, search_logos: { perm: "library.write" }, list_images: { perm: "library.write" }, import_image: { perm: "library.write" }, // the shared library: theme editors and above
   list_ghost_images: { perm: "theme.edit", arg: "siteId" },
+  list_forms: { perm: "submissions.view", arg: "themeId" }, list_form_entries: { perm: "submissions.view", arg: "formId" },
+  mark_entry_spam: { perm: "theme.edit", arg: "formId" }, mark_entry_not_spam: { perm: "theme.edit", arg: "formId" }, delete_form_entry: { perm: "theme.edit", arg: "formId" }, clear_form_spam: { perm: "theme.edit", arg: "formId" },
+  get_integrations_status: { perm: "admin.settings" }, get_theme_screenshot: { perm: "site.view", arg: "themeId" },
+  list_theme_versions: { perm: "site.view", arg: "themeId" }, restore_theme_version: { perm: "theme.edit", arg: "themeId" },
+  list_my_sections: { perm: "authenticated" }, save_my_section: { perm: "library.write", arg: "themeId" }, add_my_section_to_theme: { perm: "theme.edit", arg: "themeId" },
+  get_donations_status: { perm: "site.manage", arg: "siteId" },
   get_digest_settings: { perm: "authenticated" }, update_digest_settings: { perm: "authenticated" }, send_digest_now: { perm: "authenticated" },
 };

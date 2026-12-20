@@ -1,6 +1,6 @@
 import { VERSION } from "./version.ts";
 import { z } from "zod";
-import { inputSchema, toText, type Tool } from "./tools.ts";
+import { inputSchema, isToolImage, toText, type Tool } from "./tools.ts";
 
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 type Id = string | number | null;
@@ -30,7 +30,7 @@ export async function handleRpc(msg: any, tools: Tool[], by: string, audit: (too
       if (!tool) return err(id, -32602, `Unknown tool: ${String(name).slice(0, 80)}`);
       const parsed = tool.schema.safeParse(msg.params?.arguments ?? {});
       if (!parsed.success) { audit(tool.name, false); return ok(id, { isError: true, content: [{ type: "text", text: "Invalid arguments: " + parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"} ${i.message}`).join("; ") }] }); }
-      try { const r = await tool.run(parsed.data, by); audit(tool.name, true); return ok(id, { content: [{ type: "text", text: toText(r) }] }); }
+      try { const r = await tool.run(parsed.data, by); audit(tool.name, true); return ok(id, { content: isToolImage(r) ? [{ type: "image", data: r.__image.data, mimeType: r.__image.mimeType }, { type: "text", text: r.note }] : [{ type: "text", text: toText(r) }] }); }
       catch (e) {
         audit(tool.name, false);
         const m = e instanceof z.ZodError ? e.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ") : (e as Error).message;
