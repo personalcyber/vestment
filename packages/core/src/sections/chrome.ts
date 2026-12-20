@@ -134,7 +134,7 @@ const FooterSchema = z.object({
   poweredBy: z.boolean().default(true),
   /** simple: one row; centered: stacked and centred; columns: text, menu and credit in columns; newsletter: a sign-up band above one row; brand: site name, blurb and links beside menu columns; minimal: one small centred line. */
   layout: z.enum(["simple", "centered", "columns", "newsletter", "brand", "minimal"]).default("simple"),
-  bg: z.enum(["page", "surface", "brand", "dark", "color", "gradient", "gradient-custom", "image", "video"]).default("page").describe("page: the page colour. surface: the soft panel colour. brand: your brand colour. dark: near-black. color: one colour you choose. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the footer, darkened by Overlay."),
+  bg: z.enum(["page", "surface", "brand", "dark", "color", "gradient", "gradient-custom", "image", "video", "kenburns"]).default("page").describe("page: the page colour. surface: the soft panel colour. brand: your brand colour. dark: near-black. color: one colour you choose. gradient: from your brand colour. gradient-custom: your own two colours and angle. image / video: a picture or looping video behind the footer, darkened by Overlay. kenburns: several photos that slowly pan, zoom and fade behind the footer."),
   bgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "A colour like #1f2937").default("#1f2937").describe("The colour (Background: color). Text turns black or white to stay readable."),
   ...BgFields,
   border: z.enum(["line", "none"]).default("line").describe("A thin line above the footer."),

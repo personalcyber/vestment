@@ -15,6 +15,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Donations section: choose a Plain, Tidy, Card or Bold style (highlighted amount, picture, goal bar, count-up) and a Ghost + Stripe mode that opens Ghost's own tips and donations form ([#275](https://github.com/personalcyber/vestment/pull/275))
 - Donations section: an optional One-off / Monthly choice for your own links, and a warning in the editor when the connected site has Stripe or Tips and donations off in Ghost mode ([#276](https://github.com/personalcyber/vestment/pull/276))
 - Post with sidebar: a **Donate** widget, the Donations card in a compact form for the narrow column (Plain, Tidy, Card or Bold style, your own links or Ghost's tips and donations form, optional One-off / Monthly choice and goal bar) ([#277](https://github.com/personalcyber/vestment/pull/277))
+- Ken Burns effect section background (also for the footer): up to 8 photos that slowly pan, zoom and cross-fade behind a section, with choices for seconds per photo, fade and motion, still for reduced motion and paused off screen ([#281](https://github.com/personalcyber/vestment/pull/281))
 
 ### Changed
 - A rejected API token now says why: revoked, expired, or its owner's account is not active (an unknown token still gets "Invalid API token"), for `/mcp` and the REST API ([#279](https://github.com/personalcyber/vestment/pull/279))

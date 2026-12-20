@@ -52,3 +52,6 @@ export function markerOf(flat: { label: string }[]): DropdownMarker {
 export function parseMenu(flat: { label: string; url: string }[]): { label: string; url: string; dropdown: boolean }[] {
   return flat.map((l, i) => { const s = splitDropdown(l.label); return s.child && i > 0 ? { label: s.label.slice(0, 58), url: l.url, dropdown: true } : { label: l.label.slice(0, 58), url: l.url, dropdown: false }; });
 }
+
+/** Cross-fade length of the Ken Burns section background, as a share of the time one photo is shown. */
+export const KB_FADE: Record<string, number> = { quick: 0.15, smooth: 0.25, slow: 0.4 };

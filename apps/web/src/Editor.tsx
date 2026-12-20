@@ -30,7 +30,7 @@ const PAGE_INFO: Record<string, { label: string; addr: string }> = {
   home: { label: "Home", addr: "/" }, posts: { label: "Blog", addr: "/blog/" }, post: { label: "Post", addr: "/{slug}/" }, page: { label: "Page", addr: "/{slug}/" },
   tag: { label: "Tag", addr: "/tag/{slug}/" }, author: { label: "Author", addr: "/author/{slug}/" }, error: { label: "404", addr: "Not found page" },
 };
-const STYLE_KEYS = ["width", "background", "bgFrom", "bgTo", "bgAngle", "bgImage", "bgVideo", "bgPoster", "bgOverlay", "bgPosition", "spaceAbove", "spaceBelow", "reveal", "hideOn"];
+const STYLE_KEYS = ["width", "background", "bgFrom", "bgTo", "bgAngle", "bgImage", "bgImages", "bgKbDuration", "bgKbFade", "bgKbMotion", "bgVideo", "bgPoster", "bgOverlay", "bgPosition", "spaceAbove", "spaceBelow", "reveal", "hideOn"];
 /** Library groups in roughly the order a page is built top to bottom; anything not listed goes last. Sections are alphabetical within a group. */
 const LIBRARY_ORDER = ["Hero", "Features", "Content", "Media", "Blog", "Post", "Portfolio", "Events", "Community", "Pricing", "Commerce", "Conversion", "Info", "Docs", "Error"];
 function libraryGroups(items: SectionMeta[]): [string, SectionMeta[]][] {

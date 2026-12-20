@@ -74,6 +74,8 @@ export const MAIN_JS = `(function(){
   [].forEach.call(d.querySelectorAll(".gb-bgm-vid"),function(v){
     if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.pause();v.hidden=true;return}
     if(window.IntersectionObserver)new window.IntersectionObserver(function(en){var p=v.play&&en[0].isIntersecting?v.play():null;if(p&&p.catch)p.catch(function(){});if(!en[0].isIntersecting)v.pause()}).observe(v)});
+  // Ken Burns background: pause the slow movement while the section is off screen
+  if(window.IntersectionObserver)[].forEach.call(d.querySelectorAll(".gb-kb"),function(k){new window.IntersectionObserver(function(en){k.classList[en[0].isIntersecting?"remove":"add"]("gb-kb-off")}).observe(k)});
   // announcement bar: closable, and the browser remembers it was closed
   [].forEach.call(d.querySelectorAll("[data-gb-cal]"),function(r){var n=+r.getAttribute("data-gb-n")||1,st=r.getAttribute("data-gb-start").split("-"),now=new Date(),ty=now.getFullYear(),tm=now.getMonth()+1,p2=function(x){return(x<10?"0":"")+x},c=r.querySelector('[data-gb-d="'+ty+"-"+p2(tm)+"-"+p2(now.getDate())+'"]');
     if(c){c.className+=" gb-cal-today";c.setAttribute("aria-current","date")}

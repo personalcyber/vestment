@@ -1,5 +1,5 @@
 import type { DesignSystem } from "./model.ts";
-import { safeCss } from "./util.ts";
+import { safeCss, KB_FADE } from "./util.ts";
 import { luminance } from "./contrast.ts";
 
 const SPACING = { compact: "3rem", normal: "5rem", relaxed: "7rem" } as const;
@@ -89,7 +89,7 @@ ${MEMBERS_FORM_CSS}
 .gb-bg-brand{background:var(--gb-brand);color:var(--gb-on-brand)}.gb-bg-brand .gb-lead,.gb-bg-brand .gb-meta,.gb-bg-brand p{color:inherit}
 .gb-bg-gradient{background:linear-gradient(135deg,var(--gb-brand),color-mix(in srgb,var(--gb-brand) 78%,var(--gb-on-brand)));color:var(--gb-on-brand)}.gb-bg-gradient .gb-lead,.gb-bg-gradient p{color:inherit}
 .gb-bg-gradient-custom{background:linear-gradient(var(--gb-gdeg,135deg),var(--gb-g1),var(--gb-g2));color:var(--gb-on-brand)}.gb-bg-gradient-custom .gb-lead,.gb-bg-gradient-custom p,.gb-bg-image .gb-lead,.gb-bg-image p,.gb-bg-video .gb-lead,.gb-bg-video p{color:inherit}
-.gb-bg-image,.gb-bg-video{color:#fff;background:#111}.gb-has-bgm{position:relative;isolation:isolate;overflow:hidden}.gb-bgm{position:absolute;inset:0;z-index:-1}.gb-bgm-img,.gb-bgm-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--gb-op,center)}.gb-bgm-shade{position:absolute;inset:0;background:rgba(0,0,0,var(--gb-ov,.45))}
+.gb-bg-image,.gb-bg-video{color:#fff;background:#111}.gb-has-bgm{position:relative;isolation:isolate;overflow:hidden}.gb-bgm{position:absolute;inset:0;z-index:-1}.gb-bgm-img,.gb-bgm-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--gb-op,center)}.gb-bgm-shade{position:absolute;inset:0;background:rgba(0,0,0,var(--gb-ov,.45))}${KENBURNS_CSS}
 .gb-btn{display:inline-block;padding:${BTN[b.size]};font-weight:${b.weight};${b.uppercase ? "text-transform:uppercase;letter-spacing:.04em;" : ""}background:var(--gb-brand);color:var(--gb-on-brand);border:2px solid var(--gb-brand);border-radius:var(--gb-radius);text-decoration:none;cursor:pointer;transition:transform .15s,box-shadow .15s,filter .15s}
 .gb-btn:hover{filter:brightness(1.08)}.gb-btn:focus-visible{outline:3px solid var(--gb-text);outline-offset:2px}${hover}
 .gb-btn-ghost{background:transparent;color:var(--gb-link)}${btnExtra}.gb-btn-row{display:flex;flex-wrap:wrap;gap:.75rem}
@@ -105,3 +105,13 @@ ${MEMBERS_FORM_CSS}
 ${d.consent.enabled ? CONSENT_CSS : ""}
 ${safeCss(d.customCss)}`;
 }
+
+/** Ken Burns section background. Only transform and opacity move. Each photo's opacity loops over the whole n-photo cycle (its keyframes depend on how many photos there are and how long the fade is, so one set is written for each), and its slow zoom or drift is one linear run over that same cycle, of which the photo's own visible slice is the start. */
+const KENBURNS_CSS = (() => {
+  const p = (v: number) => `${Math.round(v * 100000) / 1000}%`; let kf = "";
+  for (let n = 2; n <= 8; n++) for (const [name, fd] of Object.entries(KB_FADE)) {
+    kf += `@keyframes gb-kbo-${n}-${name}{0%{opacity:0}${p(fd / n)}{opacity:1}${p((1 + fd / 2) / n)}{opacity:1}${p((1 + fd) / n)}{opacity:0}100%{opacity:0}}`;
+    kf += `.gb-kb-n${n}.gb-kb-f-${name} .gb-kb-l{animation-name:gb-kbo-${n}-${name}}`;
+  }
+  return `.gb-kb{--gb-kbr:1}[dir=rtl] .gb-kb{--gb-kbr:-1}.gb-kb-l{position:absolute;inset:0;opacity:0;overflow:hidden;animation:gb-kbo-2-smooth var(--gb-kbt) linear infinite;animation-delay:var(--kd)}.gb-kb-l .gb-bgm-img{transform:translate(calc(var(--x0)*var(--gb-kbr)*1%),0) scale(var(--s0));animation:gb-kbm var(--gb-kbt) linear infinite;animation-delay:var(--kd);will-change:transform}@keyframes gb-kbm{from{transform:translate(calc(var(--x0)*var(--gb-kbr)*1%),0) scale(var(--s0))}to{transform:translate(calc(var(--x1)*var(--gb-kbr)*1%),0) scale(var(--s1))}}${kf}.gb-kb-n1 .gb-kb-l{opacity:1;animation:none}.gb-kb-n1 .gb-kb-l .gb-bgm-img{animation-duration:calc(var(--gb-kbd)*2);animation-direction:alternate;animation-timing-function:ease-in-out}.gb-kb-off .gb-kb-l,.gb-kb-off .gb-kb-l .gb-bgm-img{animation-play-state:paused}@media(prefers-reduced-motion:reduce){.gb-kb-l,.gb-kb-l .gb-bgm-img{animation:none!important;will-change:auto}.gb-kb-l{opacity:0}.gb-kb-l:first-child,.gb-kb-n1 .gb-kb-l{opacity:1}.gb-kb-l .gb-bgm-img{transform:none}}`;
+})();

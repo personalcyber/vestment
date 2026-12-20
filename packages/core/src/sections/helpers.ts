@@ -1,6 +1,6 @@
 import type { RenderCtx } from "./types.ts";
 import { z } from "zod";
-import { esc, url } from "../util.ts";
+import { esc, url, KB_FADE } from "../util.ts";
 import { ICONS } from "../icons.ts";
 import { BRAND_ICONS } from "../brandIcons.ts";
 import { ratio } from "../contrast.ts";
@@ -23,6 +23,24 @@ export function bgParts(c: any, ctx: RenderCtx): { kind: string; media: string; 
     else bgKind = "none";
     if (media) media = `<div class="gb-bgm" aria-hidden="true">${media}<div class="gb-bgm-shade"></div></div>`;
     if (media) { style.push(`--gb-ov:${(c.bgOverlay ?? 45) / 100}`, `--gb-op:${POS[c.bgPosition ?? "center"] ?? "center"}`, "--gb-brand:#111111", "--gb-on-brand:#ffffff"); }
+  } else if (bgKind === "kenburns") {
+    const photos = (c.bgImages ?? []).map((x: any) => String(x?.image ?? "").trim()).filter(Boolean).slice(0, 8);
+    if (!photos.length) bgKind = "none";
+    else {
+      const n = photos.length, d = c.bgKbDuration ?? 8, fk = c.bgKbFade ?? "smooth", fd = KB_FADE[fk] ?? KB_FADE.smooth;
+      // Each photo shows for d seconds plus its fade, so a photo's slice of the slow movement is d(1+fade) of the n·d loop.
+      const k = n === 1 ? 1 : n / (1 + fd), dz = 0.15, r = (v: number) => Math.round(v * 1000) / 1000;
+      const layers = photos.map((p: string, i: number) => {
+        const m = c.bgKbMotion === "mixed" || !c.bgKbMotion ? (["zoom-in", "pan", "zoom-out", "pan"] as const)[i % 4] : c.bgKbMotion;
+        const flip = m === "pan" && i % 4 === 3 ? -1 : 1;
+        const v = m === "zoom-in" ? [1, 1 + dz * k, 0, 0] : m === "zoom-out" ? [1 + dz, 1 + dz - dz * k, 0, 0] : [1.12, 1.12, -4 * flip, (-4 + 8 * k) * flip];
+        const dm = ctx.dims(p);
+        return `<div class="gb-kb-l" style="--kd:${r(i * d - n * d)}s;--s0:${r(v[0])};--s1:${r(v[1])};--x0:${r(v[2])};--x1:${r(v[3])}"><img class="gb-bgm-img" src="${ctx.img(p)}" alt="" width="${dm?.w ?? 1600}" height="${dm?.h ?? 900}"${i ? ` loading="lazy"` : ` fetchpriority="high"`} decoding="async"></div>`;
+      }).join("");
+      media = `<div class="gb-bgm gb-kb gb-kb-n${n} gb-kb-f-${fk}" style="--gb-kbd:${d}s;--gb-kbt:${r(n * d)}s" aria-hidden="true">${layers}<div class="gb-bgm-shade"></div></div>`;
+      style.push(`--gb-ov:${(c.bgOverlay ?? 45) / 100}`, `--gb-op:${POS[c.bgPosition ?? "center"] ?? "center"}`, "--gb-brand:#111111", "--gb-on-brand:#ffffff");
+      bgKind = "image";
+    }
   } else if (bgKind === "cover") {
     // The publication cover image from Ghost's own settings, read when the page is served, so changing it in Ghost changes the section. No cover image: a plain section.
     const has = "{{#if @site.cover_image}}", end = "{{/if}}";

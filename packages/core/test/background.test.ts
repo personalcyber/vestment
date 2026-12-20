@@ -57,3 +57,34 @@ describe("picture and video backgrounds stay readable", () => {
     expect((1 + 0.05) / (lum(bg) + 0.05)).toBeGreaterThanOrEqual(4.5); expect((lum(text) + 0.05) / (lum(bg) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe("section backgrounds: Ken Burns effect", () => {
+  const photos = (n: number) => Array.from({ length: n }, (_, i) => ({ image: `https://example.com/p${i}.jpg` }));
+  it("stacks the photos behind the content under the same overlay, first one eager and the rest lazy", () => {
+    const { html, section } = home({ background: "kenburns", bgImages: photos(3), bgOverlay: 50, bgKbDuration: 10 });
+    expect(section).toContain("gb-bg-image gb-has-bgm"); expect(section).toContain("--gb-ov:0.5");
+    expect(html).toContain('class="gb-bgm gb-kb gb-kb-n3 gb-kb-f-smooth"'); expect(html).toContain("--gb-kbt:30s");
+    expect(html.match(/class="gb-kb-l"/g)).toHaveLength(3); expect(html.match(/alt=""/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(html.match(/<img class="gb-bgm-img"[^>]*loading="lazy"/g)).toHaveLength(2); expect(html).toContain("--kd:-30s"); expect(html).toContain("--kd:-20s");
+    expect(html).toContain("gb-bgm-shade"); expect(html.indexOf("gb-bgm")).toBeLessThan(html.indexOf("gb-inner"));
+  });
+  it("ships keyframes for every photo count, animates only transform and opacity, and holds still for reduced motion", () => {
+    const { css, js } = home({ background: "kenburns", bgImages: photos(2) });
+    for (let n = 2; n <= 8; n++) for (const f of ["quick", "smooth", "slow"]) expect(css).toContain(`@keyframes gb-kbo-${n}-${f}`);
+    const kb = css.match(/@keyframes gb-kb[^{]+\{.*?\}\}/g)!.join(""); expect(kb).toMatch(/opacity/); expect(kb).toMatch(/transform/); expect(kb).not.toMatch(/(width|height|top|inset|margin|filter)\s*:/);
+    expect(css).toMatch(/@media\(prefers-reduced-motion:reduce\)\{\.gb-kb-l,\.gb-kb-l \.gb-bgm-img\{animation:none!important/); expect(css).toContain(".gb-kb-l:first-child");
+    expect(js).toContain(".gb-kb"); expect(js).toContain("IntersectionObserver");
+  });
+  it("one photo just pans and zooms, and a section with no photos falls back to plain", () => {
+    expect(home({ background: "kenburns", bgImages: photos(1) }).html).toContain("gb-kb-n1");
+    expect(home({ background: "kenburns" }).section).toContain("gb-bg-none"); expect(home({ background: "kenburns", bgImages: [{ image: "" }] }).section).toContain("gb-bg-none");
+  });
+  it("accepts at most 8 photos and a sensible duration", () => {
+    expect(() => home({ background: "kenburns", bgImages: photos(9) })).toThrow(); expect(() => home({ background: "kenburns", bgImages: photos(8) })).not.toThrow();
+    expect(() => home({ background: "kenburns", bgImages: photos(2), bgKbDuration: 2 })).toThrow();
+  });
+  it("mixes motion per photo by default and honours a chosen one", () => {
+    const mixed = home({ background: "kenburns", bgImages: photos(4) }).html, zi = home({ background: "kenburns", bgImages: photos(4), bgKbMotion: "zoom-in" }).html;
+    expect(new Set(mixed.match(/--s0:[\d.]+;--s1:[\d.]+;--x0:[-\d.]+/g)).size).toBeGreaterThan(1); expect(new Set(zi.match(/--s0:[\d.]+;--s1:[\d.]+;--x0:[-\d.]+/g)).size).toBe(1);
+  });
+});
