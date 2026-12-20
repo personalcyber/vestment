@@ -388,7 +388,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   const { snapshot } = mountThemeStoreRoutes({ app, actor, q, one, run, audit, now, loadTheme, pushDoc, themeView });
 
-  const { readAsset, storeAsset, storeFont, integKey } = mountImageRoutes({ app, access, principalOf, actor, kek, assetDir, providers, q, one, run, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), conn, llmConfig: () => llmConfig() });
+  const { readAsset, storeAsset, storeFont, integKey, searchPhotos, findLogos, importImage, listImages, ImportIn, photoQuery } = mountImageRoutes({ app, access, principalOf, actor, kek, assetDir, providers, q, one, run, audit, now, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), conn, llmConfig: () => llmConfig() });
 
   // ---------- build / preview / export ----------
   const gcal = createCalendarFeed(fetchIcs);
@@ -693,6 +693,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   const validateById = async (id: string) => { const { doc, row } = loadTheme(id); const b = build(doc, row.site_id); return { ...(await validateTheme(b.files)), buildWarnings: b.warnings }; };
   const readable = (e: unknown) => { if (e instanceof HttpError) { try { const j = JSON.parse(e.message); if (j?.message) return new Error(j.message); } catch { /* plain */ } } return e as Error; };
   const callerPrincipal = (): Principal => requestContext.getStore()?.principal ?? fail(401, "Sign in first");
+  const importHits = new Map<string, number[]>(); // image imports per caller in the last 10 minutes (MCP/API tools)
   const svc: Services = {
     listSites: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleSiteIds(p)) : null; return q("SELECT * FROM sites ORDER BY created").filter((r) => !ok || ok.has(r.id)).map(siteView); },
     listThemes: () => { const p = requestContext.getStore()?.principal; const ok = p ? new Set(access.visibleThemeIds(p)) : null; return themeList().filter((t: any) => !ok || ok.has(t.id)); },
@@ -747,6 +748,16 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     sendDigestNow: () => digest.svc.digestSendNow(callerPrincipal()),
     listMissingPages: (sid) => { one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return missingFor(sid); },
     runAudit: async (sid, by) => { const a = startAudit(sid, by); await a.done; const r = loadAudit(a.id).report; if (!r) throw new Error(loadAudit(a.id).error ?? "Audit failed"); return { auditId: a.id, summary: r.summary, notes: r.notes, issues: r.issues.slice(0, 60).map((i) => ({ severity: i.severity, code: i.code, url: i.url, message: i.message })), truncated: r.issues.length > 60 }; },
+    searchPhotos: (a) => searchPhotos(photoQuery.parse(a)),
+    searchLogos: (qs) => findLogos(qs),
+    listGhostImages: async (sid, qs) => { one("SELECT 1 FROM sites WHERE id=?", sid) ?? fail(404, "Site not found"); return ghost.ownLibrary(conn(sid), qs ?? ""); },
+    listImages: (qs) => listImages(qs ?? "", access.visibleThemeIds(callerPrincipal())).map((i: any) => ({ ...i, ref: `asset:${i.file}` })),
+    importImage: async (a, by) => {
+      const now1 = Date.now(); const hits = (importHits.get(by) ?? []).filter((t) => now1 - t < 600_000); if (hits.length >= 30) throw new HttpError(429, "Too many image imports; try again in a few minutes");
+      importHits.set(by, [...hits, now1]);
+      const b = ImportIn.parse(Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)));
+      const stored = await importImage(b, by); return { ...stored, ref: `asset:${stored.file}` };
+    },
     createPost: async (sid, p, by) => { const r = await ghost.createDraft(conn(sid), { title: p.title, html: p.html, tags: p.tags }); audit(by, "post.created", { siteId: sid, status: "draft" }); const post = r.posts?.[0]; return { id: post?.id, url: post?.url, status: post?.status }; },
   };
   /** Every tool call is checked against the caller (the user behind the session or token) before it runs: same rules as the REST routes. */
@@ -759,6 +770,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     if (spec.arg === "themeId") { const row = one("SELECT site_id, created_by FROM themes WHERE id=?", a.themeId); if (!row || !access.themeVisible(p, row as any)) throw new HttpError(404, "Theme not found"); siteId = row.site_id ?? null; }
     else if (spec.arg === "siteId" && a.siteId) siteId = a.siteId;
     if (t.name === "deploy_theme") { const target = a.siteId ?? siteId; if (!target) throw new HttpError(400, "Choose a site to deploy to"); access.assert(p, "theme.deploy", target); if (a.confirmReplace) access.assert(p, "site.manage", target); return; }
+    if (t.name === "import_image" && a.provider === "ghost") { if (!a.siteId) throw new HttpError(400, "siteId is required to import from a Ghost site"); return access.assert(p, "theme.edit", a.siteId); }
+    // The image lookups are read-only tools for theme editors: a read-only token keeps its editor's rights for them (writes were refused above).
+    const lookup = ["search_photos", "search_logos", "list_images", "list_ghost_images"].includes(t.name); const pe = lookup ? ({ ...p, tokenScope: "full" } as Principal) : p;
+    if (t.name === "list_ghost_images") return access.assert(pe, "theme.edit", a.siteId ?? "none");
+    if (spec.perm === "library.write" && !spec.arg) return access.assert(pe, "library.write");
     if (t.name === "create_theme" && !a.siteId) return access.assert(p, "library.write");
     if (siteId) access.assert(p, spec.perm as any, siteId); else if (spec.arg === "siteId") access.assert(p, spec.perm as any, a.siteId ?? "none");
   };
@@ -851,6 +867,7 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   get_slack_settings: { siteId: "<site id>" }, update_slack_settings: { siteId: "<site id>", webhookUrl: "https://hooks.slack.com/services/T000/B000/XXXX" }, send_test_slack: { siteId: "<site id>" },
   get_mattermost_settings: { siteId: "<site id>" }, update_mattermost_settings: { siteId: "<site id>", webhookUrl: "https://chat.example.com/hooks/abcdefghijklmnopqrstuvwxyz" }, send_test_mattermost: { siteId: "<site id>" },
   get_digest_settings: {}, update_digest_settings: { enabled: true, everyHours: 24, recipient: "you@example.com", detail: "preview", channel: "email" }, send_digest_now: {},
+  search_photos: { q: "mountain lake", orientation: "landscape" }, search_logos: { q: "example.com" }, list_ghost_images: { siteId: "SITE_ID" }, list_images: { q: "team" }, import_image: { provider: "unsplash", url: "https://images.unsplash.com/photo-123", author: "Jane Doe", sourceUrl: "https://unsplash.com/photos/123", alt: "A lake at dawn" },
   create_post: { siteId: "SITE_ID", title: "Hello", html: "<p>First post</p>", tags: ["news"] },
 };
 function buildOpenApi(tools: Tool[]) {

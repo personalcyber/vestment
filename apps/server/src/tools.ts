@@ -38,6 +38,11 @@ export interface Services {
   getDigest(): unknown;
   updateDigest(input: unknown, by: string): unknown;
   sendDigestNow(): Promise<unknown>;
+  searchPhotos(a: { q: string; page: number; orientation?: "landscape" | "portrait" | "square"; color?: string }): Promise<unknown>;
+  searchLogos(q: string): Promise<unknown>;
+  listGhostImages(siteId: string, q: string | undefined): Promise<unknown>;
+  listImages(q: string | undefined): unknown;
+  importImage(a: Record<string, unknown>, by: string): Promise<unknown>;
 }
 
 export interface Tool {
@@ -57,6 +62,18 @@ const siteId = z.string().min(1).describe("Site id from list_sites");
 export function buildTools(svc: Services): Tool[] {
   const t = (x: Tool) => x;
   return [
+    t({
+      name: "search_photos", description: "Search free stock photos on the providers configured under Integrations (Unsplash and/or Pexels, results interleaved). Each result carries what import_image needs (provider, url, author, sourceUrl, downloadLocation). Photos are not usable on a theme until imported with import_image. Provider problems come back in `errors`; one failing provider does not hide the other's results.",
+      schema: z.object({ q: z.string().trim().min(1).max(100), page: z.number().int().min(1).max(50).default(1), orientation: z.enum(["landscape", "portrait", "square"]).optional(), color: z.string().max(20).optional() }), readOnly: true, destructive: false, run: (a) => svc.searchPhotos(a),
+    }),
+    t({ name: "search_logos", description: "Find company logos by name or website address through Logo.dev (needs its keys under Integrations; a pasted domain like example.com works with the publishable key alone). Import a result with import_image provider \"logodev\".", schema: z.object({ q: z.string().trim().min(1).max(100) }), readOnly: true, destructive: false, run: (a) => svc.searchLogos(a.q) }),
+    t({ name: "list_ghost_images", description: "Pictures already on a Ghost site (post and page images, tags, authors, site logo/icon/cover), each with where it is used. Ghost has no media-library listing, so this is gathered from the content that uses them. Import one with import_image provider \"ghost\" before using it in a theme.", schema: z.object({ siteId, q: z.string().max(100).optional().describe("Only pictures whose location, alt text or address contains this") }), readOnly: true, destructive: false, run: (a) => svc.listGhostImages(a.siteId, a.q) }),
+    t({ name: "list_images", description: "The editor's own image library (already imported or uploaded pictures), newest first. Each has `ref` (asset:<file>), alt text, credit and size; use `ref` as the value of an image setting in edit_theme. Optional `q` filters by alt text, credit or source.", schema: z.object({ q: z.string().max(100).optional() }), readOnly: true, destructive: false, run: (a) => svc.listImages(a.q) }),
+    t({
+      name: "import_image", description: "Copy a picture into the editor's image library so it travels with the theme, and return its `ref` (asset:<file>) for edit_theme settings. provider \"unsplash\"/\"pexels\": pass url, author, sourceUrl (and downloadLocation for Unsplash) from search_photos. \"logodev\": pass domain (optionally greyscale, dark). \"ghost\": pass siteId and url from list_ghost_images. Same checks as the editor: allowed hosts only, png/jpeg/gif/webp, resized, 10 MB max. Rate limited per caller.",
+      schema: z.object({ provider: z.enum(["unsplash", "pexels", "logodev", "ghost"]), url: z.string().url().optional(), domain: z.string().max(253).optional(), siteId: z.string().optional(), alt: z.string().max(300).optional(), author: z.string().max(100).optional(), sourceUrl: z.string().max(500).optional(), downloadLocation: z.string().url().optional(), greyscale: z.boolean().optional(), dark: z.boolean().optional() }), readOnly: false, destructive: false,
+      run: (a, by) => svc.importImage(a, by),
+    }),
     t({ name: "list_sites", description: "List the connected Ghost sites (no credentials are ever returned).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listSites() }),
     t({ name: "list_themes", description: "List the themes being edited, with the site each is linked to and where it is live.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listThemes() }),
     t({ name: "list_templates", description: "List starter templates usable with create_theme (id, name, description).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listTemplates() }),
@@ -247,5 +264,7 @@ export const TOOL_ACCESS: Record<string, ToolNeed> = {
   get_smtp_settings: { perm: "admin.settings" }, update_smtp_settings: { perm: "admin.settings" }, send_test_email: { perm: "admin.settings" },
   get_slack_settings: { perm: "site.manage", arg: "siteId" }, update_slack_settings: { perm: "site.manage", arg: "siteId" }, send_test_slack: { perm: "site.manage", arg: "siteId" },
   get_mattermost_settings: { perm: "site.manage", arg: "siteId" }, update_mattermost_settings: { perm: "site.manage", arg: "siteId" }, send_test_mattermost: { perm: "site.manage", arg: "siteId" },
+  search_photos: { perm: "library.write" }, search_logos: { perm: "library.write" }, list_images: { perm: "library.write" }, import_image: { perm: "library.write" }, // the shared library: theme editors and above
+  list_ghost_images: { perm: "theme.edit", arg: "siteId" },
   get_digest_settings: { perm: "authenticated" }, update_digest_settings: { perm: "authenticated" }, send_digest_now: { perm: "authenticated" },
 };

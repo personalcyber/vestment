@@ -79,6 +79,14 @@ export const ghost = {
     for (const k of ["logo", "icon", "cover_image", "og_image", "twitter_image"]) add(((st as any)?.settings ?? []).find((x: any) => x.key === k)?.value, "", `Site ${k.replace(/_/g, " ")}`);
     return [...found.values()];
   },
+  /** The site's own pictures (not other hosts), images only, optionally filtered by a word. Shared by the editor's picker and the MCP tool. */
+  async ownLibrary(c: GhostConn, term = ""): Promise<{ url: string; alt: string; where: string }[]> {
+    const items = await this.library(c); let publicOrigin = "";
+    try { publicOrigin = new URL((await this.site(c))?.site?.url).origin; } catch { /* no public address */ }
+    const own = new Set([new URL(c.url).origin, publicOrigin].filter(Boolean)); const w = term.trim().toLowerCase();
+    return items.filter((i) => { try { return own.has(new URL(i.url).origin) && /^\/content\/(images|media)\//.test(new URL(i.url).pathname); } catch { return false; } })
+      .filter((i) => /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(i.url)).filter((i) => !w || `${i.where} ${i.alt} ${i.url}`.toLowerCase().includes(w)).slice(0, 300);
+  },
   /** Upload an image to Ghost's media storage; returns the public URL. */
   async uploadImage(c: GhostConn, bytes: Uint8Array, filename: string, mime: string, purpose: "image" | "icon" = "image"): Promise<string> {
     const fd = new FormData();
