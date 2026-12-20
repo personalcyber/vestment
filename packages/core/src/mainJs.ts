@@ -497,6 +497,10 @@ export const MAIN_JS = `(function(){
         .catch(function(){btn.disabled=false;show("Could not send. Please try again.",true)})})});
   d.querySelectorAll("[data-gb-count]").forEach(function(el){fetch(el.dataset.countUrl,{headers:{Accept:"application/json"}}).then(function(r){return r.json()}).then(function(j){if(typeof j.count==="number"){el.textContent=j.count.toLocaleString();var q=el.closest(".gb-count");if(q)q.hidden=false}}).catch(function(){})});
 
+  // a pinned footer: its height is shared so the cookie banner and anchor jumps clear it (0 where it does not pin)
+  var sf=d.querySelector(".gb-fsticky");
+  if(sf){var setFh=function(){r.style.setProperty("--gb-fh",getComputedStyle(sf).position==="sticky"?sf.offsetHeight+"px":"0px")};setFh();addEventListener("resize",setFh);if("ResizeObserver" in window)new ResizeObserver(setFh).observe(sf)}
+
   // scroll reveal
   var rv=d.querySelectorAll(".gb-reveal-fade,.gb-reveal-up");
   if(rv.length&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){r.classList.add("gb-js");var io2=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("gb-in");io2.unobserve(e.target)}})},{threshold:.1});rv.forEach(function(el){io2.observe(el)})}
