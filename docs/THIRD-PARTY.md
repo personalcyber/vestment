@@ -30,6 +30,10 @@ Vestment is Apache-2.0. Everything it installs is permissively licensed (about 2
 
 Browser-support data from https://github.com/browserslist/caniuse-lite, pulled in by the build tools, licensed under Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/.
 
+### lightningcss (MPL-2.0), through Vite
+
+Vite 8, the tool that builds the editor web app, depends on [lightningcss](https://github.com/parcel-bundler/lightningcss) (CSS minifier) and its per-platform binaries (`lightningcss-linux-x64-gnu` and so on), licensed under the Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/. It is used only while building (`npm run build:web`, in the Docker build stage). Vestment does not modify it, and nothing from it is in the built web app or the running server. MPL-2.0 applies per file, so it places no condition on Vestment's own code. Source: https://github.com/parcel-bundler/lightningcss.
+
 ### nodemailer (MIT-0)
 
 Sends the form-submission digests over SMTP. MIT No Attribution is MIT without the attribution requirement, so it is on the allow-list in `apps/server/test/licenses.test.ts`.

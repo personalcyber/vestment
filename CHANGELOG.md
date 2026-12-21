@@ -9,10 +9,14 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 ## v2026.53 (2026-12-28)
 
 ### Fixed
+- The licence test failed on main since Vite 8 arrived, because Vite depends on lightningcss (MPL-2.0, build tooling only, not shipped); it is now a documented exception in `NOTICE` and `docs/THIRD-PARTY.md` ([#298](https://github.com/personalcyber/vestment/pull/298)).
 - The editor showed a blank page after the dependency update that moved react-dom to 19 while React stayed on 18; React is now on 19, a test fails if the two ever differ, and Dependabot bumps them together ([#296](https://github.com/personalcyber/vestment/pull/296)).
 
 ### Added
 - Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
+
+### Changed
+- Build tooling: `@vitejs/plugin-react` 4.7.0 to 6.3.1 ([#286](https://github.com/personalcyber/vestment/pull/286)).
 
 ### Security
 - Tunnel mode now runs cloudflared 2026.12.2 (was 2025.11.1, past Cloudflare's one-year support window), and Dependabot now tracks the image in `docker-compose.yml` ([#294](https://github.com/personalcyber/vestment/pull/294)).
