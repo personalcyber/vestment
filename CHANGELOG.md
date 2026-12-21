@@ -8,6 +8,9 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 
 ## v2026.53 (2026-12-28)
 
+### Fixed
+- The editor showed a blank page after the dependency update that moved react-dom to 19 while React stayed on 18; React is now on 19, a test fails if the two ever differ, and Dependabot bumps them together ([#296](https://github.com/personalcyber/vestment/pull/296)).
+
 ### Added
 - Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
 
