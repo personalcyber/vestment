@@ -19,6 +19,7 @@ import { ghostFont } from "./ghostfonts.ts";
 import { ghostCardCss } from "./livedata.ts";
 import { applyCalendars, withManifest, readManifest, newFormKey, googleIcsUrl, parseIcs, flattenMenu, parseMenu, markerOf, splitDropdown, menuUrl, isCustomPage, findSectionFor, missingAlts, altCommands, ICONS, ICON_GROUPS, pinViewportUnits } from "@ghost-editor/core";
 import { createAccess } from "./access.ts";
+import { bodyGuard } from "./bodyGuard.ts";
 import { insertForkOf, insertTemplateFrom } from "./splitThemes.ts";
 import { lastOwnerGuard, mountUserRoutes } from "./userRoutes.ts";
 import { mountMfaRoutes } from "./mfaRoutes.ts";
@@ -89,6 +90,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       audit(p.username, "access.denied", { method: i.method, path: i.path.replace(/[?#].*$/, "").slice(0, 200), need: i.perm, status: i.status }, "denied"); }, formSite: (id) => { const f = findForm(id); return f ? (f.siteId ?? null) : undefined; } });
   app.use("/api/*", authMw);
   app.use("/api/*", access.scopeMw);
+  app.use("/api/*", bodyGuard()); // request-size and list-length caps in front of every route, see bodyGuard.ts
   // MCP: refuse browser requests from other origins (DNS-rebinding protection), then require the API token or a session.
   app.use("/mcp", async (c, next) => {
     const origin = c.req.header("origin");
@@ -96,6 +98,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     return next();
   });
   app.use("/mcp", authMw);
+  app.use("/mcp", bodyGuard());
   const principalOf = (c: Context) => c.get("principal" as never) as Principal;
   const actor = (c: Context) => { const p = c.get("principal" as never) as Principal | undefined; return p ? (p.method === "token" ? `${p.username} (api)` : p.username) : "anon"; };
 

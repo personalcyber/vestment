@@ -19,6 +19,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Build tooling: `@vitejs/plugin-react` 4.7.0 to 6.3.1 ([#286](https://github.com/personalcyber/vestment/pull/286)).
 
 ### Security
+- Every `/api` and `/mcp` request now has a size cap (8 MB for JSON; 30 MB for pictures and fonts; 24 MB for AI chat with pictures; 2 GB for installation import) and a JSON list may have at most 20,000 items; before this an authenticated caller could send a body of any size. This blocks the memory-exhaustion attack in the zod advisory that is fixed only in zod 4, while the project stays on zod 3 (PR link to follow).
 - Tunnel mode now runs cloudflared 2026.12.2 (was 2025.11.1, past Cloudflare's one-year support window), and Dependabot now tracks the image in `docker-compose.yml` ([#294](https://github.com/personalcyber/vestment/pull/294)).
 
 ## v2026.52 (2026-12-21)

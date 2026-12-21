@@ -1,5 +1,7 @@
 ALL /api/*
 ALL /api/*
+ALL /api/*
+ALL /mcp
 ALL /mcp
 ALL /mcp
 GET /api/users
