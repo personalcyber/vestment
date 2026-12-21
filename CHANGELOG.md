@@ -12,7 +12,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
 
 ### Security
-- Tunnel mode now runs cloudflared 2026.12.2 (was 2025.11.1, past Cloudflare's one-year support window), and Dependabot now tracks the image in `docker-compose.yml` ([#PR](https://github.com/personalcyber/vestment/pull/PR)).
+- Tunnel mode now runs cloudflared 2026.12.2 (was 2025.11.1, past Cloudflare's one-year support window), and Dependabot now tracks the image in `docker-compose.yml` ([#294](https://github.com/personalcyber/vestment/pull/294)).
 
 ## v2026.52 (2026-12-21)
 
