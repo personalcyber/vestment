@@ -79,6 +79,8 @@ export const DesignSystem = z.object({
   calendar: z.object({
     google: z.string().max(400).default(""),
     limit: z.number().int().min(1).max(100).default(10),
+    /** Tint US holidays (from Google's US holidays calendar) in the month calendar. Each month calendar can follow this, or switch holidays on or off itself. */
+    holidays: z.boolean().default(false),
   }).default({}),
   headCode: z.string().max(20000).default(""),
   footCode: z.string().max(20000).default(""),

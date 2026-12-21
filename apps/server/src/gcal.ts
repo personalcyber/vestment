@@ -1,4 +1,4 @@
-import { calendarSources, googleIcsUrl, parseIcs, type FeedEvent, type Theme } from "@ghost-editor/core";
+import { HOLIDAY_SOURCE, calendarSources, googleIcsUrl, parseIcs, type FeedEvent, type Theme } from "@ghost-editor/core";
 
 export type IcsFetcher = (url: string) => Promise<string>;
 const TTL = 15 * 60_000, MAX_BYTES = 3_000_000;
@@ -15,17 +15,20 @@ export const fetchIcsText: IcsFetcher = async (url) => {
   return text;
 };
 
+/** How a calendar is named in a warning. */
+const label = (source: string) => (source === HOLIDAY_SOURCE ? "The US holidays calendar" : `Google Calendar “${source.slice(0, 60)}”`);
+
 export function createCalendarFeed(fetcher: IcsFetcher = fetchIcsText) {
   const cache = new Map<string, { at: number; text?: string; error?: string }>();
   /** Fetch (or refresh) every calendar the theme uses. Returns plain-words warnings for the ones that could not be read. */
   async function warm(doc: Theme, force = false): Promise<string[]> {
     const warnings: string[] = [];
     await Promise.all(calendarSources(doc).map(async ({ source, url }) => {
-      if (!url) { warnings.push(`Google Calendar “${source.slice(0, 60)}” is not a calendar ID or a calendar.google.com iCal link.`); return; }
+      if (!url) { warnings.push(`${label(source)} is not a calendar ID or a calendar.google.com iCal link.`); return; }
       const c = cache.get(url);
       if (!force && c && Date.now() - c.at < TTL && c.text) return;
       try { cache.set(url, { at: Date.now(), text: await fetcher(url) }); }
-      catch (e) { const msg = (e as Error).message; if (c?.text) { cache.set(url, { ...c, at: Date.now() - TTL + 60_000 }); warnings.push(`Google Calendar “${source.slice(0, 60)}” could not be refreshed (${msg}); using the last copy.`); } else { cache.set(url, { at: Date.now(), error: msg }); warnings.push(`Google Calendar “${source.slice(0, 60)}”: ${msg}.`); } }
+      catch (e) { const msg = (e as Error).message; if (c?.text) { cache.set(url, { ...c, at: Date.now() - TTL + 60_000 }); warnings.push(`${label(source)} could not be refreshed (${msg}); using the last copy.`); } else { cache.set(url, { at: Date.now(), error: msg }); warnings.push(`${label(source)}: ${msg}.`); } }
     }));
     return warnings;
   }

@@ -40,3 +40,38 @@ describe("Add to Google Calendar button", () => {
     expect(html("calendar-month", { addButton: true, googleCalendar: "own@gmail.com" }, design)).toContain("cid=own%40gmail.com");
   });
 });
+
+import { readFileSync } from "node:fs";
+import { applyCalendars, calendarSources, HOLIDAY_SOURCE, parseIcs } from "../src/index.ts";
+describe("US holidays in the month calendar", () => {
+  // a trimmed copy of Google's real US holidays feed (public holidays, observances, substitute days)
+  const FEED = readFileSync(new URL("./fixtures-us-holidays.ics", import.meta.url), "utf8");
+  const feed = (_s: string, from: string, to: string) => parseIcs(FEED, from, to);
+  const make = (settings: object, design?: object) => { let t = createTheme("C", "c"); if (design) t = applyCommand(t, { op: "updateDesign", patch: design } as any); return applyCommand(t, { op: "addSection", page: "home", type: "calendar-month", settings: { year: 2027, month: 12, months: 1, followToday: false, events: ["2027-12-25 | Party"], ...settings } } as any); };
+  const pages = (t: any, f: any) => [...buildTheme(applyCalendars(t, f, new Date("2027-12-01"))).files].filter(([k, v]) => k.endsWith(".hbs") && typeof v === "string" && v.includes("gb-cal")).map(([, v]) => v).join("\n"); // markup only, not the CSS
+  const html = (t: any) => pages(t, feed);
+  it("is off by default: nothing is fetched and the markup has no holiday cells", () => {
+    const t = make({}); expect(calendarSources(t)).toEqual([]);
+    const h = html(t); expect(h).not.toContain('class="gb-cal-hol')
+  });
+  it("tints holiday cells, names them for screen readers, and keeps them apart from events", () => {
+    const t = make({ holidays: "on" }); expect(calendarSources(t).map((s) => s.source)).toEqual([HOLIDAY_SOURCE]);
+    const h = html(t);
+    expect(h).toMatch(/<td data-gb-d="2027-12-24" class="gb-cal-hol" title="Christmas Day \(substitute\), Christmas Eve">/);
+    expect(h).toContain('<span class="gb-sr">Christmas Day (substitute), Christmas Eve</span>'); // two entries on one day
+    expect(h).toMatch(/<td data-gb-d="2027-12-25" class="gb-cal-has gb-cal-hol" title="Christmas Day">/); // a holiday with an event keeps both
+    expect(h).toContain('<li class="gb-cal-hl"><b>25</b> Christmas Day</li>'); expect(h).toContain("Party");
+    expect(h).not.toMatch(/data-gb-d="2027-12-23"[^>]*gb-cal-hol/);
+    const out = applyCalendars(t, feed, new Date("2027-12-01")).pages.home.find((x: any) => x.type === "calendar-month") as any; expect(out.settings.events).toEqual(["2027-12-25 | Party"]); // holidays are not written into the events
+  });
+  it("follows the theme-wide switch, and each section can override it both ways", () => {
+    const theme = { calendar: { google: "", limit: 10, holidays: true } };
+    expect(html(make({}, theme))).toContain("gb-cal-hol"); expect(html(make({ holidays: "theme" }, theme))).toContain("gb-cal-hol");
+    expect(html(make({ holidays: "off" }, theme))).not.toContain("gb-cal-hol");
+    expect(html(make({ holidays: "on" }))).toContain("gb-cal-hol"); expect(calendarSources(make({ holidays: "off" }, theme))).toEqual([]);
+  });
+  it("renders without holidays when the feed is unavailable", () => {
+    const t = make({ holidays: "on" }); const h = pages(t, () => undefined);
+    expect(h).toContain("gb-cal"); expect(h).not.toContain("gb-cal-hol");
+  });
+});

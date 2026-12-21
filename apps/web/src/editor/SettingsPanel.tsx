@@ -199,7 +199,7 @@ export function AltText({ themeId, onRefresh }: { themeId: string; onRefresh: ()
     {c.describable > 0 && <Button disabled={busy} onClick={write}>{busy ? "Writing…" : `Write ${c.describable} with AI`}</Button>}{msg && <p className="small" role="status">{msg}</p>}</div>;
 }
 /** The Google Calendar every events list can share (Design → Events calendar). */
-export function CalendarSetting({ value, onChange }: { value: { google: string; limit: number }; onChange: (c: { google: string; limit: number }) => void }) {
+export function CalendarSetting({ value, onChange }: { value: { google: string; limit: number; holidays?: boolean }; onChange: (c: { google: string; limit: number; holidays?: boolean }) => void }) {
   const [g, setG] = useState(value.google); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [busy, setBusy] = useState(false);
   const save = () => { if (g.trim() !== value.google) onChange({ ...value, google: g.trim() }); };
   const check = async () => {
@@ -212,6 +212,8 @@ export function CalendarSetting({ value, onChange }: { value: { google: string; 
     <div>
       <label>Google Calendar<input value={g} placeholder="name@gmail.com or the public iCal link" onChange={(e) => setG(e.target.value)} onBlur={save} /></label>
       <label>Most events to take from it<input type="number" min={1} max={100} value={value.limit} onChange={(e) => onChange({ ...value, limit: Math.max(1, Math.min(100, Number(e.target.value) || 10)) })} /></label>
+      <label className="check"><input type="checkbox" checked={value.holidays === true} onChange={(e) => onChange({ ...value, holidays: e.target.checked })} /> Tint US holidays in month calendars</label>
+      <p className="hint">Uses Google's public US holidays calendar (federal holidays and observances), added each time the theme is built or deployed. A month calendar can follow this or switch holidays on or off itself.</p>
       <div className="row"><Button disabled={busy || !g.trim()} onClick={async () => { save(); await check(); }}>{busy ? "Checking…" : "Check calendar"}</Button></div>
       {msg && <p className={msg.ok ? "hint" : "error"} role="status">{msg.text}</p>}
       <p className="hint">Every section that lists events (Event list, Month calendar and the posts + sidebar events lists) adds this calendar's events to the ones you type in, each time the theme is built or deployed. A section can switch it off, or use a different calendar of its own. The calendar must be public: in Google Calendar, <i>Settings → Integrate calendar</i> has its ID and its “Public address in iCal format”.</p>
