@@ -67,7 +67,7 @@ services:
 
   cloudflared:                       # profile "tunnel": a Cloudflare tunnel, no inbound ports and no certificate to manage
     profiles: ["tunnel"]
-    image: cloudflare/cloudflared:2025.11.1
+    image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
