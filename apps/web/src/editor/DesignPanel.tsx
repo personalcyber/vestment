@@ -22,7 +22,7 @@ export function DesignPanel({ design, onChange, themeId, onRefresh }: { design: 
         <FontUploads design={design} onChange={onChange} />
         <p className="hint">Ghost fonts are saved to the site's Typography settings when you deploy, and Ghost loads them for visitors (the editor preview shows a similar fallback). System fonts need nothing. A font chosen in Ghost Admin (Design → Typography) overrides these.</p></details>
       <details><summary>Events calendar</summary>
-        <CalendarSetting value={design.calendar ?? { google: "", limit: 10 }} onChange={(c) => onChange({ calendar: c })} />
+        <CalendarSetting value={design.calendar ?? { google: "", limit: 10, holidays: false }} onChange={(c) => onChange({ calendar: c })} />
       </details>
       <details><summary>SEO</summary>
         <AltText themeId={themeId} onRefresh={onRefresh} />

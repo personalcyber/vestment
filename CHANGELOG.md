@@ -6,6 +6,11 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 
 **Every pull request adds its own line here**, under the heading of the next weekly release (`## vYYYY.WW (date of that Monday)`; releases run Mondays 06:00 UTC and the tag uses the ISO week of that Monday). Create the heading if it is not there yet. Link the PR number. Entries for v2026.48 and earlier were reconstructed from the merged PRs and sorted into sections by keyword; v1.0.0 was a manual release.
 
+## v2026.53 (2026-12-28)
+
+### Added
+- Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
+
 ## v2026.52 (2026-12-21)
 
 ### Added

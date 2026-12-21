@@ -4,7 +4,7 @@ export * from "./engine.ts";
 export * from "./manifest.ts";
 export * from "./preview.ts";
 export { parseIcs, googleEventUrl, googleIcsUrl, googleSubscribeUrl, type FeedEvent } from "./ics.ts";
-export { applyCalendars, calendarSources } from "./calendars.ts";
+export { applyCalendars, calendarSources, HOLIDAY_SOURCE } from "./calendars.ts";
 export { usesRecommendations } from "./recommendations.ts";
 export * from "./zip.ts";
 export { registry, getDef, defaultsFor } from "./registry.ts";
