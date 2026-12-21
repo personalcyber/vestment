@@ -4,7 +4,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
+// TypeScript 7 no longer ships the JS compiler API this test walks the syntax tree with, so it uses the 5.9 copy installed as `typescript-api`.
+import ts from "typescript-api";
 import { ratio } from "../../../packages/core/src/contrast.ts";
 
 const webSrc = new URL("../../web/src/", import.meta.url).pathname;
