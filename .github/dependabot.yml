@@ -14,6 +14,9 @@ updates:
     ignore:
       - dependency-name: zod
         update-types: [version-update:semver-major]
+      # typescript-api is TypeScript 5.9 kept on purpose for the uistandard test (7 has no JS compiler API)
+      - dependency-name: typescript-api
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions # keeps the SHA pins in workflows current
     directory: /
     schedule: { interval: weekly, day: sunday }

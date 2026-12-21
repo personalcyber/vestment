@@ -16,6 +16,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
 
 ### Changed
+- Build tooling: TypeScript 5.9 to 7.1 (the `uistandard` test keeps TypeScript 5.9 as `typescript-api`, because 7 has no JS compiler API) ([#299](https://github.com/personalcyber/vestment/pull/299)).
 - Build tooling: `@vitejs/plugin-react` 4.7.0 to 6.3.1 ([#286](https://github.com/personalcyber/vestment/pull/286)).
 
 ### Security
