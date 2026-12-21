@@ -59,6 +59,7 @@ describe("US holidays in the month calendar", () => {
     const h = html(t);
     expect(h).toMatch(/<td data-gb-d="2027-12-24" class="gb-cal-hol" title="Christmas Day \(substitute\), Christmas Eve">/);
     expect(h).toContain('<span class="gb-sr">Christmas Day (substitute), Christmas Eve</span>'); // two entries on one day
+    expect(h).toContain('<span class="gb-cal-hn" aria-hidden="true">Christmas Day (substitute), Christmas Eve</span>'); // the name is also visible in the cell (not only a tooltip)
     expect(h).toMatch(/<td data-gb-d="2027-12-25" class="gb-cal-has gb-cal-hol" title="Christmas Day">/); // a holiday with an event keeps both
     expect(h).toContain('<li class="gb-cal-hl"><b>25</b> Christmas Day</li>'); expect(h).toContain("Party");
     expect(h).not.toMatch(/data-gb-d="2027-12-23"[^>]*gb-cal-hol/);

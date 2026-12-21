@@ -128,7 +128,7 @@ export const calendarMonth: SectionDef<typeof CalSchema> = {
       const listItems: string[] = [];
       for (let d = 1; d <= days; d++) { const key = `${ym}-${String(d).padStart(2, "0")}`; const e = ev.get(key) ?? [];
         const h = hol.get(key) ?? []; const cls = [e.length ? "gb-cal-has" : "", h.length ? "gb-cal-hol" : ""].filter(Boolean).join(" ");
-        cells.push(`<td data-gb-d="${key}"${cls ? ` class="${cls}"` : ""}${h.length ? ` title="${esc(h.join(", "))}"` : ""}><span class="gb-cal-n">${d}</span>${h.length ? `<span class="gb-sr">${esc(h.join(", "))}</span>` : ""}${e.map((x) => `<span class="gb-cal-ev">${x.u ? `<a href="${url(x.u)}">${esc(x.t)}</a>` : esc(x.t)}${plus(x)}</span>`).join("")}</td>`);
+        cells.push(`<td data-gb-d="${key}"${cls ? ` class="${cls}"` : ""}${h.length ? ` title="${esc(h.join(", "))}"` : ""}><span class="gb-cal-n">${d}</span>${h.length ? `<span class="gb-sr">${esc(h.join(", "))}</span><span class="gb-cal-hn" aria-hidden="true">${esc(h.join(", "))}</span>` : ""}${e.map((x) => `<span class="gb-cal-ev">${x.u ? `<a href="${url(x.u)}">${esc(x.t)}</a>` : esc(x.t)}${plus(x)}</span>`).join("")}</td>`);
         for (const n of h) listItems.push(`<li class="gb-cal-hl"><b>${d}</b> ${esc(n)}</li>`);
         for (const x of e) listItems.push(`<li><b>${d}</b> ${x.u ? `<a href="${url(x.u)}">${esc(x.t)}</a>` : esc(x.t)}${addEventLink({ addUrl: x.a }, s.eventAddLabel, "gb-cal-addl")}</li>`); }
       while (cells.length % 7) cells.push(`<td class="gb-cal-off"></td>`);
@@ -147,9 +147,9 @@ export const calendarMonth: SectionDef<typeof CalSchema> = {
 .gb-calc{min-width:0}.gb-calc-track{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;overscroll-behavior-x:contain}.gb-cal-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start}.gb-cal-slide[hidden]{display:none}
 .gb-calc-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-block-end:.5rem}.gb-calc-bar[hidden]{display:none}.gb-calc-label{font-family:var(--gb-font-h);font-weight:700;font-size:1.1rem}.gb-calc-btn{width:2.5rem;height:2.5rem;border:1px solid var(--gb-line);border-radius:50%;background:var(--gb-surface);color:var(--gb-text);font-size:1.2rem;line-height:1;cursor:pointer}.gb-calc-btn:disabled{opacity:.35;cursor:default}.gb-calc-btn:not(:disabled):hover{border-color:var(--gb-brand)}
 .gb-calc-dots{display:flex;justify-content:center;gap:.1rem;margin-block-start:.75rem}.gb-calc-dots[hidden]{display:none}.gb-calc-dot{display:grid;place-items:center;width:1.5rem;height:1.5rem;padding:0;border:0;background:none;cursor:pointer}.gb-calc-dot::after{content:"";width:.6rem;height:.6rem;border-radius:50%;background:var(--gb-line)}.gb-calc-dot[aria-current="true"]::after{background:var(--gb-brand)}
-.gb-cal-hol{background:color-mix(in srgb,var(--gb-brand) 10%,var(--gb-bg))}.gb-cal-hl{color:var(--gb-muted)}
+.gb-cal-hol{background:color-mix(in srgb,var(--gb-brand) 10%,var(--gb-bg))}.gb-cal-hn{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.7rem;line-height:1.3;color:var(--gb-muted)}.gb-cal-hl{color:var(--gb-muted)}
 .gb-cal-today{background:color-mix(in srgb,var(--gb-brand) 12%,var(--gb-bg));box-shadow:inset 0 0 0 2px var(--gb-brand)}.gb-cal-today .gb-cal-n{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding-inline:.2em;border-radius:1em;background:var(--gb-brand);color:var(--gb-on-brand)}
-@media(max-width:720px){.gb-cal td{height:3rem;padding:.2rem;font-size:.75rem}.gb-cal-ev{display:none}.gb-cal-has .gb-cal-n{color:var(--gb-link)}.gb-cal-has .gb-cal-n::after{content:"•";margin-inline-start:.15rem}.gb-cal-list{display:block}}`,
+@media(max-width:720px){.gb-cal td{height:3rem;padding:.2rem;font-size:.75rem}.gb-cal-ev,.gb-cal-hn{display:none}.gb-cal-has .gb-cal-n{color:var(--gb-link)}.gb-cal-has .gb-cal-n::after{content:"•";margin-inline-start:.15rem}.gb-cal-list{display:block}}`,
 };
 
 // ---- Schedule / programme ----

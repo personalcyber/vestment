@@ -9,6 +9,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 ## v2026.53 (2026-12-28)
 
 ### Fixed
+- Month calendar: a tinted US holiday now shows its name in the cell on larger screens, not only in a hover tooltip (on phones the month's list still names it) ([#PR](https://github.com/personalcyber/vestment/pull/PR)).
 - The licence test failed on main since Vite 8 arrived, because Vite depends on lightningcss (MPL-2.0, build tooling only, not shipped); it is now a documented exception in `NOTICE` and `docs/THIRD-PARTY.md` ([#298](https://github.com/personalcyber/vestment/pull/298)).
 - The editor showed a blank page after the dependency update that moved react-dom to 19 while React stayed on 18; React is now on 19, a test fails if the two ever differ, and Dependabot bumps them together ([#296](https://github.com/personalcyber/vestment/pull/296)).
 
