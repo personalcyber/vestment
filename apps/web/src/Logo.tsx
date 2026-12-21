@@ -14,7 +14,7 @@ export function Logo({ size = 32 }: { size?: number }) {
 /** Colour theme button for the top bar: one click cycles Auto, Light, Dark. The icon shows the current choice. */
 const NEXT: Record<UiTheme, UiTheme> = { auto: "light", light: "dark", dark: "auto" };
 const NAME: Record<UiTheme, string> = { auto: "Auto (follows your system)", light: "Light", dark: "Dark" };
-const ICON: Record<UiTheme, JSX.Element> = {
+const ICON: Record<UiTheme, React.JSX.Element> = {
   auto: <><circle cx="12" cy="12" r="9" /><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none" /></>,
   light: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
   dark: <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z" />,

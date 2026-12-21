@@ -7,6 +7,9 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+      # react and react-dom must always share a major: a lone bump renders the editor blank
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
     # zod is pinned to v3 on purpose (see CLAUDE.md)
     ignore:
       - dependency-name: zod
