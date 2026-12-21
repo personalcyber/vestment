@@ -15,7 +15,7 @@ theme files only, not to Vestment itself.
 Third-party software
 --------------------
 Vestment depends on open-source packages, all under permissive licences, with
-two notices that need to travel with a distribution:
+three notices that need to travel with a distribution:
 
  - sharp (Apache-2.0) loads libvips, which is licensed under the GNU LGPL v3 or later
    (npm packages @img/sharp-libvips-*). libvips is a separate shared library that is
@@ -23,6 +23,9 @@ two notices that need to travel with a distribution:
    your own build.
  - caniuse-lite (CC-BY-4.0), browser-support data used by the build tools.
    https://github.com/browserslist/caniuse-lite
+ - lightningcss (MPL-2.0), a CSS minifier used by Vite when building the web app. Build
+   tooling only; unmodified and not included in what Vestment ships.
+   https://github.com/parcel-bundler/lightningcss
 
 The Lucide icon subset in packages/core/src/icons.ts is ISC licensed.
 Full details are in docs/THIRD-PARTY.md.
