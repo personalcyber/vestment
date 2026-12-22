@@ -8,6 +8,9 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 
 ## v2026.53 (2026-12-28)
 
+### Added
+- AI-built themes: the assistant, MCP and the REST API now interview you first (a theme brief with a confidence score per area, approved or skipped before anything is built), keep the brief on the theme where you can read and edit it, and run an anti-generic check (filler copy, starter-shaped pages, runs of one section, too many fonts) before reporting done; the confidence needed is set under AI & agents, default 0.8 ([#303](https://github.com/personalcyber/vestment/pull/303))
+
 ### Fixed
 - Month calendar: a tinted US holiday now shows its name in the cell on larger screens, not only in a hover tooltip (on phones the month's list still names it) ([#301](https://github.com/personalcyber/vestment/pull/301)).
 - The licence test failed on main since Vite 8 arrived, because Vite depends on lightningcss (MPL-2.0, build tooling only, not shipped); it is now a documented exception in `NOTICE` and `docs/THIRD-PARTY.md` ([#298](https://github.com/personalcyber/vestment/pull/298)).

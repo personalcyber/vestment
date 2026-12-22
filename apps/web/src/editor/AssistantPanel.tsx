@@ -1,4 +1,5 @@
-import { type ThemeView, api } from "../api.ts";
+import { type ThemeView, type Brief, api } from "../api.ts";
+import { BriefCard } from "./BriefCard.tsx";
 import { Button, useLayer } from "../ui/index.ts";
 import { useState, useRef, useEffect } from "react";
 
@@ -7,7 +8,7 @@ type ChatTurn = { role: "user" | "assistant"; content: string; images?: string[]
 const FIELD_NAMES: Record<string, string> = { title: "Site title", description: "Description", accent_color: "Accent colour", twitter: "X handle", facebook: "Facebook page", announcement: "Announcement bar" };
 const showVal = (k: string, v: any) => (k === "announcement" ? (v?.text ? `“${v.text}” (${(v.visibility ?? ["visitors"]).join(", ")}, ${v.background ?? "accent"})` : "turned off") : String(v) || "(empty)");
 const IDEAS = ["Make the design warmer and friendlier", "Add an FAQ with five questions about a newsletter", "Rewrite the home page hero for a bakery", "Add a pricing section with three plans"];
-export function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string; onTheme: (v: ThemeView) => void; onClose: () => void }) {
+export function AssistantPanel({ themeId, brief, onTheme, onClose }: { themeId: string; brief?: Brief; onTheme: (v: ThemeView) => void; onClose: () => void }) {
   const [turns, setTurns] = useState<ChatTurn[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null); const panel = useRef<HTMLElement>(null);
   useLayer(() => panel.current, onClose, { trap: false }); // docked: Escape closes it, Tab is free
@@ -38,6 +39,7 @@ export function AssistantPanel({ themeId, onTheme, onClose }: { themeId: string;
   return (
     <aside ref={panel} className="assistant" aria-label="AI assistant">
       <header><b>✨ Assistant</b><Button onClick={onClose} aria-label="Close assistant">✕</Button></header>
+      {brief && <BriefCard brief={brief} onSave={async (b) => { onTheme(await api.post<ThemeView>(`/api/themes/${themeId}/commands`, { commands: [{ op: "setBrief", brief: b }] })); }} />}
       <div className="msgs" role="log" aria-live="polite">
         {!turns.length && <div className="muted small"><p>Describe a change and I'll edit this theme. Every change is one undo step (Ctrl+Z).</p>{IDEAS.map((i) => <button key={i} className="idea" onClick={() => send(i)}>{i}</button>)}</div>}
         {turns.map((t, i) => (

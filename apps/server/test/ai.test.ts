@@ -72,7 +72,7 @@ describe("MCP server", () => {
   it("lists tools with JSON schemas and honest safety annotations", async () => {
     const { mcp } = await boot(); const list = (await mcp("tools/list")).result.tools as any[];
     const by = Object.fromEntries(list.map((t) => [t.name, t]));
-    expect(Object.keys(by)).toEqual(expect.arrayContaining(["list_sites", "list_themes", "list_templates", "list_section_types", "create_theme", "get_theme", "edit_theme", "undo_theme", "validate_theme", "deploy_theme", "create_post"]));
+    expect(Object.keys(by)).toEqual(expect.arrayContaining(["list_sites", "list_themes", "list_templates", "list_section_types", "create_theme", "get_theme", "edit_theme", "undo_theme", "update_theme_brief", "validate_theme", "deploy_theme", "create_post"]));
     for (const t of list) { expect(t.inputSchema.type, t.name).toBe("object"); expect(t.description.length, t.name).toBeGreaterThan(15); }
     expect(by.edit_theme.inputSchema.properties.commands.type).toBe("array"); expect(by.edit_theme.inputSchema.required).toEqual(expect.arrayContaining(["themeId", "commands"]));
     expect(by.deploy_theme.annotations.destructiveHint).toBe(true); expect(by.get_theme.annotations.readOnlyHint).toBe(true); expect(by.create_post.annotations.destructiveHint).toBe(true);
@@ -83,7 +83,7 @@ describe("MCP server", () => {
     const hero = JSON.parse((await tool("list_section_types", { type: "hero" })).text); expect(hero.fields.some((f: any) => f.key === "title")).toBe(true); expect(hero.fields.some((f: any) => f.key === "minHeight")).toBe(true);
     expect((await tool("list_section_types", { type: "nope" })).text).toMatch(/Unknown section type/);
     expect(JSON.parse((await tool("list_templates")).text).map((t: any) => t.id)).toContain("blank");
-    const made = JSON.parse((await tool("create_theme", { name: "Via MCP", template: "blank" })).text); expect(made.theme.pages.home).toEqual([]);
+    const made = JSON.parse((await tool("create_theme", { name: "Via MCP", template: "blank", skipQuestions: true })).text); expect(made.theme.pages.home).toEqual([]);
     const id = made.id;
     const added = JSON.parse((await tool("edit_theme", { themeId: id, commands: [{ op: "addSection", page: "home", type: "hero", settings: { title: "Built by an agent" } }, { op: "updateDesign", patch: { brand: "#ff0066" } }] })).text);
     expect(added.theme.pages.home[0].settings.title).toBe("Built by an agent"); expect(added.theme.design.brand).toBe("#ff0066");
@@ -108,6 +108,38 @@ describe("MCP server", () => {
     const done = JSON.parse((await tool("deploy_theme", { themeId: t.id, confirmReplace: true })).text); expect(done.status).toBe("done");
     expect(ghostSeen.some((g) => g.u?.includes("/themes/upload"))).toBe(true);
     const audit = await (await call("GET", "/api/audit")).text(); expect(audit).toContain("mcp.tool"); expect(audit).not.toContain("ab".repeat(32));
+  });
+  it("gates building behind an approved brief, with skip, threshold and the quality check (FR-AI-06)", async () => {
+    const { tool, call } = await boot();
+    const made = JSON.parse((await tool("create_theme", { name: "Bakery", template: "blank" })).text); const id = made.id;
+    expect(made.brief.brief.status).toBe("interviewing"); expect(made.brief.missing.length).toBeGreaterThan(5);
+    const refused = await tool("edit_theme", { themeId: id, commands: [{ op: "addSection", page: "home", type: "hero" }] });
+    expect(refused.isError).toBe(true); expect(refused.text).toMatch(/no approved brief/);
+    expect((await call("GET", `/api/themes/${id}`).then((r) => r.json())).theme.pages.home).toEqual([]);
+    // approving too early lists what is missing
+    const early = await tool("update_theme_brief", { themeId: id, approve: true }); expect(early.isError).toBe(true); expect(early.text).toMatch(/not ready to approve.*purpose/);
+    const area = (value: string, confidence: number) => ({ value, confidence, source: "asked" });
+    const partial = JSON.parse((await tool("update_theme_brief", { themeId: id, confidence: 0.9, areas: { purpose: area("Neighbourhood bakery: order a weekend box", 0.9), content: area("Shop with a story page and a menu", 0.9), voice: area("Warm, plain, a little dry", 0.9), look: area("Airy, serif headings", 0.5) } })).text);
+    expect(partial.ready).toBe(false); expect(partial.missing.map((m: any) => m.area)).toEqual(expect.arrayContaining(["look", "realContent"]));
+    await tool("update_theme_brief", { themeId: id, areas: { look: area("Airy, serif headings, warm brown", 0.85), realContent: area("Harbour Bakery, open 7 to 3, Quay Street", 0.9) } });
+    const ok = await tool("update_theme_brief", { themeId: id, approve: true, direction: "Brown on cream, Georgia and system sans" }); expect(ok.isError).toBe(false);
+    expect(JSON.parse(ok.text).brief.status).toBe("approved");
+    const built = await tool("edit_theme", { themeId: id, commands: [{ op: "addSection", page: "home", type: "hero", settings: { title: "Bread baked before the harbour wakes" } }] }); expect(built.isError).toBe(false);
+    expect((await call("GET", `/api/themes/${id}`).then((r) => r.json())).theme.brief.direction).toMatch(/Georgia/); // kept on the theme
+    const q = JSON.parse((await tool("check_theme_quality", { themeId: id })).text); expect(q).toHaveProperty("blocking"); expect(q.blocking.some((f: any) => f.code === "filler-copy")).toBe(false);
+    // a higher threshold means more questions
+    expect((await call("PUT", "/api/ai/config", { provider: "custom", baseUrl: "http://127.0.0.1:1/v1", model: "m", briefThreshold: 0.95 })).status).toBe(200);
+    expect((await (await call("GET", "/api/ai/config")).json()).briefThreshold).toBe(0.95);
+    const second = JSON.parse((await tool("create_theme", { name: "Second", template: "blank" })).text).id;
+    await tool("update_theme_brief", { themeId: second, confidence: 0.9, areas: Object.fromEntries(["purpose", "content", "voice", "look", "realContent"].map((a) => [a, area("x", 0.9)])) });
+    expect((await tool("update_theme_brief", { themeId: second, approve: true })).isError).toBe(true);
+    // skip: builds anyway and records the assumptions
+    const skipped = JSON.parse((await tool("update_theme_brief", { themeId: second, skipQuestions: true })).text); expect(skipped.brief.skipped).toBe(true);
+    expect((await tool("edit_theme", { themeId: second, commands: [{ op: "rename", name: "Second!" }] })).isError).toBe(false);
+    const viaFlag = JSON.parse((await tool("create_theme", { name: "Fast", template: "blank", skipQuestions: true })).text); expect(viaFlag.brief.brief.skipped).toBe(true); expect(viaFlag.brief.brief.assumptions.join(" ")).toMatch(/No answer for purpose/);
+    // a theme made by hand is not gated, and the same tools are in the OpenAPI document
+    const hand = await (await call("POST", "/api/themes", { name: "By hand" })).json(); expect(JSON.parse((await tool("get_theme_brief", { themeId: hand.id })).text).brief).toBeNull();
+    expect((await tool("edit_theme", { themeId: hand.id, commands: [{ op: "rename", name: "Still free" }] })).isError).toBe(false);
   });
 });
 
@@ -147,11 +179,19 @@ describe("AI assistant", () => {
     // one undo step per edit, so the human can revert what the AI did
     expect((await (await call("POST", `/api/themes/${theme.id}/undo`, {})).json()).theme.pages.home[0].settings.title).not.toBe("Hello from the assistant");
   });
+  it("interviews first on an empty theme: edit_theme is refused until the brief is approved or skipped (FR-AI-06)", async () => {
+    const { call, theme } = await withLlm(); const blank = await (await call("POST", "/api/themes", { name: "Empty", template: "blank" })).json(); void theme;
+    llmBehave = (r, n) => n === 1 ? toolCall("edit_theme", { commands: [{ op: "addSection", page: "home", type: "hero" }] }) : n === 2 ? toolCall("update_theme_brief", { skipQuestions: true }, "c2") : n === 3 ? toolCall("edit_theme", { commands: [{ op: "addSection", page: "home", type: "hero", settings: { title: "Fresh bread" } }] }, "c3") : { content: "Built, assuming a warm look." };
+    const r = await call("POST", `/api/themes/${blank.id}/ai/chat`, messages("Build me a theme for my bakery")); expect(r.status).toBe(200);
+    const j = await r.json(); expect(j.steps.map((s: any) => [s.tool, s.ok])).toEqual([["edit_theme", false], ["update_theme_brief", true], ["edit_theme", true]]);
+    expect(llmSeen[0].body.messages[0].content).toMatch(/Interview first/);
+    expect(j.theme.pages.home[0].settings.title).toBe("Fresh bread"); expect(j.theme.brief.skipped).toBe(true);
+  });
   it("offers only theme-editing tools, bound to this theme: no deploy, publish, create or other themes", async () => {
     const { call, theme } = await withLlm(); const other = await (await call("POST", "/api/themes", { name: "Other" })).json();
     llmBehave = (_r, n) => n === 1 ? toolCall("edit_theme", { themeId: other.id, commands: [{ op: "rename", name: "Hijacked" }] }) : { content: "done" };
     await call("POST", `/api/themes/${theme.id}/ai/chat`, messages("rename it"));
-    const names = llmSeen[0].body.tools.map((t: any) => t.function.name).sort(); expect(names).toEqual(["edit_theme", "get_theme", "list_form_entries", "list_forms", "list_section_types", "mark_entry_not_spam", "mark_entry_spam", "undo_theme", "validate_theme"]);
+    const names = llmSeen[0].body.tools.map((t: any) => t.function.name).sort(); expect(names).toEqual(["check_theme_quality", "edit_theme", "get_theme", "get_theme_brief", "list_form_entries", "list_forms", "list_section_types", "mark_entry_not_spam", "mark_entry_spam", "undo_theme", "update_theme_brief", "validate_theme"]);
     for (const t of llmSeen[0].body.tools) expect(Object.keys(t.function.parameters.properties ?? {}), t.function.name).not.toContain("themeId");
     expect((await (await call("GET", `/api/themes/${other.id}`)).json()).theme.name).toBe("Other"); // a smuggled themeId is ignored
     expect((await (await call("GET", `/api/themes/${theme.id}`)).json()).theme.name).toBe("Hijacked"); // the rename landed on the bound theme

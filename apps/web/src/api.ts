@@ -53,7 +53,12 @@ export type Design = Record<string, any>;
 type ThemeDoc = {
   name: string; slug: string; design: Design; header: Section; footer: Section;
   pages: Record<string, Section[]>; strings: Record<string, string>; archive?: "own" | "shared";
+  /** What an AI caller learned by interviewing the person (FR-AI-06). Absent on themes made by hand. */
+  brief?: Brief;
 };
+export const BRIEF_AREAS = [["purpose", "Purpose and audience"], ["content", "Kind of site and pages"], ["voice", "Voice and tone"], ["look", "Look"], ["realContent", "Real content"], ["constraints", "Constraints"]] as const;
+export type BriefArea = (typeof BRIEF_AREAS)[number][0];
+export type Brief = { status: "interviewing" | "approved"; skipped: boolean; confidence: number; areas: Partial<Record<BriefArea, { value: string; confidence: number; source: "asked" | "looked-up" | "assumed" }>>; direction: string; assumptions: string[] };
 export type ThemeView = { id: string; /** time of the last change; the stored thumbnail is keyed to it */ updated?: number; /** the stored dashboard picture shows this version */ thumbFresh?: boolean; siteId: string | null; originTemplateId?: string | null; originName?: string | null; access?: "viewer" | "editor" | "manager"; head: number; canUndo: boolean; canRedo: boolean; theme: ThemeDoc };
 export type Site = { id: string; name: string; ghostUrl: string; hasAdminKey: boolean; hasStaffToken: boolean };
 export type Step = { name: string; status: string; ms?: number; note?: string };

@@ -11,6 +11,7 @@ export const PAGE_TEMPLATE: Record<PageType, string> = {
 const fontStack = z.string().max(120).regex(/^[^{};<>\\@]*$/, "Not a valid font list");
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
 
+import { ThemeBrief } from "./brief.ts";
 export const DesignSystem = z.object({
   brand: hex.default("#4f46e5"),
   bg: hex.default("#ffffff"),
@@ -164,6 +165,8 @@ export const Theme = z.object({
   archive: z.enum(["own", "shared"]).default("own"),
   /** Redirects uploaded to Ghost on deploy; the step is skipped when empty. */
   redirects: z.array(Redirect).max(500).default([]),
+  /** The brief an AI caller filled in by interviewing the person (FR-AI-06). Absent on themes made by hand. */
+  brief: ThemeBrief.optional(),
 }).superRefine((t, ctx) => {
   const keys = Object.keys(t.pages).filter(isCustomPage).map((k) => k.slice(7)); const meta = Object.keys(t.customTemplates);
   if (keys.length > 12) ctx.addIssue({ code: "custom", message: "At most 12 custom templates" });

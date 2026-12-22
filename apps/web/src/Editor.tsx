@@ -400,7 +400,7 @@ setDataMode(m);
       })()}
       {dlg.isOpen("picker") && !sharedHere && <SectionPicker themeId={themeId} page={page} rev={view.head} sections={addable} groups={libraryGroups(addable)} mine={mine} where={addAt.label} onAdd={(type, settings) => void insertAt(type, settings, addAt.index)} onClose={() => dlg.close("picker")} />}
       {dlg.isOpen("words") && <StringsModal strings={t.strings} onClose={() => dlg.close("words")} onSave={async (cmds) => { if (await send(cmds)) { dlg.close("words"); toast.ok("Words updated"); } }} />}
-      {dlg.isOpen("assistant") && <AssistantPanel themeId={themeId} onTheme={(v) => session.replace(v)} onClose={() => dlg.close("assistant")} />}
+      {dlg.isOpen("assistant") && <AssistantPanel themeId={themeId} brief={t.brief} onTheme={(v) => session.replace(v)} onClose={() => dlg.close("assistant")} />}
       {dlg.isOpen("settings") && view.siteId && <GhostSettingsModal siteId={view.siteId} onClose={() => dlg.close("settings")} onDone={(m) => toast.ok(m)} />}
       {dlg.isOpen("site") && <SiteModal theme={t} siteId={view.siteId} onClose={() => dlg.close("site")} onSave={async (cmds) => { if (await send(cmds)) { dlg.close("site"); toast.ok("Saved — pushed to Ghost on the next deploy"); } }} />}
       {dlg.isOpen("help") && (

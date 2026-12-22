@@ -356,3 +356,5 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 
 .dthumb .thumbimg,.sitethumb .thumbimg{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover;object-position:top}
 .thumb-frame{position:fixed;inset-inline-start:-9999px;inset-block-start:0;width:1200px;height:760px;border:0;pointer-events:none}
+
+.briefcard{border-bottom:1px solid var(--line);padding:.5rem .75rem}.briefcard header{display:flex;gap:.5rem;align-items:center;border:0;padding:0}.briefcard header .muted{flex:1}.briefbody{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;max-height:50vh;overflow:auto}.briefbody textarea{width:100%;resize:vertical}
