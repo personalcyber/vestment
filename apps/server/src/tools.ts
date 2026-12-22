@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import { Command } from "@ghost-editor/core";
+import { Command, BRIEF_AREAS, BriefAreaValue } from "@ghost-editor/core";
 
 /** What the tools can do. Implemented by the app on top of the same code the editor UI uses. */
 export interface Services {
@@ -12,6 +12,14 @@ export interface Services {
   saveAsTemplate(themeId: string, name: string, by: string): unknown;
   createTheme(name: string, siteId: string | undefined, template: string, by: string): { id: string; theme: unknown };
   getTheme(id: string): unknown;
+  /** The theme's brief with what is still missing (FR-AI-06). `brief` is null for a theme made by hand. */
+  getBrief(id: string): unknown;
+  /** Start an interview on a new AI-made theme (or skip it) and return the brief state. */
+  startBrief(id: string, skipQuestions: boolean, by: string): unknown;
+  updateBrief(id: string, input: { areas?: Record<string, unknown>; confidence?: number; direction?: string; assumptions?: string[]; approve?: boolean; skipQuestions?: boolean }, by: string): unknown;
+  /** Throws while the theme has a brief that is not approved, so nothing is built before the interview is done. */
+  assertBuildable(id: string): void;
+  qualityCheck(id: string): unknown;
   applyCommands(id: string, commands: unknown[], by: string): unknown;
   undo(id: string): unknown;
   validate(id: string): Promise<unknown>;
@@ -121,10 +129,18 @@ export function buildTools(svc: Services): Tool[] {
     t({ name: "list_templates", description: "List starter templates usable with create_theme (id, name, description).", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.listTemplates() }),
     t({ name: "list_section_types", description: "Without arguments: list every section type (type, label, category, pages, and the names of its own settings). With `type`: the full definition of that one section — every setting with its kind, allowed options and list-item fields, including the layout settings shared by all page sections. Call it with `type` before adding or editing a section.", schema: z.object({ type: z.string().max(40).optional().describe("A section type, e.g. \"hero\"") }), readOnly: true, destructive: false, run: (a) => svc.listSectionTypes(a.type) }),
     t({
-      name: "create_theme", description: "Create a new theme from a starter (use \"blank\" to start from scratch). Without siteId it is a template; with siteId it is that site's own theme.",
-      schema: z.object({ name: z.string().min(1).max(80), template: z.string().default("starter"), siteId: siteId.optional() }), readOnly: false, destructive: false,
-      run: (a, by) => { const r = svc.createTheme(a.name, a.siteId, a.template, by); return { id: r.id, theme: r.theme }; },
+      name: "create_theme", description: "Create a new theme from a starter (use \"blank\" to start from scratch). Without siteId it is a template; with siteId it is that site's own theme. The new theme starts with an EMPTY BRIEF and edit_theme is refused until the brief is approved: interview the person first (see get_theme_brief), or pass skipQuestions: true when they said to skip the questions (your assumptions are then recorded and must be reported).",
+      schema: z.object({ name: z.string().min(1).max(80), template: z.string().default("starter"), siteId: siteId.optional(), skipQuestions: z.boolean().default(false).describe("Only when the person asked to skip the interview") }), readOnly: false, destructive: false,
+      run: (a, by) => { const r = svc.createTheme(a.name, a.siteId, a.template, by); return { id: r.id, theme: r.theme, brief: svc.startBrief(r.id, a.skipQuestions, by) }; },
     }),
+    t({ name: "get_theme_brief", description: "Read a theme's brief: what the person wants (purpose, content, voice, look, real content, constraints), your confidence per area, the approval state, and `missing`: what is still needed before it counts as ready (every required area filled and confidence at or above the server threshold, default 0.8). A theme made by hand has no brief (brief: null).", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.getBrief(a.themeId) }),
+    t({
+      name: "update_theme_brief",
+      description: "Record what you learned while interviewing the person. Ask 2 to 4 questions at a time, skip what you can look up (the connected site's title, description and menu), and never invent content. `areas` sets areas by name with a value, your confidence 0 to 1 and a source (asked, looked-up, assumed); `confidence` is your overall confidence. When the brief is ready, show the person a one-screen summary and a direction (palette, fonts, pages, section plan, saved in `direction`), and call again with approve: true once they agree: that unlocks edit_theme. If they say to skip the questions, use skipQuestions: true: the gaps are recorded as assumptions that you must list in your final report.",
+      schema: z.object({ themeId, areas: z.object(Object.fromEntries(BRIEF_AREAS.map((k) => [k, BriefAreaValue.optional()])) as any).partial().optional(), confidence: z.number().min(0).max(1).optional(), direction: z.string().max(4000).optional(), assumptions: z.array(z.string().max(500)).max(40).optional(), approve: z.boolean().default(false), skipQuestions: z.boolean().default(false) }), readOnly: false, destructive: false,
+      run: (a, by) => svc.updateBrief(a.themeId, a, by),
+    }),
+    t({ name: "check_theme_quality", description: "Run the anti-generic check on a theme: filler copy (\"Welcome to our website\", \"Unlock the power of\", lorem ipsum), starter-shaped page order, runs of the same section, emoji as icons, too many fonts, unrelated accent colours, images not from the library, copy that does not use the brief's words, and low contrast. `blocking` findings must be fixed before you tell the person the theme is done; list any that remain. Read-only.", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.qualityCheck(a.themeId) }),
     t({
       name: "apply_template", description: "Apply a template (a theme with no site) to a site: makes the site its own copy of the template's current design. The template is never changed. Use list_themes to find templates (siteId null).",
       schema: z.object({ themeId, siteId, name: z.string().min(1).max(80).optional() }), readOnly: false, destructive: false,
@@ -140,7 +156,7 @@ export function buildTools(svc: Services): Tool[] {
       name: "edit_theme",
       description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens), setString, rename, setMenu, clearMenu, setRedirects, setArchive, and custom page templates: addTemplate (name) creates a page called custom-<slug> that the section commands accept as `page`; renameTemplate, removeTemplate, setTemplateBrand (own accent colour). Section settings are validated; an invalid command rejects the whole batch with the reason. Almost every feature is a section setting changed with updateSection or given to addSection: form spam checks, entry caps and CAPTCHA (forms, contact, waitlist and the other form sections), the Ken Burns slideshow and other section backgrounds (the `background` setting), the Donations section styles and its Ghost mode, and the Donate widget in a post sidebar. Call list_section_types with a type to see its exact settings. To see the result use get_theme_screenshot; to go back use undo_theme or restore_theme_version.",
       schema: z.object({ themeId, commands: z.array(Command).min(1).max(50) }), readOnly: false, destructive: false,
-      run: (a, by) => svc.applyCommands(a.themeId, a.commands, by),
+      run: (a, by) => { svc.assertBuildable(a.themeId); return svc.applyCommands(a.themeId, a.commands, by); },
     }),
     t({ name: "undo_theme", description: "Undo the last edit to a theme.", schema: z.object({ themeId }), readOnly: false, destructive: false, run: (a) => svc.undo(a.themeId) }),
     t({ name: "validate_theme", description: "Run Ghost's own theme validator on the theme and report errors and warnings.", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.validate(a.themeId) }),
@@ -260,7 +276,7 @@ export function buildTools(svc: Services): Tool[] {
 }
 
 /** Tools the in-app assistant may use. It edits ONE theme (id bound by the server) and can never deploy or publish. */
-export const ASSISTANT_TOOLS = ["get_theme", "list_section_types", "edit_theme", "undo_theme", "validate_theme", "list_forms", "list_form_entries", "mark_entry_spam", "mark_entry_not_spam"];
+export const ASSISTANT_TOOLS = ["get_theme", "get_theme_brief", "update_theme_brief", "check_theme_quality", "list_section_types", "edit_theme", "undo_theme", "validate_theme", "list_forms", "list_form_entries", "mark_entry_spam", "mark_entry_not_spam"];
 /** Read-only extras offered only when the theme is linked to a site. */
 export const ASSISTANT_SITE_TOOLS = ["run_site_audit", "run_speed_test", "list_missing_pages", "get_site_menu", "get_site_settings", "get_donations_status"];
 
@@ -301,6 +317,7 @@ export type ToolNeed = { perm: "authenticated" | "admin.settings" | "submissions
 export const TOOL_ACCESS: Record<string, ToolNeed> = {
   list_sites: { perm: "authenticated" }, list_themes: { perm: "authenticated" }, list_templates: { perm: "authenticated" }, list_section_types: { perm: "authenticated" },
   create_theme: { perm: "theme.edit", arg: "siteId" },
+  get_theme_brief: { perm: "site.view", arg: "themeId" }, update_theme_brief: { perm: "theme.edit", arg: "themeId" }, check_theme_quality: { perm: "site.view", arg: "themeId" },
   apply_template: { perm: "site.view", arg: "themeId" }, save_as_template: { perm: "library.write" }, // the service checks edit rights on the target site
   get_theme: { perm: "site.view", arg: "themeId" }, validate_theme: { perm: "site.view", arg: "themeId" },
   edit_theme: { perm: "theme.edit", arg: "themeId" }, undo_theme: { perm: "theme.edit", arg: "themeId" },

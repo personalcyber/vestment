@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CUSTOM_KEY, DesignSystem, MenuLink, PAGE_TYPES, isCustomPage, slugifyTemplate, Redirect, PageBg, Theme, type PageType, type Section } from "./model.ts";
+import { ThemeBrief } from "./brief.ts";
 import { defaultsFor, getDef } from "./registry.ts";
 import { menuUrl, newFormKey, splitDropdown, uid } from "./util.ts";
 
@@ -16,6 +17,7 @@ export const Command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("clearMenu") }),
   z.object({ op: z.literal("setArchive"), mode: z.enum(["own", "shared"]) }),
   z.object({ op: z.literal("setRedirects"), redirects: z.array(Redirect).max(500) }),
+  z.object({ op: z.literal("setBrief"), brief: ThemeBrief.nullable() }),
   z.object({ op: z.literal("rename"), name: z.string().min(1).max(80) }),
   z.object({ op: z.literal("addTemplate"), name: z.string().trim().min(1).max(40) }),
   z.object({ op: z.literal("renameTemplate"), slug: z.string(), name: z.string().trim().min(1).max(40) }),
@@ -91,6 +93,7 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
     case "removeTemplate": { if (!t.customTemplates[cmd.slug]) throw new Error("Template not found"); delete t.customTemplates[cmd.slug]; delete (t.pages as Record<string, Section[]>)[`custom-${cmd.slug}`]; delete t.pageBackgrounds[`custom-${cmd.slug}`]; break; }
     case "setPageBackground": { if (!(cmd.page in t.pages)) throw new Error("Page not found"); if (cmd.background === null) delete t.pageBackgrounds[cmd.page]; else t.pageBackgrounds[cmd.page] = cmd.background; break; }
     case "setTemplateBrand": { const m = t.customTemplates[cmd.slug]; if (!m) throw new Error("Template not found"); m.brand = cmd.brand; break; }
+    case "setBrief": if (cmd.brief) t.brief = cmd.brief; else delete t.brief; break;
     case "rename": t.name = cmd.name; break;
   }
   return Theme.parse(t);

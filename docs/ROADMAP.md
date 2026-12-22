@@ -80,5 +80,8 @@ Manifest in every deployed and exported zip; **Themes on this site** panel, REST
 ### Editor design standard *(done)*
 `docs/DESIGN-STANDARD.md`: tokens, shared UI primitives, accessibility/copy/feedback rules, lint tests (`uistandard.test.ts`, all counts at 0). **Done:** doc, tokens, contrast test; `Button`/`Field`/`Icon`, the layer stack, `Modal`, `confirmDialog`/`promptDialog` (no native dialogs left), `Tabs`, `Banner`, `Toast`, `EmptyState`, `Loading` in `apps/web/src/ui/`; `Editor.tsx` and `App.tsx` split into `editor/` and `dashboard/`; browser checks `e2e-m62`/`e2e-m63`. **Also done:** all 201 plain, primary, danger and link buttons moved to `Button` (lint-enforced). **Not done:** table empty-state rows.
 
+### AI theme creation *(done, issue #302)*
+Theme brief (`brief.ts`, stored on the theme, `setBrief` command), the gate on `edit_theme`, tools `get_theme_brief` / `update_theme_brief` / `check_theme_quality`, anti-generic check (`antiGeneric.ts`), brief card in the assistant panel, confidence threshold under AI & agents. See FR-AI-06 and `docs/NFR-AUDIT.md`.
+
 ## 4. Traceability
 Every FR in SPEC §5 appears in exactly one milestone above; FR-AC-05 dropped as in SPEC. Gaps called out in v1 (FR-AC-02/03/04, versions, form runtime, search key) now have homes.

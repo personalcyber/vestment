@@ -39,3 +39,6 @@ node scripts/e2e-m24.cjs          # and the other scripts/e2e-*.cjs (see README)
    Also read a real public Google calendar through the import.
 3. Connect a real Ollama and OpenRouter, run the assistant and the vision features.
 4. A real-device Safari pass and a screen-reader pass over the editor and a starter.
+
+## AI theme creation (FR-AI-06)
+Proven with mock LLM servers: the brief gate and its threshold, skip, approval and hand-made themes in `apps/server/test/ai.test.ts`; the brief rules and the anti-generic check, with a generic fixture that fails and a considered one that passes, in `packages/core/test/brief.test.ts`. **Not proven:** that a real model asks good questions, reports honest confidences, or fixes the findings it is given; the check catches known tells, not taste. Run it against a real model before relying on it.

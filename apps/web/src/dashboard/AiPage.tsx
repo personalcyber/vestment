@@ -2,11 +2,11 @@ import { useState, useEffect, useCallback } from "react";
 import { api } from "../api.ts";
 import { confirmDialog, Button } from "../ui/index.ts";
 
-type AiCfg = { provider: string; baseUrl: string; model: string; hasKey: boolean; providers: Record<string, { label: string; baseUrl: string; model: string; needsKey: boolean }> };
+type AiCfg = { briefThreshold?: number; provider: string; baseUrl: string; model: string; hasKey: boolean; providers: Record<string, { label: string; baseUrl: string; model: string; needsKey: boolean }> };
 export function AiPage({ canConfigure }: { canConfigure: boolean }) {
-  const [cfg, setCfg] = useState<AiCfg | null>(null); const [form, setForm] = useState({ provider: "ollama", baseUrl: "", model: "", apiKey: "" }); const [clearKey, setClearKey] = useState(false);
+  const [cfg, setCfg] = useState<AiCfg | null>(null); const [form, setForm] = useState({ provider: "ollama", baseUrl: "", model: "", apiKey: "", briefThreshold: 0.8 }); const [clearKey, setClearKey] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [token, setToken] = useState("");
-  useEffect(() => { api.get<AiCfg>("/api/ai/config").then((c) => { setCfg(c); setForm({ provider: c.provider, baseUrl: c.baseUrl, model: c.model, apiKey: "" }); }).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
+  useEffect(() => { api.get<AiCfg>("/api/ai/config").then((c) => { setCfg(c); setForm({ provider: c.provider, baseUrl: c.baseUrl, model: c.model, apiKey: "", briefThreshold: c.briefThreshold ?? 0.8 }); }).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
   // The models the chosen provider offers, for the Model dropdown. Loaded for the provider and address in the form (nothing is saved); a failure leaves a plain text box.
   const [models, setModels] = useState<string[] | null>(null); const [modelsErr, setModelsErr] = useState(""); const [loadingModels, setLoadingModels] = useState(false); const [otherModel, setOtherModel] = useState(false);
   const loadModels = useCallback(async () => {
@@ -20,7 +20,7 @@ export function AiPage({ canConfigure }: { canConfigure: boolean }) {
   const mcpUrl = `${location.origin}/mcp`;
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setMsg(null);
-    try { await api.put("/api/ai/config", { provider: form.provider, baseUrl: form.baseUrl, model: form.model, ...(clearKey ? { apiKey: null } : form.apiKey ? { apiKey: form.apiKey } : {}) }); setForm((f) => ({ ...f, apiKey: "" })); setClearKey(false); setCfg(await api.get<AiCfg>("/api/ai/config")); setMsg({ ok: true, text: "Saved." }); }
+    try { await api.put("/api/ai/config", { provider: form.provider, baseUrl: form.baseUrl, model: form.model, briefThreshold: form.briefThreshold, ...(clearKey ? { apiKey: null } : form.apiKey ? { apiKey: form.apiKey } : {}) }); setForm((f) => ({ ...f, apiKey: "" })); setClearKey(false); setCfg(await api.get<AiCfg>("/api/ai/config")); setMsg({ ok: true, text: "Saved." }); }
     catch (x) { setMsg({ ok: false, text: (x as Error).message }); }
   };
   const test = async () => { setMsg(null); try { const r = await api.post<{ models: string[]; modelFound: boolean | null }>("/api/ai/test"); setMsg({ ok: r.modelFound !== false, text: r.modelFound === false ? `Connected, but model “${form.model}” was not listed (${r.models.slice(0, 5).join(", ")}…).` : `Connected${r.models.length ? ` — ${r.models.length} model(s) available` : ""}.` }); } catch (x) { setMsg({ ok: false, text: (x as Error).message }); } };
@@ -44,6 +44,9 @@ export function AiPage({ canConfigure }: { canConfigure: boolean }) {
           <span className="muted small">{loadingModels ? "Loading the provider’s models…" : models ? `${models.length} model${models.length === 1 ? "" : "s"} available from this provider. ` : modelsErr ? `Could not list models (${modelsErr}) so type the name. ` : ""}{!loadingModels && <Button variant="link" type="button" onClick={() => { setOtherModel(false); void loadModels(); }}>Refresh the list</Button>}</span></label>
         <label>API key {cfg.hasKey && !clearKey && <span className="muted small">(saved — leave blank to keep)</span>}<input type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={cfg.providers[form.provider]?.needsKey ? "required for this provider" : "optional"} /></label>
         {cfg.hasKey && <label className="check"><input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} /> Remove the saved key</label>}
+        <label>Confidence needed before the assistant builds a new theme
+          <input type="number" min={0.1} max={1} step={0.05} value={form.briefThreshold} onChange={(e) => setForm({ ...form, briefThreshold: Number(e.target.value) || 0.8 })} />
+          <span className="muted small">The assistant interviews you first and builds once its own confidence in every area reaches this. Lower it for fewer questions; “Skip questions” always works.</span></label>
         <div className="row"><Button variant="primary" type="submit">Save</Button><Button type="button" onClick={test}>Test connection</Button></div>
       </form>}
       {msg && <p className={msg.ok ? "okmsg" : "error"} role="status">{msg.text}</p>}

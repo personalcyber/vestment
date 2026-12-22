@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  Command, Theme, PAGE_TYPES, applyCommand, buildTheme, createFromTemplate, DEFAULT_STRINGS, type Section, describeFields, redirectRegex, templateInfos, TEMPLATES, createTheme, getDef, registry, renderPage, uid, zipFiles,
+  Command, Theme, ThemeBrief, PAGE_TYPES, emptyBrief, mergeBrief, skipBrief, briefMissing, briefBlocks, antiGenericCheck, DEFAULT_BRIEF_THRESHOLD, REQUIRED_AREAS, AREA_HELP, applyCommand, buildTheme, createFromTemplate, DEFAULT_STRINGS, type Section, describeFields, redirectRegex, templateInfos, TEMPLATES, createTheme, getDef, registry, renderPage, uid, zipFiles,
   type Files, type PageType,
 } from "@ghost-editor/core";
 import { VERSION } from "./version.ts";
@@ -716,6 +716,11 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     saveAsTemplate: (tid, name, by) => saveAsTemplate(tid, name, by),
     createTheme: (name, siteId, template, by) => { const v = createThemeRecord(name, siteId, template, by); return { id: v.id, theme: v.theme }; },
     getTheme: (id) => { const l = loadTheme(id); return themeView(l.row, l.doc); },
+    getBrief: (id) => briefApi.state(id),
+    startBrief: (id, skip, by) => briefApi.start(id, skip, by),
+    updateBrief: (id, input, by) => briefApi.update(id, input, by),
+    assertBuildable: (id) => { const why = briefBlocks(loadTheme(id).doc.brief); if (why) throw new Error(why); },
+    qualityCheck: (id) => { const { doc } = loadTheme(id); const f = antiGenericCheck(doc, doc.brief); return { ok: !f.some((x) => x.severity === "blocking"), blocking: f.filter((x) => x.severity === "blocking"), advisory: f.filter((x) => x.severity === "advisory") }; },
     applyCommands: (id, cmds, by) => applyCommands(id, cmds, by),
     undo: undoTheme,
     validate: validateById,
@@ -820,7 +825,33 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 
   const { speedFor } = mountSpeedRoutes({ app, actor, speedCfg, one, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v) });
 
-  const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools, formInTheme: (tid, fid) => (formSvc.formsOfTheme(tid) as { formId: string }[]).some((f) => f.formId === fid) });
+  // ---------- the theme brief (FR-AI-06): an AI caller interviews the person before it builds ----------
+  const briefThreshold = () => { const n = Number(kvGet("ai_brief_threshold")); return Number.isFinite(n) && n > 0 && n <= 1 ? n : DEFAULT_BRIEF_THRESHOLD; };
+  const briefApi = {
+    state: (id: string) => {
+      const { doc } = loadTheme(id); const threshold = briefThreshold(); const b = doc.brief;
+      if (!b) return { brief: null, threshold, note: "This theme has no brief (it was made by hand), so nothing is gated. Call update_theme_brief to start one." };
+      const missing = briefMissing(b, threshold);
+      return { brief: b, threshold, ready: missing.length === 0 || b.skipped, missing, required: REQUIRED_AREAS.map((a) => ({ area: a, help: AREA_HELP[a] })), ...(b.status === "interviewing" ? { next: briefBlocks(b) } : {}) };
+    },
+    start: (id: string, skip: boolean, by: string) => {
+      const { doc } = loadTheme(id); if (!doc.brief) pushDoc(id, applyCommand(doc, { op: "setBrief", brief: skip ? skipBrief(emptyBrief()) : emptyBrief() }));
+      audit(by, "theme.brief.started", { id, skipped: skip }); return briefApi.state(id);
+    },
+    update: (id: string, input: { areas?: Record<string, unknown>; confidence?: number; direction?: string; assumptions?: string[]; approve?: boolean; skipQuestions?: boolean }, by: string) => {
+      const { doc } = loadTheme(id); let b = mergeBrief(doc.brief ?? emptyBrief(), input as any);
+      if (input.skipQuestions) b = skipBrief(b);
+      else if (input.approve) {
+        const missing = briefMissing(b, briefThreshold());
+        if (missing.length) throw new Error(`The brief is not ready to approve: ${missing.map((m) => (m.area ? m.area + ": " : "") + m.need).join(" | ")}`);
+        b = ThemeBrief.parse({ ...b, status: "approved" });
+      }
+      pushDoc(id, applyCommand(doc, { op: "setBrief", brief: b })); audit(by, "theme.brief.updated", { id, status: b.status, skipped: b.skipped });
+      return briefApi.state(id);
+    },
+  };
+
+  const { llmConfig } = mountAiRoutes({ app, actor, kek, audit, briefStart: (id, by) => briefApi.start(id, false, by), kvGet: (k) => kvGet(k), kvSet: (k, v) => kvSet(k, v), loadTheme, themeView, tools, formInTheme: (tid, fid) => (formSvc.formsOfTheme(tid) as { formId: string }[]).some((f) => f.formId === fid) });
 
 
   const { FORM_TYPES, eachSection, findForm, listForms, ipSalt, formParam, missingFor, toolSvc: formSvc, formSiteOf } = mountFormsRoutes({ app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg: () => captchaSettings(integKey, (k) => kvGet(k)), mail: { ready: (sid) => digest.mail.ready(sid), send: (to, subject, text, sid) => digest.mail.send(to, subject, text, sid) } });
@@ -882,6 +913,8 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
 export const TOOL_EXAMPLES: Record<string, unknown> = {
   list_sites: {}, list_themes: {}, list_templates: {}, list_section_types: { type: "hero" },
   create_theme: { name: "Spring launch", template: "blank" }, get_theme: { themeId: "THEME_ID" },
+  get_theme_brief: { themeId: "THEME_ID" }, check_theme_quality: { themeId: "THEME_ID" },
+  update_theme_brief: { themeId: "THEME_ID", areas: { purpose: { value: "A neighbourhood bakery: visitors should order a weekend box", confidence: 0.9, source: "asked" } }, confidence: 0.6 },
   edit_theme: { themeId: "THEME_ID", commands: [{ op: "addSection", page: "home", type: "hero", settings: { title: "Hello", primaryLabel: "Join", primaryUrl: "/join/" } }] },
   undo_theme: { themeId: "THEME_ID" }, validate_theme: { themeId: "THEME_ID" },
   deploy_theme: { themeId: "THEME_ID", activate: true, confirmReplace: false },
