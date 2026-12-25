@@ -131,3 +131,18 @@ describe("web app manifest check", () => {
     expect(bad.issues.some((i) => i.code === "manifest_broken")).toBe(true);
   });
 });
+
+describe("pages that serve data", () => {
+  it("skips a sitemap entry that is not a web page (the web manifest) instead of reporting a missing title and heading", async () => {
+    const f = (async (input: any) => {
+      const u = new URL(String(input)); const send = (b: string, type: string) => new Response(b, { status: 200, headers: { "content-type": type } });
+      if (u.pathname === "/sitemap.xml") return send(`<urlset><url><loc>https://site.test/</loc></url><url><loc>https://site.test/manifest/</loc></url></urlset>`, "application/xml");
+      if (u.pathname === "/manifest/") return send('{"name":"Site"}', "application/manifest+json; charset=utf-8");
+      if (u.pathname === "/") return send(`<html><head><title>A valid page title here</title></head><body><main><h1>Home</h1></main></body></html>`, "text/html");
+      return new Response("", { status: 404 });
+    }) as unknown as typeof fetch;
+    const r = await runAudit("https://site.test/", { fetchImpl: f });
+    expect(r.pages.map((p) => p.path)).toEqual(["/"]); expect(r.issues.filter((i) => i.url.includes("/manifest/") && i.code !== "manifest_broken" && i.code !== "manifest_missing")).toEqual([]);
+    expect(r.notes.join(" ")).toContain("/manifest/ is not a web page");
+  });
+});

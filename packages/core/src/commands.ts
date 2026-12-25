@@ -109,7 +109,7 @@ export function createTheme(name: string, slug: string): Theme {
   const feed = (extra: Record<string, unknown> = {}) => mk("post-feed", extra);
   const pages: Record<PageType, Section[]> = {
     home: [mk("hero"), mk("features"), feed({ title: "Latest posts" }), mk("cta")],
-    posts: [feed({ title: "All posts" })],
+    posts: [feed({ title: "All posts", titleLevel: 1 })],
     post: [mk("post-header"), mk("post-content")],
     page: [mk("post-header", { showTags: false, showAuthor: false }), mk("post-content", { showShare: false })],
     tag: [mk("archive-header"), feed()],
