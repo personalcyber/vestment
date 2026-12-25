@@ -51,7 +51,9 @@ const target = (i: Issue): FixTarget => {
 const trim = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 /** Build the report from a saved audit. Pure: no network, no model, nothing secret (only what the public pages already show). */
-export function buildFixReport(r: Report, includeResolved = false): FixReport {
+export interface VisitorMissing { path: string; count: number; last: number; referrer?: string; kind?: string; page?: string }
+
+export function buildFixReport(r: Report, includeResolved = false, visitorMissing: VisitorMissing[] = []): FixReport {
   const byUrl = new Map<string, AuditPage>(r.pages.map((p) => [p.url, p]));
   const open = r.issues.filter((i) => includeResolved || !i.resolved);
   const items: ReportItem[] = open.map((i) => {
@@ -64,10 +66,19 @@ export function buildFixReport(r: Report, includeResolved = false): FixReport {
       id: i.id, severity: i.severity, code: i.code, url: i.url, pageType: i.type, ...(i.slug ? { slug: i.slug } : {}), target: t,
       problem: i.message, instruction: INSTRUCTION[i.code] ?? "Resolve the problem described.", verify: VERIFY[i.code] ?? "Run the SEO audit again; this finding no longer appears.",
       ...(limits ? { limits } : {}), ...(Object.keys(current).length ? { current } : {}),
-      ...(i.items?.length && i.fixable === "post_alt" ? { images: i.items } : i.items?.length ? { details: i.items } : {}),
+      ...(i.items?.length && i.fixable === "post_alt" ? { images: i.items } : i.items?.length ? { details: i.code === "broken_link" ? i.items.map((u) => `linked from ${u}`) : i.items } : {}),
       ...(i.detail && !textual && !i.items?.length ? { details: [i.detail] } : {}),
     };
   });
+  // Addresses real visitors asked for and did not find (reported by the theme's 404 page). Each is a missing page or file somebody still links to.
+  for (const m of visitorMissing) {
+    const asset = m.kind === "asset"; const details = [`requested ${m.count} time${m.count === 1 ? "" : "s"}, last ${new Date(m.last).toISOString().slice(0, 10)}`];
+    if (m.referrer) details.push(`visitors came from ${m.referrer}`); if (asset && m.page) details.push(`used by the page ${m.page}`);
+    items.push({ id: "visitor_404:" + m.path, severity: "improve", code: asset ? "visitor_missing_file" : "visitor_missing_page", url: r.siteUrl + m.path, pageType: asset ? "file" : "page", target: asset ? "theme" : "ghost_settings",
+      problem: asset ? "A picture or file that a page asks for does not exist." : "Visitors asked for this address and got a 404.",
+      instruction: asset ? `Restore the file at ${m.path}, or change the page that uses it${m.page ? ` (${m.page})` : ""} to point at one that exists.` : `Add a 301 redirect from ${m.path} to the closest live page (theme redirects or Ghost's redirects.yaml), or republish the page at that address.`,
+      verify: `Requesting ${m.path} no longer returns 404.`, details });
+  }
   return {
     schemaVersion: 1, kind: "seo-fix-report", site: r.siteUrl, audited: new Date(r.finished).toISOString(),
     summary: { open: items.length, fix: items.filter((x) => x.severity === "fix").length, improve: items.filter((x) => x.severity === "improve").length },

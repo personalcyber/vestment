@@ -163,7 +163,7 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
       if (r && (r.status === 405 || r.status === 501)) r = await safe(get(f, url, base.origin, "GET"));
       if (r && r.status < 400) continue;
       const from = [...(links.get(k) ?? [])]; const detail = r ? `HTTP ${r.status}` : "unreachable";
-      add({ severity: "fix", code: "broken_link", url, type: "other", fixable: "redirect", message: `Broken link (${detail}), used on ${from.length} page${from.length > 1 ? "s" : ""}: ${from.slice(0, 3).map((u) => new URL(u).pathname).join(", ")}${from.length > 3 ? "…" : ""}`, detail }, k);
+      add({ severity: "fix", code: "broken_link", url, type: "other", fixable: "redirect", items: from.slice(0, 20), message: `Broken link (${detail}), used on ${from.length} page${from.length > 1 ? "s" : ""}: ${from.slice(0, 3).map((u) => new URL(u).pathname).join(", ")}${from.length > 3 ? "…" : ""}`, detail }, k);
     }
   }));
 
