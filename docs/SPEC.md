@@ -211,7 +211,7 @@ Deliver the library covering, at minimum, the section families a hosted editor t
 - **FR-SEO-10 robots.txt & empty links.** A `robots.txt` editor in Settings → SEO; on deploy, empty links are removed and links still pointing at `#` are listed so they can be fixed.
 - **FR-SEO-11 Consent-aware SEO.** Cookie consent / Google Consent Mode v2 with tracking and forms waiting for consent.
 - **FR-SEO-12 Sharing image.** The blog page gets the site's sharing image so links to it show a picture.
-- **FR-SEO-13 Speed test.** Core Web Vitals for your site from Google with the few fixes worth doing in plain words (pairs with FR-PERF-*).
+- **FR-SEO-13 Speed test.** Core Web Vitals for your site with the few fixes worth doing in plain words (pairs with FR-PERF-*). The default test runs in the server's own Chromium, throttled like a phone on slow 4G, and sends nothing to Google; Google PageSpeed Insights stays available as an opt-in engine (`VESTMENT_SPEED_ENGINE=google`).
 
 ### 5.14 Security
 
@@ -247,7 +247,7 @@ Deliver the library covering, at minimum, the section families a hosted editor t
 ### 5.18 Performance
 
 - **FR-PERF-01 Responsive images.** Responsive WebP; the first big picture loads first and the rest **lazy-load** as they scroll into view; fonts do not hold up the page (no render-blocking); comments lazy-load as readers reach them.
-- **FR-PERF-02 Speed test.** Expose Core Web Vitals from Google with plain-words fixes (paired with FR-SEO-13).
+- **FR-PERF-02 Speed test.** Expose Core Web Vitals with plain-words fixes (paired with FR-SEO-13), from the built-in browser test or, opt-in, Google.
 - **FR-PERF-03 No layout shift.** Images carry width/height; page transitions only where supported. *(see FR-IMG-07, FR-DS-12)*
 
 ### 5.19 Auth & account (single user, multi-site)

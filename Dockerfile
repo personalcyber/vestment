@@ -20,6 +20,10 @@ ARG GB_BUILT=
 ARG GB_RELEASE=
 ENV VESTMENT_RELEASE=$GB_RELEASE VESTMENT_COMMIT=$GB_COMMIT VESTMENT_BUILT=$GB_BUILT VESTMENT_UPDATE_DIR=/update
 RUN mkdir -p /data /update && chown node:node /data /update
+# Optional browser for the built-in speed test, page screenshots and theme thumbnails (about 400 MB more): build with GB_BROWSER=1 (set it in .env; docker-compose.yml passes it).
+ARG GB_BROWSER=
+RUN if [ "$GB_BROWSER" = "1" ]; then apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji && rm -rf /var/lib/apt/lists/* && npm install --no-save --no-audit --no-fund playwright-core; fi
+ENV VESTMENT_CHROMIUM=${GB_BROWSER:+/usr/bin/chromium} VESTMENT_CHROMIUM_NOSANDBOX=${GB_BROWSER:+1}
 USER node
 VOLUME /data
 EXPOSE 4747

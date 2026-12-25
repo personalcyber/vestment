@@ -506,7 +506,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
   });
   // Screenshots (optional): needs Playwright + Chromium on the server. Capability is probed once and re-checked when asked.
   let shotCap: { ok: boolean; reason?: string } | undefined;
-  app.get("/api/capabilities", async (c) => { if (!shotCap || c.req.query("refresh") === "1") shotCap = await shooter.available(); return c.json({ screenshots: shotCap }); });
+  app.get("/api/capabilities", async (c) => { if (!shotCap || c.req.query("refresh") === "1") shotCap = await shooter.available(); return c.json({ screenshots: shotCap, speedEngine: speedCfg.engine ?? "builtin" }); });
   const ShotIn = z.object({ page: z.string().max(60).default("home"), device: z.enum(["phone", "tablet", "desktop"]).default("phone"), scale: z.union([z.literal(1), z.literal(2)]).default(2), dark: z.boolean().default(false), full: z.boolean().default(true) });
   const shootTheme = async (id: string, b: z.infer<typeof ShotIn>) => {
     const { doc } = loadTheme(id);

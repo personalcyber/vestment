@@ -30,7 +30,7 @@ if (process.env.VESTMENT_IMAGE_PROVIDERS) { try { imageProviders = JSON.parse(pr
 const root = new Hono();
 const publicUrl = process.env.VESTMENT_PUBLIC_URL;
 if (publicUrl && !/^https?:\/\/[^\s/]+/.test(publicUrl)) { console.error("VESTMENT_PUBLIC_URL must be an http(s) URL"); process.exit(1); }
-root.route("/", createApp({ db, kek, dataDir, secureCookies: process.env.VESTMENT_SECURE_COOKIES === "1", publicUrl, trustProxy: parseTrustProxy(process.env.VESTMENT_TRUST_PROXY), imageProviders: imageProviders as any, speed: { ...(process.env.VESTMENT_PSI_KEY ? { apiKey: process.env.VESTMENT_PSI_KEY } : {}), ...(process.env.VESTMENT_PSI_API ? { psiApi: process.env.VESTMENT_PSI_API } : {}) } }));
+root.route("/", createApp({ db, kek, dataDir, secureCookies: process.env.VESTMENT_SECURE_COOKIES === "1", publicUrl, trustProxy: parseTrustProxy(process.env.VESTMENT_TRUST_PROXY), imageProviders: imageProviders as any, speed: { ...(process.env.VESTMENT_SPEED_ENGINE === "google" ? { engine: "google" as const } : {}), ...(process.env.VESTMENT_PSI_KEY ? { apiKey: process.env.VESTMENT_PSI_KEY } : {}), ...(process.env.VESTMENT_PSI_API ? { psiApi: process.env.VESTMENT_PSI_API } : {}) } }));
 const webDist = resolve(process.env.VESTMENT_WEB ?? "./apps/web/dist");
 if (existsSync(webDist)) {
   root.use("/*", serveStatic({ root: webDist.replace(process.cwd() + "/", "./") }));

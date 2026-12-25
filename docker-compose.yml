@@ -9,6 +9,7 @@ services:
         GB_COMMIT: "${GB_COMMIT:-unknown}"
         GB_BUILT: "${GB_BUILT:-}"
         GB_RELEASE: "${GB_RELEASE:-}"
+        GB_BROWSER: "${GB_BROWSER:-}"            # 1 = put Chromium in the image (built-in speed test, screenshots, thumbnails)
     image: ghost-editor:latest
     restart: unless-stopped
     # No ports here: Caddy and cloudflared reach the editor as ghost-editor:4747 on the compose network, so it is never published.
@@ -37,6 +38,7 @@ services:
       VESTMENT_RP_ID:
       VESTMENT_AUDIT_STDOUT:
       VESTMENT_PSI_API:
+      VESTMENT_SPEED_ENGINE:        # "google" runs the speed test on Google PageSpeed Insights instead of the built-in browser test
 
   caddy:                             # profile "caddy": HTTPS with a certificate verified through DNS (no inbound port needed to get it)
     profiles: ["caddy"]

@@ -175,7 +175,7 @@ export function buildTools(svc: Services): Tool[] {
     }),
     t({
       name: "run_speed_test",
-      description: "Measure a connected Ghost site's speed with Google PageSpeed Insights (Core Web Vitals: LCP, CLS, TBT, FCP, plus real-visitor data when Google has it) and get the few fixes worth doing, in plain words. Takes up to a minute. Read-only.",
+      description: "Measure a connected Ghost site's speed (Core Web Vitals: LCP, CLS, TBT, FCP, a score and the few fixes worth doing, in plain words). By default the server loads the site in its own browser, slowed to a phone connection, and nothing is sent to Google; an admin can switch to Google PageSpeed Insights. Takes up to a minute. Read-only.",
       schema: z.object({ siteId, strategy: z.enum(["mobile", "desktop"]).default("mobile") }), readOnly: true, destructive: false, run: (a) => svc.runSpeedTest(a.siteId, a.strategy),
     }),
     t({
