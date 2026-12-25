@@ -103,6 +103,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const goTo = (id: "themes" | "sites") => { setNav(id); if (ws || postId || acct) { location.hash = ""; setWs(null); setSp(null); setAcct(null); setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }), 0); return; } document.getElementById(`dash-${id}`)?.scrollIntoView({ block: "start" }); };
   const manageSites = sites.filter((x) => me.sites.some((m) => m.siteId === x.id && m.role === "manager")).map((x) => ({ id: x.id, name: x.name }));
 
+  const attentionItems = attention(sites, overview, (id) => siteRole(id) !== "viewer", siteState);
   const shown = themes.filter((t) => !t.siteId).filter((t) => t.name.toLowerCase().includes(q.toLowerCase()))
     .filter((t) => filter === "all" || t.favorite)
     .sort((a, b) => Number(b.favorite) - Number(a.favorite) || (sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated));
@@ -148,6 +149,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
           <div className="row"><Button variant="primary" type="submit">Connect site</Button>{sites.length > 0 && <Button onClick={() => setConnectOpen(false)}>Cancel</Button>}</div>
           <p className="muted small">Keys are encrypted at rest and never shown again.</p>
         </form>}
+        {attentionItems.length > 0 && <AttentionQueue items={attentionItems} onAct={(a) => { if (a.kind === "deploy" && a.themeId) onOpen(a.themeId); else if (a.kind === "audit") goSite(a.siteId, "audit"); else { const x = sites.find((y) => y.id === a.siteId); if (x) setEditSite(x); } }} />}
         <div className="dgrid">
           <SiteTable sites={sites} themes={themes} overview={overview} local={siteState} roleOf={siteRole} onOpen={(id) => onOpen(id)} onSite={(id, tool) => goSite(id, tool)} onEditConnection={setEditSite} onApply={(x) => setApplyFor({ site: x })} empty={canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}
             menu={(s) => { const role = siteRole(s.id); const st = siteState[s.id]; return role === "viewer" ? null : <MoreMenu label={`More actions for ${s.name}`} items={[
@@ -162,13 +164,10 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
                 { label: "Remove site", danger: true, run: async () => { if (await confirmDialog({ message: `Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`, confirmLabel: "Remove site", danger: true })) { await api.del(`/api/sites/${s.id}`); await load(); } } },
               ] : []),
             ]} trigger="⋯" />; }} />
-          <div className="dside">
-            <AttentionQueue items={attention(sites, overview, (id) => siteRole(id) !== "viewer", siteState)} onAct={(a) => { if (a.kind === "deploy" && a.themeId) onOpen(a.themeId); else if (a.kind === "audit") goSite(a.siteId, "audit"); else { const x = sites.find((y) => y.id === a.siteId); if (x) setEditSite(x); } }} />
-            <RecentDeploys rows={overview?.deploys ?? []} />
-          </div>
         </div>
       </section>
 
+      <div className="dbottom">
       <section id="dash-templates" className="dsec" aria-labelledby="themes-h">
         <div className="dsechead"><h2 id="themes-h" className="siteshead">Templates{shown.length > 0 && <span className="count" aria-label={`${shown.length} templates`}>{shown.length}</span>}</h2>
           <span className="row"><input placeholder="Search templates" aria-label="Search templates" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select><Button variant="primary" onClick={() => setGallery(true)}>+ New template</Button></span></div>
@@ -188,6 +187,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
         {serverDraws === false && themes.length > 0 && <p className="muted small" role="note">Theme pictures here are drawn when you open a theme in the editor, because this server has no Chromium. Themes that have none yet show their live page. See the Deploy docs to let the server draw them.</p>}
         {!shown.length && <EmptyState>{shown.length || q ? "No templates match." : "No templates yet. Create one, or open a site’s theme and use Save as template."}</EmptyState>}
       </section>
+      <RecentDeploys rows={overview?.deploys ?? []} />
+      </div>
       </>}
       </div>
       {applyFor && <ApplyTemplateModal site={applyFor.site} sites={sites} templates={themes.filter((t) => !t.siteId)} starters={templates} pick={applyFor.pick} onClose={() => setApplyFor(null)} onDone={(id) => { setApplyFor(null); onOpen(id); }} />}
