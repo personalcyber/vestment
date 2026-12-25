@@ -27,7 +27,7 @@ beforeAll(async () => {
 afterAll(() => mock.close());
 beforeEach(() => { seen.length = 0; mode = "ok"; });
 async function boot() {
-  const app = createApp({ db: openDb(":memory:"), kek: randomBytes(32), dataDir: mkdtempSync(join(tmpdir(), "gb-sp-")), speed: { psiApi: `${base}/psi`, apiKey: "psi-key-1" } });
+  const app = createApp({ db: openDb(":memory:"), kek: randomBytes(32), dataDir: mkdtempSync(join(tmpdir(), "gb-sp-")), speed: { psiApi: `${base}/psi`, apiKey: "psi-key-1", engine: "google" } });
   let cookie = ""; const api = async (method: string, path: string, body?: unknown) => { const h: Record<string, string> = cookie ? { cookie, "x-gb-csrf": "1" } : {}; if (body !== undefined) h["content-type"] = "application/json"; const res = await app.request(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); const sc = res.headers.get("set-cookie"); if (sc) cookie = sc.split(";")[0]; return res; };
   await api("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
   const site = await (await api("POST", "/api/sites", { name: "Blog", ghostUrl: base, adminKey: ADMIN_KEY })).json() as any;
@@ -37,7 +37,7 @@ async function boot() {
 describe("speed test", () => {
   it("reports score, vitals with Google's thresholds, field data and only the few listed fixes, biggest saving first", async () => {
     const { api, site } = await boot(); const r = await (await api("POST", `/api/sites/${site.id}/speed`)).json() as any;
-    expect(r).toMatchObject({ strategy: "mobile", score: 62, field: { lcp: "poor", cls: "good", inp: "needs-work" } });
+    expect(r).toMatchObject({ engine: "google", strategy: "mobile", score: 62, field: { lcp: "poor", cls: "good", inp: "needs-work" } });
     expect(Object.fromEntries(r.metrics.map((m: any) => [m.id, m.rating]))).toEqual({ lcp: "poor", cls: "good", tbt: "needs-work", fcp: "good" });
     expect(r.metrics.find((m: any) => m.id === "lcp")).toMatchObject({ value: 4200, display: "4.2 s" });
     expect(r.fixes.map((f: any) => f.id)).toEqual(["modern-image-formats", "unused-javascript", "font-display"]); // passing, null-score and unlisted audits are left out
@@ -55,8 +55,8 @@ describe("speed test", () => {
     for (const [m, status, text] of [["429", 429, /rate-limited/], ["400", 400, /public site/], ["500", 502, /answered 500/], ["junk", 502, /unreadable/], ["empty", 502, /no results/]] as const) {
       mode = m; const r = await api("POST", `/api/sites/${site.id}/speed`); expect(r.status, m).toBe(status); expect(((await r.json()) as any).error, m).toMatch(text);
     }
-    await expect(runSpeed({ psiApi: "http://127.0.0.1:1/x" }, "https://x.example", "mobile")).rejects.toThrow(/Could not reach Google/);
-    expect(DEFAULT_SPEED.psiApi).toBe("https://www.googleapis.com/pagespeedonline/v5/runPagespeed");
+    await expect(runSpeed({ psiApi: "http://127.0.0.1:1/x" }, "https://x.example", "mobile", "google")).rejects.toThrow(/Could not reach Google/);
+    expect(DEFAULT_SPEED.engine).toBe("builtin"); expect(DEFAULT_SPEED.psiApi).toBe("https://www.googleapis.com/pagespeedonline/v5/runPagespeed");
   });
   it("is also a read-only tool for MCP, REST and the assistant", async () => {
     const { api, site } = await boot(); const r = await (await api("POST", "/api/v1/tools/run_speed_test", { siteId: site.id, strategy: "mobile" })).json() as any;

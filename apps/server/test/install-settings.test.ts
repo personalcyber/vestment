@@ -10,9 +10,7 @@ const NAME = /\b(?:VESTMENT|OLLAMA)_[A-Z][A-Z_]*\b/g;
 
 /** Not forwarded on purpose. */
 const NOT_FORWARDED: Record<string, string> = {
-  VESTMENT_PLAYWRIGHT: "optional screenshots are not part of the Docker image (docs/DEPLOY.md)",
-  VESTMENT_CHROMIUM: "optional screenshots are not part of the Docker image (docs/DEPLOY.md)",
-  VESTMENT_CHROMIUM_NOSANDBOX: "optional screenshots are not part of the Docker image (docs/DEPLOY.md)",
+  VESTMENT_PLAYWRIGHT: "optional screenshots are not part of the Docker image unless built with GB_BROWSER=1 (docs/DEPLOY.md)",
   VESTMENT_VERSION: "overrides the version read from package.json; set by builds, not by installs",
   VESTMENT_UPDATE_API: "mirror of the GitHub API for tests; undocumented",
 };
