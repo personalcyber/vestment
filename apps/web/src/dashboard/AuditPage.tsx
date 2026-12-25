@@ -11,7 +11,7 @@ const CODE_LABEL: Record<string, string> = {
   title_missing: "No title", title_long: "Title too long", title_short: "Title too short", meta_description_missing: "No meta description", meta_description_long: "Description too long", meta_description_short: "Description too short",
   h1_missing: "No main heading", h1_multiple: "Several main headings", og_image_missing: "No sharing image", page_noindex: "Set to noindex", img_alt_missing: "Images without alt text", post_img_alt_missing: "Pictures in the post without alt text", post_heading_levels: "Wrong heading levels in the post", placeholder_link: "Links that go nowhere",
   broken_link: "Broken link", page_error: "Page won't load", duplicate_title: "Duplicate title", duplicate_description: "Duplicate description", sitemap_missing: "Sitemap problem", sitemap_invalid: "Sitemap invalid",
-  robots_missing: "No robots.txt", robots_no_sitemap: "robots.txt lacks sitemap", site_description_short: "Site description", www_variant: "www / non-www", http_no_redirect: "http not redirected",
+  robots_missing: "No robots.txt", manifest_broken: "Web app manifest can't be loaded", manifest_missing: "No web app manifest", robots_no_sitemap: "robots.txt lacks sitemap", site_description_short: "Site description", www_variant: "www / non-www", http_no_redirect: "http not redirected",
 };
 
 export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; themes: Theme[]; onOpen: (id: string, focus?: Focus) => void; onClose: () => void }) {

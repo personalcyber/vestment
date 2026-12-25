@@ -76,6 +76,7 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
 
   const urls = (await collectUrls(f, base, notes, issues)).slice(0, maxPages);
   if (urls.length >= maxPages) notes.push(`Only the first ${maxPages} pages were checked.`);
+  let manifestHref: string | undefined; // the home page's <link rel="manifest">, if any
   const links = new Map<string, Set<string>>(); // internal link -> pages that link to it
   let done = 0;
   const check = async ([url, from]: [string, string | undefined]) => {
@@ -87,6 +88,7 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
       return;
     }
     const $ = load(r.text);
+    if (m.type === "home") manifestHref = $('link[rel="manifest"]').attr("href") || undefined;
     const title = $("head > title").first().text().replace(/\s+/g, " ").trim();
     const desc = ($('meta[name="description"]').attr("content") ?? "").replace(/\s+/g, " ").trim();
     const h1s = $("h1").toArray().map((e) => $(e).text().replace(/\s+/g, " ").trim());
@@ -171,6 +173,15 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
   if (!robots || robots.status >= 400) add({ severity: "improve", code: "robots_missing", url: base.origin + "/robots.txt", type: "site", message: "There is no robots.txt file." });
   else if (!/sitemap:/i.test(robots.text)) add({ severity: "improve", code: "robots_no_sitemap", url: base.origin + "/robots.txt", type: "site", message: "robots.txt doesn't point to your sitemap." });
   if (home && home.description.length < LIMITS.descMin) add({ severity: "improve", code: "site_description_short", url: home.url, type: "site", message: home.description ? `The site description is only ${home.description.length} characters.` : "The site has no description.", detail: home.description, fixable: "site_description" });
+  // web app manifest: optional, but a page that links one must be able to load it, and without one the site can't be installed to a home screen
+  {
+    const mUrl = manifestHref ? (() => { try { return new URL(manifestHref, base.origin + "/").href; } catch { return undefined; } })() : undefined;
+    const target = mUrl ?? base.origin + "/site.webmanifest/";
+    const r = new URL(target).origin === base.origin ? await safe(get(f, target, base.origin)) : undefined;
+    let ok = !!r && r.status < 400; if (ok) { try { const j = JSON.parse(r!.text); ok = !!(j && typeof j === "object" && (j.name || j.short_name)); } catch { ok = false; } }
+    if (!ok && mUrl) add({ severity: "fix", code: "manifest_broken", url: mUrl, type: "site", message: "Your pages link a web app manifest, but it can't be loaded (or isn't a valid manifest), so browsers report an error.", detail: r ? `HTTP ${r.status}` : "unreachable" });
+    else if (!ok && home) add({ severity: "improve", code: "manifest_missing", url: target, type: "site", message: "The site has no web app manifest, so it can't be installed to a home screen. Turn on “Web app manifest” in the theme's Design settings and deploy with “Also apply this theme's routes” ticked." });
+  }
   // https / www variants (skipped for localhost and IPs, where they don't apply)
   if (base.protocol === "https:" && !/^(localhost|\d+\.\d+\.\d+\.\d+|\[)/.test(base.hostname)) {
     const alt = new URL(base.href); alt.hostname = base.hostname.startsWith("www.") ? base.hostname.slice(4) : "www." + base.hostname;
