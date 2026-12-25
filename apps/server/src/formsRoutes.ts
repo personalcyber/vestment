@@ -160,7 +160,7 @@ export function mountFormsRoutes(d: Deps) {
     return c.body(null, 204);
   });
   /** Who ships this address: the theme (its own files and the routes it creates) or somebody else (Ghost, code injection, a plugin, the post itself). */
-  const THEME_PATHS = new Set(["/assets/css/screen.css", "/assets/js/main.js", "/assets/icon.svg", "/site.webmanifest/", "/site.webmanifest", "/llms.txt/", "/llms.txt", "/rss/", "/blog/rss/"]);
+  const THEME_PATHS = new Set(["/assets/css/screen.css", "/assets/js/main.js", "/assets/icon.svg", "/manifest/", "/site.webmanifest/", "/site.webmanifest", "/llms.txt/", "/llms.txt", "/rss/", "/blog/rss/"]);
   const sourceOf = (path: string, kind: string) => kind === "asset" && path.startsWith("/assets/") && !THEME_PATHS.has(path) ? "other" : "theme";
   const missingFor = (sid: string, since = 0, limit = 100) => q("SELECT path,count,first,last,referrer,kind,page FROM missing WHERE site_id=? AND last>? ORDER BY count DESC, last DESC LIMIT ?", sid, since, Math.min(Math.max(limit, 1), 500)).map((r) => ({ ...r, source: sourceOf(String(r.path), String(r.kind)) }));
   // Drop the rows that no longer 404 (the cause was fixed): ask the site itself, one HEAD request per path, never following redirects off-site.

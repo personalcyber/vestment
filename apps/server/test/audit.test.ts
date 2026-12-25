@@ -114,20 +114,20 @@ describe("web app manifest check", () => {
     const u = new URL(String(input)); const send = (status: number, body: string, type = "text/html") => new Response(body, { status, headers: { "content-type": type } });
     if (u.pathname === "/sitemap.xml") return send(200, `<urlset><url><loc>https://site.test/</loc></url></urlset>`, "application/xml");
     if (u.pathname === "/") return send(200, `<html><head><title>A valid page title here</title>${home}</head><body><main><h1>Home</h1></main></body></html>`);
-    if (u.pathname === "/site.webmanifest/" && manifest) return send(manifest.status, manifest.body, "application/manifest+json");
+    if (u.pathname === "/manifest/" && manifest) return send(manifest.status, manifest.body, "application/manifest+json");
     return send(404, "");
   }) as unknown as typeof fetch;
   const run = (f: typeof fetch) => runAudit("https://site.test/", { fetchImpl: f });
   it("reports a linked manifest that returns 404 as an error, and a site with none as an improvement", async () => {
-    const broken = await run(stub('<link rel="manifest" href="/site.webmanifest/">'));
+    const broken = await run(stub('<link rel="manifest" href="/manifest/">'));
     expect(broken.issues.find((i) => i.code === "manifest_broken")).toMatchObject({ severity: "fix" }); expect(broken.issues.some((i) => i.code === "manifest_missing")).toBe(false);
     const none = await run(stub(""));
     expect(none.issues.find((i) => i.code === "manifest_missing")).toMatchObject({ severity: "improve" }); expect(none.issues.some((i) => i.code === "manifest_broken")).toBe(false);
   });
   it("passes a linked manifest that loads and has a name", async () => {
-    const ok = await run(stub('<link rel="manifest" href="/site.webmanifest/">', { status: 200, body: '{"name":"Site","start_url":"/"}' }));
+    const ok = await run(stub('<link rel="manifest" href="/manifest/">', { status: 200, body: '{"name":"Site","start_url":"/"}' }));
     expect(ok.issues.some((i) => i.code.startsWith("manifest_"))).toBe(false);
-    const bad = await run(stub('<link rel="manifest" href="/site.webmanifest/">', { status: 200, body: "<html>not json</html>" }));
+    const bad = await run(stub('<link rel="manifest" href="/manifest/">', { status: 200, body: "<html>not json</html>" }));
     expect(bad.issues.some((i) => i.code === "manifest_broken")).toBe(true);
   });
 });

@@ -229,7 +229,7 @@ A few things worth knowing:
 
 - **Colours are checked.** If a text or muted colour is too pale to read (WCAG AA, 4.5 : 1), a warning names the pair and the ratio. Brand-coloured text is derived from the brand automatically, so even a pale brand stays readable.
 - **Fonts:** type a font stack, or upload your own font files (woff2/woff/ttf/otf); they ship inside the theme. If the site owner picks fonts in Ghost's settings, those win.
-- **SEO** adds breadcrumb and FAQ data, an optional `robots.txt`, and an optional `/llms.txt`; **Cookie consent** adds a banner with Google Consent Mode v2.
+- **SEO** adds breadcrumb and FAQ data, and an optional `robots.txt`; **Cookie consent** adds a banner with Google Consent Mode v2.
 
 ![SEO and fonts](img/09-design-seo-fonts.png)
 
@@ -302,10 +302,10 @@ It needs a model: the default is a local [Ollama](https://ollama.com); OpenRoute
 ![Deploy](img/19-deploy.png)
 
 - **Activate after upload** replaces the live theme. If a different theme is live you are asked to confirm.
-- **Also apply routes** uploads the theme's routes file (needed for `/llms.txt` and the `/blog/` collection); the old file is backed up first.
+- **Also apply routes** uploads the theme's routes file (needed for the `/blog/` collection and the web manifest); the old file is backed up first.
 - If the theme manages a menu or redirects, those are pushed too; optional steps that fail are reported without failing the deploy.
 - **Create the pages for my templates** (shown when you have custom page templates) creates a Ghost page for each one that doesn't exist yet. A page that already exists and has no template yet is switched to the template named after its slug (so an existing About page picks up a `custom-about` template); pages that already use another template are left alone.
-- *Design → Site icons* can add a web manifest (`/site.webmanifest`, needs *Also apply routes*) and an SVG monogram favicon.
+- *Design → Site icons* can add a web manifest (served at `/manifest/`, needs *Also apply routes*; Ghost can't serve an address that ends in a file extension, so it isn't `/site.webmanifest`) and an SVG monogram favicon.
 - In the Post feed section, *Show tag* adds a pill painted with the tag's own colour from Ghost, and *Tag icon* overlays the tag's image on the card.
 - *Download ZIP* gives you the same theme to upload by hand.
 

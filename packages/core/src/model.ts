@@ -61,7 +61,7 @@ export const DesignSystem = z.object({
   }).default({}),
   /** Site icons beyond what Ghost makes from the publication icon (FR-GH-08). */
   icons: z.object({
-    /** Serve /site.webmanifest (name, colours and the publication icon) so the site can be installed to a home screen. Needs the routes file applied on deploy. */
+    /** Serve a web app manifest at /manifest/ (name, colours and the publication icon; Ghost can't serve a route that ends in a file extension such as .webmanifest) so the site can be installed to a home screen. Needs the routes file applied on deploy. */
     webManifest: z.boolean().default(false),
     /** "monogram": an SVG icon (one or two letters on the brand colour) for browsers that prefer SVG favicons; it replaces the publication icon in those browsers. */
     svg: z.enum(["off", "monogram"]).default("off"),
@@ -70,8 +70,6 @@ export const DesignSystem = z.object({
   /** Search-engine helpers (FR-SEO-08/10). */
   seo: z.object({
     breadcrumbs: z.boolean().default(true),
-    /** Serve /llms.txt (a plain-text map of the site for AI search engines). Needs the routes file to be applied on deploy. */
-    llms: z.boolean().default(false),
     faqSchema: z.boolean().default(true),
     /** Shipped as robots.txt in the theme when not empty. %SITE_URL% becomes the linked Ghost site's address. */
     robots: z.string().max(4000).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/, "Plain text only").default(""),
