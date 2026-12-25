@@ -71,7 +71,10 @@ export function applyCommand(theme: Theme, raw: unknown): Theme {
       const { formId: _ignored, ...patch } = cmd.settings as Record<string, unknown>; // a form's key is not editable
       s.settings = getDef(s.type).schema.parse({ ...s.settings, ...patch }); break;
     }
-    case "updateDesign": t.design = DesignSystem.parse({ ...t.design, ...cmd.patch }); break;
+    case "updateDesign": { // `seo` is merged key by key, so { seo: { blogPageMeta: true } } keeps the robots.txt and the other search settings
+      const patch: Record<string, unknown> = { ...cmd.patch }; const sp = patch.seo;
+      if (sp && typeof sp === "object" && !Array.isArray(sp)) patch.seo = { ...t.design.seo, ...(sp as object) };
+      t.design = DesignSystem.parse({ ...t.design, ...patch }); break; }
     case "setString": if (cmd.value.trim() === "") delete t.strings[cmd.key]; else t.strings[cmd.key] = cmd.value; break; // empty = back to the default wording
     case "setMenu": {
       const fix = (l: { label: string; url: string; dropdown?: boolean }[], which: string) => l.map((x, i) => { try { return { label: splitDropdown(x.label).label || x.label, url: menuUrl(x.url), dropdown: !!x.dropdown && i > 0 }; } catch (e) { throw new Error(`${which} link “${x.label || i + 1}”: ${(e as Error).message}`); } });

@@ -132,6 +132,22 @@ describe("icon and browser-colour tags", () => {
   });
 });
 
+describe("blog page search title (seo.blogPageMeta)", () => {
+  it("leaves routes.yaml unchanged when off, and binds /blog/ to the page named blog when on", () => {
+    const t = createTheme("T", "t"); const off = buildTheme(t).files.get("routes.yaml") as string;
+    expect(t.design.seo.blogPageMeta).toBe(false); expect(off).not.toContain("data:");
+    expect(off).toBe("routes:\n  /:\n    template: home\n\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n");
+    const on = buildTheme(applyCommand(t, { op: "updateDesign", patch: { seo: { blogPageMeta: true } } })).files.get("routes.yaml") as string;
+    expect(on).toContain("  /blog/:\n    permalink: /{slug}/\n    template: index\n    data: page.blog\n"); expect(on.replace("    data: page.blog\n", "")).toBe(off);
+  });
+  it("updateDesign merges seo, and checks the lengths", () => {
+    let t = createTheme("T", "t"); t = applyCommand(t, { op: "updateDesign", patch: { seo: { robots: "User-agent: *" } } });
+    t = applyCommand(t, { op: "updateDesign", patch: { seo: { blogPageMeta: true } } }); expect(t.design.seo).toMatchObject({ robots: "User-agent: *", blogPageMeta: true, breadcrumbs: true });
+    expect(() => applyCommand(t, { op: "updateDesign", patch: { seo: { blogMetaTitle: "short" } } })).toThrow(); expect(() => applyCommand(t, { op: "updateDesign", patch: { seo: { blogMetaDescription: "x".repeat(161) } } })).toThrow();
+    expect(applyCommand(t, { op: "updateDesign", patch: { seo: { blogMetaTitle: "A good blog title" } } }).design.seo.blogMetaTitle).toBe("A good blog title");
+  });
+});
+
 describe("shared archive layout", () => {
   it("makes tag and author pages follow the Blog layout under their own header", () => {
     let t = createTheme("T", "t");
@@ -144,6 +160,14 @@ describe("shared archive layout", () => {
     expect(tag.indexOf("gb-s-archive-header")).toBeLessThan(tag.indexOf("gb-s-stats")); // header first
     expect((f.get("index.hbs") as string)).toContain("gb-s-stats"); // the Blog page itself is unchanged
     expect(applyCommand(t, { op: "setArchive", mode: "own" }).archive).toBe("own"); expect(() => applyCommand(t, { op: "setArchive", mode: "x" as any })).toThrow();
+  });
+  it("keeps exactly one H1 on tag and author pages (the header's), and /blog/ keeps its own", () => {
+    const t0 = createTheme("T", "t"); let t = t0; // the default Blog layout: a feed titled "All posts" that is the page's H1
+    const h1s = (h: string) => (h.match(/<h1[\s>]/g) ?? []).length;
+    const own = buildTheme(t).files; expect(h1s(own.get("index.hbs") as string)).toBe(1); // before: the blog page itself
+    t = applyCommand(t, { op: "setArchive", mode: "shared" }); const f = buildTheme(t).files;
+    expect(h1s(f.get("index.hbs") as string)).toBe(1);
+    for (const n of ["tag.hbs", "author.hbs"]) { const h = f.get(n) as string; expect(h1s(h), n).toBe(1); expect(h, n).toContain("{{name}}</h1>"); expect(h, n).toContain("All posts</h2>"); }
   });
   it("still renders a header when the tag page has none of its own, and edits to the Blog layout flow through", () => {
     let t = createTheme("T", "t"); const hdr = t.pages.tag.find((s) => s.type === "archive-header")!;

@@ -12,6 +12,7 @@ import { VERSION } from "./version.ts";
 import { dataTables } from "./db.ts";
 import { decrypt, hashPassword, newToken, sha256, verifyPassword } from "./crypto.ts";
 import { ghost, GhostError } from "./ghost.ts";
+import { ensureBlogPage, readBlogPage, BlogMetaIn } from "./blogPage.ts";
 import { imageKey } from "./postfix.ts";
 import { createCalendarFeed, fetchIcsText, type IcsFetcher } from "./gcal.ts";
 import { validateTheme } from "./validate.ts";
@@ -583,9 +584,9 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       try {
         if (opts.auto) skip("saving", "Automatic run: saved versions are left as they are"); else await stepRun("saving", () => { snapId = snapshot(themeId, "deploy", "Deploy"); });
         await stepRun("building", async () => { const cw = await warmAll(doc, sid, true); // the generated routes are in force if they are being applied now, or were applied by an earlier deploy (an automatic run keeps them)
-          let routesIn = applyRoutes; let manifestRouted = applyRoutes;
-          if (!routesIn) { try { const live = await ghost.getRoutes(c); routesIn = !!live && live.includes("template: home") && live.includes("/blog/:"); manifestRouted = routesIn && !!live && live.includes("/manifest/"); } catch { /* unreadable: assume not applied */ } }
-          built = build(doc, sid, routesIn, manifestRouted); addManifest(built.files, doc); builtHash = hashFiles(built.files); built.warnings.push(...cw); if (doc.design.icons.webManifest && !routesIn) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so the manifest link was left out of the theme (it would 404). Tick the routes option when deploying to include it."); else if (doc.design.icons.webManifest && routesIn && !manifestRouted) built.warnings.push("The web manifest is switched on, but the routes file on your site was applied before it was and has no /manifest/ route, so the manifest link was left out (it would 404). Tick \u201cAlso apply this theme's routes\u201d when deploying to add it."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
+          let routesIn = applyRoutes; let manifestRouted = applyRoutes; let liveBlogBound = false;
+          if (!routesIn) { try { const live = await ghost.getRoutes(c); routesIn = !!live && live.includes("template: home") && live.includes("/blog/:"); manifestRouted = routesIn && !!live && live.includes("/manifest/"); liveBlogBound = !!live && /data:\s*page\.blog\b/.test(live); } catch { /* unreadable: assume not applied */ } }
+          built = build(doc, sid, routesIn, manifestRouted); addManifest(built.files, doc); builtHash = hashFiles(built.files); built.warnings.push(...cw); if (doc.design.seo.blogPageMeta && !applyRoutes && !liveBlogBound) built.warnings.push("The /blog/ search title is switched on, but the routes file is not being applied, so the /blog/ title will not change until routes are applied. Tick \u201cAlso apply this theme's routes\u201d when deploying."); if (doc.design.icons.webManifest && !routesIn) built.warnings.push("The web manifest is switched on but the routes file is not being applied, so the manifest link was left out of the theme (it would 404). Tick the routes option when deploying to include it."); else if (doc.design.icons.webManifest && routesIn && !manifestRouted) built.warnings.push("The web manifest is switched on, but the routes file on your site was applied before it was and has no /manifest/ route, so the manifest link was left out (it would 404). Tick \u201cAlso apply this theme's routes\u201d when deploying to add it."); if (built.warnings.length) stepOf("building").note = built.warnings.join(" "); });
         await stepRun("validating", async () => {
           const files = built!.files;
           const r = await validateTheme(files);
@@ -601,9 +602,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
         else skip("redirects", "Theme has no redirects");
         // routes.yaml replaces the site's whole routing config, so it only runs when asked, and the previous file is kept first.
         if (applyRoutes) await stepRun("routes", async () => {
+          // The routes bind /blog/ to the Ghost page "blog", so that page must exist and be published first. If this fails, nothing is uploaded.
+          let pageNote = "";
+          if (doc.design.seo.blogPageMeta) pageNote = (await ensureBlogPage(ghost, c, { title: doc.design.seo.blogMetaTitle, description: doc.design.seo.blogMetaDescription })).note;
           const prev = await ghost.getRoutes(c); if (prev !== undefined) kvSet(`routes_backup:${sid}`, JSON.stringify({ yaml: prev, at: now() }));
           await ghost.uploadRoutes(c, String(built!.files.get("routes.yaml")));
-          stepOf("routes").note = prev !== undefined ? "Previous routes saved as a backup" : undefined;
+          stepOf("routes").note = [pageNote, prev !== undefined ? "Previous routes saved as a backup" : ""].filter(Boolean).join(". ") || undefined;
           // First time the /blog/ collection goes live and this theme doesn't manage the menu: add a "Blog" link so the posts list is reachable (FR-GH-07). Once per site.
           if (!doc.menu && !kvGet(`blog_link:${sid}`)) {
             const nav = await readMenu(sid, "navigation");
@@ -760,6 +764,12 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
       if (!changed.length) throw new Error("Nothing to change");
       await ghost.putSettings(conn(sid), out, staffToken(sid)); audit(by, "ghost.settings.changed", { siteId: sid, keys: changed }); // never the values
       return { ok: true, changed };
+    },
+    getBlogPageMeta: (sid) => readBlogPage(ghost, conn(sid)),
+    setBlogPageMeta: async (sid, input, by) => {
+      const m = BlogMetaIn.parse(input); if (!m.title && !m.description) throw new Error("Give a title, a description or both");
+      const r = await ensureBlogPage(ghost, conn(sid), m); audit(by, "ghost.blogpage.changed", { siteId: sid, action: r.action }); // never the values
+      return { ok: true, ...r };
     },
     listSiteThemes: (sid) => listSiteThemes(sid),
     importSiteTheme: (sid, name, by) => importSiteTheme(sid, name, by),
@@ -941,6 +951,7 @@ export const TOOL_EXAMPLES: Record<string, unknown> = {
   apply_template: { themeId: "TEMPLATE_ID", siteId: "SITE_ID" }, save_as_template: { themeId: "THEME_ID", name: "My template" },
   run_site_audit: { siteId: "SITE_ID" }, run_speed_test: { siteId: "SITE_ID", strategy: "mobile" }, list_missing_pages: { siteId: "SITE_ID" },
   get_site_menu: { siteId: "SITE_ID" }, list_site_themes: { siteId: "SITE_ID" }, import_site_theme: { siteId: "SITE_ID", name: "my-theme" }, add_menu_link: { siteId: "SITE_ID", label: "Events", url: "/events/", dropdown: false },
+  get_blog_page_meta: { siteId: "SITE_ID" }, set_blog_page_meta: { siteId: "SITE_ID", title: "Blog | Example Site", description: "Essays, news and updates from Example Site: read the latest posts and browse the archive." },
   get_site_settings: { siteId: "SITE_ID" }, update_site_settings: { siteId: "SITE_ID", accent_color: "#4f46e5", announcement: { text: "Spring sale this weekend", visibility: ["visitors"], background: "accent" } },
   get_smtp_settings: {}, update_smtp_settings: { host: "smtp.example.com", port: 587, security: "starttls", user: "mailer", from: "vestment@example.com", password: "…" }, send_test_email: { to: "you@example.com" },
   get_slack_settings: { siteId: "<site id>" }, update_slack_settings: { siteId: "<site id>", webhookUrl: "https://hooks.slack.com/services/T000/B000/XXXX" }, send_test_slack: { siteId: "<site id>" },

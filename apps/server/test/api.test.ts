@@ -12,7 +12,7 @@ import { readManifest } from "@ghost-editor/core";
 // ---- a mock Ghost Admin API that records what it receives ----
 const received: { path: string; method: string; auth?: string; zipNames?: string[]; zip?: Uint8Array; body?: any; raw?: string }[] = [];
 let liveNav: { label: string; url: string }[] = [{ label: "Real Nav", url: "http://x/real/" }];
-let pagesOnSite: Record<string, { id: string; custom_template: string }> = {}; let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false; let activeTheme = "source"; let failUpload = false; let uploadDelay = 0;
+let pagesOnSite: Record<string, { id: string; custom_template: string; status?: string; meta_title?: string; meta_description?: string }> = {}; let failPageCreate = false; let mock: Server; let mockUrl = ""; let failSettings = false; let routesOnSite: string | undefined; let failRoutes = false; let activeTheme = "source"; let failUpload = false; let uploadDelay = 0;
 beforeAll(async () => {
   mock = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer);
@@ -37,7 +37,8 @@ beforeAll(async () => {
       if (req.method === "GET") { if (routesOnSite === undefined) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "not found" }] })); } res.setHeader("content-type", "text/yaml"); return res.end(routesOnSite); }
       rec.raw = body.toString(); if (failRoutes) { res.statusCode = 422; return res.end(JSON.stringify({ errors: [{ message: "Invalid routes file", context: "line 3" }] })); } return res.end("{}");
     }
-    const pg = /\/pages\/slug\/([^/]+)\//.exec(req.url ?? ""); if (pg) { const p = pagesOnSite[decodeURIComponent(pg[1])]; if (!p) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "Page not found" }] })); } return res.end(JSON.stringify({ pages: [{ id: p.id, slug: pg[1], updated_at: "2026-01-01T00:00:00.000Z", custom_template: p.custom_template }] })); }
+    const pg = /\/pages\/slug\/([^/]+)\//.exec(req.url ?? ""); if (pg) { const p = pagesOnSite[decodeURIComponent(pg[1])]; if (!p) { res.statusCode = 404; return res.end(JSON.stringify({ errors: [{ message: "Page not found" }] })); } return res.end(JSON.stringify({ pages: [{ id: p.id, slug: pg[1], updated_at: "2026-01-01T00:00:00.000Z", custom_template: p.custom_template, status: p.status ?? "published", meta_title: p.meta_title ?? null, meta_description: p.meta_description ?? null, html: "<p>Keep me</p>" }] })); }
+    if (req.method === "POST" && req.url?.includes("/pages/") && failPageCreate) { res.statusCode = 500; return res.end(JSON.stringify({ errors: [{ message: "Page create failed" }] })); }
     if (req.method === "POST" && req.url?.includes("/pages/")) return res.end(JSON.stringify({ pages: [{ id: "newpage", slug: rec.body?.pages?.[0]?.slug }] }));
     if (req.method === "PUT" && /\/pages\/[^/]+\//.test(req.url ?? "")) return res.end(JSON.stringify({ pages: [{ id: "x" }] }));
     if (req.method === "PUT" && req.url?.includes("/custom_theme_settings/")) return res.end(JSON.stringify({ custom_theme_settings: [] }));
@@ -380,6 +381,50 @@ describe("ghost images", () => {
     received.length = 0; expect((await req("DELETE", u("cover"))).status).toBe(200);
     expect(received.find((r) => r.method === "PUT")!.body.settings[0]).toEqual({ key: "cover_image", value: "" });
     expect((await (await req("GET", `/api/sites/${site.id}/ghost-settings`)).json())).toHaveProperty("cover_image");
+  });
+});
+
+describe("blog page search title (seo.blogPageMeta)", () => {
+  const T = "A blog title that is long enough", D = "Essays, news and updates from the site: read the latest posts and browse the whole archive here.";
+  const boot3 = async () => { const x = setup(); await x.req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
+    const site = await (await x.req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json(); const t = await (await x.req("POST", "/api/themes", { name: "Blog meta", siteId: site.id })).json();
+    const on = (patch: object = {}) => x.req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateDesign", patch: { seo: { blogPageMeta: true, blogMetaTitle: T, blogMetaDescription: D, ...patch } } }] });
+    const deploy = async (o: object) => (await (await x.req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true, ...o })).json()) as any; return { ...x, site, t, on, deploy }; };
+  const step = (d: any, n: string) => d.steps.find((s: any) => s.name === n);
+  it("creates the blog page before uploading routes that bind to it", async () => {
+    const { on, deploy } = await boot3(); await on(); pagesOnSite = {}; received.length = 0;
+    const d = await deploy({ applyRoutes: true }); expect(step(d, "routes")).toMatchObject({ status: "done" }); expect(step(d, "routes").note).toMatch(/Created the published/);
+    const iPage = received.findIndex((r) => r.method === "POST" && r.path?.includes("/pages/")), iRoutes = received.findIndex((r) => r.method === "POST" && r.path?.includes("/settings/routes/yaml"));
+    expect(iPage).toBeGreaterThan(-1); expect(iRoutes).toBeGreaterThan(iPage);
+    expect(received[iPage].body.pages[0]).toMatchObject({ slug: "blog", status: "published", meta_title: T, meta_description: D }); expect(received[iRoutes].raw).toContain("data: page.blog");
+  });
+  it("on an existing page changes only the meta fields, never with an empty value, and never the body", async () => {
+    const { on, deploy } = await boot3(); await on({ blogMetaTitle: "", blogMetaDescription: D }); pagesOnSite = { blog: { id: "blog1", custom_template: "", meta_title: "Keep this title", meta_description: "old" } }; received.length = 0;
+    const d = await deploy({ applyRoutes: true }); expect(step(d, "routes").status).toBe("done");
+    const put = received.find((r) => r.method === "PUT" && r.path?.includes("/pages/blog1/"))!; const sent = put.body.pages[0];
+    expect(Object.keys(sent).sort()).toEqual(["meta_description", "updated_at"]); expect(sent.meta_description).toBe(D); expect(received.some((r) => r.method === "POST" && r.path?.includes("/pages/"))).toBe(false); pagesOnSite = {};
+  });
+  it("publishes a draft blog page, and skips the routes upload when the page step fails", async () => {
+    const { on, deploy } = await boot3(); await on(); pagesOnSite = { blog: { id: "blog1", custom_template: "", status: "draft" } }; received.length = 0;
+    await deploy({ applyRoutes: true }); expect(received.find((r) => r.method === "PUT" && r.path?.includes("/pages/blog1/"))!.body.pages[0].status).toBe("published");
+    pagesOnSite = {}; failPageCreate = true; received.length = 0;
+    try { const d = await deploy({ applyRoutes: true }); expect(step(d, "routes")).toMatchObject({ status: "failed" }); expect(received.some((r) => r.method === "POST" && r.path?.includes("/settings/routes/yaml"))).toBe(false); expect(d.status).toBe("done_with_warnings"); } finally { failPageCreate = false; }
+  });
+  it("warns when the setting is on but routes are not applied, and leaves routes unchanged when off", async () => {
+    const { on, deploy, t, req } = await boot3(); await on(); routesOnSite = undefined; pagesOnSite = {}; received.length = 0;
+    const d = await deploy({}); expect(step(d, "building").note).toMatch(/\/blog\/ search title.*will not change until routes are applied/); expect(received.some((r) => r.path?.includes("/pages/") && r.method !== "GET")).toBe(false);
+    await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateDesign", patch: { seo: { blogPageMeta: false } } }] });
+    received.length = 0; const off = await deploy({ applyRoutes: true }); expect(step(off, "building").note ?? "").not.toMatch(/search title/);
+    expect(received.find((r) => r.method === "POST" && r.path?.includes("/settings/routes/yaml"))!.raw).not.toContain("page.blog");
+  });
+  it("the MCP tools read and set the page, check the lengths, and updateDesign keeps the other seo settings", async () => {
+    const { req, site, t, on } = await boot3(); pagesOnSite = { blog: { id: "blog1", custom_template: "", meta_title: "Existing title here" } }; routesOnSite = "routes:\ncollections:\n  /blog/:\n    data: page.blog\n";
+    const got = await (await req("POST", "/api/v1/tools/get_blog_page_meta", { siteId: site.id })).json() as any; expect(got.result).toMatchObject({ exists: true, published: true, title: "Existing title here", description: "", routesBound: true });
+    expect((await req("POST", "/api/v1/tools/set_blog_page_meta", { siteId: site.id, title: "short" })).status).toBe(400); expect((await req("POST", "/api/v1/tools/set_blog_page_meta", { siteId: site.id })).status).toBe(400);
+    received.length = 0; const set = await req("POST", "/api/v1/tools/set_blog_page_meta", { siteId: site.id, description: D }); expect(set.status).toBe(200);
+    expect(Object.keys(received.find((r) => r.method === "PUT" && r.path?.includes("/pages/blog1/"))!.body.pages[0]).sort()).toEqual(["meta_description", "updated_at"]); routesOnSite = undefined; pagesOnSite = {};
+    await req("POST", `/api/themes/${t.id}/commands`, { commands: [{ op: "updateDesign", patch: { seo: { robots: "User-agent: *" } } }] }); await on();
+    const th = await (await req("GET", `/api/themes/${t.id}`)).json() as any; expect(th.theme?.design?.seo ?? th.doc?.design?.seo ?? th.design?.seo).toMatchObject({ robots: "User-agent: *", blogPageMeta: true });
   });
 });
 

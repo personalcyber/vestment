@@ -31,6 +31,8 @@ export interface Services {
   listSiteThemes(siteId: string): Promise<unknown>;
   importSiteTheme(siteId: string, name: string, by: string): Promise<unknown>;
   getSiteSettings(siteId: string): Promise<unknown>;
+  getBlogPageMeta(siteId: string): Promise<unknown>;
+  setBlogPageMeta(siteId: string, input: { title?: string; description?: string }, by: string): Promise<unknown>;
   updateSiteSettings(siteId: string, patch: Record<string, unknown>, by: string): Promise<unknown>;
   addMenuLink(siteId: string, link: { label: string; url: string; secondary?: boolean; dropdown?: boolean }, by: string): Promise<unknown>;
   createPost(siteId: string, p: { title: string; html: string; tags?: string[] }, by: string): Promise<unknown>;
@@ -154,7 +156,7 @@ export function buildTools(svc: Services): Tool[] {
     t({ name: "get_theme", description: "Get a theme: design system, header, footer and the ordered sections of each page (id, type, settings).", schema: z.object({ themeId }), readOnly: true, destructive: false, run: (a) => svc.getTheme(a.themeId) }),
     t({
       name: "edit_theme",
-      description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens), setString, rename, setMenu, clearMenu, setRedirects, setArchive, and custom page templates: addTemplate (name) creates a page called custom-<slug> that the section commands accept as `page`; renameTemplate, removeTemplate, setTemplateBrand (own accent colour). Section settings are validated; an invalid command rejects the whole batch with the reason. Almost every feature is a section setting changed with updateSection or given to addSection: form spam checks, entry caps and CAPTCHA (forms, contact, waitlist and the other form sections), the Ken Burns slideshow and other section backgrounds (the `background` setting), the Donations section styles and its Ghost mode, and the Donate widget in a post sidebar. Call list_section_types with a type to see its exact settings. To see the result use get_theme_screenshot; to go back use undo_theme or restore_theme_version.",
+      description: "Apply one or more edit commands to a theme atomically (all or none; one undo step). Commands: addSection, removeSection, moveSection, duplicateSection, updateSection (merges settings), updateDesign (merges design tokens; `seo` merges key by key, e.g. {seo:{blogPageMeta:true}} gives the /blog/ listing its own search title once routes are applied on deploy), setString, rename, setMenu, clearMenu, setRedirects, setArchive, and custom page templates: addTemplate (name) creates a page called custom-<slug> that the section commands accept as `page`; renameTemplate, removeTemplate, setTemplateBrand (own accent colour). Section settings are validated; an invalid command rejects the whole batch with the reason. Almost every feature is a section setting changed with updateSection or given to addSection: form spam checks, entry caps and CAPTCHA (forms, contact, waitlist and the other form sections), the Ken Burns slideshow and other section backgrounds (the `background` setting), the Donations section styles and its Ghost mode, and the Donate widget in a post sidebar. Call list_section_types with a type to see its exact settings. To see the result use get_theme_screenshot; to go back use undo_theme or restore_theme_version.",
       schema: z.object({ themeId, commands: z.array(Command).min(1).max(50) }), readOnly: false, destructive: false,
       run: (a, by) => { svc.assertBuildable(a.themeId); return svc.applyCommands(a.themeId, a.commands, by); },
     }),
@@ -210,6 +212,18 @@ export function buildTools(svc: Services): Tool[] {
         announcement: z.object({ text: z.string().max(250), visibility: z.array(z.enum(["visitors", "free_members", "paid_members"])).max(3).default(["visitors"]), background: z.enum(["dark", "light", "accent"]).default("accent") }).optional(),
       }), readOnly: false, destructive: true,
       run: (a, by) => { const { siteId: sid, ...patch } = a; return svc.updateSiteSettings(sid, patch, by); },
+    }),
+    t({
+      name: "get_blog_page_meta",
+      description: "Read the search title and meta description of a Ghost site's /blog/ page (the published page with the slug blog), and whether the site's routes already bind /blog/ to it. Without that binding Ghost gives /blog/ the site title.",
+      schema: z.object({ siteId }), readOnly: true, destructive: false,
+      run: (a) => svc.getBlogPageMeta(a.siteId),
+    }),
+    t({
+      name: "set_blog_page_meta",
+      description: "Set the search title (10-60 characters) and meta description (50-160) of a Ghost site's /blog/ page right now. Creates the published page with the slug blog if it is missing; on an existing page it changes only those two fields (never the content) and publishes it if it was a draft. Empty values are refused, so nothing is ever cleared. The title shows on /blog/ only once the routes are applied with the theme's \"blog page title\" design setting on (edit_theme updateDesign: seo.blogPageMeta) and deploy_theme with applyRoutes.",
+      schema: z.object({ siteId, title: z.string().min(10).max(60).optional(), description: z.string().min(50).max(160).optional() }), readOnly: false, destructive: true,
+      run: (a, by) => svc.setBlogPageMeta(a.siteId, { title: a.title, description: a.description }, by),
     }),
     t({
       name: "add_menu_link",
@@ -325,6 +339,7 @@ export const TOOL_ACCESS: Record<string, ToolNeed> = {
   run_site_audit: { perm: "theme.edit", arg: "siteId" }, run_speed_test: { perm: "theme.edit", arg: "siteId" },
   list_missing_pages: { perm: "site.view", arg: "siteId" }, get_site_menu: { perm: "site.view", arg: "siteId" },
   list_site_themes: { perm: "site.manage", arg: "siteId" }, import_site_theme: { perm: "theme.edit", arg: "siteId" },
+  get_blog_page_meta: { perm: "site.manage", arg: "siteId" }, set_blog_page_meta: { perm: "site.manage", arg: "siteId" },
   get_site_settings: { perm: "site.manage", arg: "siteId" }, update_site_settings: { perm: "site.manage", arg: "siteId" }, add_menu_link: { perm: "site.manage", arg: "siteId" }, create_post: { perm: "site.manage", arg: "siteId" },
   get_smtp_settings: { perm: "admin.settings" }, update_smtp_settings: { perm: "admin.settings" }, send_test_email: { perm: "admin.settings" },
   get_slack_settings: { perm: "site.manage", arg: "siteId" }, update_slack_settings: { perm: "site.manage", arg: "siteId" }, send_test_slack: { perm: "site.manage", arg: "siteId" },
