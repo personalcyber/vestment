@@ -254,6 +254,25 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
         liveOn: [...live.entries()].filter(([sid, v]) => v.themeId === r.id && okSites.has(sid)).map(([sid]) => ({ id: sid, name: siteNames.get(sid) ?? "?" })) };
     }));
   });
+  /** What the dashboard table and its "Needs attention" list need per site, in one call: last connection test, last finished audit, last speed test, edits not yet deployed, and the latest deploys. Only sites the caller can see. */
+  app.get("/api/overview", (c) => {
+    const p = principalOf(c); const ok = new Set(access.visibleSiteIds(p)); const live = liveMap();
+    const sites = q("SELECT id,name FROM sites ORDER BY created").filter((r) => ok.has(r.id)).map((s) => {
+      const parse = <T,>(v: string | undefined): T | null => { try { return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
+      const conn = parse<{ ok: boolean; text: string; at: number }>(kvGet(`conn:${s.id}`));
+      const a = one("SELECT id,created,report FROM audits WHERE site_id=? AND status='done' ORDER BY created DESC LIMIT 1", s.id);
+      const sum = a?.report ? (JSON.parse(a.report) as { summary?: { fix: number; improve: number } }).summary : undefined;
+      const sp = parse<{ at: number; score: number | null }>(kvGet(`speed:${s.id}:mobile`));
+      const lv = live.get(s.id); const th = lv ? one("SELECT id,name,updated FROM themes WHERE id=?", lv.themeId) : undefined;
+      const last = lv ? one("SELECT created FROM deploys WHERE theme_id=? AND status IN ('done','done_with_warnings') ORDER BY created DESC LIMIT 1", lv.themeId) : undefined;
+      return { siteId: s.id, deployedAt: lv?.at ?? null, connection: conn, audit: a && sum ? { id: a.id, at: a.created, fix: sum.fix, improve: sum.improve } : null, speed: sp ? { at: sp.at, score: sp.score } : null,
+        unpublished: th && last && th.updated > last.created ? { themeId: th.id as string, name: th.name as string, at: th.updated as number } : null };
+    });
+    const names = new Map(q("SELECT id,name FROM sites").map((r) => [r.id, r.name])); const themeNames = new Map(q("SELECT id,name FROM themes").map((r) => [r.id, r.name]));
+    const deploys = q("SELECT theme_id,site_id,status,created FROM deploys WHERE site_id IS NOT NULL ORDER BY created DESC LIMIT 40").filter((d) => ok.has(d.site_id)).slice(0, 5)
+      .map((d) => ({ themeId: d.theme_id, themeName: themeNames.get(d.theme_id) ?? "Deleted theme", siteId: d.site_id, siteName: names.get(d.site_id) ?? "?", status: d.status, at: d.created }));
+    return c.json({ sites, deploys });
+  });
   const createThemeRecord = (name: string, siteId: string | undefined, template: string, by: string) => {
     if (!TEMPLATES.some((t) => t.id === template)) return fail(400, `Unknown template "${template}"`);
     if (siteId) one("SELECT 1 FROM sites WHERE id=?", siteId) ?? fail(404, "Site not found");

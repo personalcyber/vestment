@@ -358,3 +358,30 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .thumb-frame{position:fixed;inset-inline-start:-9999px;inset-block-start:0;width:1200px;height:760px;border:0;pointer-events:none}
 
 .briefcard{border-bottom:1px solid var(--line);padding:.5rem .75rem}.briefcard header{display:flex;gap:.5rem;align-items:center;border:0;padding:0}.briefcard header .muted{flex:1}.briefbody{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;max-height:50vh;overflow:auto}.briefbody textarea{width:100%;resize:vertical}
+/* Ledger dashboard: a top bar instead of the left rail, a site table with an attention column, a compact template list. */
+.page.dash{display:flex;flex-direction:column;align-items:stretch;gap:var(--space-5);max-width:84rem}
+.rail{position:static;min-block-size:0;flex-direction:row;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-5);padding:var(--space-3) var(--space-4)}
+.railbrand{margin:0;flex:none}.railnav{flex-direction:row;flex-wrap:wrap;align-items:center}.railnav .ui-btn{inline-size:auto}.railhead{display:none}
+.railfoot{margin-block-start:0;margin-inline-start:auto;border-block-start:0;padding-block-start:0}
+.rail .moremenu{flex:none}.rail .moremenu-list{inset-block-start:calc(100% + var(--space-1));inset-block-end:auto;inset-inline-start:auto;inset-inline-end:0}
+.dgrid{display:flex;flex-wrap:wrap;gap:var(--space-5);align-items:flex-start}.dgrid>.stablewrap,.dgrid>.empty{flex:999 1 44rem;min-inline-size:0}.dside{flex:1 1 19rem;min-inline-size:0;display:flex;flex-direction:column;gap:var(--space-5)}
+.stablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel)}
+.stable{inline-size:100%;min-inline-size:52rem;border-collapse:collapse;font-size:var(--text-base)}
+.stable th,.stable td{padding:var(--space-3) var(--space-4);text-align:start;vertical-align:middle;border-block-end:1px solid var(--line)}
+.stable thead th{font-size:var(--text-sm);color:var(--muted);font-weight:600}.stable tbody tr:last-child>*{border-block-end:0}
+.stable .scell{font-weight:400;display:table-cell}.stable .scell>*{display:block}.stable .scell b{font-size:var(--text-md)}
+.cstate.ok{color:var(--ok)}.cstate.bad{color:var(--danger)}
+.pill{display:inline-block;padding:0 var(--space-2);border-radius:var(--radius-full);font-size:var(--text-sm);font-weight:600;border:1px solid currentColor}.pill.ok{color:var(--ok)}.pill.warn{color:var(--warn)}
+.sacts{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.dpanel{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel)}
+.dpanel>h2{margin:0;padding:var(--space-3) var(--space-4);font:600 var(--text-md) Georgia,"Times New Roman",serif;border-block-end:1px solid var(--line);display:flex;align-items:center;gap:var(--space-2)}
+.dpanel>p{margin:0;padding:var(--space-3) var(--space-4)}
+.attnlist,.deplist{list-style:none;margin:0;padding:0}
+.attn{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);padding:var(--space-3) var(--space-4);border-block-end:1px solid var(--line);border-inline-start:3px solid var(--warn)}
+.attn.attn-bad{border-inline-start-color:var(--danger)}.attnlist>li:last-child,.deplist>li:last-child{border-block-end:0}
+.deplist>li{display:flex;justify-content:space-between;gap:var(--space-3);padding:var(--space-3) var(--space-4);border-block-end:1px solid var(--line)}
+.tlist{list-style:none;margin:0;padding:0}
+.tlrow{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) 0;border-block-start:1px solid var(--line)}.tlrow:first-child{border-block-start:0}
+.tlrow .thebody{flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:var(--space-1)}.tlrow .row{flex:none}
+@media(max-width:900px){.page.dash{padding-inline:.9rem}}
+.tlrow .themeta{font-size:var(--text-sm)}

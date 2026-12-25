@@ -94,6 +94,7 @@ GET /api/strings
 GET /api/icons
 GET /api/sections
 GET /api/themes
+GET /api/overview
 POST /api/themes
 GET /api/sites/:id/themes
 POST /api/sites/:id/themes/import
