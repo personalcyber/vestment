@@ -12,7 +12,7 @@ const sitemap = (urls: string[]) => `<?xml version="1.0"?><urlset>${urls.map((u)
 beforeAll(async () => {
   const pages: Record<string, string> = {
     "/": page({ title: "My Site Home Page", desc: "Short", h1: ["Welcome"], imgs: '<img src="a.png" alt="ok">' }),
-    "/good-post/": page({ title: "A Good Post About Gardens", desc: `${GOOD_DESC} Variant 1.`, body: '<a href="/dup-a/">link</a><a href="https://other.example/x">ext</a><a href="mailto:a@b.co">m</a>' }),
+    "/good-post/": page({ title: "A Good Post About Gardens", desc: `${GOOD_DESC} Variant 1.`, body: '<a href="/cdn-cgi/l/email-protection#abc">e</a><a href="/cdn-cgi/content?id=abc">t</a><a href="/hidden-trap/" rel="nofollow" aria-hidden="true">x</a><a href="/visible-nofollow/" rel="nofollow">v</a><a href="/dup-a/">link</a><a href="https://other.example/x">ext</a><a href="mailto:a@b.co">m</a>' }),
     "/bad-post/": page({ title: "", h1: [], og: false, robots: "noindex", imgs: '<img src="a.png"><img src="b.png" alt=""><img src="c.png" alt="has">', body: '<a href="#">x</a><a href="">y</a><a href="/missing-page/">gone</a><a name="anchor-no-href">z</a>' }),
     "/dup-a/": page({ title: "Same Title On Two Pages", desc: DUP_DESC, body: '<a href="/missing-page/">gone</a>' }),
     "/dup-b/": page({ title: "Same Title On Two Pages", desc: DUP_DESC }),
@@ -50,6 +50,12 @@ describe("site audit", () => {
     expect(report.pages.find((p) => p.path === "/tag/news/")?.type).toBe("tag"); expect(report.pages.find((p) => p.path === "/good-post/")).toMatchObject({ type: "post", slug: "good-post" });
     expect(report.pages.find((p) => p.path === "/about/")?.type).toBe("page"); expect(report.pages.find((p) => p.path === "/")?.type).toBe("home");
     expect(hits.every((h) => !h.includes("elsewhere"))).toBe(true); // sitemap URLs pointing elsewhere were fetched from our origin only
+  });
+  it("skips Cloudflare-injected /cdn-cgi/ links and hidden nofollow trap links, but still reports real 404s", () => {
+    expect(hits.some((h) => h.includes("/cdn-cgi/") || h.includes("/hidden-trap/"))).toBe(false);
+    expect(find(report, "broken_link").some((i) => i.url.includes("/cdn-cgi/") || i.url.includes("/hidden-trap/"))).toBe(false);
+    expect(find(report, "broken_link", "/visible-nofollow/")).toHaveLength(1); // nofollow alone is not enough to skip
+    expect(find(report, "broken_link", "/missing-page/")).toHaveLength(1);
   });
   it("flags missing, short and long titles and descriptions as fix/improve", () => {
     expect(find(report, "title_missing", "/bad-post/")[0]).toMatchObject({ severity: "fix", fixable: "title" });
