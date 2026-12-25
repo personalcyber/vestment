@@ -744,7 +744,7 @@ export function createApp({ db, kek, dataDir, secureCookies = false, publicUrl, 
     applyCommands: (id, cmds, by) => applyCommands(id, cmds, by),
     undo: undoTheme,
     validate: validateById,
-    deploy: async (id, o, by) => { try { const d = await startDeploy(id, o.siteId, o.activate, o.confirmReplace, by, false, !!o.createPages); await d.done; return deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!); } catch (e) { throw readable(e); } },
+    deploy: async (id, o, by) => { try { const d = await startDeploy(id, o.siteId, o.activate, o.confirmReplace, by, !!o.applyRoutes, !!o.createPages); await d.done; return deployView(one("SELECT * FROM deploys WHERE id=?", d.id)!); } catch (e) { throw readable(e); } },
     runSpeedTest: async (sid, strategy) => speedFor(sid, strategy),
     getSiteSettings: async (sid) => {
       const st = await ghost.settings(conn(sid)); const get = (k: string) => { const v = (st?.settings ?? []).find((x: any) => x.key === k)?.value; return typeof v === "string" ? v : ""; };
