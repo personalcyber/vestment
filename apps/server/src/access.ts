@@ -46,7 +46,7 @@ export const ROUTE_RULES: Rule[] = [
   R("WRITE", /^\/api\/forms\/([^/]+)\/spam$/, "form", "theme.edit"),
   R("WRITE", /^\/api\/forms\/([^/]+)\/spam$/, "form", "theme.edit"),
   // ---- SEO audits and deploy results ----
-  R("GET", /^\/api\/audits\/([^/]+)$/, "audit", "site.view"),
+  R("GET", /^\/api\/audits\/([^/]+)(\/export)?$/, "audit", "site.view"),
   R("WRITE", /^\/api\/audits\/([^/]+)\/(apply|post-fix\/apply)$/, "audit", "site.manage"),
   R("WRITE", /^\/api\/audits\/([^/]+)(\/.*)?$/, "audit", "theme.edit"),
   R("GET", /^\/api\/deploys\/([^/]+)$/, "deploy", "site.view"),

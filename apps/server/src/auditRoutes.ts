@@ -4,6 +4,7 @@ import { headingCommands, imageInfo, uid, type PageType, type Theme } from "@gho
 import { ghost, type GhostConn } from "./ghost.ts";
 import { HttpError, fail } from "./errors.ts";
 import { cleanSuggestion, LIMITS, runAudit, suggestRedirect, type Report } from "./audit.ts";
+import { buildFixReport, fixReportMarkdown } from "./auditReport.ts";
 import { cleanAlt } from "./images.ts";
 import { LlmError, describeImage, simpleCompletion, type LlmConfig } from "./llm.ts";
 import { lexicalImages, parseLexical, planHeadings, setLexicalAlts } from "./postfix.ts";
@@ -55,6 +56,17 @@ export function mountAuditRoutes(d: Deps) {
   app.post("/api/sites/:id/audit", (c) => { const a = startAudit(c.req.param("id"), actor(c)); a.done.catch(() => {}); return c.json(auditView(a.id, false), 202); });
   app.get("/api/sites/:id/audits", (c) => c.json(q("SELECT id FROM audits WHERE site_id=? ORDER BY created DESC LIMIT 10", c.req.param("id")).map((r) => auditView(r.id, false))));
   app.get("/api/audits/:id", (c) => c.json(auditView(c.req.param("id"))));
+  // A download for an agent or harness: every open finding with the page's current text and what to do about it. Built from the saved audit only.
+  app.get("/api/audits/:id/export", (c) => {
+    const { row, report } = loadAudit(c.req.param("id"));
+    if (!report) return fail(409, "This audit has not finished, so there is nothing to export yet.");
+    const f = buildFixReport(report); const json = c.req.query("format") === "json";
+    const host = new URL(report.siteUrl).hostname.replace(/[^a-z0-9.-]/gi, "-");
+    c.header("Content-Type", json ? "application/json; charset=utf-8" : "text/markdown; charset=utf-8");
+    c.header("Content-Disposition", `attachment; filename="seo-fix-report-${host}.${json ? "json" : "md"}"`);
+    audit(actor(c), "audit.export", { auditId: row.id, items: f.items.length });
+    return c.body(json ? JSON.stringify(f, null, 2) : fixReportMarkdown(f));
+  });
 
   const FIX_MAX = { title: LIMITS.titleMax, meta_description: LIMITS.descMax, site_description: LIMITS.descMax, og_image: 500, redirect: 300 } as const;
   const issueOf = (report: Report, id: string) => report.issues.find((i) => i.id === id);

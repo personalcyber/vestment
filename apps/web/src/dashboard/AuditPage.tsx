@@ -70,6 +70,8 @@ export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; theme
       <h2>SEO audit — {site.name}</h2>
       <p className="muted small">Reads every public page of the site and lists what keeps it out of search. Nothing is changed until you apply fixes.</p>
       <div className="row wrap"><Button variant="primary" onClick={run} disabled={busy === "run" || audit?.status === "running"}>{audit?.status === "running" ? `Checking… ${audit.progress.done}/${audit.progress.total || "?"}` : audit ? "Run again" : "Run audit"}</Button>
+        {rep && audit?.status === "done" && <><Button icon="download" onClick={() => { window.location.href = `/api/audits/${audit.id}/export`; }} disabled={!open.length} disabledReason="No open findings to export">Download fix report</Button>
+          <Button variant="ghost" onClick={() => { window.location.href = `/api/audits/${audit.id}/export?format=json`; }} disabled={!open.length}>JSON</Button></>}
         {rep && <span className="muted small">{rep.summary.pages} pages checked · {new Date(audit!.created).toLocaleString()}</span>}</div>
       {audit?.status === "failed" && <p className="error">{audit.error}</p>}
       {rep && <>
