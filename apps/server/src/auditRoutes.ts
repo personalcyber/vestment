@@ -78,7 +78,7 @@ export function mountAuditRoutes(d: Deps) {
         continue;
       }
       const system = "You write concise SEO metadata for web pages. Reply with ONLY the requested text: no quotes, no label, no explanation. Use only facts that appear in the page content provided. Never invent features, prices, statistics, names or claims. Write in the same language as the page.";
-      const user = `Write a ${kind === "title" ? "page title" : kind === "site_description" ? "site description (what the site is and who it is for)" : "meta description"} of at most ${max} characters${kind === "title" ? "" : " (aim for " + LIMITS.descMin + "–" + max + ")"}.\n\nSite description: ${home?.description || "(none)"}\nPage URL path: ${pg?.path ?? new URL(issue.url).pathname}\nPage heading: ${pg?.h1 || "(none)"}\nCurrent ${kind === "title" ? "title" : "description"}: ${issue.detail || "(none)"}\nPage content:\n${pg?.excerpt || home?.excerpt || "(not available)"}`;
+      const user = `Write a ${kind === "title" ? "page title" : kind === "site_description" ? "site description (what the site is and who it is for)" : "meta description"} of at most ${max} characters${kind === "title" ? "" : " (aim for " + LIMITS.descMin + "–" + max + ")"}.\n\nSite description: ${home?.description || "(none)"}\nPage URL path: ${pg?.path ?? new URL(issue.url).pathname}\nPage heading: ${pg?.h1 || "(none)"}\nCurrent ${kind === "title" ? "title" : "description"}: ${issue.detail || "(none)"}\n${pg?.type === "tag" || pg?.type === "author" ? `This page lists posts${pg.type === "author" ? " by one author" : " under one tag"}; describe what they cover, based on the titles and excerpts below.\n` : ""}Page content:\n${pg?.excerpt || home?.excerpt || "(not available)"}`;
       try { const raw = await simpleCompletion(cfg, system, user); const value = cleanSuggestion(raw, kind); out.push(value ? { issueId: id, value, current: issue.detail } : { issueId: id, error: "The model returned nothing usable" }); }
       catch (e) { out.push({ issueId: id, error: e instanceof LlmError ? e.message : "Could not draft this" }); if (e instanceof LlmError) break; }
     }
@@ -116,8 +116,8 @@ export function mountAuditRoutes(d: Deps) {
         } else if (issue.fixable === "og_image") { const img = httpImage(f.value); if (!img) throw new Error("The sharing image must be an http(s) address"); await ghost.putSettings(gc, { og_image: img }, staffToken(sid)); }
         else if (issue.fixable === "site_description") await ghost.putSettings(gc, { description: f.value }, staffToken(sid));
         else if (issue.type === "home") await ghost.putSettings(gc, { [field]: f.value }, staffToken(sid));
-        else if ((issue.type === "post" || issue.type === "page" || issue.type === "tag") && issue.slug) {
-          const kind = issue.type === "post" ? "posts" : issue.type === "page" ? "pages" : "tags";
+        else if ((issue.type === "post" || issue.type === "page" || issue.type === "tag" || issue.type === "author") && issue.slug) {
+          const kind = issue.type === "post" ? "posts" : issue.type === "page" ? "pages" : issue.type === "author" ? "users" : "tags";
           const ent = await ghost.findBySlug(gc, kind, issue.slug); if (!ent) throw new Error(`“${issue.slug}” was not found in Ghost`);
           await ghost.updateEntity(gc, kind, ent, { [field]: f.value });
         } else throw new Error(`Fixing ${issue.type} pages isn't supported`);

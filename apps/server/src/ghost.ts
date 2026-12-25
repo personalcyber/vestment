@@ -152,14 +152,15 @@ export const ghost = {
   createPage: (c: GhostConn, p: { title: string; slug: string; html: string; custom_template: string }) =>
     call(c, "/pages/?source=html", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pages: [{ ...p, status: "published" }] }) }),
   /** Look up a post, page or tag by slug (returns the entity or undefined). */
-  async findBySlug(c: GhostConn, kind: "posts" | "pages" | "tags", slug: string): Promise<any | undefined> {
+  async findBySlug(c: GhostConn, kind: "posts" | "pages" | "tags" | "users", slug: string): Promise<any | undefined> {
     try { const r = await call(c, `/${kind}/slug/${encodeURIComponent(slug)}/`); return r?.[kind]?.[0]; } catch (e) { if (e instanceof GhostError && e.status === 404) return undefined; throw e; }
   },
   /** A post or page with its Lexical body (the format Ghost 5+ edits in). */
   async getWithLexical(c: GhostConn, kind: "posts" | "pages", slug: string): Promise<any | undefined> {
     try { const r = await call(c, `/${kind}/slug/${encodeURIComponent(slug)}/?formats=lexical`); return r?.[kind]?.[0]; } catch (e) { if (e instanceof GhostError && e.status === 404) return undefined; throw e; }
   },
-  updateEntity: (c: GhostConn, kind: "posts" | "pages" | "tags", entity: { id: string; updated_at?: string }, patch: Record<string, string>) =>
+  /** `users` are the site's authors (staff): Ghost's Admin API keeps them under /users/. */
+  updateEntity: (c: GhostConn, kind: "posts" | "pages" | "tags" | "users", entity: { id: string; updated_at?: string }, patch: Record<string, string>) =>
     call(c, `/${kind}/${entity.id}/`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kind]: [{ ...patch, ...(entity.updated_at ? { updated_at: entity.updated_at } : {}) }] }) }),
   /** The site's recommendations (Ghost Admin → Settings → Growth → Recommendations). Needs a Ghost that has the feature (5.x and newer). */
   async recommendations(c: GhostConn): Promise<{ id: string; title: string; url: string; excerpt: string; image: string; favicon: string }[]> {
