@@ -124,17 +124,23 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
       const levels = $d("h1,h2,h3,h4,h5,h6").toArray().filter(inBody).map((e) => +(e as any).tagName[1]); let prev = 1; let bad = 0;
       for (const l of levels) { if (l === 1 || l > prev + 1) bad++; prev = l === 1 ? 2 : Math.min(l, prev + 1); }
       if (bad) at("post_heading_levels", "improve", `${bad} heading${bad > 1 ? "s" : ""} inside this ${m.type}'s content ${bad > 1 ? "use" : "uses"} the wrong level (a second main heading, or a skipped level).`, { detail: String(bad), fixable: "post_heading" }); }
-    let placeholders = 0;
+    let placeholders = 0; const where: string[] = [];
+    // Which link it is: its words (or picture / label) and the part of the page it sits in, so the owner can find it.
+    const describe = (el: any) => {
+      const a = $d(el); const text = a.text().replace(/\s+/g, " ").trim() || (a.attr("aria-label") ?? "").trim() || (a.find("img").first().attr("alt") ?? "").trim() || (a.find("img").length ? "(picture)" : "(no text)");
+      const sec = a.closest("[data-gb-type]").attr("data-gb-type"); const part = a.closest(".gb-prose, .gh-content, .post-content").length ? "the post's own content" : sec ? `the "${sec}" section` : a.closest("header").length ? "the header" : a.closest("footer").length ? "the footer" : a.closest("nav").length ? "a menu" : "the page";
+      return `“${text.length > 50 ? text.slice(0, 49) + "…" : text}” in ${part}`;
+    };
     for (const el of $d("a[href]").toArray()) {
       const href = ($d(el).attr("href") ?? "").trim();
-      if (href === "" || href === "#") { placeholders++; continue; }
+      if (href === "" || href === "#") { placeholders++; if (where.length < 20) where.push(describe(el)); continue; }
       if (/^(mailto:|tel:|javascript:|data:)/i.test(href) || href.startsWith("#")) continue;
       let u: URL; try { u = new URL(href, url); } catch { continue; }
       if (u.origin !== base.origin) continue; u.hash = "";
       if (/\.(png|jpe?g|gif|webp|svg|css|js|ico|pdf|zip|woff2?)(\?|$)/i.test(u.pathname)) continue;
       const key = u.pathname + u.search; if (!links.has(key)) links.set(key, new Set()); links.get(key)!.add(url);
     }
-    if (placeholders) at("placeholder_link", "improve", `${placeholders} link${placeholders > 1 ? "s point" : " points"} nowhere (empty or "#").`, { detail: String(placeholders) });
+    if (placeholders) at("placeholder_link", "improve", `${placeholders} link${placeholders > 1 ? "s point" : " points"} nowhere (empty or "#").`, { detail: String(placeholders), items: [...new Set(where)] });
   };
   const queue = [...urls]; const workers = Array.from({ length: Math.min(o.concurrency ?? 4, queue.length) }, async () => { for (let u = queue.shift(); u; u = queue.shift()) await check(u); });
   await Promise.all(workers);
