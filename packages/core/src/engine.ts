@@ -17,6 +17,8 @@ export interface BuildOptions {
   preview?: boolean;
   /** The routes file will be applied to the site: its custom routes (/site.webmanifest/) exist and the feed moves to /blog/rss/. Default false (export, preview): no link to a route that may not exist. */
   routesApplied?: boolean;
+  /** The live routes file has the /site.webmanifest/ route. Defaults to `routesApplied`; false when routes were applied by an earlier deploy that did not have it (the manifest link would 404). */
+  manifestRouted?: boolean;
   /** Public base URL of this editor, used by forms/waitlists on the deployed site. "" = same origin (preview). */
   formEndpoint?: string;
   /** Site-wide CAPTCHA setup (default provider and public site keys). Without it every form is unprotected. */
@@ -206,7 +208,7 @@ ${design.footCode}
   const def = files.get("default.hbs") as string;
   // Ghost's {{ghost_head}} already adds the favicon <link>; add the Apple touch icon and the browser UI colour from the brand.
   const ic = design.icons;
-  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest && opts.routesApplied ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
+  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest && (opts.manifestRouted ?? opts.routesApplied) ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
   const missingMeta = !opts.preview && ctx.formEndpoint ? `<meta name="gb-missing" content="${ctx.formEndpoint.replace(/[^\w:/.\-]/g, "")}/e/missing">\n` : "";
   // Ghost writes a meta description for a tag, author or blog page only when one is set there (an author falls back to the bio). Without one the SEO audit reports it on every such page, so the theme adds a plain default; a real description always wins.
   const fallbackDesc = opts.preview ? "" : `{{#unless meta_description}}{{#is "home"}}{{else}}{{#is "tag, author, index"}}<meta name="description" content="${esc(ctx.t("Posts and updates"))}: {{meta_title}}">{{/is}}{{/is}}{{/unless}}\n`;

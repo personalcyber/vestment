@@ -692,3 +692,13 @@ describe("default meta description (SEO audit)", () => {
     expect(String(buildTheme(createTheme("S", "s"), { preview: true }).files.get("default.hbs"))).not.toContain("meta_description");
   });
 });
+
+describe("web manifest link", () => {
+  it("is added only when the live routes file has the manifest route", () => {
+    const t = applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { icons: { webManifest: true } } });
+    const link = (o: object) => String(buildTheme(t, o).files.get("default.hbs")).includes('rel="manifest"');
+    expect(link({ routesApplied: true })).toBe(true); expect(link({ routesApplied: true, manifestRouted: true })).toBe(true);
+    expect(link({ routesApplied: true, manifestRouted: false })).toBe(false); // routes applied earlier, without the manifest route: it would 404
+    expect(link({})).toBe(false);
+  });
+});
