@@ -91,6 +91,8 @@ describe("audit API", () => {
     expect(v.status).toBe("done"); expect(v.progress.total).toBeGreaterThanOrEqual(4); expect(v.summary.pages).toBe(5); expect(issue(v, "meta_description_missing", "p1")).toBeTruthy();
     const again = await runAuditNow(); expect(again.status).toBe("done");
     const list = await (await call("GET", `/api/sites/${site.id}/audits`)).json(); expect(list.length).toBe(2); expect(list[0].report).toBeUndefined(); expect(list[0].summary.fix).toBeGreaterThan(0);
+    { const md = await call("GET", `/api/audits/${id}/export`); expect(md.status).toBe(200); expect(md.headers.get("content-disposition")).toMatch(/attachment; filename="seo-fix-report-.*\.md"/); expect(await md.text()).toContain("# SEO fix report for");
+      const js = await (await call("GET", `/api/audits/${id}/export?format=json`)).json(); expect(js).toMatchObject({ schemaVersion: 1, kind: "seo-fix-report" }); expect(js.items.length).toBe(js.summary.open); }
     expect((await call("POST", "/api/sites/nope/audit", {})).status).toBe(404); expect((await call("GET", "/api/audits/nope")).status).toBe(404);
   });
   it("fixes a missing sharing image with a picture the site already has, only after approval and only for http(s) addresses", async () => {

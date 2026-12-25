@@ -146,3 +146,21 @@ describe("pages that serve data", () => {
     expect(r.notes.join(" ")).toContain("/manifest/ is not a web page");
   });
 });
+
+describe("fix report export", () => {
+  it("groups open findings by where the fix is made and carries the page's current text", async () => {
+    const { buildFixReport, fixReportMarkdown } = await import("../src/auditReport.ts");
+    const mk = (o: any) => ({ id: o.code + o.url, severity: "improve", type: "post", message: "m", ...o });
+    const r: Report = { siteUrl: "https://s.test", started: 0, finished: 0, notes: ["n"], summary: { pages: 1, fix: 0, improve: 0 },
+      pages: [{ url: "https://s.test/a/", path: "/a/", type: "post", slug: "a", status: 200, title: "Too long title", h1: "H", description: "d", excerpt: "body text" }],
+      issues: [mk({ code: "title_long", url: "https://s.test/a/", slug: "a", fixable: "title" }), mk({ code: "post_img_alt_missing", url: "https://s.test/a/", slug: "a", fixable: "post_alt", items: ["https://s.test/i.png"] }),
+        mk({ code: "robots_missing", url: "https://s.test/robots.txt", type: "site" }), mk({ code: "h1_missing", url: "https://s.test/a/", resolved: true })] } as any;
+    const f = buildFixReport(r);
+    expect(f.items.map((i) => [i.code, i.target])).toEqual([["title_long", "ghost_entry"], ["post_img_alt_missing", "ghost_entry"], ["robots_missing", "hosting"]]);
+    expect(f.items[0]).toMatchObject({ current: { title: "Too long title", excerpt: "body text" }, limits: { max: LIMITS.titleMax } });
+    expect(f.items[1].images).toEqual(["https://s.test/i.png"]);
+    const md = fixReportMarkdown(f);
+    expect(md).toContain("## Fix in Ghost (posts and pages) (2)"); expect(md).toContain("Current title: Too long title"); expect(md).toContain("## Fix in hosting");
+    expect(md).not.toContain("h1_missing"); // resolved findings are left out
+  });
+});

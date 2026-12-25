@@ -155,6 +155,7 @@ GET /api/auth/activity
 POST /api/sites/:id/audit
 GET /api/sites/:id/audits
 GET /api/audits/:id
+GET /api/audits/:id/export
 POST /api/audits/:id/suggest
 POST /api/audits/:id/heading-fix
 POST /api/audits/:id/apply
