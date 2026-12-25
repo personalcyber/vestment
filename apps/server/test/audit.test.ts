@@ -65,6 +65,7 @@ describe("site audit", () => {
     expect(find(report, "img_alt_missing", "/bad-post/")[0].detail).toBe("1"); // alt="" is valid (decorative) and is not flagged
     expect(has(report, "og_image_missing", "/bad-post/")).toBe(true); expect(has(report, "page_noindex", "/bad-post/")).toBe(true);
     expect(find(report, "placeholder_link", "/bad-post/")[0].detail).toBe("2"); // "#" and empty; <a name> without href is not a link
+    expect(find(report, "placeholder_link", "/bad-post/")[0].items).toEqual(["“x” in the page", "“y” in the page"]); // which links, and where
   });
   it("finds broken internal links with the pages that use them, and ignores external links", () => {
     const b = find(report, "broken_link", "/missing-page/"); expect(b).toHaveLength(1); expect(b[0].severity).toBe("fix"); expect(b[0].message).toMatch(/2 pages/); expect(b[0].message).toContain("/bad-post/");

@@ -95,6 +95,7 @@ export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; theme
               </div>
               <p className="small">{i.message}</p>
               {i.detail && i.fixable && !isPostFix(i) && <p className="muted small">Now: “{i.detail}”</p>}
+              {i.code === "placeholder_link" && !!i.items?.length && <ul className="small muted">{i.items.map((t) => <li key={t}>{t}</li>)}</ul>}
               {isPostFix(i) && !i.resolved && <PostFix auditId={audit!.id} issue={i} onDone={() => setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((x) => (x.id === i.id ? { ...x, resolved: true } : x)) } } : a)} />}
               {d !== undefined && !i.resolved && <label className="small">{i.fixable === "og_image" ? "Sharing image address" : i.fixable === "redirect" ? "Send visitors to (kept in your theme, live on the next deploy)" : "Suggested text"}{i.fixable === "og_image" && /^https?:\/\//.test(d) && <img className="ogprev" src={d} alt="" />}<input value={d} onChange={(e) => setDrafts({ ...drafts, [i.id]: e.target.value })} /><span className={d.length > lim ? "error" : "muted"}>{d.length}/{lim}</span></label>}
             </li>); })}
