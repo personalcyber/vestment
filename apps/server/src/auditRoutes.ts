@@ -60,7 +60,8 @@ export function mountAuditRoutes(d: Deps) {
   app.get("/api/audits/:id/export", (c) => {
     const { row, report } = loadAudit(c.req.param("id"));
     if (!report) return fail(409, "This audit has not finished, so there is nothing to export yet.");
-    const f = buildFixReport(report); const json = c.req.query("format") === "json";
+    const vm = q("SELECT path,count,last,referrer,kind,page FROM missing WHERE site_id=? ORDER BY count DESC, last DESC LIMIT 50", row.site_id) as { path: string; count: number; last: number; referrer?: string; kind?: string; page?: string }[];
+    const f = buildFixReport(report, false, vm); const json = c.req.query("format") === "json";
     const host = new URL(report.siteUrl).hostname.replace(/[^a-z0-9.-]/gi, "-");
     c.header("Content-Type", json ? "application/json; charset=utf-8" : "text/markdown; charset=utf-8");
     c.header("Content-Disposition", `attachment; filename="seo-fix-report-${host}.${json ? "json" : "md"}"`);

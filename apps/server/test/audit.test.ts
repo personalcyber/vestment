@@ -169,4 +169,15 @@ describe("fix report export", () => {
     expect(md).toContain("## Fix in Ghost (posts and pages) (2)"); expect(md).toContain("Current title: Too long title"); expect(md).toContain("## Fix in hosting");
     expect(md).not.toContain("h1_missing"); // resolved findings are left out
   });
+
+  it("lists who links to a broken address and adds addresses visitors could not find", async () => {
+    const { buildFixReport, fixReportMarkdown } = await import("../src/auditReport.ts");
+    const r: Report = { siteUrl: "https://s.test", started: 0, finished: 0, notes: [], summary: { pages: 0, fix: 1, improve: 0 }, pages: [],
+      issues: [{ id: "b", severity: "fix", code: "broken_link", url: "https://s.test/gone/", type: "other", message: "Broken link", fixable: "redirect", items: ["https://s.test/a/", "https://s.test/b/"] }] } as any;
+    const f = buildFixReport(r, false, [{ path: "/old-post/", count: 3, last: 0, referrer: "https://x.test/" }, { path: "/assets/missing.png", count: 1, last: 0, kind: "asset", page: "/a/" }]);
+    expect(f.items.find((i) => i.code === "broken_link")?.details).toEqual(["linked from https://s.test/a/", "linked from https://s.test/b/"]);
+    expect(f.items.find((i) => i.code === "visitor_missing_page")).toMatchObject({ url: "https://s.test/old-post/", target: "ghost_settings" });
+    expect(f.items.find((i) => i.code === "visitor_missing_file")?.details).toContain("used by the page /a/");
+    expect(fixReportMarkdown(f)).toContain("301 redirect from /old-post/");
+  });
 });
