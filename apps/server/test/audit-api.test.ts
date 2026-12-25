@@ -17,7 +17,7 @@ const PAGES: Record<string, string> = {
   "/author/sam/": html("Sam Lee, Author Page", null, "Sam Lee", "Posts by Sam about gardening."),
 };
 const adminSeen: { m?: string; u?: string; body?: any; auth?: string }[] = []; let srv: Server; let base = "";
-let postBody = false; let lexicalOnSite: any = null; const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+let customBody: string | null = null; let postBody = false; let lexicalOnSite: any = null; const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 let twoH1 = false; let brokenLink = false; let homeNoOg = false; let siteImages: Record<string, string> = {};
 let llm: Server; let llmUrl = ""; const llmSeen: any[] = []; let llmReply = '"Grow juicy tomatoes at home with sun, water and a sturdy stake"'; let llmDown = false;
 
@@ -41,6 +41,7 @@ beforeAll(async () => {
     if (url === "/sitemap-tags.xml") return send(200, `<urlset><url><loc>${base}/tag/news/</loc></url></urlset>`, "application/xml");
     if (url === "/sitemap-authors.xml") return send(200, `<urlset><url><loc>${base}/author/sam/</loc></url></urlset>`, "application/xml");
     if (url === "/robots.txt") return send(200, "Sitemap: x", "text/plain");
+    if (url === "/p1/" && customBody !== null) return send(200, PAGES["/p1/"].replace("</body>", `<div class="gh-content">${customBody}</div></body>`));
     if (url === "/p1/" && postBody) return send(200, PAGES["/p1/"].replace("<body>", "<body>").replace("</body>", `<div class="gb-prose"><h1>Again</h1><h4>Skipped</h4><img src="/content/images/size/w600/a.png"><img src="https://elsewhere.example/b.png" alt=""><img src="/content/images/c.png" alt="Fine"></div><img src="/theme/logo.png"></body>`));
     if (url.startsWith("/content/images/")) { res.statusCode = 200; res.setHeader("content-type", "image/png"); return res.end(PNG1); }
     if (url === "/p1/" && brokenLink) return send(200, PAGES["/p1/"].replace("</p>", `<a href="/growing-tomatos-at-home/">old</a> <a href="/zzz-unrelated/">gone</a></p>`));
@@ -133,6 +134,21 @@ describe("audit API", () => {
       expect((await call("POST", `/api/audits/${v.id}/post-fix/apply`, { issueId: theme.id })).status).toBe(400); // only post-content issues
       lexicalOnSite = null; expect((await call("POST", `/api/audits/${v.id}/post-fix/plan`, { issueId: hd.id })).status).toBe(409); // older editor format: refuse, don't guess
     } finally { postBody = false; lexicalOnSite = null; }
+  });
+  describe("link-card images in post content", () => {
+    const CARD = `<figure class="kg-card kg-bookmark-card"><a class="kg-bookmark-container" href="https://other.example/x"><div class="kg-bookmark-content"><div class="kg-bookmark-title">Other site</div><div class="kg-bookmark-metadata"><img class="kg-bookmark-icon" src="https://other.example/icon.png" alt=""></div></div><div class="kg-bookmark-thumbnail"><img src="https://other.example/thumb.jpg" alt=""></div></a></figure>`;
+    const run = async (body: string) => { const { runAuditNow } = await boot(); customBody = body; try { return await runAuditNow(); } finally { customBody = null; } };
+    it("does not flag a post whose only images are link-card images", async () => {
+      const v = await run(CARD + CARD); expect(issue(v, "post_img_alt_missing", "p1")).toBeUndefined();
+    });
+    it("counts only the ordinary image when a link card sits beside it", async () => {
+      const v = await run(CARD + `<img src="https://elsewhere.example/plain.png">`); const alt = issue(v, "post_img_alt_missing", "p1");
+      expect(alt.detail).toBe("1"); expect(alt.items).toEqual(["https://elsewhere.example/plain.png"]);
+    });
+    it("still flags image cards and galleries without alt", async () => {
+      const v = await run(CARD + `<figure class="kg-card kg-image-card"><img src="https://elsewhere.example/one.png"></figure><figure class="kg-card kg-gallery-card"><div class="kg-gallery-container"><div class="kg-gallery-row"><div class="kg-gallery-image"><img src="https://elsewhere.example/g1.png" alt=""></div></div></div></figure>`);
+      expect(issue(v, "post_img_alt_missing", "p1").items).toEqual(["https://elsewhere.example/one.png", "https://elsewhere.example/g1.png"]);
+    });
   });
   it("turns a broken link into a redirect to the page it most likely moved to, kept in the linked theme and only after approval", async () => {
     const { call, site, runAuditNow } = await boot(); const theme = await (await call("POST", "/api/themes", { name: "Site theme", siteId: site.id })).json(); brokenLink = true;
