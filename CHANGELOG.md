@@ -9,6 +9,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 ## v2026.53 (2026-12-28)
 
 ### Added
+- MCP and REST `deploy_theme` accept `applyRoutes`, the same "Also apply this theme's routes" option as the editor's deploy dialog; it stays off by default ([#PR](https://github.com/personalcyber/vestment/pull/PR))
 - SEO audit: "Download fix report" exports the open findings as a Markdown brief (or JSON) for a coding agent: each item has the page's current title, description and excerpt, the length limits, the images missing alt text, where the fix is made (Ghost post, Ghost settings, theme or hosting) and how to check it is done ([#314](https://github.com/personalcyber/vestment/pull/314))
 - AI-built themes: the assistant, MCP and the REST API now interview you first (a theme brief with a confidence score per area, approved or skipped before anything is built), keep the brief on the theme where you can read and edit it, and run an anti-generic check (filler copy, starter-shaped pages, runs of one section, too many fonts) before reporting done; the confidence needed is set under AI & agents, default 0.8 ([#303](https://github.com/personalcyber/vestment/pull/303))
 

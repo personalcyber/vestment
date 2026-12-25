@@ -107,6 +107,8 @@ describe("MCP server", () => {
     expect(ghostSeen.some((g) => g.u?.includes("/themes/upload"))).toBe(false);
     const done = JSON.parse((await tool("deploy_theme", { themeId: t.id, confirmReplace: true })).text); expect(done.status).toBe("done");
     expect(ghostSeen.some((g) => g.u?.includes("/themes/upload"))).toBe(true);
+    expect(done.steps.find((s: any) => s.name === "routes")?.status).not.toBe("done"); // applyRoutes defaults to off
+    const routed = JSON.parse((await tool("deploy_theme", { themeId: t.id, confirmReplace: true, applyRoutes: true })).text); expect(routed.steps.find((s: any) => s.name === "routes")?.status).toBe("done");
     const audit = await (await call("GET", "/api/audit")).text(); expect(audit).toContain("mcp.tool"); expect(audit).not.toContain("ab".repeat(32));
   });
   it("gates building behind an approved brief, with skip, threshold and the quality check (FR-AI-06)", async () => {

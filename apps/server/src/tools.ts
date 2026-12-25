@@ -23,7 +23,7 @@ export interface Services {
   applyCommands(id: string, commands: unknown[], by: string): unknown;
   undo(id: string): unknown;
   validate(id: string): Promise<unknown>;
-  deploy(id: string, o: { siteId?: string; activate: boolean; confirmReplace: boolean; createPages?: boolean }, by: string): Promise<unknown>;
+  deploy(id: string, o: { siteId?: string; activate: boolean; confirmReplace: boolean; applyRoutes?: boolean; createPages?: boolean }, by: string): Promise<unknown>;
   runAudit(siteId: string, by: string): Promise<unknown>;
   runSpeedTest(siteId: string, strategy: "mobile" | "desktop"): Promise<unknown>;
   listMissingPages(siteId: string): unknown;
@@ -163,8 +163,8 @@ export function buildTools(svc: Services): Tool[] {
     t({
       name: "deploy_theme",
       description: "Deploy a theme to its Ghost site. If a different theme is live this fails with the live theme's name unless confirmReplace is true — only set that when the user has explicitly agreed to replace the live theme.",
-      schema: z.object({ themeId, siteId: siteId.optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), createPages: z.boolean().default(false).describe("Also create a published Ghost page for each custom template") }), readOnly: false, destructive: true,
-      run: (a, by) => svc.deploy(a.themeId, { siteId: a.siteId, activate: a.activate, confirmReplace: a.confirmReplace, createPages: a.createPages }, by),
+      schema: z.object({ themeId, siteId: siteId.optional(), activate: z.boolean().default(true), confirmReplace: z.boolean().default(false), applyRoutes: z.boolean().default(false).describe("Also apply the theme's routes.yaml (adds /blog/). Replaces the site's routing settings; the old file is backed up. Only set when the user has agreed"), createPages: z.boolean().default(false).describe("Also create a published Ghost page for each custom template") }), readOnly: false, destructive: true,
+      run: (a, by) => svc.deploy(a.themeId, { siteId: a.siteId, activate: a.activate, confirmReplace: a.confirmReplace, applyRoutes: a.applyRoutes, createPages: a.createPages }, by),
     }),
     t({
       name: "run_site_audit",
