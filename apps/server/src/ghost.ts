@@ -149,7 +149,7 @@ export const ghost = {
     return call(c, "/redirects/upload/", { method: "POST", body: fd });
   },
   /** Create and publish a page from HTML (used for custom-template pages on deploy). Nobody is emailed: pages never are. */
-  createPage: (c: GhostConn, p: { title: string; slug: string; html: string; custom_template: string }) =>
+  createPage: (c: GhostConn, p: { title: string; slug: string; html: string; custom_template?: string; meta_title?: string; meta_description?: string }) =>
     call(c, "/pages/?source=html", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pages: [{ ...p, status: "published" }] }) }),
   /** Look up a post, page or tag by slug (returns the entity or undefined). */
   async findBySlug(c: GhostConn, kind: "posts" | "pages" | "tags" | "users", slug: string): Promise<any | undefined> {

@@ -73,6 +73,11 @@ export const DesignSystem = z.object({
     faqSchema: z.boolean().default(true),
     /** Shipped as robots.txt in the theme when not empty. %SITE_URL% becomes the linked Ghost site's address. */
     robots: z.string().max(4000).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/, "Plain text only").default(""),
+    /** Give the /blog/ listing its own search title and description: the generated routes bind it to the Ghost page whose slug is `blog` (`data: page.blog`). Needs the routes file applied on deploy; the deploy makes sure that page exists first. Off: the routes file is unchanged and Ghost gives /blog/ the site title. */
+    blogPageMeta: z.boolean().default(false),
+    /** The blog page's search title (10-60 characters) and meta description (50-160), written to the Ghost page on deploy. An empty value never overwrites what the page already has. */
+    blogMetaTitle: z.string().max(60).refine((v) => v === "" || v.trim().length >= 10, "At least 10 characters").default(""),
+    blogMetaDescription: z.string().max(160).refine((v) => v === "" || v.trim().length >= 50, "At least 50 characters").default(""),
   }).default({}),
   /** A public Google Calendar shared by every section that lists events (event list, month calendar, the posts + sidebar events lists). Each section can switch it off, or use a calendar of its own. */
   calendar: z.object({

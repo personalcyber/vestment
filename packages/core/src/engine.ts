@@ -118,7 +118,9 @@ export function buildTheme(theme: Theme, opts: BuildOptions = {}): BuildResult {
     if (theme.archive !== "shared" || (p !== "tag" && p !== "author")) return theme.pages[p];
     const header = theme.pages[p].find((s) => s.type === "archive-header") ?? { id: `shared-${p}`, type: "archive-header", settings: defaultsFor("archive-header") };
     const body = theme.pages.posts.filter((s) => { const d = getDef(s.type); return !d.global && s.type !== "archive-header" && (d.pages.includes("*") || d.pages.includes(p)); });
-    return [header, ...body];
+    // The archive header carries the page's one H1: a section from the Blog layout that is set to be the main heading ("All posts") drops to an H2 here.
+    const demote = (s: Section): Section => { const st = getDef(s.type).schema.parse(s.settings) as { titleLevel?: number }; return st.titleLevel === 1 ? { ...s, settings: { ...s.settings, titleLevel: 2 } } : s; };
+    return [header, ...body.map(demote)];
   };
   const bodyClass = (p: PageType) => p;
   /** The picture behind a page (a fixed or scrolling layer, decorative), put in front of the page's sections. */
@@ -235,6 +237,6 @@ ${design.footCode}
   }
   // Web app manifest (FR-GH-08): served by a custom route so it can use the site's own title, description and icon. Values are HTML-escaped by Handlebars, which keeps the JSON valid.
   if (design.icons.webManifest) files.set("manifest.hbs", `{"name":"{{@site.title}}","short_name":"{{@site.title}}","description":"{{@site.description}}","start_url":"/","display":"browser","background_color":"${design.bg}","theme_color":"{{#if @custom.brand_color}}{{@custom.brand_color}}{{else}}${design.brand}{{/if}}"{{#if @site.icon}},"icons":[{"src":"{{@site.icon}}","sizes":"512x512","type":"image/png","purpose":"any"}]{{/if}} }`);
-  files.set("routes.yaml", `routes:\n  /:\n    template: home\n${design.icons.webManifest ? "  /manifest/:\n    template: manifest\n    content_type: application/manifest+json\n" : ""}\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
+  files.set("routes.yaml", `routes:\n  /:\n    template: home\n${design.icons.webManifest ? "  /manifest/:\n    template: manifest\n    content_type: application/manifest+json\n" : ""}\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n${design.seo.blogPageMeta ? "    data: page.blog\n" : ""}\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
   return { files, warnings };
 }
