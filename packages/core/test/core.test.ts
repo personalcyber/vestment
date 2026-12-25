@@ -688,7 +688,7 @@ describe("tag colours and icons on post cards (FR-GH-05)", () => {
 describe("default meta description (SEO audit)", () => {
   it("adds a description for blog, tag and author pages only when Ghost has none, and never in the editor preview", () => {
     const live = String(buildTheme(createTheme("S", "s")).files.get("default.hbs"));
-    expect(live).toContain('{{#unless meta_description}}{{#is "home"}}{{else}}{{#is "tag, author, index"}}<meta name="description"'); expect(live.indexOf("{{#unless meta_description}}")).toBeLessThan(live.indexOf("{{ghost_head}}"));
+    expect(live).toContain('{{#unless meta_description}}{{#is "home, post, page, error"}}{{else}}<meta name="description"'); expect(live.indexOf("{{#unless meta_description}}")).toBeLessThan(live.indexOf("{{ghost_head}}"));
     expect(String(buildTheme(createTheme("S", "s"), { preview: true }).files.get("default.hbs"))).not.toContain("meta_description");
   });
 });
