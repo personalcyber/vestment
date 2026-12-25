@@ -178,7 +178,7 @@ export type Theme = z.infer<typeof Theme>;
 
 export const DEFAULT_STRINGS: Record<string, string> = {
   "Read more": "Read more", "Subscribe": "Subscribe", "Sign in": "Sign in",
-  "Older posts": "Older posts", "Newer posts": "Newer posts", "Page": "Page", "of": "of", "min read": "min read",
+  "Older posts": "Older posts", "Posts and updates": "Posts and updates", "Newer posts": "Newer posts", "Page": "Page", "of": "of", "min read": "min read",
   "Page not found": "Page not found", "Back to home": "Back to home",
   "Search": "Search", "Toggle dark mode": "Toggle dark mode", "Posts": "Posts", "By": "By", "Sidebar": "Sidebar", "In {n} days": "In {n} days", "Pause": "Pause", "Resume": "Resume", "Tomorrow": "Tomorrow",
   "Load more": "Load more", "Copy summary": "Copy summary", "Included": "Included", "Flip card": "Flip card", "Got it": "Got it", "Again": "Again", "Shuffle": "Shuffle", "Start over": "Start over", "Card {n} of {total}": "Card {n} of {total}", "Done! {total} cards, {again} needed another look.": "Done! {total} cards, {again} needed another look.", "Browse these posts": "Browse these posts", "Question": "Question", "Start again": "Start again", "Your result": "Your result", "See all articles": "See all articles", "Copy": "Copy", "Copied": "Copied", "Share": "Share",

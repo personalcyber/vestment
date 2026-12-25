@@ -56,6 +56,8 @@ function ghostEnv(assetBase: string, d: PreviewData, pagerTpl = "", recTpl = "",
   hb.registerHelper("ghost_foot", () => "");
   hb.registerHelper("body_class", function (this: any) { return this.__page + "-template"; });
   hb.registerHelper("post_class", () => "post");
+  // Ghost's {{#is "tag, author, index"}} context check: which of Ghost's page contexts the page being rendered counts as.
+  hb.registerHelper("is", function (this: any, want: string, o: any) { const p = String(this?.__page ?? ""); const have = p === "home" ? ["home", "index"] : p === "posts" ? ["index"] : [p]; return String(want).split(",").map((w) => w.trim()).some((w) => have.includes(w)) ? o.fn(this) : o.inverse(this); });
   hb.registerHelper("foreach", function (this: any, ctx: any[], opts: any) {
     if (!Array.isArray(ctx)) return opts.inverse(this);
     const vis = opts.hash?.visibility; const shown = vis === "all" ? ctx : ctx.filter((x) => !(x && typeof x === "object" && x.visibility === "internal" && vis !== "internal"));

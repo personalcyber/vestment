@@ -475,9 +475,9 @@ describe("SEO helpers (FR-SEO-08/10)", () => {
     expect(buildTheme(t).files.get("robots.txt")).toBe("User-agent: *\nDisallow: /ghost/\n");
     expect(() => applyCommand(createTheme("S", "s"), { op: "updateDesign", patch: { seo: { robots: "bad\u0000text" } } })).toThrow();
   });
-  it("warns about links that still point at a placeholder #", () => {
+  it("sends a link left empty (or set to #) to the home page instead of nowhere", () => {
     let t = createTheme("S", "s"); t = applyCommand(t, { op: "addSection", page: "home", type: "hero", settings: { primaryLabel: "Go", primaryUrl: "" } });
-    expect(buildTheme(t).warnings.join(" ")).toMatch(/home: 1 link still points at "#"/);
+    const home = String(buildTheme(t).files.get("home.hbs")); expect(home).toContain('href="/">Go'); expect(home).not.toContain('href="#">Go'); expect(buildTheme(t).warnings.join(" ")).not.toMatch(/still point/);
     t = applyCommand(t, { op: "updateSection", id: t.pages.home.filter((x) => x.type === "hero").pop()!.id, settings: { primaryUrl: "/real/" } }); expect(buildTheme(t).warnings.join(" ")).not.toMatch(/still point/);
   });
 });
@@ -682,5 +682,13 @@ describe("tag colours and icons on post cards (FR-GH-05)", () => {
   it("shows the tag pill painted with the tag's own colour, and the tag image as an icon", () => {
     const h = home({ showTag: true, tagIcon: true });
     expect(h).toMatch(/class="gb-tagpill( gb-tagpill-i)?"/); expect(h).toContain("--gb-tag:{{accent_color}}"); expect(h).toContain("gb-tagicon");
+  });
+});
+
+describe("default meta description (SEO audit)", () => {
+  it("adds a description for blog, tag and author pages only when Ghost has none, and never in the editor preview", () => {
+    const live = String(buildTheme(createTheme("S", "s")).files.get("default.hbs"));
+    expect(live).toContain('{{#unless meta_description}}{{#is "home"}}{{else}}{{#is "tag, author, index"}}<meta name="description"'); expect(live.indexOf("{{#unless meta_description}}")).toBeLessThan(live.indexOf("{{ghost_head}}"));
+    expect(String(buildTheme(createTheme("S", "s"), { preview: true }).files.get("default.hbs"))).not.toContain("meta_description");
   });
 });

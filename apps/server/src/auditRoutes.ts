@@ -118,7 +118,7 @@ export function mountAuditRoutes(d: Deps) {
         else if (issue.type === "home") await ghost.putSettings(gc, { [field]: f.value }, staffToken(sid));
         else if ((issue.type === "post" || issue.type === "page" || issue.type === "tag" || issue.type === "author") && issue.slug) {
           const kind = issue.type === "post" ? "posts" : issue.type === "page" ? "pages" : issue.type === "author" ? "users" : "tags";
-          const ent = await ghost.findBySlug(gc, kind, issue.slug); if (!ent) throw new Error(`“${issue.slug}” was not found in Ghost`);
+          const ent = await ghost.findBySlug(gc, kind, issue.slug); if (!ent) throw new Error(`“${issue.slug}” is not a ${kind === "users" ? "author" : kind.slice(0, -1)} in Ghost, so there is nothing to write to. A page that only your theme produces (such as a blog index) gets its description from the theme`);
           await ghost.updateEntity(gc, kind, ent, { [field]: f.value });
         } else throw new Error(`Fixing ${issue.type} pages isn't supported`);
         issue.resolved = true; results.push({ issueId: f.issueId, ok: true });
