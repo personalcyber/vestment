@@ -28,6 +28,7 @@ export const ROUTE_RULES: Rule[] = [
   R("WRITE", /^\/api\/sites\/([^/]+)\/(audit|speed)$/, "site", "theme.edit"),
   R("WRITE", /^\/api\/sites\/([^/]+)\/themes\/import$/, "site", "theme.edit"),
   R("ANY", /^\/api\/sites\/([^/]+)(\/.*)?$/, "site", "site.manage"),
+  R("GET", /^\/api\/overview$/, "none", "authenticated"), // the handler lists only the sites the caller can see
   R("GET", /^\/api\/sites$/, "none", "authenticated"), R("WRITE", /^\/api\/sites$/, "none", "site.create"),
   // ---- one theme ----
   R("GET", /^\/api\/themes\/([^/]+)\/forms$/, "theme", "submissions.view"),

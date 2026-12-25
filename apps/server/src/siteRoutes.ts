@@ -66,8 +66,12 @@ export function mountSiteRoutes(d: Deps) {
   app.delete("/api/sites/:id", (c) => { run("DELETE FROM sites WHERE id=?", c.req.param("id")); run("DELETE FROM kv WHERE key IN (?,?,?,?)", `smtp:site:${c.req.param("id")}`, `smtp_pass:site:${c.req.param("id")}`, `slack:site:${c.req.param("id")}`, `mattermost:site:${c.req.param("id")}`); // the site's own mail server goes with it
     audit(actor(c), "site.deleted", { id: c.req.param("id") }); return c.json({ ok: true }); });
   app.post("/api/sites/:id/test", async (c) => {
-    const gc = conn(c.req.param("id")); const s = await ghost.site(gc);
-    return c.json({ ok: true, title: s?.site?.title, version: s?.site?.version, staff: gc.staffToken ? await checkStaffToken(gc.url, gc.staffToken) : null });
+    const id = c.req.param("id"); const gc = conn(id);
+    const remember = (r: { ok: boolean; text: string }) => run("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", `conn:${id}`, JSON.stringify({ ...r, at: now() })); // the dashboard shows the last result
+    let s; try { s = await ghost.site(gc); } catch (e) { remember({ ok: false, text: String((e as Error).message).slice(0, 120) }); throw e; }
+    const staff = gc.staffToken ? await checkStaffToken(gc.url, gc.staffToken) : null;
+    remember(staff && !staff.ok ? { ok: false, text: staff.message } : { ok: true, text: "Connected" });
+    return c.json({ ok: true, title: s?.site?.title, version: s?.site?.version, staff });
   });
 
   // ---------- live Ghost data for the preview (FR-GH-02) ----------

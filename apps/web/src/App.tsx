@@ -15,6 +15,9 @@ import { ApplyTemplateModal } from "./dashboard/ApplyTemplateModal.tsx";
 import { ThemeThumb } from "./dashboard/ThemeThumb.tsx";
 import { thumbWork } from "./dashboard/thumbCapture.ts";
 import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
+import { SiteTable } from "./dashboard/SiteTable.tsx";
+import { AttentionQueue, RecentDeploys } from "./dashboard/AttentionQueue.tsx";
+import { attention, type Overview } from "./dashboard/overview.ts";
 
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
@@ -69,7 +72,8 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [loaded, setLoaded] = useState(false);
   const [serverDraws, setServerDraws] = useState<boolean | null>(null); // can the server draw theme thumbnails itself (Chromium installed)?
   useEffect(() => { api.get<{ screenshots: { ok: boolean } }>("/api/capabilities").then((r) => setServerDraws(r.screenshots.ok)).catch(() => setServerDraws(false)); }, []);
-  const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setTemplates(await api.get("/api/templates")); setLoaded(true); }, []);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setTemplates(await api.get("/api/templates")); setOverview(await api.get<Overview>("/api/overview").catch(() => null)); setLoaded(true); }, []);
   useEffect(() => { void load(); const w = thumbWork(); if (w) void w.then(() => load()); }, [load]); // coming back from the editor with a picture still being stored: list again when it is
 
   const createTheme = async (name: string, siteId: string, template: string) => { try { const t = await api.post<{ id: string }>("/api/themes", { name, siteId: siteId || undefined, template }); onOpen(t.id); } catch (x) { toast.err(x); } };
@@ -78,7 +82,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     try { await api.post("/api/sites", { ...site, staffToken: site.staffToken || undefined }); setSite({ name: "", ghostUrl: "", adminKey: "", staffToken: "" }); toast.ok("Site connected"); await load(); } catch (x) { toast.err(x); }
   };
   const [siteState, setSiteState] = useState<Record<string, { ok: boolean; text: string; at: number } | "busy">>({});
-  const test = async (id: string) => { setSiteState((m) => ({ ...m, [id]: "busy" })); try { const r = await api.post<{ title: string; staff: { ok: boolean; message: string } | null }>(`/api/sites/${id}/test`); if (r.staff && !r.staff.ok) { toast.err(new Error(`Connected to “${r.title}”, but ${r.staff.message}`)); setSiteState((m) => ({ ...m, [id]: { ok: false, text: r.staff!.message, at: Date.now() } })); } else { toast.ok(`Connected to “${r.title}”${r.staff ? `. ${r.staff.message}` : ""}`); setSiteState((m) => ({ ...m, [id]: { ok: true, text: "Connected", at: Date.now() } })); } } catch (x) { toast.err(x); setSiteState((m) => ({ ...m, [id]: { ok: false, text: (x as Error).message, at: Date.now() } })); } };
+  const test = async (id: string) => { setSiteState((m) => ({ ...m, [id]: "busy" })); try { const r = await api.post<{ title: string; staff: { ok: boolean; message: string } | null }>(`/api/sites/${id}/test`); if (r.staff && !r.staff.ok) { toast.err(new Error(`Connected to “${r.title}”, but ${r.staff.message}`)); setSiteState((m) => ({ ...m, [id]: { ok: false, text: r.staff!.message, at: Date.now() } })); } else { toast.ok(`Connected to “${r.title}”${r.staff ? `. ${r.staff.message}` : ""}`); setSiteState((m) => ({ ...m, [id]: { ok: true, text: "Connected", at: Date.now() } })); } } catch (x) { toast.err(x); setSiteState((m) => ({ ...m, [id]: { ok: false, text: (x as Error).message, at: Date.now() } })); } void load(); };
 
   const renameTheme = async (t: Theme) => { const n = (await promptDialog({ message: "Rename theme", defaultValue: t.name, confirmLabel: "Rename" }))?.trim().slice(0, 80); if (n && n !== t.name) { try { await api.post(`/api/themes/${t.id}/commands`, { commands: [{ op: "rename", name: n }] }); toast.ok("Renamed"); await load(); } catch (e) { toast.err(e); } } };
   const deleteTheme = async (t: Theme) => { if (await confirmDialog({ message: `Delete “${t.name}”?`, confirmLabel: "Delete", danger: true })) { await api.del(`/api/themes/${t.id}`); await load(); } };
@@ -128,7 +132,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       {editSite && <SiteEditModal site={editSite} onClose={() => setEditSite(null)} onSaved={async (msg) => { setEditSite(null); toast.ok(msg); await load(); }} />}
       {copySite && <CopyContentModal site={copySite} sites={sites} onClose={() => setCopySite(null)} />}
       <Toast msg={toast.msg} />
-      {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> in the sidebar and <b>Security</b> in the account menu.</Banner>}
+      {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> in the top bar and <b>Security</b> in the account menu.</Banner>}
 
       {ws ? <WorkspacePage id={ws} me={me} manageSites={manageSites} /> : acct ? <div className="stack">
         <Tabs variant="segmented" label="Account" value={acct} onChange={(v) => goAccount(v as AccountSection)} items={[{ id: "profile", label: "Account" }, { id: "security", label: "Security" }]} />
@@ -144,57 +148,42 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
           <div className="row"><Button variant="primary" type="submit">Connect site</Button>{sites.length > 0 && <Button onClick={() => setConnectOpen(false)}>Cancel</Button>}</div>
           <p className="muted small">Keys are encrypted at rest and never shown again.</p>
         </form>}
-        <ul className="sitelist">{sites.map((s) => { const role = siteRole(s.id); const mine = themes.filter((t) => t.siteId === s.id); const live = themes.find((t) => t.liveOn.some((x) => x.id === s.id)); let host = s.ghostUrl; try { host = new URL(s.ghostUrl).host; } catch { /* keep as typed */ }
-          const cur = (live && mine.includes(live) ? live : undefined) ?? [...mine].sort((a, b) => b.updated - a.updated)[0]; const shot = live ?? cur; const st = siteState[s.id];
-          return (
-          <li key={s.id} className="sitecard siteband">
-            <div className="siteshot">{shot ? thumb(shot, "sitethumb") : <span className="sitethumb empty" aria-hidden="true">{(s.name.trim()[0] ?? "?").toUpperCase()}</span>}{live && <span className="livebadge">Live</span>}</div>
-            <div className="sitebody">
-              <div className="sitehead"><span className="sitenames"><b className="sitetitle" title={s.name}>{s.name}</b>
-                <span className="sitelinks small"><a className="siteurl" href={s.ghostUrl} target="_blank" rel="noreferrer noopener" title={`Open ${s.ghostUrl}`}>{host} ↗</a>{role && role !== "viewer" && <a className="siteurl" href={`${s.ghostUrl.replace(/\/+$/, "")}/ghost/`} target="_blank" rel="noreferrer noopener" title="Open Ghost admin in a new tab">Ghost admin ↗</a>}</span></span>{role && <span className={`rolebadge role-${role}`}>{role}</span>}</div>
-              <dl className="sitestats">
-                <div><dt className="small muted">Live theme</dt><dd className={live ? "live" : "muted"}>{live ? live.name : "Nothing deployed from here"}</dd></div>
-                <div><dt className="small muted">Last deploy</dt><dd title={live?.lastDeploy ? new Date(live.lastDeploy.at).toLocaleString() : undefined}>{live?.lastDeploy ? new Date(live.lastDeploy.at).toLocaleDateString() : "Never"}</dd></div>
-                <div><dt className="small muted">Themes</dt><dd>{mine.length}</dd></div>
-                <div><dt className="small muted">Connection</dt><dd>{st === "busy" ? <span className="sitechip" role="status">Testing…</span> : st ? <span className={`sitechip ${st.ok ? "on" : "bad"}`} role="status" title={st.text}>{st.ok ? "✓ Connected" : "✕ " + st.text.slice(0, 60)} · {new Date(st.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : <span className="muted">Not tested yet</span>}</dd></div>
-              </dl>
-              {role !== "viewer" && <div className="siteswitch">
-                {mine.length > 1 && <><label className="small muted" htmlFor={`sw-${s.id}`}>Theme</label>
-                  <select id={`sw-${s.id}`} value={cur?.id ?? ""} onChange={(e) => onOpen(e.target.value)} aria-label={`Open a theme of ${s.name}`}>
-                    <option value="" disabled>Open another theme of this site…</option>{mine.map((t) => <option key={t.id} value={t.id}>{t.name}{t.liveOn.some((x) => x.id === s.id) ? " (live)" : ""}</option>)}</select></>}
-                {cur && <Button variant="primary" onClick={() => onOpen(cur.id)} title="Open this site’s theme in the editor">Open theme</Button>}
-                <Button onClick={() => setApplyFor({ site: s })} title="Give this site its own copy of a template">Apply template…</Button></div>}
-              <div className="siteacts" role="group" aria-label={`Actions for ${s.name}`}>
-                {role === "manager" && <div className="actgrp"><span className="small muted">Edit</span><span className="row"><Button onClick={() => goSite(s.id, "new-post")}>New post</Button><Button onClick={() => goSite(s.id, "content")}>Bulk edit content</Button></span></div>}
-                {role !== "viewer" && <div className="actgrp"><span className="small muted">Check</span><span className="row"><Button onClick={() => goSite(s.id, "audit")}>SEO audit</Button><Button onClick={() => goSite(s.id, "speed")}>Speed test</Button></span></div>}
-                {role === "manager" && <div className="actgrp"><span className="small muted">Manage</span><MoreMenu label={`More actions for ${s.name}`} items={[
-                  { label: "Edit connection…", run: () => setEditSite(s) },
-                  { label: "Themes on this site…", run: () => setThemesSite(s) },
-                  { label: st === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: st === "busy" },
-                  { label: "Who has access…", run: () => setAccessSite(s) },
-                  ...(sites.length > 1 ? [{ label: "Copy content in…", run: () => setCopySite(s) }] : []),
-                  { label: "Remove site", danger: true, run: async () => { if (await confirmDialog({ message: `Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`, confirmLabel: "Remove site", danger: true })) { await api.del(`/api/sites/${s.id}`); await load(); } } },
-                ]} /></div>}
-              </div></div></li>); })}
-          {!sites.length && <EmptyState as="li">{canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}</EmptyState>}
-        </ul>
+        <div className="dgrid">
+          <SiteTable sites={sites} themes={themes} overview={overview} local={siteState} roleOf={siteRole} onOpen={(id) => onOpen(id)} onSite={(id, tool) => goSite(id, tool)} onEditConnection={setEditSite} onApply={(x) => setApplyFor({ site: x })} empty={canCreateSite ? "Connect a Ghost site to deploy to it." : "No sites yet. Ask an admin to give you access to one."}
+            menu={(s) => { const role = siteRole(s.id); const st = siteState[s.id]; return role === "viewer" ? null : <MoreMenu label={`More actions for ${s.name}`} items={[
+              { label: "Apply template…", run: () => setApplyFor({ site: s }) },
+              ...(role === "manager" ? [
+                { label: "New post", run: () => goSite(s.id, "new-post") }, { label: "Bulk edit content", run: () => goSite(s.id, "content") },
+                { label: "Edit connection…", run: () => setEditSite(s) },
+                { label: "Themes on this site…", run: () => setThemesSite(s) },
+                { label: st === "busy" ? "Testing…" : "Test connection", run: () => test(s.id), disabled: st === "busy" },
+                { label: "Who has access…", run: () => setAccessSite(s) },
+                ...(sites.length > 1 ? [{ label: "Copy content in…", run: () => setCopySite(s) }] : []),
+                { label: "Remove site", danger: true, run: async () => { if (await confirmDialog({ message: `Remove “${s.name}” from Vestment? Its themes here are kept; the Ghost site itself is not touched.`, confirmLabel: "Remove site", danger: true })) { await api.del(`/api/sites/${s.id}`); await load(); } } },
+              ] : []),
+            ]} trigger="⋯" />; }} />
+          <div className="dside">
+            <AttentionQueue items={attention(sites, overview, (id) => siteRole(id) !== "viewer", siteState)} onAct={(a) => { if (a.kind === "deploy" && a.themeId) onOpen(a.themeId); else if (a.kind === "audit") goSite(a.siteId, "audit"); else { const x = sites.find((y) => y.id === a.siteId); if (x) setEditSite(x); } }} />
+            <RecentDeploys rows={overview?.deploys ?? []} />
+          </div>
+        </div>
       </section>
 
       <section id="dash-templates" className="dsec" aria-labelledby="themes-h">
         <div className="dsechead"><h2 id="themes-h" className="siteshead">Templates{shown.length > 0 && <span className="count" aria-label={`${shown.length} templates`}>{shown.length}</span>}</h2>
-          <span className="row"><input placeholder="Search templates" aria-label="Search templates" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select></span></div>
+          <span className="row"><input placeholder="Search templates" aria-label="Search templates" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="updated">Recent</option><option value="name">Name</option></select><Button variant="primary" onClick={() => setGallery(true)}>+ New template</Button></span></div>
         <Tabs variant="segmented" label="Filter templates" value={filter} onChange={setFilter} items={[{ id: "all", label: "All" }, { id: "favs", label: "★ Favourites" }]} />
-        <ul className="themegrid">
-          {shown.map((t) => { const canEdit = siteRole(t.siteId) !== "viewer"; const site = sites.find((s) => s.id === t.siteId);
+        <ul className="tlist">
+          {shown.map((t) => { const canEdit = siteRole(t.siteId) !== "viewer";
             return (
-            <li key={t.id} className="themerow gc">
-              <div className="cardthumb"><button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}>{thumb(t, "dthumb gimg")}</button>
-                {t.liveOn.length > 0 && <span className="livebadge">Live</span>}
-                <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "★" : "☆"}</button></div>
-              <div className="gbody"><span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
-                <span className="muted themeta">{(() => { const n = themes.filter((x) => x.originTemplateId === t.id).length; return n ? `Used on ${n} site${n === 1 ? "" : "s"}` : "Not applied yet"; })()}{t.lastDeploy ? ` · ${t.lastDeploy.status.replace(/_/g, " ")} ${new Date(t.lastDeploy.at).toLocaleDateString()}` : ""}</span></span>
-                {canEdit && <MoreMenu label={`Actions for ${t.name}`} trigger="⋯" items={[{ label: "Apply to site…", run: () => setApplyFor({ pick: t.id }), disabled: !sites.length }, { label: "Rename", run: () => renameTheme(t) }, { label: "Delete", danger: true, run: () => deleteTheme(t) }]} />}</div></li>); })}
-          <li className="themerow gc gnew"><Button variant="primary" onClick={() => setGallery(true)}>+ New template</Button></li>
+            <li key={t.id} className="tlrow">
+              <button className={"heart" + (t.favorite ? " on" : "")} aria-label={t.favorite ? "Unfavorite" : "Favorite"} aria-pressed={t.favorite} onClick={async () => { await api.patch(`/api/themes/${t.id}`, { favorite: !t.favorite }); await load(); }}>{t.favorite ? "★" : "☆"}</button>
+              <button className="thumbbtn" aria-label={`Open ${t.name}`} tabIndex={-1} onClick={() => onOpen(t.id)}>{thumb(t, "dthumb gimg")}</button>
+              <span className="thebody"><button className="link thename" title={t.name} onClick={() => onOpen(t.id)}>{t.name}</button>
+                <span className="muted themeta">{(() => { const n = themes.filter((x) => x.originTemplateId === t.id).length; return n ? `Used on ${n} site${n === 1 ? "" : "s"}` : "Not applied yet"; })()}{t.liveOn.length > 0 ? " · Live" : ""}</span></span>
+              {canEdit && <span className="row"><Button size="sm" onClick={() => setApplyFor({ pick: t.id })} disabled={!sites.length} disabledReason="Connect a site first">Apply</Button>
+                <MoreMenu label={`Actions for ${t.name}`} trigger="⋯" items={[{ label: "Rename", run: () => renameTheme(t) }, { label: "Delete", danger: true, run: () => deleteTheme(t) }]} /></span>}
+            </li>); })}
         </ul>
         {serverDraws === false && themes.length > 0 && <p className="muted small" role="note">Theme pictures here are drawn when you open a theme in the editor, because this server has no Chromium. Themes that have none yet show their live page. See the Deploy docs to let the server draw them.</p>}
         {!shown.length && <EmptyState>{shown.length || q ? "No templates match." : "No templates yet. Create one, or open a site’s theme and use Save as template."}</EmptyState>}

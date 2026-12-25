@@ -462,7 +462,9 @@ describe("assets + export + deploy", () => {
     const { req } = setup();
     await req("POST", "/api/auth/setup", { username: "owner", password: "correct horse battery" });
     const site = await (await req("POST", "/api/sites", { name: "Blog", ghostUrl: mockUrl, adminKey: ADMIN_KEY })).json();
+    expect((await (await req("GET", "/api/overview")).json()).sites[0]).toMatchObject({ siteId: site.id, deployedAt: null, connection: null, audit: null, speed: null, unpublished: null });
     expect(await (await req("POST", `/api/sites/${site.id}/test`, {})).json()).toMatchObject({ ok: true, title: "Mock Ghost" });
+    expect((await (await req("GET", "/api/overview")).json()).sites[0].connection).toMatchObject({ ok: true, text: "Connected" }); // the dashboard shows the last test
     const t = await (await req("POST", "/api/themes", { name: "Deployable", siteId: site.id })).json();
     received.length = 0;
     const d = await (await req("POST", `/api/themes/${t.id}/deploy`, { confirmReplace: true })).json();
