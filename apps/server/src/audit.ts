@@ -119,7 +119,8 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
     // A post's or page's own body is edited in Ghost, not in the theme: report its images and headings separately, with a fix that writes to the post.
     const body = m.type === "post" || m.type === "page" ? $d(".gb-prose, .gh-content, .post-content").first() : $d("#__none__");
     const bodyEls = new Set<any>(body.length ? body.find("img, h1, h2, h3, h4, h5, h6").toArray() : []); const inBody = (e: any) => bodyEls.has(e);
-    const bodyImgs = body.find("img").toArray().filter((e) => !($d(e).attr("alt") ?? "").trim());
+    // Ghost link cards (kg-bookmark-card) hold a site icon and thumbnail inside a link that already has the card's title as text: an empty alt is right there, and Ghost's editor has no field for one.
+    const bodyImgs = body.find("img").toArray().filter((e) => !($d(e).attr("alt") ?? "").trim() && !$d(e).closest(".kg-bookmark-card").length);
     const noAlt = $d("img").toArray().filter((e) => $d(e).attr("alt") === undefined && !inBody(e)).length;
     if (noAlt) at("img_alt_missing", "improve", `${noAlt} image${noAlt > 1 ? "s have" : " has"} no alt text, which hurts accessibility and image search.`, { detail: String(noAlt) });
     if (bodyImgs.length && m.slug) { const srcs = [...new Set(bodyImgs.map((e) => { try { return new URL($d(e).attr("src") ?? "", url).href; } catch { return ""; } }).filter(Boolean))].slice(0, 20);
