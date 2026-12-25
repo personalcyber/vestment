@@ -177,7 +177,7 @@ export const footer: SectionDef<typeof FooterSchema> = {
     const soc = (n: string, href: string, ext: boolean) => { const label = ctx.t(SOCIAL_LABEL[n]); const ic = s.socialStyle === "text" ? "" : iconSvg(SOCIAL_ICON[n]); const txt = s.socialStyle === "icons" ? `<span class="gb-sr">${esc(label)}</span>` : esc(label); return `<li><a class="gb-fsl" href="${href}"${ext ? ' rel="me noopener" target="_blank"' : ""}>${ic}${txt}</a></li>`; };
     const links = SOCIALS.filter((n) => s[n].trim()).map((n) => soc(n, n === "email" ? url(/^mailto:/i.test(s.email.trim()) ? s.email : `mailto:${s.email.trim()}`) : url(s[n]), n !== "email")).join("") + (s.rss ? soc("rss", `{{@site.url}}${ctx.feedPath ?? "/rss/"}`, false) : "");
     const social = links ? `${s.socialTitle && s.layout === "brand" ? `<p class="gb-fcol-title gb-fsoc-title">${esc(s.socialTitle)}</p>` : ""}<ul class="gb-fsocial gb-fss-${s.socialStyle} gb-fsh-${s.socialShape} gb-fsz-${s.socialSize}" aria-label="${esc(ctx.t("Follow"))}">${links}</ul>` : "";
-    const top = s.backToTop ? `<a class="gb-ftop" href="#">${esc(ctx.t("Back to top"))}</a>` : "";
+    const top = s.backToTop ? `<a class="gb-ftop" href="#top">${esc(ctx.t("Back to top"))}</a>` : "";
     const credit = s.poweredBy ? `<a class="gb-muted" href="https://ghost.org" target="_blank" rel="noopener">Powered by Ghost</a>` : "";
     const bp = bgParts({ ...s, background: s.bg === "color" || s.bg === "gradient" ? "none" : s.bg }, ctx);
     const own = ["page", "surface", "brand", "dark", "glass", "transparent"].includes(s.bg);

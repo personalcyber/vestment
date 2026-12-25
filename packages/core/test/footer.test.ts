@@ -8,7 +8,7 @@ describe("footer options", () => {
     const f = build({ layout: "brand", twitter: "https://x.com/a", rss: true, backToTop: true, bg: "dark", spacing: "roomy" });
     const h = all(f);
     expect(h).toContain("gb-fl-brand"); expect(h).toContain("gb-fbg-dark"); expect(h).toContain("gb-fsp-roomy");
-    expect(h).toContain("gb-fabout"); expect(h).toContain("https://x.com/a"); expect(h).toContain("gb-ftop");
+    expect(h).toContain("gb-fabout"); expect(h).toContain("https://x.com/a"); expect(h).toContain("gb-ftop"); expect(h).toContain(`class="gb-ftop" href="#top"`); expect(h).not.toContain(`class="gb-ftop" href="#"`); // "#" alone is reported as a link to nowhere
     expect(h).toContain("{{navigation}}");
   });
   it("every option builds", () => {
