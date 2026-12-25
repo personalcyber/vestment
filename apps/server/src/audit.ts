@@ -142,6 +142,9 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
       if (/^(mailto:|tel:|javascript:|data:)/i.test(href) || href.startsWith("#")) continue;
       let u: URL; try { u = new URL(href, url); } catch { continue; }
       if (u.origin !== base.origin) continue; u.hash = "";
+      // Cloudflare injects these (email obfuscation, bot-trap links); they are not authored content and are not served by the site itself
+      if (u.pathname.startsWith("/cdn-cgi/")) continue;
+      if (/\bnofollow\b/i.test($d(el).attr("rel") ?? "") && ($d(el).attr("aria-hidden") ?? "").trim().toLowerCase() === "true") continue; // hidden crawler trap
       if (/\.(png|jpe?g|gif|webp|svg|css|js|ico|pdf|zip|woff2?)(\?|$)/i.test(u.pathname)) continue;
       const key = u.pathname + u.search; if (!links.has(key)) links.set(key, new Set()); links.get(key)!.add(url);
     }
