@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyCommand, buildTheme, createTheme, PAGE_TYPES, renderPage, esc, flattenMenu, parseMenu, findSectionFor } from "../src/index.ts";
+import { applyCommand, buildTheme, createTheme, PAGE_TYPES, renderPage, esc, flattenMenu, parseMenu, findSectionFor, headingCommands } from "../src/index.ts";
 import { url } from "../src/util.ts";
 
 describe("injection safety", () => {
@@ -690,5 +690,15 @@ describe("web manifest link", () => {
     expect(link({ routesApplied: true })).toBe(true); expect(link({ routesApplied: true, manifestRouted: true })).toBe(true);
     expect(link({ routesApplied: true, manifestRouted: false })).toBe(false); // routes applied earlier, without the manifest route: it would 404
     expect(link({})).toBe(false);
+  });
+});
+
+describe("blog page main heading", () => {
+  it("the starter's blog page has an H1 (the feed title) with post titles one level below, and Fix in theme can set it on older themes", () => {
+    const t = createTheme("B", "b"); const feed = t.pages.posts[0]; expect(feed.settings).toMatchObject({ title: "All posts", titleLevel: 1 });
+    const html = String(buildTheme(t).files.get("index.hbs")); expect(html).toContain('<h1 class="gb-title'); expect(html).toContain('<h2 class="gb-post-title">');
+    const old = applyCommand(t, { op: "updateSection", id: feed.id, settings: { titleLevel: 2 } } as any);
+    expect(String(buildTheme(old).files.get("index.hbs"))).not.toContain("<h1");
+    expect(headingCommands(old, "posts", "h1_missing").commands).toEqual([{ op: "updateSection", id: feed.id, settings: { titleLevel: 1 } }]);
   });
 });

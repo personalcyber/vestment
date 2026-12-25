@@ -19,7 +19,7 @@ export const LIMITS = { titleMin: 10, titleMax: 60, descMin: 50, descMax: 160 };
 const UA = "GhostEditorAudit/0.1";
 const MAX_BODY = 2 * 1024 * 1024;
 
-interface Got { status: number; url: string; text: string; redirectedOffSite?: string }
+interface Got { status: number; url: string; text: string; redirectedOffSite?: string; contentType?: string }
 type Fetcher = typeof fetch;
 
 /** GET with a timeout, a body cap, and manual same-origin redirects (never follows a redirect to another site). */
@@ -34,7 +34,7 @@ async function get(f: Fetcher, url: string, origin: string, method = "GET", hops
   if (method === "HEAD") return { status: res.status, url, text: "" };
   const reader = res.body?.getReader(); let n = 0; const chunks: Uint8Array[] = [];
   if (reader) for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > MAX_BODY) { await reader.cancel(); break; } chunks.push(value); }
-  return { status: res.status, url, text: Buffer.concat(chunks).toString("utf8") };
+  return { status: res.status, url, text: Buffer.concat(chunks).toString("utf8"), contentType: res.headers.get("content-type") ?? undefined };
 }
 const safe = async <T,>(p: Promise<T>): Promise<T | undefined> => { try { return await p; } catch { return undefined; } };
 const issueId = (code: string, url: string, detail = "") => createHash("sha256").update(`${code}|${url}|${detail}`).digest("hex").slice(0, 12);
@@ -87,6 +87,8 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
       add({ severity: "fix", code: "page_error", url, type: m.type, slug: m.slug, message: "This page is listed in your sitemap but could not be loaded.", detail: r?.redirectedOffSite ? `redirects to ${r.redirectedOffSite}` : r ? `HTTP ${r.status}` : "unreachable" });
       return;
     }
+    // A route that serves data (the web manifest, a text file) is listed in the sitemap but is not a page: it has no title, heading or sharing picture to check.
+    if (r.contentType && !/html|xml/i.test(r.contentType)) { notes.push(`${path} is not a web page (${r.contentType.split(";")[0]}), so it was not checked.`); return; }
     const $ = load(r.text);
     if (m.type === "home") manifestHref = $('link[rel="manifest"]').attr("href") || undefined;
     const title = $("head > title").first().text().replace(/\s+/g, " ").trim();

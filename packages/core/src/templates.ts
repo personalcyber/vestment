@@ -10,7 +10,7 @@ function standardPages(o: { home: Section[]; posts?: Section[]; feed?: Record<st
   const feed = (extra: Record<string, unknown> = {}) => mk("post-feed", { ...(o.feed ?? {}), ...extra });
   return {
     home: o.home,
-    posts: o.posts ?? [feed({ title: "All posts" })],
+    posts: o.posts ?? [feed({ title: "All posts", titleLevel: 1 })],
     post: [mk("post-header", { align: o.postAlign ?? "left", ...(o.postHeader ?? {}), ...(o.sidebar ? { spaceBelow: 0 } : {}) }), o.sidebar ? mk("post-sidebar", { progressBar: o.progress ?? true, paddingTop: 24, ...o.sidebar }) : mk("post-content", { progressBar: o.progress ?? true })],
     page: [mk("post-header", { showTags: false, showAuthor: false, align: o.postAlign ?? "left", ...(o.postHeader ? { layout: o.postHeader.layout, titleSize: o.postHeader.titleSize } : {}) }), mk("post-content", { showShare: false, progressBar: false })],
     tag: [mk("archive-header"), feed()],

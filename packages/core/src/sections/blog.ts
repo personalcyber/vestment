@@ -4,8 +4,9 @@ import { wrap, iconSvg } from "./helpers.ts";
 import { tagPill, CardImg, ciClass, FeaturedOnly, TagFilter, AuthorFilter, postFilter, responsiveSrc, alignOf, HeadAlign } from "./kit.ts";
 import { esc } from "../util.ts";
 
+const lvl = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const FeedSchema = Common.extend({
-  title: z.string().default(""), headAlign: HeadAlign,
+  title: z.string().default(""), titleLevel: lvl.default(2).describe("Heading level of the title: 1 when this is the page's main heading (the blog page has no other). The post titles sit one level below it."), headAlign: HeadAlign,
   layout: z.enum(["grid", "list", "zigzag"]).default("grid").describe("grid: cards in columns. list: one card per row. zigzag: one large entry per row, the picture alternating left and right and sticking out of the page edge."),
   columns: z.union([z.literal(2), z.literal(3)]).default(3), cardImage: CardImg,
   /** How many posts to show on the home page (there Ghost gives the template no post list, so the section fetches the latest itself, and has no page links). Also used when a filter is set.. */
@@ -24,7 +25,7 @@ export const postFeed: SectionDef<typeof FeedSchema> = {
   type: "post-feed", label: "Post feed", category: "Blog", pages: ["home", "posts", "tag", "author"], schema: FeedSchema,
   render(s, ctx, id) {
     const lcp = ctx.page === "tag" || ctx.page === "author" || ctx.page === "posts"; // the first card is what these pages open on: do not lazy-load it
-    const cl = s.title ? 3 : 2; // cards sit one level under the section heading; with none they follow the page title
+    const cl = s.title ? s.titleLevel + 1 : 2; // cards sit one level under the section heading; with none they follow the page title
     const card = `<li class="gb-post gb-card {{post_class}}">{{#if feature_image}}${s.showImage ? `<a class="gb-post-media" href="{{url}}"><img class="gb-post-img" ${responsiveSrc("feature_image", "(min-width:900px) 33vw, (min-width:560px) 50vw, 100vw")} alt="{{#if feature_image_alt}}{{feature_image_alt}}{{else}}{{title}}{{/if}}" ${lcp ? `{{#if @first}}fetchpriority="high" decoding="async"{{else}}loading="lazy"{{/if}}` : `loading="lazy"`} width="600" height="338">${s.tagIcon ? `{{#primary_tag}}{{#match visibility "internal"}}{{else}}{{#if feature_image}}<span class="gb-tagicon"><img src="{{feature_image}}" alt="" width="28" height="28" loading="lazy"></span>{{/if}}{{/match}}{{/primary_tag}}` : ""}</a>` : ""}{{else}}<div class="gb-post-img gb-placeholder" ${"style=\"background:{{#if primary_tag.accent_color}}{{primary_tag.accent_color}}{{else}}var(--gb-surface){{/if}}\""}></div>{{/if}}${s.layout === "zigzag" ? `<div class="gb-post-body">` : ""}
 ${s.showTag ? `<p class="gb-post-tag">${tagPill(s.tagIcon || false)}</p>` : ""}<h${cl} class="gb-post-title"><a href="{{url}}">{{title}}</a></h${cl}>
 ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
@@ -37,7 +38,7 @@ ${s.showExcerpt ? `<p class="gb-post-excerpt">{{excerpt words="24"}}</p>` : ""}
     const list = `<ul class="gb-grid ${s.layout === "grid" ? `gb-cols-${s.columns}` : s.layout === "zigzag" ? "gb-zz" : "gb-list"} ${s.layout === "zigzag" ? "" : ciClass(s, ctx)}" data-gb-feed>{{#foreach posts}}${card}{{/foreach}}</ul>`;
     const filter = postFilter(s);
     const body = ctx.page === "home" || filter ? `{{#get "posts" limit="${s.limit}" include="authors,tags"${filter ? ` filter="${filter}"` : ""}}}${list}{{/get}}` : `${list}${pag}`;
-    return wrap("post-feed", s, ctx, `${s.title ? `<h2 class="gb-title gb-align-${alignOf(s.headAlign, ctx)}">${esc(s.title)}</h2>` : ""}${body}`, id);
+    return wrap("post-feed", s, ctx, `${s.title ? `<h${s.titleLevel} class="gb-title gb-align-${alignOf(s.headAlign, ctx)}">${esc(s.title)}</h${s.titleLevel}>` : ""}${body}`, id);
   },
   css: `.gb-post-media{position:relative;display:block}.gb-tagicon{position:absolute;top:.6rem;inset-inline-start:.6rem;width:2rem;height:2rem;border-radius:50%;overflow:hidden;background:var(--gb-bg);border:2px solid var(--gb-bg);box-shadow:0 1px 4px rgba(0,0,0,.3)}.gb-tagicon img{display:block;width:100%;height:100%;object-fit:cover}.gb-post .gb-post-tag{margin:.9rem 1.25rem 0}.gb-post{padding:0;overflow:hidden;list-style:none}.gb-post-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;height:auto}.gb-placeholder{background:var(--gb-surface)}
 .gb-post .gb-post-title,.gb-post .gb-post-excerpt,.gb-post .gb-meta{margin:.75rem 1.25rem}.gb-post-title{font-size:1.15rem}.gb-post-title a{color:var(--gb-text);text-decoration:none}.gb-post-excerpt{color:var(--gb-muted)}.gb-post .gb-meta{padding-bottom:1rem}
