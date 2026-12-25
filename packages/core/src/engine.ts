@@ -208,7 +208,9 @@ ${design.footCode}
   const ic = design.icons;
   const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest && opts.routesApplied ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
   const missingMeta = !opts.preview && ctx.formEndpoint ? `<meta name="gb-missing" content="${ctx.formEndpoint.replace(/[^\w:/.\-]/g, "")}/e/missing">\n` : "";
-  files.set("default.hbs", def.replace("{{ghost_head}}", `${design.consent.enabled && !opts.preview ? CONSENT_DEFAULT + "\n" : ""}<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n${missingMeta}{{ghost_head}}`));
+  // Ghost writes a meta description for a tag, author or blog page only when one is set there (an author falls back to the bio). Without one the SEO audit reports it on every such page, so the theme adds a plain default; a real description always wins.
+  const fallbackDesc = opts.preview ? "" : `{{#unless meta_description}}{{#is "home"}}{{else}}{{#is "tag, author, index"}}<meta name="description" content="${esc(ctx.t("Posts and updates"))}: {{meta_title}}">{{/is}}{{/is}}{{/unless}}\n`;
+  files.set("default.hbs", def.replace("{{ghost_head}}", `${design.consent.enabled && !opts.preview ? CONSENT_DEFAULT + "\n" : ""}<style>${tokensCss(design, brandVar)}</style>\n${iconTags}\n${missingMeta}${fallbackDesc}{{ghost_head}}`));
 
   // Images travel with the theme (FR-IMG-06 / NFR-02).
   for (const file of usedAssets) {

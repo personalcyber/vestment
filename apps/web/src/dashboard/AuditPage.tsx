@@ -59,7 +59,7 @@ export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; theme
       const okIds = new Set(r.results.filter((x) => x.ok).map((x) => x.issueId)); const bad = r.results.filter((x) => !x.ok);
       setAudit((a) => a && a.report ? { ...a, report: { ...a.report, issues: a.report.issues.map((i) => (okIds.has(i.id) ? { ...i, resolved: true } : i)) } } : a);
       setSel((s) => new Set([...s].filter((id) => !okIds.has(id)))); setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !okIds.has(k))));
-      setMsg(bad.length ? { ok: false, text: `${okIds.size} applied. ${bad.length} failed: ${bad[0].error}` } : { ok: true, text: `Applied ${okIds.size} change(s) to Ghost.` });
+      setMsg(bad.length ? { ok: false, text: `${okIds.size} applied. ${bad.length} failed: ${[...new Set(bad.map((x) => x.error))].join(" · ")}` } : { ok: true, text: `Applied ${okIds.size} change(s) to Ghost.` });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setBusy("");
   };

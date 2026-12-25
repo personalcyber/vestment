@@ -207,7 +207,7 @@ describe("audit API", () => {
     // a page that exists on the site but not in Ghost: that item fails with a clear reason, the others still apply
     const ghostless = issue(v, "meta_description_missing", "p2"); adminSeen.length = 0;
     const mixed = await (await call("POST", `/api/audits/${v.id}/apply`, { fixes: [{ issueId: ghostless.id, value: "Valid text here." }, { issueId: md.id, value: "Learn how to grow tomatoes at home." }] })).json();
-    expect(mixed.results.map((x: any) => x.ok)).toEqual([false, true]); expect(mixed.results[0].error).toMatch(/“p2” was not found in Ghost/);
+    expect(mixed.results.map((x: any) => x.ok)).toEqual([false, true]); expect(mixed.results[0].error).toMatch(/“p2” is not a post in Ghost/);
     expect(adminSeen.filter((a) => a.m === "PUT").length).toBe(1);
   });
   it("is available to MCP agents as a read-only tool", async () => {

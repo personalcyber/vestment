@@ -47,7 +47,7 @@ async function call(c: GhostConn, path: string, init: RequestInit = {}): Promise
   if (!res.ok) {
     const m = json?.errors?.[0]; // surface Ghost's own refusal reason (FR-DP-03)
     const msg = m ? `${m.message}${m.context ? `: ${m.context}` : ""}` : `Ghost responded ${res.status}`;
-    throw new GhostError(res.status === 403 && /API tokens do not have permission/i.test(msg) && !c.staffToken ? `${msg}. ${NEEDS_STAFF}.` : msg, res.status);
+    throw new GhostError(res.status === 403 && /API tokens do not have permission|do not have permission to edit users|Permission error/i.test(msg) && !c.staffToken ? `${msg}. ${NEEDS_STAFF}.` : msg, res.status);
   }
   return json;
 }

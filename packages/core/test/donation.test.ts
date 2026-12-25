@@ -12,7 +12,7 @@ const bold = { style: "bold", suggested: 2, note: "Secure checkout", goalTarget:
 describe("donations styles", () => {
   it("plain is the default and keeps today's markup", () => {
     const h = out().html;
-    expect(h).toContain('<ul class="gb-don-amts"><li><a class="gb-btn" href="#">$5</a></li>'); expect(h).not.toMatch(/gb-don-(tidy|card|bold|badge|goal|note)/); expect(h).not.toContain("data-portal");
+    expect(h).toContain('<ul class="gb-don-amts"><li><a class="gb-btn" href="/">$5</a></li>'); expect(h).not.toMatch(/gb-don-(tidy|card|bold|badge|goal|note)/); expect(h).not.toContain("data-portal");
     const norm = (x: string) => x.replace(/data-gb-id="[^"]*"/, ""); expect(norm(out({ style: "plain", suggested: 2, goalTarget: 100, note: "x" }).html)).toBe(norm(h));
   });
   it("tidy adds tiles; card adds badge, note and picture; neither draws a goal", () => {

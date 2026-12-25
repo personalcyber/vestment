@@ -5,10 +5,10 @@ export function esc(v: unknown): string {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;")
     .replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
 }
-/** Allow only safe URL schemes; anything else becomes "#". */
+/** Allow only safe URL schemes; an unsafe one becomes "#". An empty address, or a bare "#", is a link left unset: it goes to the home page ("/") instead of nowhere. */
 export function url(v: unknown): string {
   const s = String(v ?? "").trim();
-  if (s === "") return "#";
+  if (s === "" || s === "#") return "/";
   if (/^(https?:\/\/|mailto:|tel:|\/|#)/i.test(s)) return esc(s);
   if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return "#"; // javascript:, data:, etc.
   return esc("https://" + s); // FR-MN-08: add https:// when omitted
