@@ -35,6 +35,16 @@ export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; theme
   const poll = async (id: string) => { for (;;) { const v = await api.get<AView>(`/api/audits/${id}`); setAudit(v); if (v.status !== "running") return v; await new Promise((r) => setTimeout(r, 600)); } };
   useEffect(() => { void (async () => { try { const list = await api.get<AView[]>(`/api/sites/${site.id}/audits`); if (list[0]) await poll(list[0].id); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } })(); }, [site.id]);
   const run = async () => { setMsg(null); setBusy("run"); setSel(new Set()); setDrafts({}); try { const a = await api.post<AView>(`/api/sites/${site.id}/audit`); setAudit(a); await poll(a.id); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } setBusy(""); };
+  // Fetch, then save the file from memory (like the other downloads), so a failure shows here instead of replacing the page with an error.
+  const downloadReport = async (fmt: "md" | "json") => {
+    if (!audit) return; setMsg(null);
+    try {
+      const res = await fetch(`/api/audits/${audit.id}/export?format=${fmt}`, { credentials: "same-origin", headers: { "x-gb-csrf": "1" } });
+      if (!res.ok) { setMsg({ ok: false, text: (await res.json().catch(() => ({} as { error?: string }))).error ?? `The report could not be downloaded (${res.status})` }); return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob());
+      a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `seo-fix-report.${fmt}`; document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+  };
   const rep = audit?.report; const open = (rep?.issues ?? []).filter((i) => !i.resolved);
   const shown = (rep?.issues ?? []).filter((i) => tab === "all" || i.severity === tab);
   const isPostFix = (i: AIssue) => i.fixable === "post_alt" || i.fixable === "post_heading";
@@ -70,8 +80,8 @@ export function AuditPage({ site, themes, onOpen, onClose }: { site: Site; theme
       <h2>SEO audit — {site.name}</h2>
       <p className="muted small">Reads every public page of the site and lists what keeps it out of search. Nothing is changed until you apply fixes.</p>
       <div className="row wrap"><Button variant="primary" onClick={run} disabled={busy === "run" || audit?.status === "running"}>{audit?.status === "running" ? `Checking… ${audit.progress.done}/${audit.progress.total || "?"}` : audit ? "Run again" : "Run audit"}</Button>
-        {rep && audit?.status === "done" && <><Button icon="download" onClick={() => { window.location.href = `/api/audits/${audit.id}/export`; }} disabled={!open.length} disabledReason="No open findings to export">Download fix report</Button>
-          <Button variant="ghost" onClick={() => { window.location.href = `/api/audits/${audit.id}/export?format=json`; }} disabled={!open.length}>JSON</Button></>}
+        {rep && audit?.status === "done" && <><Button icon="download" onClick={() => void downloadReport("md")} disabled={!open.length} disabledReason="No open findings to export">Download fix report</Button>
+          <Button variant="ghost" onClick={() => void downloadReport("json")} disabled={!open.length}>JSON</Button></>}
         {rep && <span className="muted small">{rep.summary.pages} pages checked · {new Date(audit!.created).toLocaleString()}</span>}</div>
       {audit?.status === "failed" && <p className="error">{audit.error}</p>}
       {rep && <>
