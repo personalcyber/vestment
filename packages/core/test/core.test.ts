@@ -526,16 +526,6 @@ describe("alt text targets", () => {
   });
 });
 
-describe("llms.txt (FR-SEO-09)", () => {
-  it("is off by default; when on it adds a plain-text template and a route that serves it as text/plain", () => {
-    const off = buildTheme(createTheme("L", "l")).files; expect(off.has("llms.hbs")).toBe(false); expect(off.get("routes.yaml") as string).not.toContain("llms");
-    const on = buildTheme(applyCommand(createTheme("L", "l"), { op: "updateDesign", patch: { seo: { llms: true } } })).files;
-    expect(on.get("routes.yaml") as string).toContain("/llms.txt/:\n    template: llms\n    content_type: text/plain"); const tpl = on.get("llms.hbs") as string;
-    expect(tpl).toContain("# {{@site.title}}"); expect(tpl).toContain('{{#get "pages"'); expect(tpl).toContain("{{{title}}}"); expect(tpl).not.toContain("<"); // text, not HTML
-    expect((on.get("routes.yaml") as string).indexOf("/llms.txt/")).toBeLessThan((on.get("routes.yaml") as string).indexOf("collections:")); // inside routes:
-  });
-});
-
 describe("cookie consent (FR-SEO-11)", () => {
   const withConsent = (c: object = {}) => buildTheme(applyCommand(createTheme("C", "c"), { op: "updateDesign", patch: { consent: { enabled: true, ...c } } })).files;
   it("is absent unless switched on", () => {
@@ -664,8 +654,8 @@ describe("site icons: web manifest and SVG monogram (FR-GH-08)", () => {
     const f = files({}); expect(f.has("manifest.hbs") || f.has("assets/icon.svg")).toBe(false); expect(f.get("default.hbs") as string).not.toMatch(/rel="manifest"|image\/svg\+xml/); expect(f.get("routes.yaml") as string).not.toContain("webmanifest");
   });
   it("the manifest is a custom route with the right type, linked from every page, built from the site's own values", () => {
-    const f = files({ webManifest: true }); expect(f.get("routes.yaml") as string).toContain("/site.webmanifest/:\n    template: manifest\n    content_type: application/manifest+json");
-    expect(f.get("default.hbs") as string).toContain('<link rel="manifest" href="/site.webmanifest/">'); const m = f.get("manifest.hbs") as string; expect(m).toContain('"name":"{{@site.title}}"'); expect(m).toContain("{{#if @site.icon}}"); expect(m).not.toContain("{{{"); // escaped, never raw
+    const f = files({ webManifest: true }); expect(f.get("routes.yaml") as string).toContain("/manifest/:\n    template: manifest\n    content_type: application/manifest+json");
+    expect(f.get("default.hbs") as string).toContain('<link rel="manifest" href="/manifest/">'); const m = f.get("manifest.hbs") as string; expect(m).toContain('"name":"{{@site.title}}"'); expect(m).toContain("{{#if @site.icon}}"); expect(m).not.toContain("{{{"); // escaped, never raw
     const filled = JSON.parse(m.replace(/\{\{@site\.title\}\}/g, "Garden Notes").replace(/\{\{@site\.description\}\}/g, "Notes").replace(/\{\{#if @custom\.brand_color\}\}\{\{@custom\.brand_color\}\}\{\{else\}\}(#[0-9a-f]{6})\{\{\/if\}\}/i, "$1").replace(/\{\{#if @site\.icon\}\}/, "").replace(/\{\{@site\.icon\}\}/, "/icon.png").replace(/\{\{\/if\}\}/, ""));
     expect(filled).toMatchObject({ name: "Garden Notes", start_url: "/", icons: [{ src: "/icon.png", sizes: "512x512" }] });
   });

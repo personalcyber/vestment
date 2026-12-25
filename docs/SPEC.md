@@ -207,7 +207,7 @@ Deliver the library covering, at minimum, the section families a hosted editor t
 - **FR-SEO-06 Alt text.** Automatic alt text; **AI alt in one click** for screen readers and search; Settings → SEO → Images shows how many images have none and **Write it now** describes them all. Missing alt is reported whether automatic alt is on or not.
 - **FR-SEO-07 Title levels & eyebrows.** A section's title can be H1–H4 from its Layout settings (size unchanged); an eyebrow can be an H1/H2 for search engines.
 - **FR-SEO-08 Schema / rich results.** Breadcrumbs on posts, pages and tag pages; FAQs from toggle cards in posts.
-- **FR-SEO-09 llms.txt.** The words of custom pages are added to Ghost's `llms.txt` so AI search engines can read them.
+- **FR-SEO-09 llms.txt.** Withdrawn: Ghost serves no route whose address ends in a file extension, so a theme cannot serve `/llms.txt` (Ghost 6 ships its own). The theme option was removed.
 - **FR-SEO-10 robots.txt & empty links.** A `robots.txt` editor in Settings → SEO; on deploy, empty links are removed and links still pointing at `#` are listed so they can be fixed.
 - **FR-SEO-11 Consent-aware SEO.** Cookie consent / Google Consent Mode v2 with tracking and forms waiting for consent.
 - **FR-SEO-12 Sharing image.** The blog page gets the site's sharing image so links to it show a picture.

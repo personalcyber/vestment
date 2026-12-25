@@ -15,9 +15,9 @@ export interface BuildOptions {
   /** Resolve an asset:<hash>.<ext> reference. Return undefined if missing. */
   assets?: (file: string) => AssetInfo | undefined;
   preview?: boolean;
-  /** The routes file will be applied to the site: its custom routes (/site.webmanifest/) exist and the feed moves to /blog/rss/. Default false (export, preview): no link to a route that may not exist. */
+  /** The routes file will be applied to the site: its custom routes (/manifest/) exist and the feed moves to /blog/rss/. Default false (export, preview): no link to a route that may not exist. */
   routesApplied?: boolean;
-  /** The live routes file has the /site.webmanifest/ route. Defaults to `routesApplied`; false when routes were applied by an earlier deploy that did not have it (the manifest link would 404). */
+  /** The live routes file has the /manifest/ route. Defaults to `routesApplied`; false when routes were applied by an earlier deploy that did not have it (the manifest link would 404). */
   manifestRouted?: boolean;
   /** Public base URL of this editor, used by forms/waitlists on the deployed site. "" = same origin (preview). */
   formEndpoint?: string;
@@ -208,7 +208,7 @@ ${design.footCode}
   const def = files.get("default.hbs") as string;
   // Ghost's {{ghost_head}} already adds the favicon <link>; add the Apple touch icon and the browser UI colour from the brand.
   const ic = design.icons;
-  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest && (opts.manifestRouted ?? opts.routesApplied) ? `\n<link rel="manifest" href="/site.webmanifest/">` : ""}`;
+  const iconTags = `<meta name="theme-color" content="${brandVar}">\n{{#if @site.icon}}<link rel="apple-touch-icon" href="{{@site.icon}}">{{/if}}${ic.svg === "monogram" ? `\n<link rel="icon" type="image/svg+xml" href="{{asset "icon.svg"}}">` : ""}${ic.webManifest && (opts.manifestRouted ?? opts.routesApplied) ? `\n<link rel="manifest" href="/manifest/">` : ""}`;
   const missingMeta = !opts.preview && ctx.formEndpoint ? `<meta name="gb-missing" content="${ctx.formEndpoint.replace(/[^\w:/.\-]/g, "")}/e/missing">\n` : "";
   // Ghost writes a meta description for a tag, author or blog page only when one is set there (an author falls back to the bio). Without one the SEO audit reports it on every such page, so the theme adds a plain default; a real description always wins. It is written for every page that is not the home page, a post, a page or the error page (rather than naming the listing contexts), so a collection route such as /blog/ is covered whatever context Ghost gives it.
   const fallbackDesc = opts.preview ? "" : `{{#unless meta_description}}{{#is "home, post, page, error"}}{{else}}<meta name="description" content="${esc(ctx.t("Posts and updates"))}: {{meta_title}}">{{/is}}{{/unless}}\n`;
@@ -229,15 +229,12 @@ ${design.footCode}
     keywords: ["ghost-theme"],
     config: { posts_per_page: 12, card_assets: true, image_sizes: { xxs: { width: 30 }, xs: { width: 100 }, s: { width: 300 }, m: { width: 600 }, l: { width: 1000 }, xl: { width: 2000 } }, custom },
   }, null, 2));
-  // llms.txt (FR-SEO-09): a plain-text map of the site, with each page's own words, for AI search engines. Served by a custom route.
-  const llms = design.seo.llms;
-  if (llms) files.set("llms.hbs", `# {{@site.title}}\n\n{{#if @site.description}}> {{{@site.description}}}\n\n{{/if}}## Pages\n\n{{#get "pages" limit="all" fields="title,url,excerpt"}}{{#foreach pages}}### {{{title}}}\n{{url absolute="true"}}\n\n{{{excerpt words="80"}}}\n\n{{/foreach}}{{/get}}## Posts\n\n{{#get "posts" limit="100" fields="title,url,excerpt"}}{{#foreach posts}}- [{{{title}}}]({{url absolute="true"}}){{#if excerpt}}: {{{excerpt words="30"}}}{{/if}}\n{{/foreach}}{{/get}}`);
   if (design.icons.svg === "monogram") {
     const letter = (design.icons.letter.trim() || theme.name.trim().slice(0, 1) || "G").toUpperCase().replace(/[<>&"']/g, ""); const fill = design.brand, ink = onBrandColor(design.brand);
     files.set("assets/icon.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="14" fill="${fill}"/><text x="32" y="32" text-anchor="middle" dominant-baseline="central" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="${letter.length > 1 ? 28 : 36}" font-weight="700" fill="${ink}">${letter}</text></svg>\n`);
   }
   // Web app manifest (FR-GH-08): served by a custom route so it can use the site's own title, description and icon. Values are HTML-escaped by Handlebars, which keeps the JSON valid.
   if (design.icons.webManifest) files.set("manifest.hbs", `{"name":"{{@site.title}}","short_name":"{{@site.title}}","description":"{{@site.description}}","start_url":"/","display":"browser","background_color":"${design.bg}","theme_color":"{{#if @custom.brand_color}}{{@custom.brand_color}}{{else}}${design.brand}{{/if}}"{{#if @site.icon}},"icons":[{"src":"{{@site.icon}}","sizes":"512x512","type":"image/png","purpose":"any"}]{{/if}} }`);
-  files.set("routes.yaml", `routes:\n  /:\n    template: home\n${llms ? "  /llms.txt/:\n    template: llms\n    content_type: text/plain\n" : ""}${design.icons.webManifest ? "  /site.webmanifest/:\n    template: manifest\n    content_type: application/manifest+json\n" : ""}\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
+  files.set("routes.yaml", `routes:\n  /:\n    template: home\n${design.icons.webManifest ? "  /manifest/:\n    template: manifest\n    content_type: application/manifest+json\n" : ""}\ncollections:\n  /blog/:\n    permalink: /{slug}/\n    template: index\n\ntaxonomies:\n  tag: /tag/{slug}/\n  author: /author/{slug}/\n`);
   return { files, warnings };
 }

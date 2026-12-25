@@ -176,7 +176,7 @@ export async function runAudit(siteUrl: string, o: { fetchImpl?: Fetcher; maxPag
   // web app manifest: optional, but a page that links one must be able to load it, and without one the site can't be installed to a home screen
   {
     const mUrl = manifestHref ? (() => { try { return new URL(manifestHref, base.origin + "/").href; } catch { return undefined; } })() : undefined;
-    const target = mUrl ?? base.origin + "/site.webmanifest/";
+    const target = mUrl ?? base.origin + "/manifest/";
     const r = new URL(target).origin === base.origin ? await safe(get(f, target, base.origin)) : undefined;
     let ok = !!r && r.status < 400; if (ok) { try { const j = JSON.parse(r!.text); ok = !!(j && typeof j === "object" && (j.name || j.short_name)); } catch { ok = false; } }
     if (!ok && mUrl) add({ severity: "fix", code: "manifest_broken", url: mUrl, type: "site", message: "Your pages link a web app manifest, but it can't be loaded (or isn't a valid manifest), so browsers report an error.", detail: r ? `HTTP ${r.status}` : "unreachable" });
