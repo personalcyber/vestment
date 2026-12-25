@@ -364,7 +364,8 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .railbrand{margin:0;flex:none}.railnav{flex-direction:row;flex-wrap:wrap;align-items:center}.railnav .ui-btn{inline-size:auto}.railhead{display:none}
 .railfoot{margin-block-start:0;margin-inline-start:auto;border-block-start:0;padding-block-start:0}
 .rail .moremenu{flex:none}.rail .moremenu-list{inset-block-start:calc(100% + var(--space-1));inset-block-end:auto;inset-inline-start:auto;inset-inline-end:0}
-.dgrid{display:flex;flex-wrap:wrap;gap:var(--space-5);align-items:flex-start}.dgrid>.stablewrap,.dgrid>.empty{flex:999 1 44rem;min-inline-size:0}.dside{flex:1 1 19rem;min-inline-size:0;display:flex;flex-direction:column;gap:var(--space-5)}
+.dgrid{display:block}.dsec>.dpanel{margin-block-end:var(--space-4)}
+.dbottom{display:flex;flex-wrap:wrap;gap:var(--space-5);align-items:flex-start}.dbottom>.dsec{flex:999 1 36rem;min-inline-size:0}.dbottom>.dpanel{flex:1 1 20rem;min-inline-size:0}
 .stablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel)}
 .stable{inline-size:100%;min-inline-size:52rem;border-collapse:collapse;font-size:var(--text-base)}
 .stable th,.stable td{padding:var(--space-3) var(--space-4);text-align:start;vertical-align:middle;border-block-end:1px solid var(--line)}
@@ -376,7 +377,7 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .dpanel{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel)}
 .dpanel>h2{margin:0;padding:var(--space-3) var(--space-4);font:600 var(--text-md) Georgia,"Times New Roman",serif;border-block-end:1px solid var(--line);display:flex;align-items:center;gap:var(--space-2)}
 .dpanel>p{margin:0;padding:var(--space-3) var(--space-4)}
-.attnlist,.deplist{list-style:none;margin:0;padding:0}
+.attnlist,.deplist{list-style:none;margin:0;padding:0}.attnlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(20rem,1fr))}
 .attn{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);padding:var(--space-3) var(--space-4);border-block-end:1px solid var(--line);border-inline-start:3px solid var(--warn)}
 .attn.attn-bad{border-inline-start-color:var(--danger)}.attnlist>li:last-child,.deplist>li:last-child{border-block-end:0}
 .deplist>li{display:flex;justify-content:space-between;gap:var(--space-3);padding:var(--space-3) var(--space-4);border-block-end:1px solid var(--line)}
