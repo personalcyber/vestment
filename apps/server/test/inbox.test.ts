@@ -37,6 +37,13 @@ describe("dashboard inbox", () => {
     expect((await s.o.c.json("POST", "/api/inbox/read", {})).newTotal).toBe(0);
   });
 
+  it("leaves out forms that are only in a template (a theme with no site)", async () => {
+    const s = await setup(); const tpl = await s.o.c.json("POST", "/api/themes", { name: "Template" });
+    await s.o.c.json("POST", `/api/themes/${tpl.id}/commands`, { commands: [{ op: "addSection", page: "home", type: "form", settings: { title: "Get in touch" } }] });
+    const inbox = await s.o.c.json("GET", "/api/inbox"); expect(inbox.forms.map((f: any) => f.title)).toEqual(["Contact"]);
+    expect((await s.o.c.req("POST", "/api/inbox/read", { formId: "f_" + "0".repeat(20) })).status).toBe(404);
+  });
+
   it("is kept per person and lists only forms the person may read", async () => {
     const s = await setup(); await s.o.c.json("GET", "/api/inbox");
     const ed = await addUser(s.b, "ed", "user"); expect((await ed.c.json("GET", "/api/inbox")).forms).toEqual([]);

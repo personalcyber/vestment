@@ -435,3 +435,4 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .inboxentryhead{align-items:center}.inboxfields{margin:var(--space-2) 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:var(--space-2) var(--space-4)}.inboxfields dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.inboxfields dt{margin:0}
 @media(max-width:768px){.inboxcols{grid-template-columns:1fr}.inboxrow{flex-wrap:wrap}}
 .inboxstrip>h2 :is(.small,.ui-btn){font-family:system-ui,sans-serif;font-weight:400}a.btn{color:var(--text);text-decoration:none;display:inline-block}
+.inboxstrip.is-collapsed>h2{border-block-end:0}.inboxlist[hidden]{display:none}
