@@ -118,6 +118,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
     <div className="page dash">
       <aside className="rail" aria-label="Dashboard navigation">
         <h1 className="railbrand"><Logo size={30} />Vestment</h1>
+        <div className="railnavs">
         <nav aria-label="Main" className="railnav">
           <Button variant="ghost" aria-current={!ws && !postId && !acct && nav === "themes" ? "true" : undefined} onClick={() => goTo("themes")}>Themes</Button>
           <Button variant="ghost" aria-current={!ws && !acct && (postId || nav === "sites") ? "true" : undefined} onClick={() => goTo("sites")}>Sites</Button>
@@ -129,6 +130,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
           {me.perms.includes("admin.settings") && <Button variant="ghost" aria-current={ws === "integrations" ? "page" : undefined} onClick={() => goWorkspace("integrations")}>Integrations</Button>}
           {isAdmin && <Button variant="ghost" aria-current={ws === "admin" ? "page" : undefined} onClick={() => goWorkspace("admin")}>Admin</Button>}
         </nav>
+        </div>
         <div className="railfoot"><ThemePicker /><MoreMenu label={`Account menu for ${me.username}`} trigger={<>{me.username === me.role ? me.role : `${me.username} · ${me.role}`} ▾</>} items={[
           { label: "Account", run: () => goAccount("profile") }, { label: "Security", run: () => goAccount("security") }, { label: "Sign out", run: onLogout },
         ]} /></div>
