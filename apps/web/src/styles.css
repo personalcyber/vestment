@@ -448,3 +448,22 @@ label.check.mig{align-items:flex-start}label.check.mig input{margin-block-start:
 .ecards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2)}
 .ecard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-md);cursor:grab}.ecard.is-dragging{opacity:.5}.ecard .ui-btn{inline-size:100%;justify-content:flex-start;text-align:start;block-size:auto;white-space:normal}
 .ecardbody{display:flex;flex-direction:column;min-inline-size:0;gap:var(--space-1)}.ecardline{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Phones: the editor bar wraps instead of clipping. Title row: back, name, undo/redo, apply; every ribbon group is a menu button on a wrapping row, and its menu spans the ribbon. */
+@media(max-width:700px){
+.bar-title{flex-wrap:wrap;row-gap:var(--space-2)}.bar-title>.muted{display:none}.bar .name{flex:1 1 6rem;max-inline-size:none}.bar-title>.sp{display:none}
+.bar-title>.primary{flex:1 1 100%}
+.ribbon{position:relative;flex-wrap:wrap;overflow-x:visible;gap:var(--space-1) var(--space-2)}
+.ribbon-group{position:static;padding-inline:0;border-inline-end:0}
+.ribbon-group.is-collapsed .ribbon-body.is-open,.ribbon-group.is-collapsed:nth-last-child(-n+2) .ribbon-body.is-open{inset-inline:var(--space-2);flex-wrap:wrap}
+}
+
+/* Phones: the dashboard top bar is brand + account on one row, and every link on one swipeable row below it (it used to wrap into ragged lines). */
+.railnavs{display:contents}
+@media(max-width:700px){
+.rail{gap:var(--space-2);padding:var(--space-2) var(--space-3)}
+.railbrand{order:1;flex:1 1 auto}.railfoot{order:2;margin-inline-start:0;flex:0 0 auto}.rail .moremenu{flex:none}
+.railnavs{order:3;flex:1 1 100%;display:flex;flex-wrap:nowrap;gap:var(--space-1);overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;margin-inline:calc(var(--space-3) * -1);padding-inline:var(--space-3);border-block-start:1px solid var(--line);padding-block-start:var(--space-2)}
+.railnavs::-webkit-scrollbar{display:none}
+.railnavs .railnav{flex:none;flex-wrap:nowrap;order:0;gap:var(--space-1)}.railnavs .ui-btn{flex:none;white-space:nowrap;scroll-snap-align:start}
+}
