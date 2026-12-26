@@ -58,10 +58,14 @@ function Users({ me, users, sites, run }: { me: Me; users: User[]; sites: Site[]
 function Access({ users, sites, run }: { users: User[]; sites: Site[]; run: Run }) {
   const plain = users.filter((u) => u.role === "user");
   if (!sites.length) return <p className="muted">Connect a Ghost site first.</p>;
-  return (<><p className="muted small">Owners and admins can manage every site. Pick what each user may do: <b>viewer</b> reads, <b>editor</b> edits themes and sees form entries, <b>manager</b> also deploys and changes the site.</p>
-    <div className="tablewrap"><table className="gb-sub"><thead><tr><th>User</th>{sites.map((s) => <th key={s.id}>{s.name}</th>)}</tr></thead><tbody>
-      {plain.map((u) => <tr key={u.id}><td><b>{u.username}</b></td>{sites.map((s) => { const cur = u.sites.find((x) => x.siteId === s.id)?.role ?? "";
-        return <td key={s.id}><select aria-label={`${u.username} on ${s.name}`} value={cur} onChange={(e) => void run(() => (e.target.value ? api.put(`/api/users/${u.id}/sites/${s.id}`, { role: e.target.value }) : api.del(`/api/users/${u.id}/sites/${s.id}`)), "Access updated. They were signed out so it applies at once.")}><option value="">None</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></td>; })}</tr>)}
+  return (<><ul className="rolelegend small" aria-label="What each role can do">
+      <li><b className="rolechip" data-role="viewer">viewer</b> reads</li>
+      <li><b className="rolechip" data-role="editor">editor</b> edits themes and sees form entries</li>
+      <li><b className="rolechip" data-role="manager">manager</b> also deploys and changes the site</li>
+    </ul><p className="muted small">Owners and admins can manage every site.</p>
+    <div className="tablewrap"><table className="gb-sub accesstable"><thead><tr><th scope="col">User</th>{sites.map((s) => <th scope="col" key={s.id}>{s.name}</th>)}</tr></thead><tbody>
+      {plain.map((u) => <tr key={u.id}><th scope="row" className="accessuser">{u.username}</th>{sites.map((s) => { const cur = u.sites.find((x) => x.siteId === s.id)?.role ?? "";
+        return <td key={s.id}><select className="accesssel" data-role={cur || "none"} aria-label={`${u.username} on ${s.name}`} value={cur} onChange={(e) => void run(() => (e.target.value ? api.put(`/api/users/${u.id}/sites/${s.id}`, { role: e.target.value }) : api.del(`/api/users/${u.id}/sites/${s.id}`)), "Access updated. They were signed out so it applies at once.")}><option value="">None</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></td>; })}</tr>)}
       {!plain.length && <EmptyRow colSpan={sites.length + 1}>No plain users yet. Invite someone from the Users tab.</EmptyRow>}</tbody></table></div></>);
 }
 
