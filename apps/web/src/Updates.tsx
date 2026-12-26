@@ -32,27 +32,41 @@ export function Updates() {
   };
   if (!st) return <p className="muted">{err || "Checking…"}</p>;
   const l = st.latest; const finished = st.state === "done" || st.state === "failed";
-  return (<div className="stack">
-    <p className="muted">Update this install from GitHub ({st.repo}). The editor restarts and is unavailable for about a minute; if the new version does not start, the previous one is restored automatically. Your data is not touched. <a href={st.changelog} target="_blank" rel="noreferrer noopener">Changelog</a></p>
-    <label>Update channel<select aria-label="Update channel" value={st.channel} disabled={busy || active} onChange={(e) => void choose(e.target.value)}>
+  const status = l.error || l.disabled ? null : st.downgrade ? { tone: "warn", text: "Older release" } : st.available ? { tone: "ok", text: "Update available" } : l.relation === "identical" ? { tone: "ok", text: "Up to date" } : null;
+  return (<div className="updpage">
+    <p className="muted updintro">Update this install from GitHub ({st.repo}). The editor restarts and is unavailable for about a minute; if the new version does not start, the previous one is restored automatically. Your data is not touched. <a href={st.changelog} target="_blank" rel="noreferrer noopener">Changelog</a></p>
+    <label className="updchannel">Update channel<select aria-label="Update channel" value={st.channel} disabled={busy || active} onChange={(e) => void choose(e.target.value)}>
       <option value="weekly">Weekly (the latest weekly release; more settled)</option><option value="source">Latest source (the tip of {st.branch}; newest, least settled)</option></select></label>
-    <h3>Running now</h3>
-    <p>{st.current.release ? <>Weekly <code>{st.current.release}</code></> : <>Source</>} · version {st.current.version || "?"}{st.current.commit ? <> · commit <code>{short(st.current.commit)}</code></> : <> · <span className="muted">commit unknown (this build was not made by the installer or updater)</span></>}{st.current.built && <span className="muted"> · built {when(st.current.built)}</span>}</p>
-    <h3>On GitHub</h3>
-    {l.disabled && <p className="muted">Update checks are switched off (VESTMENT_UPDATE_CHECK=0).</p>}
-    {l.error && <p className="error" role="alert">{l.error}</p>}
-    {l.release && <p>Latest weekly release <b>{l.release.tag}</b>{l.release.publishedAt && <span className="muted"> · {when(l.release.publishedAt)}</span>} {l.release.url && <a href={l.release.url} target="_blank" rel="noreferrer noopener">view</a>}</p>}
-    {l.release?.notes && <details><summary>Release notes</summary><pre className="log">{l.release.notes}</pre></details>}
-    {l.sha && <>
-      <p>{l.release ? "Release commit" : "Newest commit"} <code>{short(l.sha)}</code>{l.date && <span className="muted"> · {when(l.date)}</span>}: {l.message} {l.url && <a href={l.url} target="_blank" rel="noreferrer noopener">view</a>}</p>
-      {st.downgrade && <Banner tone="info" role="status"><b>This is an older version than the one you run now.</b> The weekly release is behind your current code, so switching to it goes back to an older commit. Database changes are only ever additive, so an older version normally still runs, but a feature that stored new data may stop working until you update again. A backup of the database is taken first.</Banner>}
-      {st.available && <p><b>An update is available</b>{l.ahead ? ` (${l.ahead} new change${l.ahead === 1 ? "" : "s"})` : ""}.</p>}
-      {!st.available && l.relation === "identical" && <p>You are up to date.</p>}
-      {l.relation === "behind" && <p className="muted">This install is ahead of GitHub, so there is nothing to update to.</p>}
-      {l.relation === "diverged" && <p className="muted">This install has changes that are not on GitHub, so it cannot be updated automatically.</p>}
-      {!!l.commits?.length && <details><summary>What is new</summary><ul>{l.commits.map((c) => <li key={c.sha}><code>{c.sha}</code> {c.message}</li>)}</ul></details>}
-    </>}
-    <div className="row"><Button onClick={() => void load(true)} disabled={active}>Check now</Button>
+    <div className="updgrid">
+      <section className="card updcard" aria-labelledby="upd-now">
+        <h3 id="upd-now">Running now</h3>
+        <dl className="updfacts">
+          <dt>Channel</dt><dd>{st.current.release ? <>Weekly <code>{st.current.release}</code></> : <>Source</>}</dd>
+          <dt>Version</dt><dd>{st.current.version || "?"}</dd>
+          <dt>Commit</dt><dd>{st.current.commit ? <code>{short(st.current.commit)}</code> : <span className="muted">unknown (this build was not made by the installer or updater)</span>}</dd>
+          {st.current.built && <><dt>Built</dt><dd>{when(st.current.built)}</dd></>}
+        </dl>
+      </section>
+      <section className="card updcard" aria-labelledby="upd-gh">
+        <h3 id="upd-gh">On GitHub{status && <span className="updbadge" data-tone={status.tone}>{status.text}</span>}</h3>
+        {l.disabled && <p className="muted">Update checks are switched off (VESTMENT_UPDATE_CHECK=0).</p>}
+        {l.error && <p className="error" role="alert">{l.error}</p>}
+        <dl className="updfacts">
+          {l.release && <><dt>Latest weekly</dt><dd><b>{l.release.tag}</b>{l.release.publishedAt && <span className="muted"> · {when(l.release.publishedAt)}</span>} {l.release.url && <a href={l.release.url} target="_blank" rel="noreferrer noopener">view</a>}</dd></>}
+          {l.sha && <><dt>{l.release ? "Release commit" : "Newest commit"}</dt><dd><code>{short(l.sha)}</code>{l.date && <span className="muted"> · {when(l.date)}</span>}<br />{l.message} {l.url && <a href={l.url} target="_blank" rel="noreferrer noopener">view</a>}</dd></>}
+        </dl>
+        {l.sha && <>
+          {st.available && <p><b>An update is available</b>{l.ahead ? ` (${l.ahead} new change${l.ahead === 1 ? "" : "s"})` : ""}.</p>}
+          {!st.available && l.relation === "identical" && <p>You are up to date.</p>}
+          {l.relation === "behind" && <p className="muted">This install is ahead of GitHub, so there is nothing to update to.</p>}
+          {l.relation === "diverged" && <p className="muted">This install has changes that are not on GitHub, so it cannot be updated automatically.</p>}
+        </>}
+      </section>
+    </div>
+    {st.downgrade && <Banner tone="info" role="status"><b>This is an older version than the one you run now.</b> The weekly release is behind your current code, so switching to it goes back to an older commit. Database changes are only ever additive, so an older version normally still runs, but a feature that stored new data may stop working until you update again. A backup of the database is taken first.</Banner>}
+    {l.release?.notes && <details className="upddetails"><summary>Release notes</summary><pre className="log">{l.release.notes}</pre></details>}
+    {!!l.commits?.length && <details className="upddetails"><summary>What is new ({l.commits.length})</summary><ul>{l.commits.map((c) => <li key={c.sha}><code>{c.sha}</code> {c.message}</li>)}</ul></details>}
+    <div className="row updactions"><Button onClick={() => void load(true)} disabled={active}>Check now</Button>
       <Button variant="primary" disabled={busy || active || !(st.available || st.downgrade) || !st.watcher.active} onClick={() => setSure(true)}>{st.downgrade ? "Switch to this release" : "Update now"}</Button></div>
     {sure && <Banner tone="info" role="alertdialog"><p>{st.downgrade ? "Switch" : "Update"} to {l.release ? <b>{l.release.tag}</b> : <code>{short(l.sha)}</code>} now? The editor will be unavailable for a minute or two. Themes you have already deployed to Ghost are not changed; redeploy one to give it the new code.</p>
       <div className="row"><Button variant="primary" onClick={() => void go()}>Yes, update</Button><Button onClick={() => setSure(false)}>Cancel</Button></div></Banner>}
@@ -60,6 +74,6 @@ export function Updates() {
     {err && <p className="error" role="alert">{err}</p>}
     {active && <Banner tone="info" role="status">{restarting ? "The editor is restarting… this page keeps checking." : st.state === "requested" ? "Waiting for the host updater to pick this up (it checks every minute)…" : `Updating: ${st.last?.step ?? "starting"}…`}</Banner>}
     {finished && st.last && <p role="status" className={st.state === "done" ? "notice" : "error"}>{st.state === "done" ? "Done: " : "Not updated: "}{st.last.message}{st.last.finishedAt && <span className="muted"> ({when(st.last.finishedAt)})</span>}</p>}
-    {st.log.length > 0 && (active || finished) && <details open={st.state === "failed"}><summary>Log</summary><pre className="log">{st.log.join("\n")}</pre></details>}
+    {st.log.length > 0 && (active || finished) && <details className="upddetails" open={st.state === "failed"}><summary>Log</summary><pre className="log">{st.log.join("\n")}</pre></details>}
   </div>);
 }
