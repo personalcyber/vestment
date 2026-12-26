@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Modal, confirmDialog, Tabs, Banner, Loading, Button, EmptyRow } from "./ui/index.ts";
+import { Modal, confirmDialog, Tabs, Banner, Loading, Button } from "./ui/index.ts";
 import { api, type Me, type Site } from "./api.ts";
 import { AuditView } from "./AuditView.tsx";
 import { Migrate } from "./Migrate.tsx";
@@ -57,16 +57,43 @@ function Users({ me, users, sites, run }: { me: Me; users: User[]; sites: Site[]
 
 function Access({ users, sites, run }: { users: User[]; sites: Site[]; run: Run }) {
   const plain = users.filter((u) => u.role === "user");
+  const [pick, setPick] = useState<string>(""); const [q, setQ] = useState(""); const [only, setOnly] = useState("all");
   if (!sites.length) return <p className="muted">Connect a Ghost site first.</p>;
-  return (<><ul className="rolelegend small" aria-label="What each role can do">
+  if (!plain.length) return <p className="muted">No plain users yet. Invite someone from the Users tab.</p>;
+  const u = plain.find((x) => x.id === pick) ?? plain[0];
+  const roleOf = (x: User, siteId: string) => x.sites.find((g) => g.siteId === siteId)?.role ?? "";
+  const reach = (x: User) => sites.filter((s) => roleOf(x, s.id)).length;
+  const shown = sites.filter((s) => s.name.toLowerCase().includes(q.trim().toLowerCase()) && (only === "all" || (roleOf(u, s.id) || "none") === only));
+  const setOne = (siteId: string, role: string) => run(() => (role ? api.put(`/api/users/${u.id}/sites/${siteId}`, { role }) : api.del(`/api/users/${u.id}/sites/${siteId}`)), "Access updated. They were signed out so it applies at once.");
+  const setMany = async (role: string) => {
+    const label = role || "no access";
+    if (!(await confirmDialog({ message: `Set ${u.username} to ${label} on ${shown.length} site${shown.length === 1 ? "" : "s"}? They will be signed out.`, confirmLabel: "Apply", danger: !role }))) return;
+    void run(async () => { for (const s of shown) await (role ? api.put(`/api/users/${u.id}/sites/${s.id}`, { role }) : api.del(`/api/users/${u.id}/sites/${s.id}`)); }, `Access updated on ${shown.length} site${shown.length === 1 ? "" : "s"}. They were signed out so it applies at once.`);
+  };
+  return (<>
+    <ul className="rolelegend small" aria-label="What each role can do">
       <li><b className="rolechip" data-role="viewer">viewer</b> reads</li>
       <li><b className="rolechip" data-role="editor">editor</b> edits themes and sees form entries</li>
       <li><b className="rolechip" data-role="manager">manager</b> also deploys and changes the site</li>
-    </ul><p className="muted small">Owners and admins can manage every site.</p>
-    <div className="tablewrap"><table className="gb-sub accesstable"><thead><tr><th scope="col">User</th>{sites.map((s) => <th scope="col" key={s.id}>{s.name}</th>)}</tr></thead><tbody>
-      {plain.map((u) => <tr key={u.id}><th scope="row" className="accessuser">{u.username}</th>{sites.map((s) => { const cur = u.sites.find((x) => x.siteId === s.id)?.role ?? "";
-        return <td key={s.id}><select className="accesssel" data-role={cur || "none"} aria-label={`${u.username} on ${s.name}`} value={cur} onChange={(e) => void run(() => (e.target.value ? api.put(`/api/users/${u.id}/sites/${s.id}`, { role: e.target.value }) : api.del(`/api/users/${u.id}/sites/${s.id}`)), "Access updated. They were signed out so it applies at once.")}><option value="">None</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></td>; })}</tr>)}
-      {!plain.length && <EmptyRow colSpan={sites.length + 1}>No plain users yet. Invite someone from the Users tab.</EmptyRow>}</tbody></table></div></>);
+    </ul><p className="muted small">Owners and admins can manage every site. Pick a user, then choose what they can do on each site.</p>
+    <div className="accesslayout">
+      <nav className="accesslist" aria-label="Users">
+        {plain.map((x) => <Button key={x.id} variant="ghost" aria-current={x.id === u.id ? "true" : undefined} onClick={() => setPick(x.id)}><b>{x.username}</b><small className="muted"> {reach(x)} of {sites.length} sites</small></Button>)}
+      </nav>
+      <section className="accesspane" aria-label={`Access for ${u.username}`}>
+        <h3 className="accesshead">{u.username}<span className="muted small"> can reach {reach(u)} of {sites.length} sites</span></h3>
+        <div className="filters">
+          <input type="search" aria-label="Find a site" placeholder="Find a site" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select aria-label="Show sites by access" value={only} onChange={(e) => setOnly(e.target.value)}><option value="all">All sites</option><option value="none">No access</option>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+          <label className="filters-end small muted">Set all shown to <select aria-label="Set all shown sites" value="" disabled={!shown.length} onChange={(e) => { const v = e.target.value; if (v) void setMany(v === "none" ? "" : v); }}><option value="">Choose…</option><option value="none">No access</option>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
+        </div>
+        <ul className="accesssites">
+          {shown.map((s) => { const cur = roleOf(u, s.id); return <li key={s.id}><span className="accesssite">{s.name}</span>
+            <select className="accesssel" data-role={cur || "none"} aria-label={`${u.username} on ${s.name}`} value={cur} onChange={(e) => void setOne(s.id, e.target.value)}><option value="">None</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></li>; })}
+          {!shown.length && <li className="muted">No sites match.</li>}
+        </ul>
+      </section>
+    </div></>);
 }
 
 function PolicyForm() {
