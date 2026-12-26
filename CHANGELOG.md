@@ -37,6 +37,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
 
 ### Changed
+- Administration, Site access: built for up to 20 sites. Pick a user on the left and set their role on each site on the right, with a site search, a filter by role and a "set all shown" shortcut; each user shows how many sites they can reach (PR_NUM)
 - Administration page: it now uses the full page width, and the Site access tab is a tidy grid with equal-width columns, a sticky user column, a short legend for viewer, editor and manager, and tinted dropdowns for sites a user can reach ([#324](https://github.com/personalcyber/vestment/pull/324))
 - Speed test page: the Device picker and button sit on one aligned bar, the score is a summary card with a verdict, every number says in plain words what it measures, the worst rows come first, each fix names the number it improves, and a progress bar shows while the test runs ([#323](https://github.com/personalcyber/vestment/pull/323)).
 - Docs: user guide, spec, roadmap and NFR audit brought up to date with the speed test, fix report, /blog/ title, `applyRoutes`, US holidays, footer options and the withdrawn llms.txt option ([#322](https://github.com/personalcyber/vestment/pull/322)).
