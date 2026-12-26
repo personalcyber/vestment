@@ -56,14 +56,14 @@ export function bodyGuard(): MiddlewareHandler {
       // Not JSON (pictures, fonts, bundles): a streamed body has no length to check up front, so count it as it arrives.
       if (declared || !c.req.raw.body) return next();
       const bytes = await readCapped(c.req.raw, limit); if (!bytes) return tooLarge(c, `Request too large (${Math.round(limit / 1048576)} MB max)`);
-      const req = new Request(c.req.raw, { body: bytes }); c.req.raw = req; return next();
+      const req = new Request(c.req.raw, { body: bytes as BodyInit }); c.req.raw = req; return next();
     }
     const bytes = await readCapped(c.req.raw, limit); if (!bytes) return tooLarge(c, `Request too large (${Math.round(limit / 1048576)} MB max)`);
     const text = new TextDecoder().decode(bytes);
     let parsed: unknown; let ok = true; try { parsed = text.trim() ? JSON.parse(text) : undefined; } catch { ok = false; }
     if (ok && parsed !== undefined && longestArray(parsed) > MAX_ARRAY) return tooLarge(c, `A list in the request has more than ${MAX_ARRAY.toLocaleString("en-US")} items`);
     // Hand the already-read body to the route unchanged (invalid JSON still reaches the route, which answers it as before).
-    const req = new Request(c.req.raw, { body: bytes }); c.req.raw = req;
+    const req = new Request(c.req.raw, { body: bytes as BodyInit }); c.req.raw = req;
     return next();
   };
 }

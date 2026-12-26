@@ -1,0 +1,41 @@
+# Runs the same gate as the release workflow on every pull request and push to main, so a broken main is found before Monday.
+# Uses `pull_request` (never `pull_request_target`): fork PRs run with a read-only token and no secrets.
+# Make the job "check" a required status check in the main ruleset (Settings > Rules).
+name: ci
+on:
+  pull_request: {}
+  push: { branches: [main] }
+  workflow_dispatch: {}
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: No merge conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<< |>>>>>>> )' -- . ':!*.md' ':!package-lock.json'; then echo "::error::Unresolved merge conflict markers (listed above)"; exit 1; fi
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:web
+  changelog:
+    # CLAUDE.md: every PR adds a CHANGELOG.md line. Skipped for Dependabot PRs.
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: CHANGELOG.md changed
+        env: { BASE: "${{ github.event.pull_request.base.sha }}", HEAD: "${{ github.event.pull_request.head.sha }}" }
+        run: git diff --name-only "$BASE" "$HEAD" | grep -qx CHANGELOG.md || { echo "::error::Add a line to CHANGELOG.md"; exit 1; }
