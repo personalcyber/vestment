@@ -354,6 +354,33 @@ export function mountFormsRoutes(d: Deps) {
   app.delete("/api/forms/:formId/spam", (c) => c.json(formActions.clearSpam(formParam(c), actor(c))));
   app.delete("/api/forms/:formId/submissions", (c) => { const f = formParam(c); const n = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=?", f)?.n as number) ?? 0; run("DELETE FROM submissions WHERE form_id=?", f); audit(actor(c), "form.cleared", { formId: f, removed: n }); return c.json({ removed: n }); });
 
+  // ---- the dashboard inbox: what is new on every form the caller may read ----
+  // "New" means an entry that arrived after the person last read that form here. The first time someone asks, the baseline is that moment, so entries from before the feature do not flood the count.
+  const inboxBase = (uid: string) => { const k = `inboxbase:${uid}`; let v = Number(kvGet(k)); if (!v) { v = now(); kvSet(k, String(v)); } return v; };
+  const inboxSeen = (uid: string, formId: string, base: number) => Math.max(base, Number(kvGet(`inboxseen:${uid}:${formId}`)) || 0);
+  const readableForms = (p: Principal) => listForms().filter((f) => (f.siteId ? access.can(p, "submissions.view", f.siteId) : access.isAdmin(p)));
+  const previewOf = (f: { labels: Record<string, string> }, data: Record<string, string>) => Object.keys(f.labels).map((k) => String(data[k] ?? "").trim()).filter(Boolean).slice(0, 3).join(" · ").slice(0, 140);
+  const inboxOf = (p: Principal) => {
+    const base = inboxBase(p.userId);
+    const forms = readableForms(p).map((f) => {
+      const since = inboxSeen(p.userId, f.formId, base);
+      const newCount = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='ok' AND created>? AND (member_status IS NULL OR member_status<>'unconfirmed')", f.formId, since)?.n as number) ?? 0;
+      const last = one("SELECT data,created FROM submissions WHERE form_id=? AND status='ok' AND (member_status IS NULL OR member_status<>'unconfirmed') ORDER BY created DESC, id LIMIT 1", f.formId);
+      let data: Record<string, string> = {}; try { data = last ? JSON.parse(last.data) : {}; } catch { /* keep empty */ }
+      return { formId: f.formId, title: f.title, type: f.type, siteId: f.siteId, siteName: f.siteName, newCount, total: countOf(f.formId), seenAt: since, latest: last ? { at: last.created as number, preview: previewOf(f, data) } : null };
+    }).sort((a, b) => b.newCount - a.newCount || (b.latest?.at ?? 0) - (a.latest?.at ?? 0));
+    return { forms, newTotal: forms.reduce((n, f) => n + f.newCount, 0) };
+  };
+  app.get("/api/inbox", (c) => c.json(inboxOf(principalOf(c))));
+  /** Mark one form (`formId`) or every form the caller can read as read, up to now. */
+  app.post("/api/inbox/read", async (c) => {
+    const p = principalOf(c); const b = (await c.req.json().catch(() => ({}))) as { formId?: unknown };
+    const ids = typeof b.formId === "string" ? readableForms(p).filter((f) => f.formId === b.formId).map((f) => f.formId) : readableForms(p).map((f) => f.formId);
+    if (typeof b.formId === "string" && !ids.length) return fail(404, "Form not found");
+    inboxBase(p.userId); const t = now(); for (const id of ids) kvSet(`inboxseen:${p.userId}:${id}`, String(t));
+    return c.json(inboxOf(p));
+  });
+
   /** What the MCP / API form tools call (access is checked by the caller through formSiteOf). */
   const toolSvc = { formsOfTheme, entriesOf, validForm, ...formActions };
   const formSiteOf = (formId: string): string | null | undefined => { const f = findForm(formId); return f ? (f.siteId ?? null) : undefined; };
