@@ -194,6 +194,10 @@ GET /api/themes/:id/forms
 GET /api/forms/:formId/submissions
 GET /api/forms/:formId/export.csv
 DELETE /api/forms/:formId/submissions/:sid
+PATCH /api/forms/:formId/submissions/:sid
+GET /api/forms/:formId/assignees
+GET /api/forms/:formId/submissions/:sid/notes
+POST /api/forms/:formId/submissions/:sid/notes
 POST /api/forms/:formId/submissions/:sid/spam
 POST /api/forms/:formId/submissions/:sid/not-spam
 DELETE /api/forms/:formId/spam

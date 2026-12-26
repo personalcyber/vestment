@@ -27,6 +27,9 @@ type Deps = {
  * Forms, waitlists and RSVPs, plus the visitor-facing beacon for missing pages: the public endpoints (/f/:formId, /e/missing, origin-checked,
  * size-capped, rate-limited) and the signed-in routes that read, export and delete what people sent. Returns what other modules need.
  */
+export const STAGES = ["new", "contacted", "in_progress", "waiting", "done"] as const; export type Stage = typeof STAGES[number];
+const STAGE_LABEL: Record<Stage, string> = { new: "New", contacted: "Contacted", in_progress: "In progress", waiting: "Waiting", done: "Done" };
+const PRIORITIES = ["low", "normal", "high"];
 export function mountFormsRoutes(d: Deps) {
   const { app, access, principalOf, actor, q, one, run, audit, now, kvGet, kvSet, trustProxy, publicBase, loadTheme, conn, captchaCfg, mail } = d;
   // ---------- forms & waitlists (FR-FORM, FR-WL) ----------
@@ -326,29 +329,55 @@ export function mountFormsRoutes(d: Deps) {
     const limit = Math.min(Math.max(o.limit || 100, 1), 500); const offset = Math.max(o.offset || 0, 0);
     const status = o.status === "spam" ? "spam" : "ok";
     const def = findForm(f); const total = countOf(f, status); const spam = countOf(f, "spam");
-    const items = q("SELECT id,data,position,member_status,created,spam_reason FROM submissions WHERE form_id=? AND status=? ORDER BY created DESC, id LIMIT ? OFFSET ?", f, status, limit, offset).map((r) => ({ id: r.id, data: JSON.parse(r.data), position: r.position, memberStatus: r.member_status, created: r.created, ...(status === "spam" ? { reason: r.spam_reason } : {}) }));
+    const items = q("SELECT s.id,s.data,s.position,s.member_status,s.created,s.spam_reason,s.stage,s.stage_at,s.assignee,s.due_at,s.priority,u.display_name AS a_name,u.username AS a_user,(SELECT COUNT(*) FROM submission_notes n WHERE n.submission_id=s.id) AS notes FROM submissions s LEFT JOIN users u ON u.id=s.assignee WHERE s.form_id=? AND s.status=? ORDER BY s.created DESC, s.id LIMIT ? OFFSET ?", f, status, limit, offset).map((r) => ({ id: r.id, data: JSON.parse(r.data), position: r.position, memberStatus: r.member_status, created: r.created, stage: r.stage, stageAt: r.stage_at ?? r.created, assignee: r.assignee ? { id: r.assignee, name: r.a_name || r.a_user || "Removed user" } : null, dueAt: r.due_at ?? null, priority: r.priority, notes: r.notes, ...(status === "spam" ? { reason: r.spam_reason } : {}) }));
     return { total, spam, items, fields: def ? formFields(def.section).map((x) => ({ name: x.name, label: x.label })) : [] };
   };
   app.get("/api/forms/:formId/submissions", (c) => c.json(entriesOf(formParam(c), { status: c.req.query("status"), limit: Number(c.req.query("limit") ?? 100), offset: Number(c.req.query("offset") ?? 0) })));
   const csvCell = (v: unknown) => { let s = v === null || v === undefined ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }; // formula-injection safe
   app.get("/api/forms/:formId/export.csv", (c) => {
-    const f = formParam(c); const def = findForm(f); const withSpam = c.req.query("spam") === "1"; const rows = q(`SELECT data,position,member_status,created FROM submissions WHERE form_id=?${withSpam ? "" : " AND status='ok'"} ORDER BY created`, f);
+    const f = formParam(c); const def = findForm(f); const withSpam = c.req.query("spam") === "1"; const rows = q(`SELECT s.data,s.position,s.member_status,s.created,s.stage,s.due_at,s.priority,COALESCE(NULLIF(u.display_name,''),u.username,'') AS assignee,(SELECT group_concat(n.body, ' | ') FROM submission_notes n WHERE n.submission_id=s.id) AS notes FROM submissions s LEFT JOIN users u ON u.id=s.assignee WHERE s.form_id=?${withSpam ? "" : " AND s.status='ok'"} ORDER BY s.created`, f);
     const cols = def ? formFields(def.section) : [...new Set(rows.flatMap((r) => Object.keys(JSON.parse(r.data))))].map((n) => ({ name: n, label: n }));
     const isWl = def?.section.type === "waitlist";
-    const lines = [["Submitted", ...(isWl ? ["Position", "Ghost member"] : []), ...cols.map((x) => x.label)].map(csvCell).join(",")];
-    for (const r of rows) { const d = JSON.parse(r.data); lines.push([new Date(r.created).toISOString(), ...(isWl ? [r.position, r.member_status] : []), ...cols.map((x) => d[x.name] ?? "")].map(csvCell).join(",")); }
+    const lines = [["Submitted", ...(isWl ? ["Position", "Ghost member"] : []), ...cols.map((x) => x.label), "Stage", "Priority", "Assignee", "Due", "Notes"].map(csvCell).join(",")];
+    for (const r of rows) { const d = JSON.parse(r.data); lines.push([new Date(r.created).toISOString(), ...(isWl ? [r.position, r.member_status] : []), ...cols.map((x) => d[x.name] ?? ""), STAGE_LABEL[r.stage as Stage] ?? r.stage, r.priority, r.assignee, r.due_at ? new Date(r.due_at).toISOString().slice(0, 10) : "", r.notes ?? ""].map(csvCell).join(",")); }
     audit(actor(c), "form.exported", { formId: f, rows: rows.length });
     return new Response("﻿" + lines.join("\r\n") + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${f}.csv"`, "X-Content-Type-Options": "nosniff" } });
   });
   /** Entry actions, shared by the editor routes and the form tools. `sid` must belong to the form. */
   const entryExists = (f: string, sid: string) => { if (!one("SELECT 1 AS x FROM submissions WHERE form_id=? AND id=?", f, sid)) fail(404, "Entry not found"); };
+  /** Who can be given an entry of this form: admins, and people with editor or manager access to its site. */
+  const assignable = (f: string): { id: string; name: string }[] => {
+    const def = listForms().find((x) => x.formId === f);
+    return q(def?.siteId ? "SELECT id, display_name, username FROM users WHERE status='active' AND (role IN ('owner','admin') OR id IN (SELECT user_id FROM site_members WHERE site_id=? AND role IN ('editor','manager'))) ORDER BY username" : "SELECT id, display_name, username FROM users WHERE status='active' AND role IN ('owner','admin') ORDER BY username", ...(def?.siteId ? [def.siteId] : [])).map((u) => ({ id: u.id as string, name: (u.display_name as string) || (u.username as string) }));
+  };
   const formActions = {
     deleteEntry(f: string, sid: string, by: string) { run("DELETE FROM submissions WHERE form_id=? AND id=?", f, sid); audit(by, "form.entry.deleted", { formId: f }); return { ok: true }; },
     markSpam(f: string, sid: string, by: string) { entryExists(f, sid); run("UPDATE submissions SET status='spam', spam_reason='manual' WHERE form_id=? AND id=?", f, sid); audit(by, "form.entry.spam", { formId: f }); return { ok: true }; },
     markNotSpam(f: string, sid: string, by: string) { entryExists(f, sid); run("UPDATE submissions SET status='ok', spam_reason=NULL WHERE form_id=? AND id=?", f, sid); audit(by, "form.entry.notspam", { formId: f }); return { ok: true }; },
+    /** Follow-up fields. Only the keys present change; `assignee` and `dueAt` take null to clear. */
+    updateEntry(f: string, sid: string, patch: { stage?: unknown; assignee?: unknown; dueAt?: unknown; priority?: unknown }, by: string) {
+      entryExists(f, sid); const sets: string[] = []; const args: (string | number | null)[] = []; const changed: Record<string, unknown> = {};
+      if (patch.stage !== undefined) { if (!STAGES.includes(patch.stage as Stage)) fail(400, `stage must be one of ${STAGES.join(", ")}`); sets.push("stage=?", "stage_at=?"); args.push(patch.stage as string, now()); changed.stage = patch.stage; }
+      if (patch.priority !== undefined) { if (!PRIORITIES.includes(patch.priority as string)) fail(400, `priority must be one of ${PRIORITIES.join(", ")}`); sets.push("priority=?"); args.push(patch.priority as string); changed.priority = patch.priority; }
+      if (patch.assignee !== undefined) {
+        if (patch.assignee !== null && !assignable(f).some((u) => u.id === patch.assignee)) fail(400, "That person cannot be assigned: they have no access to this form's site");
+        sets.push("assignee=?"); args.push(patch.assignee as string | null); changed.assignee = patch.assignee;
+      }
+      if (patch.dueAt !== undefined) { const t = patch.dueAt === null ? null : Number(patch.dueAt); if (t !== null && (!Number.isFinite(t) || t < 0 || t > 4102444800000)) fail(400, "dueAt must be a time in milliseconds, or null"); sets.push("due_at=?"); args.push(t); changed.dueAt = t; }
+      if (!sets.length) fail(400, "Nothing to change");
+      run(`UPDATE submissions SET ${sets.join(",")} WHERE form_id=? AND id=?`, ...args, f, sid); audit(by, "form.entry.updated", { formId: f, ...changed }); return { ok: true };
+    },
+    addNote(f: string, sid: string, body: unknown, by: string) {
+      entryExists(f, sid); const text = typeof body === "string" ? body.trim() : ""; if (!text) fail(400, "The note is empty"); if (text.length > 2000) fail(400, "Keep a note under 2000 characters");
+      const id = `n_${randomBytes(8).toString("hex")}`; const at = now(); run("INSERT INTO submission_notes(id,submission_id,author,body,created) VALUES(?,?,?,?,?)", id, sid, by, text, at); audit(by, "form.entry.note", { formId: f }); return { id, author: by, body: text, created: at };
+    },
     clearSpam(f: string, by: string) { const n = countOf(f, "spam"); run("DELETE FROM submissions WHERE form_id=? AND status='spam'", f); audit(by, "form.spam.cleared", { formId: f, removed: n }); return { removed: n }; },
   };
   app.delete("/api/forms/:formId/submissions/:sid", (c) => c.json(formActions.deleteEntry(formParam(c), c.req.param("sid"), actor(c))));
+  app.patch("/api/forms/:formId/submissions/:sid", async (c) => c.json(formActions.updateEntry(formParam(c), c.req.param("sid"), (await c.req.json().catch(() => ({}))) as Record<string, unknown>, actor(c))));
+  app.get("/api/forms/:formId/assignees", (c) => c.json({ users: assignable(formParam(c)) }));
+  app.get("/api/forms/:formId/submissions/:sid/notes", (c) => { const f = formParam(c); entryExists(f, c.req.param("sid")); return c.json({ notes: q("SELECT id,author,body,created FROM submission_notes WHERE submission_id=? ORDER BY created, id", c.req.param("sid")) }); });
+  app.post("/api/forms/:formId/submissions/:sid/notes", async (c) => c.json(formActions.addNote(formParam(c), c.req.param("sid"), ((await c.req.json().catch(() => ({}))) as { body?: unknown }).body, actor(c))));
   app.post("/api/forms/:formId/submissions/:sid/spam", (c) => c.json(formActions.markSpam(formParam(c), c.req.param("sid"), actor(c))));
   app.post("/api/forms/:formId/submissions/:sid/not-spam", (c) => c.json(formActions.markNotSpam(formParam(c), c.req.param("sid"), actor(c))));
   app.delete("/api/forms/:formId/spam", (c) => c.json(formActions.clearSpam(formParam(c), actor(c))));
@@ -365,7 +394,7 @@ export function mountFormsRoutes(d: Deps) {
     const base = inboxBase(p.userId);
     const forms = readableForms(p).map((f) => {
       const since = inboxSeen(p.userId, f.formId, base);
-      const newCount = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='ok' AND created>? AND (member_status IS NULL OR member_status<>'unconfirmed')", f.formId, since)?.n as number) ?? 0;
+      const newCount = (one("SELECT COUNT(*) AS n FROM submissions WHERE form_id=? AND status='ok' AND stage='new' AND created>? AND (member_status IS NULL OR member_status<>'unconfirmed')", f.formId, since)?.n as number) ?? 0;
       const last = one("SELECT data,created FROM submissions WHERE form_id=? AND status='ok' AND (member_status IS NULL OR member_status<>'unconfirmed') ORDER BY created DESC, id LIMIT 1", f.formId);
       let data: Record<string, string> = {}; try { data = last ? JSON.parse(last.data) : {}; } catch { /* keep empty */ }
       return { formId: f.formId, title: f.title, type: f.type, siteId: f.siteId, siteName: f.siteName, newCount, total: countOf(f.formId), seenAt: since, latest: last ? { at: last.created as number, preview: previewOf(f, data) } : null };
