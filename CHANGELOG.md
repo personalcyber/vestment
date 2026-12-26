@@ -37,6 +37,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
 
 ### Changed
+- Docs: user guide, spec, roadmap and NFR audit brought up to date with the speed test, fix report, /blog/ title, `applyRoutes`, US holidays, footer options and the withdrawn llms.txt option (PR link added when opened).
 - The `/llms.txt` design option is removed: Ghost cannot serve a theme route whose address ends in `.txt`, and Ghost 6 ships its own `/llms.txt` ([#311](https://github.com/personalcyber/vestment/pull/311)).
 - Dashboard: the "Needs attention" list is now a strip above the site table and Recent deploys sits beside Templates, so there is no empty column next to the table ([#305](https://github.com/personalcyber/vestment/pull/305)).
 - Dashboard: a new layout with a top bar instead of the left rail, one table of sites (live theme, last deploy, last SEO audit and speed test, connection, next action), a "Needs attention" list (failed connection, edits not deployed, problems from the last audit), recent deploys, and a compact template list; "Test connection" now remembers its last result ([#304](https://github.com/personalcyber/vestment/pull/304)).
