@@ -18,6 +18,8 @@ import { TemplateGallery } from "./dashboard/TemplateGallery.tsx";
 import { SiteTable } from "./dashboard/SiteTable.tsx";
 import { AttentionQueue, RecentDeploys } from "./dashboard/AttentionQueue.tsx";
 import { attention, type Overview } from "./dashboard/overview.ts";
+import { InboxStrip } from "./dashboard/InboxStrip.tsx";
+import type { Inbox } from "./dashboard/inbox.ts";
 
 
 export type Focus = { page: string; find?: "placeholder_link" | "img_alt_missing" | "h1_multiple" | "h1_missing" };
@@ -73,6 +75,10 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
   const [serverDraws, setServerDraws] = useState<boolean | null>(null); // can the server draw theme thumbnails itself (Chromium installed)?
   useEffect(() => { api.get<{ screenshots: { ok: boolean } }>("/api/capabilities").then((r) => setServerDraws(r.screenshots.ok)).catch(() => setServerDraws(false)); }, []);
   const [overview, setOverview] = useState<Overview | null>(null);
+  // What is new on the forms: loaded with the dashboard, refreshed every minute and whenever the inbox changes something.
+  const [inbox, setInbox] = useState<Inbox | null>(null);
+  const loadInbox = useCallback(async () => { setInbox(await api.get<Inbox>("/api/inbox").catch(() => null)); }, []);
+  useEffect(() => { void loadInbox(); const t = setInterval(() => void loadInbox(), 60_000); return () => clearInterval(t); }, [loadInbox]);
   const load = useCallback(async () => { setThemes(await api.get("/api/themes")); setSites(await api.get("/api/sites")); setTemplates(await api.get("/api/templates")); setOverview(await api.get<Overview>("/api/overview").catch(() => null)); setLoaded(true); }, []);
   useEffect(() => { void load(); const w = thumbWork(); if (w) void w.then(() => load()); }, [load]); // coming back from the editor with a picture still being stored: list again when it is
 
@@ -119,7 +125,7 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
         <nav aria-labelledby="rail-ws" className="railnav">
           <span id="rail-ws" className="railhead small muted">Workspace</span>
           <Button variant="ghost" aria-current={ws === "ai" ? "page" : undefined} onClick={() => goWorkspace("ai")}>AI &amp; agents</Button>
-          <Button variant="ghost" aria-current={ws === "notifications" ? "page" : undefined} onClick={() => goWorkspace("notifications")}>Notifications</Button>
+          <Button variant="ghost" aria-current={ws === "notifications" || ws === "inbox" ? "page" : undefined} onClick={() => goWorkspace("inbox")}>Notifications{!!inbox?.newTotal && <span className="count navcount" aria-label={`${inbox.newTotal} new form entries`}>{inbox.newTotal}</span>}</Button>
           {me.perms.includes("admin.settings") && <Button variant="ghost" aria-current={ws === "integrations" ? "page" : undefined} onClick={() => goWorkspace("integrations")}>Integrations</Button>}
           {isAdmin && <Button variant="ghost" aria-current={ws === "admin" ? "page" : undefined} onClick={() => goWorkspace("admin")}>Admin</Button>}
         </nav>
@@ -135,9 +141,10 @@ function Dashboard({ me, onOpen, onLogout }: { me: Me; onOpen: (id: string, focu
       <Toast msg={toast.msg} />
       {notice && <Banner tone="warn" role="status" data-testid="accounts-notice" action={<Button onClick={dismissNotice}>Got it</Button>}><b>Accounts are now supported.</b> You can invite people, give each one access to the sites they need, and turn on two-step verification or passkeys. Your API token still works. Look under <b>Admin</b> in the top bar and <b>Security</b> in the account menu.</Banner>}
 
-      {ws ? <WorkspacePage id={ws} me={me} manageSites={manageSites} /> : acct ? <div className="stack">
+      {ws ? <WorkspacePage id={ws} me={me} manageSites={manageSites} inbox={inbox} onInboxChanged={loadInbox} /> : acct ? <div className="stack">
         <Tabs variant="segmented" label="Account" value={acct} onChange={(v) => goAccount(v as AccountSection)} items={[{ id: "profile", label: "Account" }, { id: "security", label: "Security" }]} />
         {acct === "profile" ? <AccountPage me={me} onDeleted={() => location.replace(location.pathname)} /> : <Security me={me} />}</div> : sp ? <SitePage route={sp} site={sites.find((x) => x.id === sp.id)} loaded={loaded} role={siteRole(sp.id)} themes={themes} onOpen={onOpen} onBack={backToSites} /> : <>
+      <InboxStrip inbox={inbox} onOpen={(f) => goWorkspace("inbox", f)} />
       <section id="dash-sites" className="dsec" aria-labelledby="sites-h">
         <div className="dsechead"><h2 id="sites-h" className="siteshead">Your sites{sites.length > 0 && <span className="count" aria-label={`${sites.length} connected`}>{sites.length}</span>}</h2>
           {canCreateSite && sites.length > 0 && <Button aria-expanded={connectOpen} onClick={() => setConnectOpen(!connectOpen)}>+ Connect a site</Button>}</div>
