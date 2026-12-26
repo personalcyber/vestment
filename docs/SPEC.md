@@ -212,6 +212,7 @@ Deliver the library covering, at minimum, the section families a hosted editor t
 - **FR-SEO-11 Consent-aware SEO.** Cookie consent / Google Consent Mode v2 with tracking and forms waiting for consent.
 - **FR-SEO-12 Sharing image.** The blog page gets the site's sharing image so links to it show a picture.
 - **FR-SEO-13 Speed test.** Core Web Vitals for your site with the few fixes worth doing in plain words (pairs with FR-PERF-*). The default test runs in the server's own Chromium, throttled like a phone on slow 4G, and sends nothing to Google; Google PageSpeed Insights stays available as an opt-in engine (`VESTMENT_SPEED_ENGINE=google`).
+- **FR-SEO-14 Fix report and blog page title.** The audit exports its open findings as a Markdown or JSON brief for a coding agent, with every page that links to a broken link and the pages visitors could not find. The `/blog/` listing can have its own search title and description (`seo.blogPageMeta`, off by default): a deploy that applies routes sets them on a Ghost page with the address `blog`, never touching its content. Tools `get_blog_page_meta` and `set_blog_page_meta`; MCP/REST `deploy_theme` takes `applyRoutes`.
 
 ### 5.14 Security
 
