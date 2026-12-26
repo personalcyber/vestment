@@ -39,6 +39,7 @@ Start an entry with `node scripts/release-notes.mjs --draft vYYYY.WW`. Installs 
 - Month calendar: tint US holidays and observances from Google's public US holidays calendar, with a theme-wide switch (Design → Events calendar) and a per-section follow / on / off setting; holidays update with each build or deployment ([#291](https://github.com/personalcyber/vestment/pull/291)).
 
 ### Changed
+- Every pull request and push to main now runs a CI check (typecheck, tests, web build, no leftover merge-conflict markers) and a pull request without a CHANGELOG line fails; the weekly release gate no longer trips on two type errors in the request-size guard ([#330](https://github.com/personalcyber/vestment/pull/330)).
 - The form entries strip on the dashboard can be collapsed (remembered per browser), and the form entries inbox no longer lists forms that exist only in a template, since they are not collecting anything ([#328](https://github.com/personalcyber/vestment/pull/328))
 - Administration, Updates: the tab is now two cards, "Running now" and "On GitHub", with an Up to date or Update available badge, tidy label/value rows and the same confirm and rollback behaviour ([#326](https://github.com/personalcyber/vestment/pull/326))
 - Administration, Site access: built for up to 20 sites. Pick a user on the left and set their role on each site on the right, with a site search, a filter by role and a "set all shown" shortcut; each user shows how many sites they can reach ([#325](https://github.com/personalcyber/vestment/pull/325))
