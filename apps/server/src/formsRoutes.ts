@@ -358,7 +358,8 @@ export function mountFormsRoutes(d: Deps) {
   // "New" means an entry that arrived after the person last read that form here. The first time someone asks, the baseline is that moment, so entries from before the feature do not flood the count.
   const inboxBase = (uid: string) => { const k = `inboxbase:${uid}`; let v = Number(kvGet(k)); if (!v) { v = now(); kvSet(k, String(v)); } return v; };
   const inboxSeen = (uid: string, formId: string, base: number) => Math.max(base, Number(kvGet(`inboxseen:${uid}:${formId}`)) || 0);
-  const readableForms = (p: Principal) => listForms().filter((f) => (f.siteId ? access.can(p, "submissions.view", f.siteId) : access.isAdmin(p)));
+  // Forms in a template (a theme with no site) are not collecting anything, so the inbox leaves them out.
+  const readableForms = (p: Principal) => listForms().filter((f) => f.siteId && access.can(p, "submissions.view", f.siteId));
   const previewOf = (f: { labels: Record<string, string> }, data: Record<string, string>) => Object.keys(f.labels).map((k) => String(data[k] ?? "").trim()).filter(Boolean).slice(0, 3).join(" · ").slice(0, 140);
   const inboxOf = (p: Principal) => {
     const base = inboxBase(p.userId);
