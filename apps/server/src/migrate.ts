@@ -39,7 +39,7 @@ export function collect({ db, kek, assetDir }: Ctx, g: Groups): { data: Record<s
     data.my_sections = all(db, "SELECT * FROM my_sections"); data.assets = all(db, "SELECT * FROM assets");
     for (const a of data.assets as Row[]) { const p = join(assetDir, a.file); if (SAFE_FILE.test(a.file) && existsSync(p)) files[`assets/${a.file}`] = readFileSync(p); }
   }
-  if (g.submissions) data.submissions = all(db, "SELECT * FROM submissions");
+  if (g.submissions) { data.submissions = all(db, "SELECT * FROM submissions"); data.submission_notes = all(db, "SELECT * FROM submission_notes"); }
   const kv: Record<string, string> = {};
   for (const { key, value } of all(db, "SELECT key, value FROM kv")) {
     const grp = kvGroup(key); if (!grp || !g[grp]) continue;
@@ -118,7 +118,10 @@ export async function importBundle(ctx: Ctx, bytes: Uint8Array, passphrase: stri
         const ok = put(db, "assets", a, cache); add("assets", ok); if (ok && !existsSync(join(assetDir, a.file))) written.push([a.file, bytes]);
       }
     }
-    if (want.submissions) for (const s of rows("submissions")) add("submissions", put(db, "submissions", s, cache));
+    if (want.submissions) {
+      for (const s of rows("submissions")) add("submissions", put(db, "submissions", s, cache));
+      for (const n of rows("submission_notes")) if (db.prepare("SELECT 1 FROM submissions WHERE id=?").get(n.submission_id)) put(db, "submission_notes", n, cache);
+    }
     if (want.users || want.sites) for (const m of rows("site_members")) {
       const bothThere = db.prepare("SELECT 1 FROM users WHERE id=?").get(m.user_id) && db.prepare("SELECT 1 FROM sites WHERE id=?").get(m.site_id);
       if (bothThere && (newUsers.has(m.user_id) || newSites.has(m.site_id))) add("site_members", put(db, "site_members", m, cache));

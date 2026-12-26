@@ -42,6 +42,7 @@ export const ROUTE_RULES: Rule[] = [
   R("GET", /^\/api\/themes$/, "none", "authenticated"), R("WRITE", /^\/api\/themes$/, "none", "authenticated"), // creation is checked against the target site in the handler
   // ---- forms and what visitors sent ----
   R("GET", /^\/api\/(?:v1\/)?forms\/([^/]+)\/(submissions|export\.csv)$/, "form", "submissions.view"),
+  R("GET", /^\/api\/forms\/([^/]+)\/(assignees|submissions\/[^/]+\/notes)$/, "form", "submissions.view"),
   R("WRITE", /^\/api\/forms\/([^/]+)\/submissions(\/.*)?$/, "form", "theme.edit"),
   R("WRITE", /^\/api\/forms\/([^/]+)\/spam$/, "form", "theme.edit"),
   R("WRITE", /^\/api\/forms\/([^/]+)\/spam$/, "form", "theme.edit"),

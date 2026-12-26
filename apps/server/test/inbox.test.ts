@@ -53,4 +53,30 @@ describe("dashboard inbox", () => {
     await ed.c.json("POST", "/api/inbox/read", {});
     expect((await ed.c.json("GET", "/api/inbox")).newTotal).toBe(0); expect((await s.o.c.json("GET", "/api/inbox")).newTotal).toBe(1);
   });
+
+  it("tracks follow-up: stage, assignee, due date, priority and notes", async () => {
+    const s = await setup(); await s.o.c.json("GET", "/api/inbox"); await tick();
+    s.submit({ name: "Jane", email: "jane@example.com", message: "Hi" }); const url = `/api/forms/${s.formId}/submissions`;
+    let e = (await s.o.c.json("GET", url)).items[0]; expect(e).toMatchObject({ stage: "new", assignee: null, dueAt: null, priority: "normal", notes: 0 });
+    const ed = await addUser(s.b, "ed", "user"), viewer = await addUser(s.b, "vi", "user"); await grant(s.b, ed.id, s.site.id, "editor"); await grant(s.b, viewer.id, s.site.id, "viewer");
+    const people = (await s.o.c.json("GET", `/api/forms/${s.formId}/assignees`)).users.map((u: any) => u.id); expect(people).toContain(ed.id); expect(people).not.toContain(viewer.id);
+    expect((await s.o.c.req("PATCH", `${url}/${e.id}`, { assignee: viewer.id })).status).toBe(400);
+    expect((await s.o.c.req("PATCH", `${url}/${e.id}`, { stage: "bogus" })).status).toBe(400);
+    const due = Date.now() + 86400000;
+    await s.o.c.json("PATCH", `${url}/${e.id}`, { stage: "contacted", assignee: ed.id, dueAt: due, priority: "high" });
+    await s.o.c.json("POST", `${url}/${e.id}/notes`, { body: "Called, left a message" });
+    e = (await s.o.c.json("GET", url)).items[0]; expect(e).toMatchObject({ stage: "contacted", dueAt: due, priority: "high", notes: 1 }); expect(e.assignee.id).toBe(ed.id);
+    expect((await s.o.c.json("GET", `${url}/${e.id}/notes`)).notes[0].body).toBe("Called, left a message");
+    expect((await s.o.c.req("POST", `${url}/${e.id}/notes`, { body: "  " })).status).toBe(400);
+    expect((await viewer.c.req("PATCH", `${url}/${e.id}`, { stage: "done" })).status).toBe(403);
+    const csv = await (await s.o.c.req("GET", `/api/forms/${s.formId}/export.csv`)).text(); expect(csv).toContain("Contacted"); expect(csv).toContain("Called, left a message");
+    await s.o.c.json("PATCH", `${url}/${e.id}`, { assignee: null, dueAt: null }); expect((await s.o.c.json("GET", url)).items[0]).toMatchObject({ assignee: null, dueAt: null });
+  });
+
+  it("counts as new only entries still in the New stage", async () => {
+    const s = await setup(); await s.o.c.json("GET", "/api/inbox"); await tick(); s.submit({ name: "A", message: "one" }); s.submit({ name: "B", message: "two" });
+    const items = (await s.o.c.json("GET", `/api/forms/${s.formId}/submissions`)).items;
+    await s.o.c.json("PATCH", `/api/forms/${s.formId}/submissions/${items[0].id}`, { stage: "in_progress" });
+    expect((await s.o.c.json("GET", "/api/inbox")).newTotal).toBe(1);
+  });
 });

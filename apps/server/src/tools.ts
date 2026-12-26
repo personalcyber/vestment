@@ -57,6 +57,8 @@ export interface Services {
   listFormEntries(formId: string, o: { status?: string; limit?: number; offset?: number }): unknown;
   markEntrySpam(formId: string, entryId: string, by: string): unknown;
   markEntryNotSpam(formId: string, entryId: string, by: string): unknown;
+  updateFormEntry(formId: string, entryId: string, patch: { stage?: unknown; assignee?: unknown; dueAt?: unknown; priority?: unknown }, by: string): unknown;
+  addFormEntryNote(formId: string, entryId: string, body: string, by: string): unknown;
   deleteFormEntry(formId: string, entryId: string, by: string): unknown;
   clearFormSpam(formId: string, by: string): unknown;
   getIntegrationsStatus(): unknown;
@@ -112,6 +114,12 @@ export function buildTools(svc: Services): Tool[] {
     }),
     t({ name: "mark_entry_spam", description: "Move one form entry to the spam folder. Nothing is deleted; undo it with mark_entry_not_spam.", schema: z.object({ formId, entryId }), readOnly: false, destructive: false, run: (a, by) => svc.markEntrySpam(a.formId, a.entryId, by) }),
     t({ name: "mark_entry_not_spam", description: "Move one entry from the spam folder back to the form's inbox.", schema: z.object({ formId, entryId }), readOnly: false, destructive: false, run: (a, by) => svc.markEntryNotSpam(a.formId, a.entryId, by) }),
+    t({
+      name: "update_form_entry", description: "Track follow-up on one form entry (the Board in the editor's Form entries page). stage is new, contacted, in_progress, waiting or done; priority is low, normal or high; assigneeId is a user id from the form's assignable people (null clears); dueAt is a date such as 2026-01-31 (null clears). Only the fields you pass change.",
+      schema: z.object({ formId, entryId, stage: z.enum(["new", "contacted", "in_progress", "waiting", "done"]).optional(), priority: z.enum(["low", "normal", "high"]).optional(), assigneeId: z.string().nullable().optional(), dueAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }), readOnly: false, destructive: false,
+      run: (a, by) => svc.updateFormEntry(a.formId, a.entryId, { stage: a.stage, priority: a.priority, assignee: a.assigneeId, dueAt: a.dueAt === undefined ? undefined : a.dueAt === null ? null : Date.parse(`${a.dueAt}T12:00:00Z`) }, by),
+    }),
+    t({ name: "add_form_entry_note", description: "Add an internal note (up to 2000 characters) to one form entry, for example what was said to the visitor. Visitors never see it.", schema: z.object({ formId, entryId, body: z.string().min(1).max(2000) }), readOnly: false, destructive: false, run: (a, by) => svc.addFormEntryNote(a.formId, a.entryId, a.body, by) }),
     t({ name: "delete_form_entry", description: "Permanently delete one form entry. This cannot be undone.", schema: z.object({ formId, entryId }), readOnly: false, destructive: true, run: (a, by) => svc.deleteFormEntry(a.formId, a.entryId, by) }),
     t({ name: "clear_form_spam", description: "Permanently delete every entry in a form's spam folder and say how many were removed. Look at them with list_form_entries (status spam) first. This cannot be undone.", schema: z.object({ formId }), readOnly: false, destructive: true, run: (a, by) => svc.clearFormSpam(a.formId, by) }),
     t({ name: "get_integrations_status", description: "Which Integrations keys are saved (Unsplash, Pexels, Logo.dev, Turnstile and hCaptcha site and secret keys) and the site-wide CAPTCHA default. Never returns a key. Use it to see why search_photos or a form's CAPTCHA choice does not work. Owner or admin only. Read-only.", schema: z.object({}), readOnly: true, destructive: false, run: () => svc.getIntegrationsStatus() }),
@@ -347,7 +355,7 @@ export const TOOL_ACCESS: Record<string, ToolNeed> = {
   search_photos: { perm: "library.write" }, search_logos: { perm: "library.write" }, list_images: { perm: "library.write" }, import_image: { perm: "library.write" }, // the shared library: theme editors and above
   list_ghost_images: { perm: "theme.edit", arg: "siteId" },
   list_forms: { perm: "submissions.view", arg: "themeId" }, list_form_entries: { perm: "submissions.view", arg: "formId" },
-  mark_entry_spam: { perm: "theme.edit", arg: "formId" }, mark_entry_not_spam: { perm: "theme.edit", arg: "formId" }, delete_form_entry: { perm: "theme.edit", arg: "formId" }, clear_form_spam: { perm: "theme.edit", arg: "formId" },
+  mark_entry_spam: { perm: "theme.edit", arg: "formId" }, mark_entry_not_spam: { perm: "theme.edit", arg: "formId" }, update_form_entry: { perm: "theme.edit", arg: "formId" }, add_form_entry_note: { perm: "theme.edit", arg: "formId" }, delete_form_entry: { perm: "theme.edit", arg: "formId" }, clear_form_spam: { perm: "theme.edit", arg: "formId" },
   get_integrations_status: { perm: "admin.settings" }, get_theme_screenshot: { perm: "site.view", arg: "themeId" },
   list_theme_versions: { perm: "site.view", arg: "themeId" }, restore_theme_version: { perm: "theme.edit", arg: "themeId" },
   list_my_sections: { perm: "authenticated" }, save_my_section: { perm: "library.write", arg: "themeId" }, add_my_section_to_theme: { perm: "theme.edit", arg: "themeId" },
