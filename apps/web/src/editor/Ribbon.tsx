@@ -31,12 +31,25 @@ export function RibbonGroup({ id, label, collapsed, children }: { id: string; la
   );
 }
 
+const PHONE = "(max-width: 700px)";
+function usePhone() {
+  const [m, setM] = useState(() => typeof matchMedia === "function" && matchMedia(PHONE).matches);
+  useEffect(() => {
+    const mq = matchMedia(PHONE); const on = () => setM(mq.matches);
+    mq.addEventListener("change", on); on();
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return m;
+}
+
 /** Collapses groups, in `order` (first id collapses first), until the ribbon fits on one row. Measured after every
  *  render and re-measured from scratch whenever the ribbon's width changes, so groups come back when there is room. */
 export function useRibbonFit(order: string[]) {
   const [el, ref] = useState<HTMLDivElement | null>(null); // the ribbon may mount after the first render (the editor shows a loader first)
   const [n, setN] = useState(0);
+  const phone = usePhone();
   useLayoutEffect(() => {
+    if (phone) return; // on a phone every group is a menu button (the bar wraps them), nothing to measure
     if (el && el.scrollWidth > el.clientWidth + 1 && n < order.length) setN(n + 1);
   });
   useEffect(() => {
@@ -46,5 +59,5 @@ export function useRibbonFit(order: string[]) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
-  return { ref, collapsed: new Set(order.slice(0, n)) };
+  return { ref, collapsed: new Set(order.slice(0, phone ? order.length : n)) };
 }
